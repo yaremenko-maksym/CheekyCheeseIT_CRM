@@ -448,7 +448,7 @@ describe('ResumePdfPreview', () => {
       />,
     )
     expect(screen.getByTestId('resume-pdf-failed')).toHaveTextContent(
-      'Не вдалося зібрати PDF: верстка не вклалася в 20 с.',
+      'PDF не вдалося зібрати за 20 с. Спробуйте ще раз або скоротіть резюме.',
     )
     expect(screen.getByTestId('resume-pdf-failed')).not.toHaveTextContent('RESUME_RENDER_TIMEOUT')
   })

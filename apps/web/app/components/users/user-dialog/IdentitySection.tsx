@@ -101,55 +101,57 @@ export function IdentitySection({
             const r = z.string().email('zod.EMAIL_INVALID').safeParse(trimmed)
             return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
+          // For a field nobody touched; a submit runs onBlur too, and that one trims.
+          onSubmit: ({ value }) => (value ? undefined : translateZodCode('EMAIL_REQUIRED')),
         }}
       >
         {(field) => {
-          // ut-8: hide error until the field has been edited at least
-          // once. `isDirty` flips after the first change — pure focus
-          // + blur (no value change) keeps the error suppressed.
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
-          const showError = field.state.meta.isTouched && field.state.meta.isDirty
-          const err = showError ? field.state.meta.errors[0] : undefined
+          // Set only by a blur after an edit or by a submit, so a pure focus and blur shows nothing.
+          const err = field.state.meta.errors[0]
           return (
             <Field label="Email" error={err} required>
-              <Input
-                type="email"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="user@cheekycheese.dev"
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                onBlur={(e) => {
-                  field.handleBlur()
-                  // ut-9: in Edit mode, surface the warning dialog
-                  // once the admin commits an email that differs from
-                  // the original (and is non-empty + valid email).
-                  if (
-                    isEdit &&
-                    editingUser &&
-                    // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
-                    field.state.value.trim() !== originalEmail &&
-                    // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
-                    field.state.value.trim().length > 0
-                  ) {
-                    // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
-                    const email = field.state.value.trim()
-                    // Safari names no control for a click on a button: the edit dialog itself then,
-                    // which is where a click beside the controls puts the focus.
-                    const next =
-                      e.relatedTarget instanceof HTMLElement
-                        ? e.relatedTarget
-                        : e.currentTarget.closest<HTMLElement>('[role="dialog"]')
-                    // At once: a tap on «Зберегти» would otherwise save before the warning opens.
-                    onEmailChangeIntent(email, next)
-                  }
-                }}
-                className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                autoComplete="off"
-                disabled={locked}
-                data-testid="user-dialog-email"
-              />
+              {(control) => (
+                <Input
+                  {...control}
+                  type="email"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="user@cheekycheese.dev"
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={(e) => {
+                    field.handleBlur()
+                    // ut-9: in Edit mode, surface the warning dialog
+                    // once the admin commits an email that differs from
+                    // the original (and is non-empty + valid email).
+                    if (
+                      isEdit &&
+                      editingUser &&
+                      // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
+                      field.state.value.trim() !== originalEmail &&
+                      // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
+                      field.state.value.trim().length > 0
+                    ) {
+                      // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
+                      const email = field.state.value.trim()
+                      // Safari names no control for a click on a button: the edit dialog itself then,
+                      // which is where a click beside the controls puts the focus.
+                      const next =
+                        e.relatedTarget instanceof HTMLElement
+                          ? e.relatedTarget
+                          : e.currentTarget.closest<HTMLElement>('[role="dialog"]')
+                      // At once: a tap on «Зберегти» would otherwise save before the warning opens.
+                      onEmailChangeIntent(email, next)
+                    }
+                  }}
+                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                  autoComplete="off"
+                  disabled={locked}
+                  aria-invalid={err ? true : undefined}
+                  data-testid="user-dialog-email"
+                />
+              )}
             </Field>
           )
         }}
@@ -229,20 +231,23 @@ export function IdentitySection({
                     : t`На цю адресу одразу піде запрошення. Увійти з цією адресою співробітник зможе лише після її підтвердження.`
                 }
               >
-                <Input
-                  type="email"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="ivan.petrov@gmail.com"
-                  value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                  onBlur={field.handleBlur}
-                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                  autoComplete="off"
-                  disabled={locked}
-                  data-testid="user-dialog-personal-email"
-                />
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="email"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="ivan.petrov@gmail.com"
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={field.handleBlur}
+                    className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                    autoComplete="off"
+                    disabled={locked}
+                    data-testid="user-dialog-personal-email"
+                  />
+                )}
               </Field>
             )
           }}
@@ -257,24 +262,27 @@ export function IdentitySection({
             const r = z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255).safeParse(value.trim())
             return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
+          onSubmit: ({ value }) => (value ? undefined : translateZodCode('DISPLAY_NAME_MIN')),
         }}
       >
         {(field) => {
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
-          const showError = field.state.meta.isTouched && field.state.meta.isDirty
-          const err = showError ? field.state.meta.errors[0] : undefined
+          const err = field.state.meta.errors[0]
           return (
             <Field label={t`Ім’я та прізвище`} error={err} required>
-              <Input
-                placeholder={t`Іваненко Іван Іванович`}
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                onBlur={field.handleBlur}
-                autoCapitalize="words"
-                autoComplete="off"
-                className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                data-testid="user-dialog-name"
-              />
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={t`Іваненко Іван Іванович`}
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  autoCapitalize="words"
+                  autoComplete="off"
+                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                  aria-invalid={err ? true : undefined}
+                  data-testid="user-dialog-name"
+                />
+              )}
             </Field>
           )
         }}

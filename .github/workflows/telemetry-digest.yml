@@ -60,8 +60,8 @@ on:
 
 concurrency:
   # Scope by trigger + job selection so a manual dispatch never races the
-  # hourly/weekly schedule for the same digest type; cheap to just re-run
-  # next hour/week if ever cancelled by an overlapping trigger.
+  # hourly/weekly schedule for the same digest type. A running digest is never
+  # cancelled: the errors it has not recorded yet would be lost.
   #
   # `inputs.job || github.event.schedule || 'manual'` (NOT a bare
   # `|| 'schedule'` fallback): `github.event.schedule` is the actual cron
@@ -71,7 +71,7 @@ concurrency:
   # minute (e.g. Monday 07:00 UTC — both crons fire) and
   # cancel-in-progress would kill one of the two digests outright.
   group: telemetry-digest-${{ github.event_name }}-${{ inputs.job || github.event.schedule || 'manual' }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DIGEST_URL: https://app.cheekycheese.tech/api/telemetry/digest
@@ -91,6 +91,8 @@ jobs:
   errors-digest:
     name: Errors digest (hourly)
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    # Room for two passes over 200 errors, the most one digest returns.
+    timeout-minutes: 30
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'errors' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 * * * *')
@@ -139,11 +141,15 @@ jobs:
       #   1. API-side: the digest endpoint marks returned errors NOTIFIED
       #      (idempotent via `since`) — an unchanged error is not returned
       #      again on the next hourly run.
-      #   2. Workflow-side (this step): `gh search issues` by the fingerprint
-      #      prefix among OPEN issues in PRIVATE_REPO, as a second guard
+      #   2. Workflow-side (this step): the fingerprint prefix is looked up in
+      #      the titles of the OPEN issues in PRIVATE_REPO, as a second guard
       #      against re-runs (e.g. a manual workflow_dispatch re-run in the
       #      same hour). A match → comment (regression note) instead of a
       #      new issue.
+      # Because of layer 1 an error this step does not record is never returned
+      # again. So one failed or hung `gh` call does not stop the loop: that error
+      # gets a second pass a minute later, and a run that still misses one ends red.
+      # The other jobs send `errors=0`, so they do not take errors from this one.
       # Title format (fixed contract, see runbook): `[<fingerprint:12>] <message ≤80 chars>`.
       - name: Create / update GitHub issues for new & regressed errors
         if: steps.pat-check.outputs.skip != 'true'
@@ -152,17 +158,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # severity:auto does not exist yet in the private repo (unlike
-          # prod-error, already created by the owner) — create-if-missing,
-          # idempotent (label create is a no-op if it already exists).
-          gh label create "severity:auto" --repo "$PRIVATE_REPO" \
-            --color "ededed" --description "Auto-created by telemetry-digest.yml" \
-            2>/dev/null || true
-
           COUNT=$(jq '.errors | length' /tmp/digest.json)
           echo "==> ${COUNT} error(s) in this digest window"
 
-          jq -c '.errors[]' /tmp/digest.json | while IFS= read -r ERR; do
+          # Opens an issue for $ERR, or comments on its open issue.
+          record() {
             FINGERPRINT=$(echo "$ERR" | jq -r '.fingerprint')
             SHORT_FP="${FINGERPRINT:0:12}"
             # Strip newlines so the issue title always stays single-line.
@@ -195,21 +195,13 @@ jobs:
             # shellcheck disable=SC2016
             STACK=$(printf '%s' "$STACK_RAW" | sed -E 's/`{3,}/``/g')
 
-            # Search open issues for the fingerprint prefix, then confirm an
-            # exact title-prefix match locally (defends against GH search's
-            # fuzzy tokenizer producing a false-positive collision). `--`
-            # before the positional query is defense-in-depth: SHORT_FP is
-            # always a fixed-format 12-char hex string and can never start
-            # with `-`, but this keeps it from ever being misparsed as a
-            # flag regardless.
-            EXISTING=$(gh search issues --repo "$PRIVATE_REPO" --state open --match title --json number,title -- "${SHORT_FP}" \
-              | jq -r --arg fp "[${SHORT_FP}]" '[.[] | select(.title | startswith($fp))][0].number // empty')
+            EXISTING=$(jq -r --arg fp "[${SHORT_FP}]" '[.[] | select(.title | startswith($fp))][0].number // empty' /tmp/open.json)
 
             if [ -n "$EXISTING" ]; then
               echo "==> Regression on existing issue #${EXISTING} (fingerprint ${SHORT_FP}) — commenting"
-              gh issue comment "$EXISTING" --repo "$PRIVATE_REPO" \
+              timeout 60 gh issue comment "$EXISTING" --repo "$PRIVATE_REPO" \
                 --body "Regression: the error is seen again. count=${COUNT_N}, last_seen=${LAST_SEEN}."
-              continue
+              return
             fi
 
             echo "==> New error (fingerprint ${SHORT_FP}) — creating issue"
@@ -231,12 +223,42 @@ jobs:
             # shellcheck disable=SC2016
             BODY=$(printf '**Message:** %s\n**Source:** %s\n**Route:** %s\n**Role:** %s\n**Count:** %s\n**First seen:** %s\n**Last seen:** %s\n\n<details>\n<summary>Stack trace (sanitized)</summary>\n\n``````````\n%s\n``````````\n\n</details>\n\n## Fix checklist\n\n- [ ] Repro\n- [ ] Fix\n- [ ] Test\n- [ ] Deploy\n- [ ] RESOLVED\n' \
               "$MESSAGE" "$SOURCE" "$ROUTE" "$USER_ROLE" "$COUNT_N" "$FIRST_SEEN" "$LAST_SEEN" "$STACK")
-            gh issue create --repo "$PRIVATE_REPO" \
+            timeout 60 gh issue create --repo "$PRIVATE_REPO" \
               --title "$TITLE" \
               --label "prod-error" \
               --label "severity:auto" \
               --body "$BODY"
+          }
+
+          jq -c '.errors[]' /tmp/digest.json > /tmp/todo.jsonl
+          for PASS in 1 2; do
+            [ -s /tmp/todo.jsonl ] || break
+            [ "$PASS" = 1 ] || sleep 60
+            : > /tmp/failed.jsonl
+            # severity:auto does not exist yet in the private repo (unlike
+            # prod-error, already created by the owner) — create-if-missing,
+            # idempotent (label create is a no-op if it already exists).
+            timeout 60 gh label create "severity:auto" --repo "$PRIVATE_REPO" \
+              --color "ededed" --description "Auto-created by telemetry-digest.yml" \
+              2>/dev/null || true
+            # One list for the whole pass: a search per error hits the limit of
+            # 30 searches a minute. Without the list a duplicate issue is
+            # possible, which is better than a lost error.
+            timeout 60 gh issue list --repo "$PRIVATE_REPO" --state open --limit 10000 --json number,title > /tmp/open.json \
+              || { echo "::warning::could not list the open issues, duplicates are possible"; echo '[]' > /tmp/open.json; }
+
+            while IFS= read -r ERR; do
+              # GitHub limits issues and comments to 80 a minute.
+              sleep 1
+              record || printf '%s\n' "$ERR" >> /tmp/failed.jsonl
+            done < /tmp/todo.jsonl
+            mv /tmp/failed.jsonl /tmp/todo.jsonl
           done
+
+          if [ -s /tmp/todo.jsonl ]; then
+            echo "::error::errors not recorded as issues and not returned again (fingerprints): $(jq -r '.fingerprint[0:12]' /tmp/todo.jsonl | tr '\n' ' ')"
+            exit 1
+          fi
 
   # ── Weekly (Monday 07:00 UTC): UX aggregates → single digest issue ───────
   # A SEPARATE job from errors-digest (AC: "the two are not mixed") — different
@@ -245,6 +267,7 @@ jobs:
   weekly-ux:
     name: Weekly UX digest
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'weekly-ux' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
@@ -267,10 +290,10 @@ jobs:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
         run: |
           SINCE=$(date -u -d '-7 days' '+%Y-%m-%dT%H:%M:%SZ')
-          echo "==> fetching ${DIGEST_URL}?since=${SINCE}&ux=1"
+          echo "==> fetching ${DIGEST_URL}?since=${SINCE}&ux=1&errors=0"
           HTTP_CODE=$(curl -sS --max-time 20 -o /tmp/ux-digest.json -w '%{http_code}' \
             -H "X-Telemetry-Token: ${TOKEN}" \
-            "${DIGEST_URL}?since=${SINCE}&ux=1" || echo "000")
+            "${DIGEST_URL}?since=${SINCE}&ux=1&errors=0" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
@@ -353,6 +376,7 @@ jobs:
   csp:
     name: CSP violations digest (weekly)
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'csp' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
@@ -375,10 +399,10 @@ jobs:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
         run: |
           SINCE=$(date -u -d '-7 days' '+%Y-%m-%dT%H:%M:%SZ')
-          echo "==> fetching ${DIGEST_URL}?since=${SINCE}"
+          echo "==> fetching ${DIGEST_URL}?since=${SINCE}&errors=0"
           HTTP_CODE=$(curl -sS --max-time 20 -o /tmp/csp-digest.json -w '%{http_code}' \
             -H "X-Telemetry-Token: ${TOKEN}" \
-            "${DIGEST_URL}?since=${SINCE}" || echo "000")
+            "${DIGEST_URL}?since=${SINCE}&errors=0" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
@@ -569,6 +593,7 @@ jobs:
   mutation-weekly:
     name: Weekly mutation digest
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read

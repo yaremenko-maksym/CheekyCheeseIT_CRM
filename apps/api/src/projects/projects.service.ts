@@ -105,8 +105,7 @@ export class ProjectsService {
         this.read,
         this.shareChange,
       )
-    this.interviewSeed =
-      interviewSeed ?? new ProjectInterviewSeedService(db, approvals, notifications)
+    this.interviewSeed = interviewSeed ?? new ProjectInterviewSeedService(approvals, notifications)
     this.scopedRead = scopedRead ?? new ProjectScopedReadService(db, hrAccess, approvals)
   }
 
@@ -202,16 +201,19 @@ export class ProjectsService {
    * QA-M-40: the gates `create()` runs, for the project a move to HIRED creates from the hire
    * dialog's values (`PATCH /interviews/:id/move` with `project`). The senior is the interview's,
    * so it exists and is a senior; there is never a drop. Runs before the move's transaction, so a
-   * refusal leaves the card where it was.
+   * refusal leaves the card where it was. A SENIOR passes for his own card only (owner decision
+   * 2026-12-27: he enters the rate of the project he is hired to); `POST /projects` stays closed to him.
    */
   async assertMayCreateFromInterview(
     seniorId: string,
     project: HiredProjectDto,
     currentUser: SessionUser,
   ): Promise<void> {
-    await this.assertMayCreateProject({ seniorId, dropId: null }, currentUser)
-    if (currentUser.role !== 'MANAGER') {
-      await this.access.assertHrCanManageProject({ seniorId, dropId: null }, currentUser)
+    if (currentUser.role !== 'SENIOR' || currentUser.id !== seniorId) {
+      await this.assertMayCreateProject({ seniorId, dropId: null }, currentUser)
+      if (currentUser.role !== 'MANAGER') {
+        await this.access.assertHrCanManageProject({ seniorId, dropId: null }, currentUser)
+      }
     }
     await assertLogoDocument(this.db.db, project.logoDocumentId, null, currentUser)
   }
@@ -727,8 +729,8 @@ export class ProjectsService {
   createFromInterview(
     interview: Interview & { senior: User | null },
     currentUser: SessionUser,
-    tx?: DrizzleTx,
-    project?: HiredProjectDto,
+    tx: DrizzleTx,
+    project: HiredProjectDto,
   ) {
     return this.interviewSeed.createFromInterview(interview, currentUser, tx, project)
   }

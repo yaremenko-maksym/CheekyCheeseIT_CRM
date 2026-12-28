@@ -203,6 +203,7 @@ describe.skipIf(!hasDatabaseUrl())(
           dropTeamId: HR_FOREIGN_TEAM_ID, // HR_A is NOT a member of this one
           actorRole: 'HR',
           actorId: HR_A_ID,
+          impersonatorId: undefined,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'HR_JOIN_OWN_DROP_TEAM_ONLY' }),
@@ -231,6 +232,7 @@ describe.skipIf(!hasDatabaseUrl())(
         dropTeamId: HR_OWN_TEAM_ID, // HR_A IS a member of this one
         actorRole: 'HR',
         actorId: HR_A_ID,
+        impersonatorId: undefined,
       })
       expect(created.email).toBe(email)
 
@@ -255,6 +257,7 @@ describe.skipIf(!hasDatabaseUrl())(
         dropTeamId: HR_FOREIGN_TEAM_ID, // ADMIN is not a member of ANY team — must still work
         actorRole: 'ADMIN',
         actorId: ADMIN_ID,
+        impersonatorId: undefined,
       })
       expect(created.email).toBe(email)
     })

@@ -17,6 +17,7 @@ import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { documents } from '../database/schema'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -56,13 +57,20 @@ function buildHarness() {
   let capturedValues: Record<string, unknown> | undefined
   const logoBindings: Record<string, unknown>[] = []
   const tx = {
+    // A create locks and re-checks the senior row and the logo file.
+    select: () => ({
+      from: (table: unknown) => ({
+        where: () => ({
+          for: async () => [table === documents ? LOGO_ROW : { role: 'SENIOR', archivedAt: null }],
+        }),
+      }),
+    }),
     insert: (_table: unknown) => ({
       values: (values: Record<string, unknown>) => {
         capturedValues = values
         return { returning: async () => [{ id: 'proj-new', ...values }] }
       },
     }),
-    select: () => ({ from: () => ({ where: () => ({ for: async () => [LOGO_ROW] }) }) }),
     // The one update of the transaction: the logo goes to the new project (backlog 570).
     update: vi.fn((_table: unknown) => ({
       set: (values: Record<string, unknown>) => {

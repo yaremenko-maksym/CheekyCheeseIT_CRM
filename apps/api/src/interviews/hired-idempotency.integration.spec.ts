@@ -5,8 +5,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { InterviewsService } from './interviews.service'
 import { InterviewAccessPolicyService } from './interview-access-policy.service'
+import { ProjectAccessService } from '../projects/project-access.service'
 import { ProjectsService } from '../projects/projects.service'
 // ProjectsService.createFromInterview delegates to this collaborator; the
 // Object.create stubs below bypass the constructor, so wire it by hand.
@@ -146,6 +148,7 @@ describe.skipIf(!hasDatabaseUrl())(
       Object.assign(projectsSvc, {
         db: dbSvc,
         approvals: seedApprovals,
+        access: new ProjectAccessService(dbSvc, seedApprovals),
         // SR-H-2 (security-review круг 2): круг 2 добавил на путь
         // `createFromInterview` производителя `PROJECT_CONFIRM_REQUIRED`, а
         // заглушку сюда — нет. `this.notifications` оставалось `undefined`, и
@@ -154,7 +157,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // (Postgres)`, то есть инвариант BIZ-07 на ветке не проверялся ничем.
         // Тот же приём, что кругом раньше применили к `approvals`.
         notifications: seedNotifications,
-        interviewSeed: new ProjectInterviewSeedService(dbSvc, seedApprovals, seedNotifications),
+        interviewSeed: new ProjectInterviewSeedService(seedApprovals, seedNotifications),
       })
       svc = new InterviewsService(dbSvc, projectsSvc, new InterviewAccessPolicyService(dbSvc))
     }, 30_000)
@@ -224,7 +227,11 @@ describe.skipIf(!hasDatabaseUrl())(
     }, 15_000)
 
     it('first HIRED move creates exactly one project and sets created_project_id', async () => {
-      const result = await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0 }, ADMIN)
+      const result = await svc.move(
+        CARD_A_ID,
+        { stage: 'HIRED', position: 0, project: HIRED_PROJECT },
+        ADMIN,
+      )
       expect(result.stage).toBe('HIRED')
       expect(result.createdProjectId).toBeTruthy()
 
@@ -242,7 +249,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('repeated HIRED move (re-hire after rejection) does NOT create a second project', async () => {
       // First hire
-      await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0 }, ADMIN)
+      await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0, project: HIRED_PROJECT }, ADMIN)
       const afterFirst = await dbSvc.db.query.projects.findMany({
         where: eq(projects.seniorId, SENIOR.id),
       })
@@ -265,8 +272,8 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('two different interviews reaching HIRED each create their own project (no cross-contamination)', async () => {
-      await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0 }, ADMIN)
-      await svc.move(CARD_B_ID, { stage: 'HIRED', position: 0 }, ADMIN)
+      await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0, project: HIRED_PROJECT }, ADMIN)
+      await svc.move(CARD_B_ID, { stage: 'HIRED', position: 0, project: HIRED_PROJECT }, ADMIN)
 
       const projectRows = await dbSvc.db.query.projects.findMany({
         where: eq(projects.seniorId, SENIOR.id),
@@ -302,12 +309,9 @@ describe.skipIf(!hasDatabaseUrl())(
       Object.assign(explodingProjects, {
         db: dbSvc,
         approvals: explodingApprovals,
+        access: new ProjectAccessService(dbSvc, explodingApprovals),
         notifications: realNotifications,
-        interviewSeed: new ProjectInterviewSeedService(
-          dbSvc,
-          explodingApprovals,
-          realNotifications,
-        ),
+        interviewSeed: new ProjectInterviewSeedService(explodingApprovals, realNotifications),
       })
       const explodingSvc = new InterviewsService(
         dbSvc,
@@ -315,7 +319,11 @@ describe.skipIf(!hasDatabaseUrl())(
         new InterviewAccessPolicyService(dbSvc),
       )
 
-      const moved = await explodingSvc.move(CARD_A_ID, { stage: 'HIRED', position: 0 }, ADMIN)
+      const moved = await explodingSvc.move(
+        CARD_A_ID,
+        { stage: 'HIRED', position: 0, project: HIRED_PROJECT },
+        ADMIN,
+      )
 
       expect(moved.stage).toBe('HIRED')
       expect(moved.createdProjectId).toBeTruthy()
@@ -333,7 +341,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('created_project_id has a partial unique index — DB rejects second non-null value for same interview', async () => {
       // Direct DB manipulation to verify the unique constraint exists independently
       // of service logic (belt-and-suspenders: the constraint is the last line of defense).
-      await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0 }, ADMIN)
+      await svc.move(CARD_A_ID, { stage: 'HIRED', position: 0, project: HIRED_PROJECT }, ADMIN)
       const ivRow = await dbSvc.db.query.interviews.findFirst({
         where: eq(interviews.id, CARD_A_ID),
       })

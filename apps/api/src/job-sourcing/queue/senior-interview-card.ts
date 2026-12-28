@@ -4,15 +4,15 @@ import { lockSeniorBoard } from '../../interviews/senior-board-lock'
 import type { SqlExecutor } from '../scheduling/host-state'
 
 /**
- * Module-level, the same shape `sourcing-notice.ts` uses: these are free functions called inside
- * somebody else's transaction, not an injectable service.
+ * Module-level: these are free functions called inside somebody else's transaction, not an
+ * injectable service.
  *
  * Both helpers can legitimately write NOTHING, and a silent no-op here means the senior-facing
  * half of a submission did not happen — the feature's entire purpose — with nothing anywhere
  * recording it (code review round 1, CR-L-2). Ids only in these lines: they go to the shared log,
  * so no name, employer or URL.
  */
-// Stryker disable next-line StringLiteral: the logger context is a cosmetic label in log output only; no behaviour depends on it, so there is nothing to assert (same reasoning as `sourcing-notice.ts`)
+// Stryker disable next-line StringLiteral: the logger context is a cosmetic label in log output only; no behaviour depends on it, so there is nothing to assert
 const logger = new Logger('SeniorInterviewCard')
 
 /**

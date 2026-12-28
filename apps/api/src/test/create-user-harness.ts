@@ -30,12 +30,12 @@ export interface HarnessOpts {
   personalInsertError?: unknown
   personalRows?: Array<{ id: string }>
   teamInsertRows?: Array<{ id: string }>
+  /** the HR's membership of the drop team to join: before the transaction and under its lock */
   isMember?: boolean
   /** id -> users.role for the team-staff role probe (`users.id IN (...)`) */
   staffRoles?: Record<string, string>
   /** ids in `staffRoles` that are archived: returned by the probe ONLY if its WHERE lacks `archived_at IS NULL` */
   archivedStaffIds?: string[]
-  txReturnsEmpty?: boolean
 }
 
 export const CREATED = {
@@ -91,8 +91,10 @@ export function makeHarness(opts: HarnessOpts = {}) {
     }
   }
 
-  // The transaction reads nothing but the locked rows of the enrolled HRs (#1690, SR-L-3).
+  // The transaction reads the locked rows of the enrolled HRs (#1690, SR-L-3) and of the drop team
+  // to join, and an HR's membership of it.
   const joinLock = makeJoinLock()
+  if (opts.isMember) joinLock.activeTeams = [{ id: 'tm-1' }]
   const tx = {
     insert: vi.fn(makeInsert('tx')),
     select: () => {
@@ -143,7 +145,7 @@ export function makeHarness(opts: HarnessOpts = {}) {
       log.push({ op: 'tx-begin' })
       const out = await fn(tx)
       log.push({ op: 'tx-end' })
-      return opts.txReturnsEmpty ? [] : out
+      return out
     }),
   }
 
@@ -195,6 +197,7 @@ export const baseInput = (over: Partial<CreateUserInput> = {}): CreateUserInput 
   role: 'JUNIOR',
   actorRole: 'ADMIN',
   actorId: 'admin-1',
+  impersonatorId: undefined,
   // A SENIOR needs >= 1 technical role (SENIOR_MIN_ROLES): tests about other rules get valid roles.
   ...(over.role === 'SENIOR' && { technicalRoles: SENIOR_TECHNICAL_ROLES }),
   // Every JUNIOR / HR has a monthly salary (MONTHLY_SALARY_REQUIRED); tests about other rules get one.

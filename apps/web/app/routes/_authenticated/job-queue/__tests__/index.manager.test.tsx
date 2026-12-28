@@ -82,7 +82,6 @@ const QUEUE: JobQueueListResponseDto = {
   nextCursor: null,
   counts: { NEW: 1, SUBMITTED: 0, HIDDEN: 0 },
   generation: { ruleVersion: 'v1', evaluatedAt: '2026-11-01T00:00:00.000Z', capped: false },
-  sourcingNotice: null,
 }
 
 const urls: string[] = []

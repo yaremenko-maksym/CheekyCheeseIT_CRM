@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDocumentDownloadUrl } from './use-documents'
+import { useRetryWhenOnline } from './use-retry-when-online'
 
 export interface UseDocumentBlobResult {
   /** ObjectURL готов для <iframe src> и <a href download>. */
@@ -51,6 +52,7 @@ export function useDocumentBlob(
   })
 
   const presignedUrl = urlQuery.data?.url ?? null
+  const attempt = useRetryWhenOnline(failedId !== null)
 
   const revokeCurrent = useCallback(() => {
     revokeRef.current?.()
@@ -117,7 +119,7 @@ export function useDocumentBlob(
       return
     }
     void fetchBlob(presignedUrl, docId)
-  }, [open, presignedUrl, docId, fetchBlob])
+  }, [open, presignedUrl, docId, fetchBlob, attempt])
 
   // Сброс при смене документа или закрытии
   useEffect(() => {
@@ -150,7 +152,11 @@ export function useDocumentBlob(
     blobUrl: loaded !== null && loaded.id === docId ? loaded.url : null,
     isLoading: isLoading || (open && Boolean(docId) && urlQuery.isLoading),
     // Not `isError`: a link that fails when it is asked for again leaves the loaded file on the screen.
-    hasError: urlQuery.isLoadingError || (failedId !== null && failedId === docId),
+    // Without a network the first request for the link only waits: say so, the preview is not empty.
+    hasError:
+      urlQuery.isLoadingError ||
+      (urlQuery.isPending && urlQuery.isPaused) ||
+      (failedId !== null && failedId === docId),
     filename: originalName,
   }
 }
