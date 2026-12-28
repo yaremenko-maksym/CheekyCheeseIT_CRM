@@ -113,6 +113,13 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('the role badge, a block, does not stand inside a paragraph (QA-LOW-7)', async () => {
+    renderDialog()
+    const due = await screen.findByTestId('salary-gap-row-u-due')
+    expect(within(due).getByText('Джуніор')).toBeInTheDocument()
+    expect(within(due).queryByText('Джуніор', { selector: 'p *' })).not.toBeInTheDocument()
+  })
+
   it('everyone can be accrued: no hint about a missing salary', async () => {
     getSalaryMonthGap.mockResolvedValue(report(DUE))
     renderDialog()

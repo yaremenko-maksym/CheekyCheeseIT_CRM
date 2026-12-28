@@ -180,10 +180,10 @@ function MonthGap({ month }: { month: string }) {
               data-testid={`salary-gap-row-${r.userId}`}
             >
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium [overflow-wrap:anywhere]">{r.displayName}</span>
                   <Badge variant="outline">{i18n._(ROLE_LABEL_MESSAGES[r.role])}</Badge>
-                </p>
+                </div>
                 {r.projectName && (
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {r.projectName}

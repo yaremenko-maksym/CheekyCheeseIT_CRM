@@ -265,7 +265,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
             </Button>
             <Button
               type="submit"
-              disabled={isUnchanged || save.isPending}
+              disabled={!users.data || isUnchanged || save.isPending}
               className="max-lg:min-h-11"
               data-testid="manager-attribution-save"
             >
