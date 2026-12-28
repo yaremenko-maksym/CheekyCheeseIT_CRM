@@ -112,9 +112,9 @@ export const DEFAULT_ABANDONED_HOLD_MS = PORT_HTTP_TIMEOUT_MS * MAX_REQUESTS_PER
 /** Node clamps a larger timer delay to 1 ms. */
 export const MAX_TIMER_MS = 2 ** 31 - 1
 
-function timerMs(name: string, value: number): number {
+function timerMs(value: number): number {
   if (!Number.isInteger(value) || value <= 0 || value > MAX_TIMER_MS) {
-    throw new Error(`${name} must be an integer in 1..${MAX_TIMER_MS}, got ${String(value)}`)
+    throw new Error(`timeoutMs must be an integer in 1..${MAX_TIMER_MS}, got ${String(value)}`)
   }
   return value
 }
@@ -123,8 +123,6 @@ export interface ModelStructurerOptions {
   readonly port: ExtractionPort
   readonly budget: ModelBudgetPort
   readonly timeoutMs?: number
-  /** After a timeout or an abort, the route stays busy until the call settles or this elapses. */
-  readonly abandonedHoldMs?: number
   /**
    * The route's input ceiling (`routerInputCeilingChars`): the page is cut so the user message fits
    * it, for hosted routes too, so evidence is one text per record (ADR 2.1). Unset: the port's cap.
@@ -140,7 +138,6 @@ export interface ModelStructurerOptions {
  */
 export class ModelStructurer implements HtmlStructurer {
   private readonly timeoutMs: number
-  private readonly abandonedHoldMs: number
   private queue: Promise<unknown> = Promise.resolve()
   /** The last abandoned call's hold; already resolved when nothing was abandoned. */
   private held: Promise<void> = Promise.resolve()
@@ -148,11 +145,7 @@ export class ModelStructurer implements HtmlStructurer {
   private limitsExhausted = false
 
   constructor(private readonly options: ModelStructurerOptions) {
-    this.timeoutMs = timerMs('timeoutMs', options.timeoutMs ?? DEFAULT_STRUCTURER_TIMEOUT_MS)
-    this.abandonedHoldMs = timerMs(
-      'abandonedHoldMs',
-      options.abandonedHoldMs ?? DEFAULT_ABANDONED_HOLD_MS,
-    )
+    this.timeoutMs = timerMs(options.timeoutMs ?? DEFAULT_STRUCTURER_TIMEOUT_MS)
     const ceiling = options.inputCeilingChars
     if (ceiling !== undefined && (!Number.isFinite(ceiling) || ceiling <= 0)) {
       throw new Error(`inputCeilingChars must be a positive finite number, got ${String(ceiling)}`)
@@ -256,7 +249,7 @@ export class ModelStructurer implements HtmlStructurer {
     let sent = true
     let usage: ModelUsage | undefined
     // Measured from the call's start: the timeout path must not shorten it.
-    const hold = holdUntilSettled(call, this.abandonedHoldMs)
+    const hold = holdUntilSettled(call, DEFAULT_ABANDONED_HOLD_MS)
     try {
       const settled = await settle(call, this.timeoutMs, signal)
       if ('stopped' in settled) {

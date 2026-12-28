@@ -5,8 +5,6 @@ import type { FetchLike } from '../http/bounded-request'
 import {
   createExtractionWorkerAdapter,
   createExtractionWorkerTransport,
-  PREFLIGHT_TIMEOUT_MS,
-  type ExtractionWorkerReply,
   type ExtractionWorkerRoute,
 } from './extraction-worker'
 
@@ -39,18 +37,15 @@ const reply = (result: unknown, extra: object = {}) => ({
   }),
 })
 
-function setup(fetchImpl: FetchLike, extra: { priority?: 'background' } = {}) {
-  const replies: ExtractionWorkerReply[] = []
+function setup(fetchImpl: FetchLike) {
   const port = createExtractionWorkerAdapter({
     baseUrl: 'http://crm-extraction-worker:3100',
     secret: SECRET,
     tableVersion: 'tv-1',
     timeoutMs: 1000,
-    onReply: (r) => replies.push(r),
     fetchImpl,
-    ...extra,
   })
-  return { port, replies }
+  return { port }
 }
 
 const request = (extra: Partial<ExtractionRequest<{ title: string }>> = {}) => ({
@@ -65,7 +60,7 @@ describe('extraction-worker adapter — what crosses', () => {
     const f = fakeFetch(async () =>
       reply({ ok: true, data: { title: 't' }, usage: { totalTokens: 3 } }),
     )
-    const { port, replies } = setup(f)
+    const { port } = setup(f)
     const r = await port.extract(request())
     expect(r).toEqual({ ok: true, data: { title: 't' }, usage: { totalTokens: 3 } })
     expect(f.sent).toHaveLength(1)
@@ -77,20 +72,9 @@ describe('extraction-worker adapter — what crosses', () => {
       'content-type': 'application/json',
     })
     expect(JSON.parse(sent.init?.body ?? '')).toEqual({ input: 'page text', tableVersion: 'tv-1' })
-    expect(replies).toEqual([{ events: [{ type: 'CALL', code: 'OK' }], health: HEALTH }])
   })
 
-  it('a background adapter marks every /extract body background', async () => {
-    const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
-    await setup(f, { priority: 'background' }).port.extract(request())
-    expect(JSON.parse(f.sent[0]?.init?.body ?? '')).toEqual({
-      input: 'page text',
-      tableVersion: 'tv-1',
-      priority: 'background',
-    })
-  })
-
-  it('a background request is marked background on an interactive adapter', async () => {
+  it('a background request is marked background', async () => {
     const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
     await setup(f).port.extract(request({ priority: 'background' }))
     expect(JSON.parse(f.sent[0]?.init?.body ?? '')).toMatchObject({ priority: 'background' })
@@ -118,32 +102,24 @@ describe('extraction-worker adapter — what crosses', () => {
   )
 
   it('RATE_LIMITED, which §5.4 has no row for, is PROVIDER_ERROR', async () => {
-    const { port, replies } = setup(
-      fakeFetch(async () => reply({ ok: false, code: 'RATE_LIMITED' })),
-    )
+    const { port } = setup(fakeFetch(async () => reply({ ok: false, code: 'RATE_LIMITED' })))
     expect(await port.extract(request())).toEqual({ ok: false, code: 'PROVIDER_ERROR' })
-    expect(replies).toHaveLength(1)
   })
 
   it.each([
     ['fails the caller schema', { title: 1 }],
     ['has a foreign key', { title: 't', x: 1 }],
-  ])(
-    'data that %s is PROVIDER_ERROR, its events and health still recorded',
-    async (_name, data) => {
-      const { port, replies } = setup(fakeFetch(async () => reply({ ok: true, data })))
-      expect(await port.extract(request())).toEqual({ ok: false, code: 'PROVIDER_ERROR' })
-      expect(replies).toEqual([{ events: [{ type: 'CALL', code: 'OK' }], health: HEALTH }])
-    },
-  )
+  ])('data that %s is PROVIDER_ERROR', async (_name, data) => {
+    const { port } = setup(fakeFetch(async () => reply({ ok: true, data })))
+    expect(await port.extract(request())).toEqual({ ok: false, code: 'PROVIDER_ERROR' })
+  })
 
-  it('raised health flags reach the caller', async () => {
+  it('an answer with raised health flags is still an answer', async () => {
     const health = { modelListStale: true, failedJobs: ['daily', 'chain'] }
-    const { port, replies } = setup(
-      fakeFetch(async () => reply({ ok: false, code: 'TIMEOUT' }, { health })),
+    const { port } = setup(
+      fakeFetch(async () => reply({ ok: true, data: { title: 't' } }, { health })),
     )
-    await port.extract(request())
-    expect(replies[0]?.health).toEqual(health)
+    expect(await port.extract(request())).toEqual({ ok: true, data: { title: 't' } })
   })
 })
 
@@ -209,9 +185,8 @@ describe('extraction-worker adapter — every refused, failed or malformed reply
     ],
     ['a foreign top-level key', reply({ ok: false, code: 'TIMEOUT' }, { echo: 'x' })],
   ])('%s', async (_name, response) => {
-    const { port, replies } = setup(fakeFetch(async () => response))
+    const { port } = setup(fakeFetch(async () => response))
     expect(await port.extract(request())).toEqual(PROVIDER_ERROR)
-    expect(replies).toHaveLength(0)
   })
 
   it('a transport failure', async () => {
@@ -241,20 +216,6 @@ describe('extraction-worker adapter — every refused, failed or malformed reply
     }
   })
 
-  it('a callback that throws does not turn an answer into a throw', async () => {
-    const port = createExtractionWorkerAdapter({
-      baseUrl: 'http://crm-extraction-worker:3100',
-      secret: SECRET,
-      tableVersion: 'tv-1',
-      timeoutMs: 1000,
-      onReply: () => {
-        throw new Error('sink down')
-      },
-      fetchImpl: fakeFetch(async () => reply({ ok: true, data: { title: 't' } })),
-    })
-    expect(await port.extract(request())).toEqual({ ok: true, data: { title: 't' } })
-  })
-
   it('a base URL outside the allow-policy sends nothing', async () => {
     const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
     const port = createExtractionWorkerAdapter({
@@ -262,7 +223,6 @@ describe('extraction-worker adapter — every refused, failed or malformed reply
       secret: SECRET,
       tableVersion: 'tv-1',
       timeoutMs: 1000,
-      onReply: () => undefined,
       fetchImpl: f,
     })
     expect(await port.extract(request())).toEqual(PROVIDER_ERROR)
@@ -298,124 +258,6 @@ describe('extraction-worker adapter — the abort signal closes the connection',
   })
 })
 
-describe('extraction-worker adapter — readiness preflight (ADR §5.3, H.3)', () => {
-  const answer = (readiness: unknown, extra: object = {}) => ({
-    status: 200,
-    text: JSON.stringify({ readiness, events: [], health: HEALTH, ...extra }),
-  })
-
-  it('posts no body to /preflight with the same auth, and reports the readiness', async () => {
-    const f = fakeFetch(async () => answer('READY'))
-    const { port } = setup(f)
-    expect(await port.preflight()).toEqual({ readiness: 'READY' })
-    expect(f.sent).toHaveLength(1)
-    const sent = f.sent[0]!
-    expect(sent.url).toBe('http://crm-extraction-worker:3100/preflight')
-    expect(sent.init?.method).toBe('POST')
-    expect(sent.init?.headers).toEqual({
-      authorization: `Bearer ${SECRET}`,
-      'content-type': 'application/json',
-    })
-    expect(sent.init?.body).toBeUndefined()
-  })
-
-  it.each(['READY', 'LIMITS_EXHAUSTED', 'NO_ROUTE'])('passes %s through', async (readiness) => {
-    const { port } = setup(fakeFetch(async () => answer(readiness)))
-    expect(await port.preflight()).toEqual({ readiness })
-  })
-
-  it('hands its events and health to onReply, whatever the readiness', async () => {
-    const health = { modelListStale: true, failedJobs: ['chain'] }
-    const f = fakeFetch(async () => answer('LIMITS_EXHAUSTED', { health }))
-    const { port, replies } = setup(f)
-    expect(await port.preflight()).toEqual({ readiness: 'LIMITS_EXHAUSTED' })
-    expect(replies).toEqual([{ events: [], health }])
-  })
-
-  it.each([401, 403, 429, 500])('a %i is unreachable and carries its status', async (status) => {
-    const { port } = setup(fakeFetch(async () => ({ status, text: 'a body that stays out' })))
-    expect(await port.preflight()).toEqual({ readiness: 'UNREACHABLE', status })
-  })
-
-  it.each([
-    [
-      'a worker error',
-      { status: 500, text: JSON.stringify({ readiness: 'READY', events: [], health: HEALTH }) },
-    ],
-    ['a non-JSON body', { status: 200, text: 'not json' }],
-    ['an extract-shaped reply', reply({ ok: true, data: {} })],
-    // Version skew (H.3): an H1 worker answers `{ ok }`, which this schema refuses.
-    [
-      'an H1 worker reply { ok: true }',
-      { status: 200, text: JSON.stringify({ ok: true, events: [], health: HEALTH }) },
-    ],
-    [
-      'an H1 worker reply { ok: false }',
-      { status: 200, text: JSON.stringify({ ok: false, events: [], health: HEALTH }) },
-    ],
-    ['both keys', answer('READY', { ok: true })],
-    ['an unknown readiness', answer('ALMOST')],
-    ['a lower-case readiness', answer('ready')],
-    ['a foreign field', answer('READY', { text: 'page' })],
-    ['too many events', answer('READY', { events: Array(101).fill({ type: 'X' }) })],
-  ])('%s is unreachable and records nothing', async (_name, res) => {
-    const { port, replies } = setup(fakeFetch(async () => res))
-    expect(await port.preflight()).toEqual({ readiness: 'UNREACHABLE', status: res.status })
-    expect(replies).toEqual([])
-  })
-
-  it('a transport failure has no status, is unreachable and never throws', async () => {
-    const { port } = setup(
-      fakeFetch(async () => {
-        throw new Error('ECONNREFUSED')
-      }),
-    )
-    await expect(port.preflight()).resolves.toStrictEqual({ readiness: 'UNREACHABLE' })
-  })
-
-  it('a throwing onReply does not change the answer', async () => {
-    const port = createExtractionWorkerAdapter({
-      baseUrl: 'http://crm-extraction-worker:3100',
-      secret: SECRET,
-      tableVersion: 'tv-1',
-      timeoutMs: 1000,
-      onReply: () => {
-        throw new Error('sink')
-      },
-      fetchImpl: fakeFetch(async () => answer('READY')),
-    })
-    await expect(port.preflight()).resolves.toEqual({ readiness: 'READY' })
-  })
-
-  it('runs on its own bounded timeout of ten seconds, not the extract one', async () => {
-    vi.useFakeTimers()
-    try {
-      const f = fakeFetch(
-        (s) =>
-          new Promise((_resolve, reject) => {
-            s.init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
-          }),
-      )
-      const port = createExtractionWorkerAdapter({
-        baseUrl: 'http://crm-extraction-worker:3100',
-        secret: SECRET,
-        tableVersion: 'tv-1',
-        timeoutMs: 3_600_000,
-        onReply: () => undefined,
-        fetchImpl: f,
-      })
-      const answered = port.preflight()
-      await vi.advanceTimersByTimeAsync(9_999)
-      expect(f.sent[0]?.init?.signal?.aborted).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      await expect(answered).resolves.toStrictEqual({ readiness: 'UNREACHABLE' })
-      expect(PREFLIGHT_TIMEOUT_MS).toBe(10_000)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-})
-
 describe('version skew between an H1 and an H2 side fails closed (H.3)', () => {
   // The H1 envelopes as they shipped (5.4c-H1, PR #1381), pinned here: an H1 API parses with these.
   const H1_REPORT = {
@@ -424,7 +266,6 @@ describe('version skew between an H1 and an H2 side fails closed (H.3)', () => {
       .object({ modelListStale: z.boolean(), failedJobs: z.array(z.enum(['daily', 'chain'])) })
       .strict(),
   }
-  const H1_PREFLIGHT = z.object({ ...H1_REPORT, ok: z.boolean() }).strict()
   const H1_CODES = ['NOT_CONFIGURED', 'PROVIDER_ERROR', 'INVALID_OUTPUT', 'RATE_LIMITED', 'TIMEOUT']
   const H1_EXTRACT = z
     .object({
@@ -436,21 +277,9 @@ describe('version skew between an H1 and an H2 side fails closed (H.3)', () => {
     })
     .strict()
 
-  it('an H1 API refuses an H2 readiness reply: its preflight is not reached (MODEL_UNREACHABLE)', () => {
-    for (const readiness of ['READY', 'LIMITS_EXHAUSTED', 'NO_ROUTE']) {
-      expect(H1_PREFLIGHT.safeParse({ readiness, events: [], health: HEALTH }).success).toBe(false)
-    }
-  })
-
   it('an H1 API refuses an H2 LIMITS_EXHAUSTED extract reply instead of misreading it', () => {
     const h2 = { result: { ok: false, code: 'LIMITS_EXHAUSTED' }, events: [], health: HEALTH }
     expect(H1_EXTRACT.safeParse(h2).success).toBe(false)
-  })
-
-  it('an H2 API refuses an H1 preflight reply: unreachable', async () => {
-    const h1 = { status: 200, text: JSON.stringify({ ok: true, events: [], health: HEALTH }) }
-    const { port } = setup(fakeFetch(async () => h1))
-    expect(await port.preflight()).toEqual({ readiness: 'UNREACHABLE', status: 200 })
   })
 })
 

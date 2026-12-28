@@ -20,12 +20,15 @@ import { ModelStructurer } from './model-structurer'
 import { EXTRACTION_SYSTEM_PROMPT } from './prompt-envelope'
 
 /**
- * The collection side never sees the worker's router config, so it takes the package maxima: no
- * configured router call outlasts this (ADR §5.5 item 2).
+ * The API never sees the worker's router config, so it takes the package maximum: no configured
+ * router call outlasts this (ADR §5.5 item 2).
  */
 const CALL_CEILING_MS = routerCallCeilingMs({ hostedBudgetMs: MAX_HOSTED_BUDGET_MS })
 const MARGIN_MS = 10_000
-/** The ceiling plus two margins: the caller's own timeout ends a call before the transport does. */
+/**
+ * The ceiling plus two margins, for the callers without a timeout of their own (`callWorker`): this
+ * transport timeout is what ends such a call. A manual parse and a block pick bring a shorter one.
+ */
 export const WORKER_ADAPTER_TIMEOUT_MS = CALL_CEILING_MS + 2 * MARGIN_MS
 
 const positiveInt = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive())
@@ -37,7 +40,7 @@ const workerEnvSchema = z.object({
       const url = new URL(u)
       return url.username === '' && url.password === ''
     })
-    // The adapter appends `/extract` and `/preflight` to it.
+    // The transport appends the route to it, and every route starts with a slash.
     .transform((u) => u.replace(/\/+$/, '')),
   EXTRACTION_WORKER_SECRET: z.string().refine(isUsableWorkerSecret),
 })
@@ -95,10 +98,10 @@ export function readExtractionWorkerEnv(
 }
 
 /**
- * External vacancy intake (spec §D): a fresh structurer per manual parse, over the same worker
- * adapter the collection side uses. Each one has its own one-call budget, never a cycle's, and the
- * caller's short timeout; the transport outlives it by a margin, as above. There is no preflight
- * and no health record: a manual parse stores nothing, so the reply's events are dropped.
+ * External vacancy intake (spec §D): a fresh structurer per manual parse, over the worker's
+ * `/extract`. Each one has its own one-call budget and the caller's short timeout; the transport
+ * outlives that timeout by one margin. A manual parse stores nothing, so there is no preflight and
+ * the reply's events and health are not read.
  * `undefined` when the worker env is unset or invalid (the caller answers its outage). The input
  * window is optional here: unset, the text is cut by the caller's own cap only.
  */
@@ -115,8 +118,6 @@ export function buildManualStructurer(
     secret: worker.secret,
     tableVersion: EXTRACTION_TABLE_VERSION,
     timeoutMs: opts.timeoutMs + MARGIN_MS,
-    // Stryker disable next-line BlockStatement: equivalent — the sink is a no-op on purpose
-    onReply: () => {},
     ...(opts.fetchImpl && { fetchImpl: opts.fetchImpl }),
   })
   return () =>

@@ -43,8 +43,6 @@ export const JOB_SOURCING_ERROR_CODES = [
   // Backlog 426, 422: the opportunity is not a triage item (a live LEAD match, or EXCLUDED at its
   // current revision), so the ADMIN grant is refused.
   'JOB_QUEUE_TRIAGE_NOT_ELIGIBLE',
-  // ADR 2026-11-03 §H.8, 503: the ADMIN manual run collected nothing and its model stage stopped on
-  // the AI limits. Static: no provider, count or reset time.
   // 503: a manual run collected nothing because no source completed (an error or a deliberate stop); the causes go to the log.
   'JOB_SOURCING_COLLECTION_FAILED',
   // External vacancy intake PR 2, 503: `POST /job-queue/manual/parse` could not reach the model, or

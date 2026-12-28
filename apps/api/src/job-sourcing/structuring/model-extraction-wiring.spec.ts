@@ -56,17 +56,24 @@ it('the transport outlives the 120 s hosted maximum of the router by two margins
 })
 
 describe('readExtractionWorkerEnv', () => {
-  it('reads the address and the secret, the trailing slash cut', () => {
+  it.each(['', '/', '///'])('reads the address and the secret, trailing "%s" cut', (slashes) => {
     expect(
       readExtractionWorkerEnv({
-        EXTRACTION_WORKER_URL: `${URL_}/`,
+        EXTRACTION_WORKER_URL: `${URL_}${slashes}`,
         EXTRACTION_WORKER_SECRET: SECRET,
       }),
     ).toEqual({ kind: 'ok', url: URL_, secret: SECRET })
   })
 
-  it('neither key is unset, one bad key is invalid by name', () => {
-    expect(readExtractionWorkerEnv({ EXTRACTION_WORKER_URL: '' })).toEqual({ kind: 'unset' })
+  it.each([
+    ['both empty', { EXTRACTION_WORKER_URL: '', EXTRACTION_WORKER_SECRET: '' }],
+    ['the URL empty, the secret unset', { EXTRACTION_WORKER_URL: '' }],
+    ['the secret empty, the URL unset', { EXTRACTION_WORKER_SECRET: '' }],
+  ])('%s: no worker', (_name, env) => {
+    expect(readExtractionWorkerEnv(env)).toEqual({ kind: 'unset' })
+  })
+
+  it('one missing key is invalid by name', () => {
     expect(readExtractionWorkerEnv({ EXTRACTION_WORKER_URL: URL_ })).toEqual({
       kind: 'invalid',
       keys: ['EXTRACTION_WORKER_SECRET'],

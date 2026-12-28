@@ -36,7 +36,10 @@ export const extractBodySchema = z
   .object({
     input: z.string().min(1).max(MAX_WORKER_INPUT_CHARS),
     tableVersion: z.string().min(1).max(64),
-    /** `background`: a cron call, kept out of the interactive reserve; absent = interactive. */
+    /**
+     * `background`: kept out of the interactive reserve; absent = interactive. The schema is strict,
+     * so without this field a call from an API that still sends it would be refused.
+     */
     priority: z.literal('background').optional(),
   })
   .strict()

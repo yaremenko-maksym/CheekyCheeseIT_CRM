@@ -55,7 +55,7 @@ export type ExtractionWorkerOptions = {
   }
 }
 
-/** No configured router call outlasts this: the package maximum, as on the collection side. */
+/** No configured router call outlasts this: the package maximum, as in the API. */
 const CALL_CEILING_MS = routerCallCeilingMs({ hostedBudgetMs: MAX_HOSTED_BUDGET_MS })
 const MARGIN_MS = 10_000
 /** How long a client may take to send its whole request. */
