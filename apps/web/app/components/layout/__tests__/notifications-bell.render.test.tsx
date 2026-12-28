@@ -14,6 +14,7 @@
 import type { ReactNode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { Notification } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -78,11 +79,21 @@ function makeNotification(over: Partial<Notification>): Notification {
   } as Notification
 }
 
+const queryClient = new QueryClient()
+
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <I18nTestProvider>{children}</I18nTestProvider>
+    </QueryClientProvider>
+  )
+}
+
 async function openBell() {
   render(
-    <I18nTestProvider>
+    <Providers>
       <NotificationsBell />
-    </I18nTestProvider>,
+    </Providers>,
   )
   await userEvent.click(screen.getByTestId('notifications-bell-trigger'))
 }
@@ -424,6 +435,16 @@ describe('непрочитанное отличается от прочитан�
     expect(deleteBtn).toHaveAttribute('aria-label', 'Видалити сповіщення')
     expect(deleteBtn).toHaveAttribute('title', 'Видалити сповіщення')
   })
+
+  it('the delete button is always visible and 44 px on a small screen and on any touch screen', async () => {
+    items = [makeNotification({})]
+    await openBell()
+
+    const deleteBtn = screen.getByTestId(`notification-item-${UUID}-delete`)
+    for (const screenKind of ['max-lg', 'pointer-coarse'])
+      for (const rule of ['opacity-100', 'h-11', 'w-11'])
+        expect(deleteBtn).toHaveClass(`${screenKind}:${rule}`)
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -433,9 +454,9 @@ describe('непрочитанное отличается от прочитан�
 describe('колокольчик-триггер', () => {
   it('называет своё действие в aria-label', () => {
     render(
-      <I18nTestProvider>
+      <Providers>
         <NotificationsBell />
-      </I18nTestProvider>,
+      </Providers>,
     )
     expect(screen.getByTestId('notifications-bell-trigger')).toHaveAttribute(
       'aria-label',
@@ -655,9 +676,9 @@ describe('the bell from the keyboard', () => {
 
   function bell() {
     return (
-      <I18nTestProvider>
+      <Providers>
         <NotificationsBell />
-      </I18nTestProvider>
+      </Providers>
     )
   }
 

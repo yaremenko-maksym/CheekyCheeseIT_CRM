@@ -16,6 +16,7 @@
  * notifications.
  */
 import { useState } from 'react'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ArrowRight, Bell, CheckCheck, Inbox, Trash2 } from 'lucide-react'
@@ -74,8 +75,14 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const list = useNotificationsList({ limit: 10, enabled })
-  const { data, isLoading, isFetching, refetch } = list
-  const loadFailed = useLoadError(list) !== null && data === undefined
+  const { data, isFetching, refetch } = list
+  const loadError = useLoadError(list)
+  // Nothing loaded and nothing on the way: also a load that waits for the network, and a bell that is off.
+  const notLoaded = data === undefined && (loadError !== null || !isFetching)
+  // The shell shows a bell that is off only after the onboarding status failed, so the retry asks for that.
+  const queryClient = useQueryClient()
+  const gate = { queryKey: ['onboarding-status'] }
+  const gateFetching = useIsFetching(gate) > 0
   const markRead = useMarkNotificationRead()
   const markAllRead = useMarkAllNotificationsRead()
   const deleteNotification = useDeleteNotification()
@@ -158,20 +165,20 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
           </Button>
         </header>
 
-        {isLoading && !loadFailed ? (
-          <div className="space-y-2 p-3">
-            <Skeleton className="h-12 rounded-md" />
-            <Skeleton className="h-12 rounded-md" />
-            <Skeleton className="h-12 rounded-md" />
-          </div>
-        ) : loadFailed ? (
+        {notLoaded ? (
           <div className="p-3">
             <CashPartiesLoadError
               testId="notifications-load-error"
               message={<Trans>Не вдалося завантажити сповіщення</Trans>}
-              onRetry={() => void refetch()}
-              retrying={isFetching}
+              onRetry={() => void (enabled ? refetch() : queryClient.refetchQueries(gate))}
+              retrying={enabled ? isFetching : gateFetching}
             />
+          </div>
+        ) : data === undefined ? (
+          <div className="space-y-2 p-3">
+            <Skeleton className="h-12 rounded-md" />
+            <Skeleton className="h-12 rounded-md" />
+            <Skeleton className="h-12 rounded-md" />
           </div>
         ) : items.length === 0 ? (
           <div
@@ -321,8 +328,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                       disabled={deleteNotification.isPending}
                       aria-label={t`Видалити сповіщення`}
                       title={t`Видалити сповіщення`}
-                      // A touch screen has no hover: there the button is always visible and 44 px.
-                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer max-lg:mr-0 max-lg:mt-1 max-lg:h-11 max-lg:w-11 max-lg:opacity-100 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+                      // A small or touch screen: always visible and 44 px. A finger has no hover to reveal it.
+                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer max-lg:mr-0 max-lg:mt-1 max-lg:h-11 max-lg:w-11 max-lg:opacity-100 pointer-coarse:mr-0 pointer-coarse:mt-1 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
                       data-testid={`notification-item-${n.id}-delete`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
