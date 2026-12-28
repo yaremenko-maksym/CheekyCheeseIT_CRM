@@ -13,6 +13,7 @@ import {
   keepFieldFocus,
   scrollToReceiptError,
 } from '@/lib/focus-first-invalid'
+import { useLoadError } from '@/hooks/use-load-error'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,7 @@ import {
   MANAGER_FIRST_WRITABLE_MONTH,
   getRate,
   needsConversion,
+  projectPool,
   type Currency,
   type DialogTxType,
   type ExchangeRate,
@@ -114,7 +116,7 @@ export function CreateTransactionDialog({
           : []
 
   const [type, setType] = useState<DialogTxType>(availableTypes[0] ?? 'SENIOR_INCOME')
-  const [projectId, setProjectId] = useState('')
+  const [chosenProjectId, setProjectId] = useState<string>()
   const [receiverId, setReceiverId] = useState('')
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USD')
@@ -124,6 +126,7 @@ export function CreateTransactionDialog({
   const managerParties = useManagerPartyOptions(open && isManager)
   // Same query key (one request): its error state drives the pickers' load-error alert (MQA-2).
   const cashParties = useCashParties(open && isManager)
+  const managerPartiesLoadFailed = useLoadError(cashParties, open && isManager) !== null
   const retryManagerParties = () => void cashParties.refetch()
 
   const [salaryMonth, setSalaryMonth] = useState(() => defaultSalaryMonthFor(isManager))
@@ -187,11 +190,29 @@ export function CreateTransactionDialog({
     })
   }
 
-  const { data: projects = [] } = useQuery<ProjectOption[]>({
+  const projectsQuery = useQuery<ProjectOption[]>({
     queryKey: ['projects'],
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
     enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
+  // Stryker disable next-line ArrayDeclaration: the list before the answer; a dummy string has no `id`, `status`, `seniorId` or `dropId`, and every reader matches on one of them, so it is never offered
+  const projects = projectsQuery.data ?? []
+  const projectsLoadFailed = useLoadError(projectsQuery, open) !== null && !projectsQuery.data
+  // Archived projects live under the projects page's own key, never under the shared `['projects']`
+  // one: every other reader of that list expects no archived project in it.
+  const archivedQuery = useQuery<ProjectOption[]>({
+    queryKey: ['projects', { archived: 'true' }],
+    queryFn: () => api.get<ProjectOption[]>('/projects?archived=true').then((r) => r.data),
+    enabled: open && isAdmin,
+  })
+  // Stryker disable next-line ArrayDeclaration: the list before the answer; a dummy string has no `status`, so the ACTIVE filter of `adminProjects`, its only reader, drops it
+  const archivedProjects = archivedQuery.data ?? []
+  // The archived projects are missing from the select until a retry works. An earlier answer is
+  // still offered, without an alert, and may be out of date.
+  // `isAdmin` twice: a MANAGER's disabled query still reports the failure of the archived tab, and
+  // the hook keeps an ADMIN's failure after the role is gone.
+  const archivedLoadFailed =
+    useLoadError(archivedQuery, open && isAdmin) !== null && isAdmin && !archivedQuery.data
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -232,29 +253,24 @@ export function CreateTransactionDialog({
   // project silently missing from the list taught nobody why).
   // MANAGER (PR 7b, G5): his `GET /projects` is already his (`manager_id = me`, server-side). The
   // two income routes differ: createAdminIncome (non-USDT) also needs `seniorId === caller`;
-  // declareUsdtProjectIncome (USDT) takes any of his projects. Both refuse a non-ACTIVE project.
-  const adminProjects = isAdmin
-    ? Array.from(
-        new Map(
-          projects
-            .filter(
-              (p) =>
-                // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above. (Inside the arrow so the directive leads a node holding `user?.id`; above `.filter` in the member chain it attached to no such node and the mutant ran.)
-                p.seniorId === user?.id || p.paymentType === 'USDT',
-            )
-            .map((p) => [p.id, p]),
-        ).values(),
-      )
-    : // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it — the ADMIN_INCOME pool renders only for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`.
-      isManager
-      ? projects.filter(
-          (p) =>
-            p.status === 'ACTIVE' &&
-            // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
-            (p.paymentType === 'USDT' || p.seniorId === user?.id),
-        )
-      : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP — computed, never read (see above).
-        []
+  // declareUsdtProjectIncome (USDT) takes any of his projects. Both refuse a non-ACTIVE project,
+  // whoever asks, so an ADMIN too is offered `ACTIVE` ones only (#1994).
+  // #1994: an ADMIN also books on an archived project (archiving keeps `status`); those follow the
+  // others.
+  // `isAdmin` again, not only in `enabled`: a disabled query still returns what the archived tab
+  // of the projects page cached, and a MANAGER opens that tab too.
+  const liveIds = new Set(projects.map((p) => p.id))
+  const adminProjects = (
+    isAdmin
+      ? // One id in both lists (a restore the archived copy missed): the live entry wins.
+        [...projects, ...archivedProjects.filter((a) => !liveIds.has(a.id))]
+      : projects
+  ).filter(
+    (p) =>
+      p.status === 'ACTIVE' &&
+      // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+      (p.paymentType === 'USDT' || p.seniorId === user?.id),
+  )
   // Drop role - phase 2. DROP user can only declare income on drop-projects
   // routed through them. Backend enforces this too — UI mirrors the rule.
   // task-drop-share-override-and-receiver (Surface B, ADR D2): USDT-payment
@@ -264,6 +280,13 @@ export function CreateTransactionDialog({
       projects.filter((p) => p.dropId === user?.id && p.paymentType !== 'USDT')
     : // Stryker disable next-line ArrayDeclaration: reached only by non-DROP roles, for whom `dropProjects` feeds the project Select's DROP_INCOME branch and the drop gate-hint — both gated on `type === 'DROP_INCOME'` / `isDrop`, which a non-DROP role never has. Computed, never read.
       []
+
+  // A chosen project that left the list on a refetch is no choice: the select shows its placeholder
+  // and the validator asks for a project. Kept, it would switch the ADMIN_INCOME route in silence.
+  const projectId =
+    projectPool({ type, adminProjects, dropProjects, myProjects, projects }).find(
+      (p) => p.id === chosenProjectId,
+    )?.id ?? ''
 
   // task-admin-income-unified. The project actually selected in the
   // (now-unified) ADMIN_INCOME flow, and whether it routes through
@@ -331,11 +354,14 @@ export function CreateTransactionDialog({
   // SALARY_ELIGIBLE_ROLES is the single source of truth (packages/shared).
   // Owner 2026-12-20: a MANAGER pays any active JUNIOR or HR. His `/users` holds only his own
   // scope, so his list comes from the API that also decides whom he may pay.
+  const needsSalaryRecipients = open && isManager && type === 'SALARY'
   const salaryRecipients = useQuery({
     queryKey: ['finance-salary-recipients'],
     queryFn: financeApi.getSalaryRecipients,
-    enabled: open && isManager && type === 'SALARY',
+    enabled: needsSalaryRecipients,
   })
+  const salaryRecipientsLoadFailed =
+    useLoadError(salaryRecipients, needsSalaryRecipients) !== null && isManager
   const salaryTargets: UserOption[] = isManager
     ? (salaryRecipients.data ?? [])
     : allUsers.filter((u) => (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role))
@@ -397,7 +423,7 @@ export function CreateTransactionDialog({
   }
 
   function resetForm() {
-    setProjectId('')
+    setProjectId(undefined)
     setReceiverId('')
     setAmount('')
     setCurrency('USD')
@@ -449,7 +475,7 @@ export function CreateTransactionDialog({
 
   function handleSelectType(txType: DialogTxType) {
     setType(txType)
-    setProjectId('')
+    setProjectId(undefined)
     setReceiverId('')
     expense.resetExpenseScope()
     setFieldErrors({})
@@ -536,7 +562,8 @@ export function CreateTransactionDialog({
               managers={managerUsers}
               isManager={isManager}
               managerParties={managerParties}
-              managerPartiesLoadFailed={isManager && cashParties.isError}
+              managerPartiesLoadFailed={managerPartiesLoadFailed}
+              managerPartiesRetrying={cashParties.isFetching}
               onRetryManagerParties={retryManagerParties}
             />
           )}
@@ -553,6 +580,16 @@ export function CreateTransactionDialog({
             // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders (gated by the authenticated route it lives on) — `?.` is a defensive no-op here, not an observable branch; same reasoning as the identical `user?.id` suppressions on the project pools above.
             userId={user?.id}
             onProjectChange={handleProjectChange}
+            projectsLoaded={projectsQuery.data !== undefined}
+            projectsLoadFailed={projectsLoadFailed}
+            projectsRetrying={projectsQuery.isFetching}
+            onRetryProjects={() => {
+              void projectsQuery.refetch()
+              if (archivedLoadFailed) void archivedQuery.refetch()
+            }}
+            archivedLoadFailed={archivedLoadFailed}
+            archivedRetrying={archivedQuery.isFetching}
+            onRetryArchived={() => void archivedQuery.refetch()}
             expenseScope={expense.expenseScope}
           />
 
@@ -570,7 +607,8 @@ export function CreateTransactionDialog({
               isSelectedProjectUsdt={isSelectedProjectUsdt}
               {...(isManager && {
                 managerParties,
-                managerPartiesLoadFailed: cashParties.isError,
+                managerPartiesLoadFailed,
+                managerPartiesRetrying: cashParties.isFetching,
                 onRetryManagerParties: retryManagerParties,
               })}
             />
@@ -583,7 +621,8 @@ export function CreateTransactionDialog({
               clearFieldError={clearFieldError}
               fieldErrors={fieldErrors}
               salaryTargets={salaryTargets}
-              salaryTargetsLoadFailed={salaryRecipients.isError}
+              salaryTargetsLoadFailed={salaryRecipientsLoadFailed}
+              salaryTargetsRetrying={salaryRecipients.isFetching}
               onRetrySalaryTargets={() => void salaryRecipients.refetch()}
               salaryMonth={salaryMonth}
               setSalaryMonth={setSalaryMonth}

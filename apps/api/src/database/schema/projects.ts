@@ -5,7 +5,6 @@ import { and, eq, isNull, relations } from 'drizzle-orm'
 import {
   index,
   integer,
-  numeric,
   pgTable,
   pgView,
   text,
@@ -45,11 +44,10 @@ export const projects = pgTable('projects', {
   managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
   rate: integer('rate').notNull(),
   currency: currencyEnum().notNull().default('USDT'),
-  // FK to documents (category = LOGO). When set, render priority is:
+  // Id of a document (category = LOGO). When set, render priority is:
   //   logo_document_id (presigned S3) → logo_external_url → placeholder.
-  // ON DELETE SET NULL — hard-delete of LOGO doc reverts to placeholder.
-  // FK declared in migration 0014; column metadata-only here to avoid the
-  // circular reference with `documents`.
+  // No foreign key: `bindLogoDocument` checks the file, and its permanent
+  // delete clears this column (`clearShownFile`) → placeholder.
   logoDocumentId: uuid('logo_document_id'),
   // External logo URL (e.g. `https://company.com/logo.svg`). XOR with
   // `logoDocumentId` — enforced by CHECK constraint in migration 0014.
@@ -222,8 +220,6 @@ export const projectFinanceSettings = pgTable('project_finance_settings', {
   // override); null = use users.dropSharePercent (→ 5). The service writes the
   // canonical value to projects.dropSharePercentOverride.
   dropSharePercentOverride: integer('drop_share_percent_override'),
-  // Nothing reads or writes it: a junior gets only users.monthlySalary (owner decision 2026-12-27).
-  juniorSalaryOverride: numeric('junior_salary_override', { precision: 10, scale: 2 }),
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })

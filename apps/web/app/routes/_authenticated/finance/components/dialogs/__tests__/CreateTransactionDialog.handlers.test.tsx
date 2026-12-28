@@ -14,7 +14,13 @@ vi.mock('@/context/auth', () => ({
 }))
 
 const PROJECTS = [
-  { id: 'proj-fop', name: 'FOP Own Project', seniorId: 'admin-1', paymentType: 'FOP' },
+  {
+    id: 'proj-fop',
+    name: 'FOP Own Project',
+    seniorId: 'admin-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+  },
 ]
 const ALL_USERS = [
   { id: 'admin-1', displayName: 'Admin One', role: 'ADMIN' },
@@ -81,6 +87,16 @@ describe('type switch', () => {
     fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveTextContent(
       'Виберіть проєкт',
+    )
+  })
+})
+
+describe('salary recipient', () => {
+  it('names its select for a screen reader', async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+    expect(screen.getByRole('combobox', { name: 'Співробітник' })).toBe(
+      screen.getByTestId('create-transaction-receiver-trigger'),
     )
   })
 })

@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -102,6 +103,7 @@ function MonthGap({ month }: { month: string }) {
     queryFn: () => financeApi.getSalaryMonthGap(month),
     networkMode: 'always',
   })
+  const gapError = useLoadError(gap)
 
   const mutationKey = ['salary-month-backfill', month]
   const backfill = useOneAtATime(
@@ -125,18 +127,19 @@ function MonthGap({ month }: { month: string }) {
   const running = useIsMutating({ mutationKey }) > 0
 
   // A failed refresh keeps the list that is already loaded.
-  if (gap.isLoadingError) {
+  if (!gap.data && gapError) {
     return (
       <CrmDialogBody className="pb-4 max-lg:[&_button]:min-h-11">
         <CashPartiesLoadError
           testId="salary-gap-error"
-          message={getApiErrorMessage(gap.error, t`Не вдалося завантажити пропущені зарплати`)}
+          message={getApiErrorMessage(gapError, t`Не вдалося завантажити пропущені зарплати`)}
+          retrying={gap.isFetching}
           onRetry={() => void gap.refetch()}
         />
       </CrmDialogBody>
     )
   }
-  if (gap.isPending) {
+  if (!gap.data) {
     return (
       <CrmDialogBody className="space-y-2 pb-4" aria-busy data-testid="salary-gap-loading">
         {Array.from({ length: 3 }).map((_, i) => (
@@ -177,10 +180,10 @@ function MonthGap({ month }: { month: string }) {
               data-testid={`salary-gap-row-${r.userId}`}
             >
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium [overflow-wrap:anywhere]">{r.displayName}</span>
                   <Badge variant="outline">{i18n._(ROLE_LABEL_MESSAGES[r.role])}</Badge>
-                </p>
+                </div>
                 {r.projectName && (
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {r.projectName}
