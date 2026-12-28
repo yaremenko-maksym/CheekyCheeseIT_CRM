@@ -375,18 +375,18 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
 
   describe.each(everyWrite)('%s: the session user is read under the lock', (write) => {
     it.each([
-      ['demoted', ADMIN, ADMIN_ID, `role = 'JUNIOR'`],
-      ['archived', ADMIN, ADMIN_ID, `archived_at = now()`],
-      ['demoted under impersonation', AS_MANAGER, MANAGER_ID, `role = 'JUNIOR'`],
-      ['the ADMIN behind an impersonation demoted', AS_MANAGER, ADMIN_ID, `role = 'JUNIOR'`],
-      ['the ADMIN behind an impersonation archived', AS_MANAGER, ADMIN_ID, `archived_at = now()`],
-    ])('%s meanwhile: refused, nothing written', async (_l, user, changedId, change) => {
+      ['demoted', ADMIN, ADMIN_ID, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['archived', ADMIN, ADMIN_ID, `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
+      ['demoted under impersonation', AS_MANAGER, MANAGER_ID, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['the ADMIN behind an impersonation demoted', AS_MANAGER, ADMIN_ID, `role = 'JUNIOR'`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
+      ['the ADMIN behind an impersonation archived', AS_MANAGER, ADMIN_ID, `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
+    ])('%s meanwhile: refused, nothing written', async (_l, user, changedId, change, refused) => {
       const answer = await answerAfter(
         `UPDATE users SET ${change} WHERE id = $1`,
         [changedId],
         () => writes[write](user),
       )
-      expect(answer).toBe('ForbiddenException')
+      expect(answer).toBe(refused)
       await expectNothingWritten()
     })
   })
