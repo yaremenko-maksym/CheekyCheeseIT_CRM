@@ -8,6 +8,7 @@ export type RowActionKey =
   | 'initiatePayout'
   | 'payPayout'
   | 'confirmPayout'
+  | 'manualConfirm'
   | 'editRejected'
   | 'paySalary'
   | 'addSalaryPart'
@@ -67,6 +68,14 @@ export function getRowActions(
       (isAdmin || (isManager && tx.canConfirmPayout !== false)) &&
       tx.type === 'PAYOUT' &&
       tx.status === 'PENDING_PAYMENT',
+    // What the endpoint accepts: an ADMIN, and a payout request that is not paid yet. The way to it
+    // stands in the detail only (owner decision 2026-12-27).
+    manualConfirm:
+      live &&
+      isAdmin &&
+      tx.type === 'PAYOUT' &&
+      tx.status === 'PENDING_PAYMENT' &&
+      !!tx.payoutRequestId,
     // Only the receiver may correct a rejected income: the API refuses anyone else with 403.
     editRejected:
       live &&

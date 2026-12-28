@@ -4,7 +4,9 @@ import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import {
   kyivToday,
+  oldestUnexplainedDay,
   transactionBusinessDay,
+  type ManualPayoutMethod,
   type PayoutRequestDto,
 } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -12,14 +14,16 @@ import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 import { fmtAmount } from '../constants'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, refreshRows, trackRowWrite } from '../row-writes'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../row-writes'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { refreshAfterFailedPayout, refreshPayoutQueries } from '../utils/refresh-payout'
 import { useFormSession } from './useFormSession'
 
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
  * (task-company-share-cta). ALL state/mutation logic for "step 2" of the
- * payout flow (submit the on-chain txHash) lives here so it can be shared, unchanged, between:
+ * payout flow (submit the on-chain txHash, or an ADMIN manual
+ * confirmation) lives here so it can be shared, unchanged, between:
  *   - `PayoutDetailDialog` — the existing standalone dialog, opened from the
  *     inline «Оплатить» pill on an already-created payout row.
  *   - `CompanySharePayoutModal` — step 2 (embedded, no own <Dialog>), reached
@@ -37,6 +41,9 @@ import { useFormSession } from './useFormSession'
 export const SHOW_DEV_SIMULATE = import.meta.env.DEV
 
 export type SimulateMode = 'success' | 'error' | 'real'
+
+/** Manual-confirm methods the web offers (the whole shared enum: cash or the admin's USDT wallet). */
+export type ManualMethod = ManualPayoutMethod
 
 // On-chain submit state machine (Phase 8 v2 design spec §3.5).
 export type OnChainStatus = 'idle' | 'validating' | 'confirmed' | 'rejected'
@@ -70,8 +77,23 @@ export function usePayoutPaymentForm(
   // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
   const [simulateMode, setSimulateMode] = useState<SimulateMode>('real')
 
+  // Manual confirmation (ADMIN).
+  // Owner decision: manual payouts default to the single ADMIN's personal USDT wallet.
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
+  const [manualMethod, setManualMethod] = useState<ManualMethod>('ADMIN_USDT')
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
+  const [manualNote, setManualNote] = useState('')
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
+  const [manualTxHash, setManualTxHash] = useState('')
+
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
+  // Only the manual confirmation (ADMIN) sends it.
+  const needsBackdateReason = payoutDate < oldestUnexplainedDay(kyivToday())
   const payHash = useCheckedError(txHash, txHashError)
+  const manualHash = useCheckedError(manualTxHash, txHashError)
 
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -99,7 +121,12 @@ export function usePayoutPaymentForm(
     setCopied(false)
     setOnChainStatus('idle')
     setSimulateMode('real')
+    setManualMethod('ADMIN_USDT')
+    setManualNote('')
+    setManualTxHash('')
     setPayoutDate(kyivToday())
+    setBackdateReason('')
+    setBackdateReasonError(null)
   }, [active, payoutId])
 
   useEffect(() => {
@@ -127,14 +154,6 @@ export function usePayoutPaymentForm(
   const refusalOf = (err: unknown, sent: Pick<Attempt<unknown>, 'name' | 'isCurrent'>) =>
     [!sent.isCurrent() && sent.name, getApiErrorMessage(err)].filter(Boolean).join(': ')
 
-  function invalidatePayoutQueries(id: string) {
-    refreshRows(qc)
-    void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-    void qc.invalidateQueries({ queryKey: ['payout-request', id] })
-    void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-    void qc.invalidateQueries({ queryKey: ['notifications'] })
-  }
-
   const payMutation = useOneAtATime(useMutation({
     networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: (sent: Attempt<Parameters<typeof financeApi.payPayoutRequest>[1]>) =>
@@ -145,7 +164,7 @@ export function usePayoutPaymentForm(
       setOnChainStatus('validating')
     },
     onSuccess: (_payout, sent) => {
-      invalidatePayoutQueries(sent.id)
+      refreshPayoutQueries(qc)
       toast.success(t`Оплату підтверджено`, {
         description: sent.isCurrent()
           ? t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`
@@ -159,6 +178,7 @@ export function usePayoutPaymentForm(
     },
     onError: (err, sent) => {
       const current = sent.isCurrent()
+      refreshAfterFailedPayout(err, qc)
       // Unknown outcome: close without a toast; the linked rows carry «Результат невідомий».
       if (isUnknownOutcome(err)) {
         if (!current) return
@@ -166,7 +186,6 @@ export function usePayoutPaymentForm(
         onAutoCloseRef.current?.()
         return
       }
-      refreshRows(qc)
       // The form is closed: the row and the pill say it (`row-failures`), if there is a row.
       if (!current && sent.rows.length) return
       if (current) setOnChainStatus('rejected')
@@ -176,10 +195,40 @@ export function usePayoutPaymentForm(
     },
   }))
 
+  const manualMutation = useOneAtATime(useMutation({
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt<Parameters<typeof financeApi.manualConfirmPayout>[1]>) =>
+      trackRowWrite(sent.rows, () => financeApi.manualConfirmPayout(sent.id, sent.payload), {
+        form: { action: 'confirm', rows: named(sent.rows), isCurrent: sent.isCurrent },
+      }),
+    onSuccess: (_payout, sent) => {
+      refreshPayoutQueries(qc)
+      toast.success(t`Виплату підтверджено вручну`, {
+        description: sent.isCurrent() ? t`Виплату переведено в статус «Оплачено».` : sent.name,
+      })
+      if (sent.isCurrent()) onAutoCloseRef.current?.()
+    },
+    onError: (err, sent) => {
+      const current = sent.isCurrent()
+      refreshAfterFailedPayout(err, qc)
+      // Unknown outcome: close without a toast; the linked rows carry «Результат невідомий».
+      if (isUnknownOutcome(err)) {
+        if (current) onAutoCloseRef.current?.()
+        return
+      }
+      // The form is closed: the row and the pill say it (`row-failures`), if there is a row.
+      if (!current && sent.rows.length) return
+      toast.error(t`Не вдалося підтвердити вручну`, {
+        description: refusalOf(err, sent),
+      })
+    },
+  }))
+
   // The refusal of one payout must not greet the person in the dialog of the next one.
   // Nor may the timer of a confirmed payment close the payout that is shown now.
   const startWrite = useFormSession(active ? payoutId : null, () => {
     payMutation.reset()
+    manualMutation.reset()
     clearTimeout(autoCloseRef.current ?? undefined)
     clearTimeout(copiedTimerRef.current)
   })
@@ -232,6 +281,33 @@ export function usePayoutPaymentForm(
     })
   }
 
+  function submitManual() {
+    if (!payoutId || manualMutation.isPending) return
+    // A cash confirmation sends no hash.
+    const isHashRefused = manualMethod !== 'CASH' && manualHash.check()
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (isHashRefused || lacksReason) {
+      focusRefusedField()
+      return
+    }
+    const note = manualNote.trim()
+    const hash = manualTxHash.trim()
+    manualMutation.mutate({
+      id: payoutId,
+      name: payout && payoutName(payout),
+      rows: linkedRows,
+      payload: {
+        method: manualMethod,
+        ...(note ? { note } : {}),
+        ...(manualMethod !== 'CASH' && hash ? { txHash: hash } : {}),
+        txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
+      },
+      isCurrent: startWrite(),
+    })
+  }
+
   return {
     payoutQuery,
     payout,
@@ -244,14 +320,34 @@ export function usePayoutPaymentForm(
     onChainStatus,
     simulateMode,
     setSimulateMode,
+    manualMethod,
+    setManualMethod,
+    manualNote,
+    setManualNote,
+    manualTxHash,
+    setManualTxHash,
+    manualTxHashError: manualHash.error,
+    checkManualTxHash: manualHash.check,
     payoutDate,
-    setPayoutDate,
+    setPayoutDate: (day: string) => {
+      setPayoutDate(day)
+      setBackdateReasonError(null)
+    },
     payoutMinDate,
+    needsBackdateReason,
+    backdateReason,
+    setBackdateReason: (reason: string) => {
+      setBackdateReason(reason)
+      setBackdateReasonError(null)
+    },
+    backdateReasonError,
     payMutation,
+    manualMutation,
     payError,
     isPaid,
     submitDisabled,
     submitPayment,
+    submitManual,
   }
 }
 

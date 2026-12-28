@@ -254,6 +254,7 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
 
   // ---- routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx ----
   'testid:payout-detail-tx-hash-input': 'WALLET_HASH',
+  'testid:payout-detail-manual-tx-hash': 'WALLET_HASH',
 
   // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
   'testid:check-hash-input': 'WALLET_HASH',
@@ -311,6 +312,7 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
  * substantive reason (checked by the guard — see module doc).
  */
 export const EXEMPT_FIELDS: Record<string, string> = {
+  'testid:payout-detail-manual-note': 'Free-text note describing a manual payout confirmation.',
   // ---- admin/CompanyDetailsForm.tsx ----
   'app/components/admin/CompanyDetailsForm.tsx#3':
     'One node renders seven free-text company fields (names, address, country, registration and VAT numbers that mix letters and digits, authority basis); the default keyboard fits all of them.',

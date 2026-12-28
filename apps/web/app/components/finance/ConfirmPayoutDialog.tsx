@@ -56,11 +56,13 @@ import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import {
   ROW_WRITE_NETWORK_MODE,
-  afterFailedWrite,
   isUnknownOutcome,
   trackRowWrite,
-  refreshRows,
 } from '@/routes/_authenticated/finance/row-writes'
+import {
+  refreshAfterFailedPayout,
+  refreshPayoutQueries,
+} from '@/routes/_authenticated/finance/utils/refresh-payout'
 import { useFormSession } from '@/routes/_authenticated/finance/hooks/useFormSession'
 import { useTellWritten } from '@/routes/_authenticated/finance/hooks/useTellWritten'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
@@ -129,17 +131,15 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       }),
     onSuccess: (_data, sent) => {
       tellWritten('payoutConfirmed', sent.tx)
-      refreshRows(qc)
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // The confirmation also settles the payout request and books what it leaves owed.
-      void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-      void qc.invalidateQueries({ queryKey: ['payout-request'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+      refreshPayoutQueries(qc)
       if (sent.isCurrent()) handleClose()
     },
     // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
     // shows inline above the primary, from `mutation.error` below.
-    onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
+    onError: (err, sent) => {
+      refreshAfterFailedPayout(err, qc)
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+    },
     // Any answer may clear it: once rendered, the pending write of the form on screen disables submit.
     onSettled: () => {
       submittingRef.current = false

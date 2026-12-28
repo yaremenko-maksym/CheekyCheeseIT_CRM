@@ -689,6 +689,21 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     expect(screen.getByTestId(`company-share-income-checkbox-${TX_A2.id}`)).not.toBeChecked()
   })
 
+  // Only a payer opens this wizard; an ADMIN confirms by hand in the payout window.
+  it.each([
+    ['SENIOR', { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 26 }],
+    ['no session yet', null],
+  ])('%s: step 2 has no manual confirmation', async (_name, viewer) => {
+    currentUser = viewer as typeof currentUser
+    const payout = makePayout()
+    createPayoutRequestMock.mockResolvedValue(payout)
+    getPayoutRequestMock.mockResolvedValue(payout)
+    renderModal({ onClose: vi.fn(), preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    expect(await screen.findByTestId('payout-detail-payable')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
+  })
+
   describe('step 2 payout-id/project/income summary line — VALUE assertions (fidelity-review regression)', () => {
     // Regression context: `payout.transactions` (as the real backend
     // returns it) is NOT homogeneous — it includes the PAYOUT ledger row

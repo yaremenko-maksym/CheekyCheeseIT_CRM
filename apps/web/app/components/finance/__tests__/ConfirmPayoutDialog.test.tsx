@@ -535,10 +535,15 @@ describe('ConfirmPayoutDialog', () => {
       ['transaction'],
       ['drop'],
       ['admin', 'summary'],
-      ['finance-summary'],
+      ['profile-transactions'],
+      ['profile-total-earned'],
       ['payout-requests'],
       ['payout-request'],
       ['pending-obligations'],
+      ['finance-summary'],
+      ['documents'],
+      ['invoices'],
+      ['notifications'],
     ])
     expect(toldNow()).toEqual([expect.stringMatching(/^Оплату підтверджено: .*\d/)])
   })

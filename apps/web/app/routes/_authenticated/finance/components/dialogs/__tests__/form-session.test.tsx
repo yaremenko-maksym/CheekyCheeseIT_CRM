@@ -59,6 +59,7 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
     confirmPayout: write,
     createPayoutRequest: write,
     payPayoutRequest: write,
+    manualConfirmPayout: write,
     getCashParties: () => Promise.resolve([ADMIN]),
     getPayoutRequest: (id: string) =>
       Promise.resolve({
@@ -135,6 +136,8 @@ type Case = {
   submitId: string
   /** What the form needs besides the field, before its button is pressed. */
   prepare?: () => void | Promise<void>
+  /** Who has the form; an ADMIN when it is not named. */
+  role?: 'SENIOR'
 }
 
 const RECEIPT_FIELD = () => screen.findByTestId('receipt-input-url-field')
@@ -213,6 +216,7 @@ const CASES: Case[] = [
   },
   {
     name: 'PayoutDetailDialog, on-chain payment',
+    role: 'SENIOR',
     over: {},
     dialog: (tx, close) => (
       <PayoutDetailDialog open={!!tx} onClose={close} payoutId={tx?.id ?? null} />
@@ -224,6 +228,16 @@ const CASES: Case[] = [
       click('payout-detail-dev-simulate-success')
     },
   },
+  {
+    name: 'PayoutDetailDialog, manual confirmation',
+    over: {},
+    dialog: (tx, close) => (
+      <PayoutDetailDialog open={!!tx} onClose={close} payoutId={tx?.id ?? null} />
+    ),
+    field: () => screen.findByTestId('payout-detail-manual-note'),
+    value: 'передано особисто',
+    submitId: 'payout-detail-manual-submit',
+  },
 ]
 
 let qc: QueryClient
@@ -231,6 +245,7 @@ let invalidate: ReturnType<typeof vi.spyOn>
 let shown: (tx: TransactionDto | null) => void
 
 function mount(c: Case) {
+  ADMIN.role = c.role ?? 'ADMIN'
   function Host() {
     const [tx, setTx] = useState<TransactionDto | null>(null)
     shown = setTx
@@ -583,13 +598,12 @@ describe('what was sent for A is reported as A', () => {
     expect(toldNow()).toEqual([expect.stringMatching(/^Розрахунок проведено: /)])
     expect(toldNow()[0]).not.toContain('7')
   })
-  it('PayoutDetailDialog: the refreshed payout is A', async () => {
+  it('PayoutDetailDialog: an answer for A reads the payouts again, A among them', async () => {
     const c = CASES.find((x) => x.name.startsWith('PayoutDetailDialog'))!
     await sendA(c)
     open(row('b'))
     await settle(() => answers[0]!.resolve({}))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payout-request', 'a'] })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['payout-request', 'b'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payout-request'] })
   })
 })
 

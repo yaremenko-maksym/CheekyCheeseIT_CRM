@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/context/auth'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
   Dialog,
@@ -14,18 +15,14 @@ import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
 
 /**
- * Step 2 of the SENIOR/DROP payout flow — settles a previously-created Выплата
- * by transferring `payableAmount` USDT to the COMPANY wallet and submitting the
- * on-chain tx hash for Etherscan verification (Phase 8 v2).
+ * The window of a created payout request. What it offers depends on who opens it:
  *
- * Opened from the inline «Оплатить» badge on a PENDING_PAYMENT transaction row.
- * The destination wallet is `payout.contractAddress` (the company USDT wallet);
- * the SENIOR copies it, sends the USDT, then pastes the hash. The submit hits
- * /payout-requests/:id/pay where the backend verifies on-chain (stub
- * auto-confirms in dev) and flips the payout to PAID.
- *
- * Only the payer opens it. An ADMIN confirms a payout settled off the on-chain
- * path in `ConfirmPayoutDialog`.
+ * - The payer (SENIOR/DROP), from the pay button of a PENDING_PAYMENT row: the amount, the ADMIN's
+ *   USDT wallet (`payout.contractAddress`) and a field for the tx hash. The submit hits
+ *   /payout-requests/:id/pay, where the backend verifies the transfer on-chain (stub auto-confirms
+ *   in dev) and flips the payout to PAID.
+ * - An ADMIN, from the footer of the payout's details: the manual confirmation alone. It hits
+ *   /payout-requests/:id/manual-confirm, for a payout settled without the payer's hash.
  *
  * Read-only when the payout is already PAID — preserves the audit trail.
  *
@@ -46,6 +43,8 @@ export function PayoutDetailDialog({
   payoutId: string | null
 }) {
   const { t } = useLingui()
+  const { user } = useAuth()
+  const canManualConfirm = user?.role === 'ADMIN'
 
   const state = usePayoutPaymentForm(payoutId, open, { onAutoClose: onClose })
   const { payout, onChainStatus, submitDisabled, payMutation } = state
@@ -70,22 +69,24 @@ export function PayoutDetailDialog({
         </CrmDialogHeader>
 
         <CrmDialogBody className="pb-4">
-          <PayoutPaymentForm state={state} />
+          <PayoutPaymentForm state={state} canManualConfirm={canManualConfirm} />
         </CrmDialogBody>
 
         <WriteDialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} className="max-lg:min-h-11">
             {
               // Stryker disable next-line ConditionalExpression,StringLiteral: the `state.isPaid` half of this OR is covered by a real render test (PAID vs PENDING payout); the `onChainStatus === 'confirmed'` half is a `usePayoutPaymentForm` INTERNAL state reached only through a real on-chain polling/tx-hash-submit flow this unit test's shallow `useQuery`/`useMutation` mocks do not drive — reaching it would mean re-implementing that hook's timers here rather than testing this component
               state.isPaid || onChainStatus === 'confirmed' ? t`Закрити` : t`Скасувати`
             }
           </Button>
-          {!state.isPaid && payout && onChainStatus !== 'confirmed' && (
+          {/* Only the payer may send a hash; an ADMIN has the manual section. */}
+          {!canManualConfirm && !state.isPaid && payout && onChainStatus !== 'confirmed' && (
             <WriteButton
               data-testid="payout-detail-submit"
               onClick={state.submitPayment}
               isPending={payMutation.isPending}
               disabled={submitDisabled}
+              className="max-lg:min-h-11"
             >
               {t`Підтвердити оплату`}
             </WriteButton>

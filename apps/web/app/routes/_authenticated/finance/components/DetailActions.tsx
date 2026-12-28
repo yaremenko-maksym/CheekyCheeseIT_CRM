@@ -1,5 +1,6 @@
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { MoreHorizontal } from 'lucide-react'
+import { BadgeCheck, MoreHorizontal } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,7 +9,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { useRowWritesSnapshot } from '../row-writes'
+import { getRowActions } from '../row-actions'
+import { HELD_PENDING, HELD_UNKNOWN, useRowWritesSnapshot } from '../row-writes'
 import { useViewer } from './dialogs/edit/use-viewer'
 import {
   ActionMenuItem,
@@ -31,10 +33,14 @@ export interface DetailActionItems {
   held: string | undefined
 }
 
-/** `row` is null when nothing may be done: no record yet, or one of the ADMIN period. */
+/**
+ * `row` is null when nothing may be done: no record yet, or one of the ADMIN period. The manual
+ * confirmation of a payout has its way in here and not in the menus of a row.
+ */
 export function useDetailActions(
   row: TransactionDto | null,
   handlers: RowActionHandlers | undefined,
+  onManualConfirm?: ((payoutRequestId: string) => void) | undefined,
 ): DetailActionItems {
   const { i18n } = useLingui()
   const viewer = useViewer()
@@ -52,6 +58,24 @@ export function useDetailActions(
         )
       : // Stryker disable next-line ArrayDeclaration: equivalent, a string has neither a kind nor a key, so no place takes it.
         []
+  const requestId = row?.payoutRequestId
+  if (
+    requestId &&
+    onManualConfirm &&
+    getRowActions(row, viewer.role ?? '', viewer.id).manualConfirm
+  ) {
+    const write = writes.get(row.id)
+    const held = write && (write.phase === 'unknown' ? HELD_UNKNOWN : HELD_PENDING)
+    items.push({
+      key: 'manual-confirm',
+      label: i18n._(msg`Підтвердити вручну`),
+      run: () => onManualConfirm(requestId),
+      kind: 'secondary',
+      icon: BadgeCheck,
+      testId: 'detail-manual-confirm-payout',
+      ...(held && { run: () => undefined, disabledReason: i18n._(held) }),
+    })
+  }
   return {
     footer: items.filter((i) => i.kind === 'primary' || i.kind === 'secondary'),
     receipt: items.find((i) => i.key === 'receipt'),

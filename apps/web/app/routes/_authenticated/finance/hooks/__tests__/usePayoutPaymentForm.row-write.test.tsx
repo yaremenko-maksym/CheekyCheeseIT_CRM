@@ -137,9 +137,14 @@ describe('usePayoutPaymentForm payloads and outcomes', () => {
       ['transaction'],
       ['drop'],
       ['admin', 'summary'],
+      ['profile-transactions'],
+      ['profile-total-earned'],
       ['payout-requests'],
-      ['payout-request', 'payout-1'],
+      ['payout-request'],
+      ['pending-obligations'],
       ['finance-summary'],
+      ['documents'],
+      ['invoices'],
       ['notifications'],
     ])
     // The payout on the screen itself.

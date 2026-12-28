@@ -29,6 +29,7 @@ import type {
   PaySalaryDto,
   AdminUpdateTransactionDto,
   ConfirmPayoutDto,
+  ManualConfirmPayoutDto,
   SettleObligationResponseDto,
   SettleSeniorPayoutDto,
   AttachReceiptDto,
@@ -229,6 +230,9 @@ export const financeApi = {
 
   payPayoutRequest: (id: string, data: PayPayoutRequestDto) =>
     api.patch<PayoutRequestDto>(`/payout-requests/${id}/pay`, data).then((r) => r.data),
+
+  manualConfirmPayout: (id: string, data: ManualConfirmPayoutDto) =>
+    api.post<PayoutRequestDto>(`/payout-requests/${id}/manual-confirm`, data).then((r) => r.data),
 
   // Summary
   getSummary: () => api.get<FinanceSummaryDto>('/finance/summary').then((r) => r.data),

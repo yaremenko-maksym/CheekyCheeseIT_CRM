@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
 import { settleRowWriteWithLists } from '../../row-writes'
@@ -43,6 +43,7 @@ import {
 import type { RowActionHandlers } from '../RowActionButtons'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
+import { PayoutDetailDialog } from './PayoutDetailDialog'
 import { canAttachReceipt } from '../receipt-permissions'
 import { AdminPeriodBadge } from '../TransactionRow'
 import { FACT_INNER, FACT_ROW, FactCard, FactsPlaceholder, TransactionFacts } from './detail-facts'
@@ -98,7 +99,24 @@ export function TransactionDetailDialog({
   const [attachOpen, setAttachOpen] = useState(false)
   const d = useTransactionDetail(tx)
   const { row } = d
-  const items = useDetailActions(d.readOnly ? null : row, actions)
+  // The payout window with the manual confirmation, where the page has none of its own.
+  const [payoutId, setPayoutId] = useState<string | null>(null)
+  // It opens once the detail is gone and focus is back on the row, so that the payout window returns
+  // focus there and not to the button that left with the detail.
+  const nextPayoutId = useRef<string | null>(null)
+  const openNextPayout = () => {
+    setPayoutId(nextPayoutId.current)
+    nextPayoutId.current = null
+  }
+  const openPayoutHere = (id: string) => {
+    nextPayoutId.current = id
+    onClose()
+  }
+  const items = useDetailActions(
+    d.readOnly ? null : row,
+    actions,
+    actions ? actions.onOpenPayoutDetail : openPayoutHere,
+  )
   // The receipt sheet takes the place of the detail: two modals would fight over focus and Esc.
   const open = (!!tx || isPending) && !attachOpen
   const onOpenChange = (o: boolean) => !o && onClose()
@@ -124,6 +142,7 @@ export function TransactionDetailDialog({
           <SheetContent
             side="right"
             showCloseButton={false}
+            onCloseAutoFocus={openNextPayout}
             data-testid="transaction-detail-page"
             // Under the page lies the list, not a scrim. On a tablet the rail stays in view (§3.2).
             overlayClassName="bg-background backdrop-blur-none sm:left-20"
@@ -168,6 +187,7 @@ export function TransactionDetailDialog({
           <CrmDialogContent
             // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
             maxWidth={d.isReceiptShown ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
+            onCloseAutoFocus={openNextPayout}
           >
             <CrmDialogHeader>
               <DialogTitle className="pr-10 text-base">{title}</DialogTitle>
@@ -177,7 +197,7 @@ export function TransactionDetailDialog({
               <TransactionDetailBody d={d} items={items} onAttach={onAttach} isWide />
             </CrmDialogBody>
             {/* A read-only (ADMIN-period) row gets the footer with only an explicit close button. */}
-            {row && (d.readOnly || quickPayout) && (
+            {row && (d.readOnly || quickPayout || items.footer.length > 0) && (
               <CrmDialogFooter>
                 <Button
                   variant="outline"
@@ -188,12 +208,20 @@ export function TransactionDetailDialog({
                   {t`Закрити`}
                 </Button>
                 {quickPayout}
+                {items.footer.length > 0 ? <DetailFooterActions items={items} /> : null}
               </CrmDialogFooter>
             )}
           </CrmDialogContent>
         </Dialog>
       )}
       <AttachReceiptSheet tx={tx && attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
+      {actions ? null : (
+        <PayoutDetailDialog
+          open={!!payoutId}
+          onClose={() => setPayoutId(null)}
+          payoutId={payoutId}
+        />
+      )}
     </>
   )
 }
@@ -242,7 +270,7 @@ export function TransactionDetailPane({
 }) {
   const { t } = useLingui()
   const d = useTransactionDetail(tx)
-  const items = useDetailActions(d.readOnly ? null : d.row, actions)
+  const items = useDetailActions(d.readOnly ? null : d.row, actions, actions?.onOpenPayoutDetail)
   const isPanel = !!onClose
   // `E` on the row in the table edits too; this is the same key once focus is in the panel.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
