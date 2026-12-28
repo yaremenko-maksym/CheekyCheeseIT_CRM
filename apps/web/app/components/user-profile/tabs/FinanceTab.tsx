@@ -233,10 +233,14 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             </div>
           </div>
           <span
-            className="text-2xl font-bold tabular-nums min-w-0 break-words"
+            className="text-xl sm:text-2xl font-bold tabular-nums min-w-0 break-words"
             data-testid="total-earned-amount"
           >
-            {formatAmount(totalEarned.totalEarned, totalEarned.currency)}
+            {/* A plain space before the currency: a long amount wraps there, not inside a word. */}
+            {formatAmount(totalEarned.totalEarned, totalEarned.currency).replace(
+              `\u00a0${totalEarned.currency}`,
+              ` ${totalEarned.currency}`,
+            )}
           </span>
         </CardContent>
       </Card>

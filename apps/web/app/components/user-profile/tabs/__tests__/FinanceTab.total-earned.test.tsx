@@ -137,7 +137,8 @@ describe('FinanceTab — «Всего заработано» card', () => {
     await waitFor(() => {
       expect(screen.getByTestId('total-earned-card')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('total-earned-amount')).toHaveTextContent('12')
+    // The digits stay together, the currency may go to the next line.
+    expect(screen.getByTestId('total-earned-amount').textContent).toBe('12\u00a0345,50 USD')
     expect(screen.getByText('Усього виплачено цій людині')).toBeInTheDocument()
   })
 
