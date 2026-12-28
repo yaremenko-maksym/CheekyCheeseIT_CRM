@@ -114,7 +114,8 @@ PR #1715, fix round 1
     button. A click shows the reason under the field, announces it, and sends nothing. An E2E asserts
     the viewport at 320x568, 375x667, 768x1024 and 1440x900.
 39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled only when the replaced receipt link carried the
-    recorded hash. Replacing a file, or a link without a hash, journals nothing.
+    recorded hash. Replacing a file, or a link without a hash, journals nothing. A new link that
+    names ANOTHER transfer journals it whenever the row still holds the old one.
 
 PR #1715, fix round 2
 

@@ -47,10 +47,11 @@ const SENIOR_ID = '5a100003-0000-4000-bb00-000000000001'
 const HR1_ID = '5a100003-0000-4000-bb00-000000000002' // stays active — satisfies "min 1 HR" guard
 const REVOKED_HR_ID = '5a100003-0000-4000-bb00-000000000003' // removed mid-suite
 const JUNIOR_ID = '5a100003-0000-4000-bb00-000000000004' // static team member (removed in AC-JUNIOR)
-const TEST_USER_IDS = [SENIOR_ID, HR1_ID, REVOKED_HR_ID, JUNIOR_ID]
+const ADMIN_ID = '5a100003-0000-4000-bb00-000000000005'
+const TEST_USER_IDS = [SENIOR_ID, HR1_ID, REVOKED_HR_ID, JUNIOR_ID, ADMIN_ID]
 
 const adminActor: SessionUser = {
-  id: SENIOR_ID, // any non-null actorId distinct from the removed member
+  id: ADMIN_ID,
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'tmrv-admin@test.spec',
@@ -116,6 +117,13 @@ describe.skipIf(!hasDatabaseUrl())(
       await db
         .insert(users)
         .values([
+          {
+            id: ADMIN_ID,
+            email: 'tmrv-admin@test.spec',
+            displayName: 'TMRV Admin',
+            role: 'ADMIN',
+            googleId: `g-${ADMIN_ID}`,
+          },
           {
             id: SENIOR_ID,
             email: 'tmrv-senior@test.spec',

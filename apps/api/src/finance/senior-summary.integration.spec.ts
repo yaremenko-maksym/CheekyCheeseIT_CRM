@@ -22,7 +22,6 @@ import { TransactionsService } from './transactions.service'
 import { payoutRequests, projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
 
 /**
@@ -69,6 +68,7 @@ const ADMIN: SessionUser = {
   email: 'sr-sum-admin@test.spec',
   displayName: 'SR Sum Admin',
   avatarUrl: null,
+  locale: 'uk',
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
@@ -79,6 +79,7 @@ const SENIOR_A: SessionUser = {
   email: 'sr-sum-a@test.spec',
   displayName: 'SR Sum A',
   avatarUrl: null,
+  locale: 'uk',
   role: 'SENIOR',
   seniorSharePercent: 30,
   legalFullName: null,
@@ -90,6 +91,7 @@ const SENIOR_B: SessionUser = {
   email: 'sr-sum-b@test.spec',
   displayName: 'SR Sum B',
   avatarUrl: null,
+  locale: 'uk',
   role: 'SENIOR',
   seniorSharePercent: 50,
   legalFullName: null,
@@ -99,6 +101,7 @@ const JUNIOR: SessionUser = {
   email: 'sr-sum-junior@test.spec',
   displayName: 'SR Sum Junior',
   avatarUrl: null,
+  locale: 'uk',
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
@@ -108,6 +111,7 @@ const HR: SessionUser = {
   email: 'sr-sum-hr@test.spec',
   displayName: 'SR Sum HR',
   avatarUrl: null,
+  locale: 'uk',
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
@@ -117,6 +121,7 @@ const DROP: SessionUser = {
   email: 'sr-sum-drop@test.spec',
   displayName: 'SR Sum Drop',
   avatarUrl: null,
+  locale: 'uk',
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,

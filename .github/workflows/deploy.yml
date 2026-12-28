@@ -213,7 +213,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve image tag
         id: meta
@@ -338,7 +338,7 @@ jobs:
           echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -353,7 +353,7 @@ jobs:
       - name: Set up Docker Buildx
         id: buildx
         continue-on-error: true
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         # Docker Hub mirror, same settings as ci.yml (backlog 581).
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
@@ -362,7 +362,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
       - name: Set up Docker Buildx (default image, when the mirror is down)
         if: steps.buildx.outcome == 'failure'
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # ── Rollback path: verify the requested tag actually exists ─────────
       # task-infra-rollback-deploys-not-rebuilds: when INPUT_TAG is set (see
@@ -635,7 +635,7 @@ jobs:
       # (possibly abbreviated) rollback target locally.
       - name: Checkout (rollback target file verification) — full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -748,6 +748,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
             apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql \
             apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql \
+            apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql \
             apps/api/drizzle/manual/2026-12-09_users_admin_until.sql \
             apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql \
             apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql \
@@ -843,7 +844,7 @@ jobs:
       # job (above `build:`) before adding a new build-arg.
       - name: Build & push API image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
@@ -927,7 +928,7 @@ jobs:
       # before adding a new build-arg.
       - name: Build & push nginx image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: nginx/Dockerfile
@@ -974,7 +975,7 @@ jobs:
       # required media dependency even though the Workers-AI integration also
       # happens to consume the same GitHub secret.
       - name: Checkout deployment validation
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate meeting recorder media R2 deployment inputs
         env:
@@ -996,6 +997,11 @@ jobs:
       # its first server write. A step of its own that writes nothing: a cancelled run can leave
       # this shell waiting too, and it must not write old values after the next run. The lock is
       # free again when the step ends: `concurrency` lets no other run write meanwhile.
+      # `pgrep` finds a script that has not taken the lock yet or still waits for it. Only its exit
+      # code 1 says "no such script": 2 and 3 mean that it could not look. The `[.]`
+      # keeps this step, whose text is in its own command line, from finding itself.
+      # copy-compose and `deploy` start with the same step, because "Re-run failed jobs" skips
+      # the jobs that passed (test-deploy-stack-lock.sh compares the three).
       - name: Wait for a deploy script left on the server
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
@@ -1008,12 +1014,16 @@ jobs:
           command_timeout: 15m
           script: |
             set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
             mkdir -p /opt/crm
             exec 9>/opt/crm/.deploy.lock
-            flock -w 600 9 || {
-              echo "ERROR: an earlier deploy script is still running on this server (/opt/crm/.deploy.lock is held). This run changed nothing. Wait for it to end, then start the deploy again."
-              exit 1
-            }
+            for _ in $(seq 1 120); do
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
+            exit 1
 
       - name: Write .env.production via SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
@@ -1174,7 +1184,7 @@ jobs:
 
             mkdir -p /opt/crm
             # All variables below come from the envs: list above (SSH env channel).
-            # No ${{ secrets.* }} interpolation happens here — safe from injection.
+            # No secret is interpolated here by an expression: safe from injection.
             # Create (or keep) the file owner-only before any secret is written (SR LOW, PR #1355).
             (umask 077; touch /opt/crm/.env.production; chmod 600 /opt/crm/.env.production)
             cat > /opt/crm/.env.production << 'ENVEOF'
@@ -1368,9 +1378,8 @@ jobs:
   # ── 3. Copy compose files to VPS ─────────────────────────────────────────
   copy-compose:
     name: Copy compose files to VPS
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    # After write-env: its first step waits for a deploy script that still runs on the server.
     needs: [build, write-env]
     # Checks out the repo (compose files) then SCPs them — read-only on contents.
     permissions:
@@ -1381,7 +1390,7 @@ jobs:
       # commit this run started on. ────────────────────────────────────────
       - name: Checkout (for compose files)
         if: ${{ inputs.image_tag == '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ── Rollback path: pin the checkout to the ACTUAL commit being
       # redeployed, not whatever `main` happens to be right now ───────────
@@ -1407,7 +1416,7 @@ jobs:
       # resolve the (possibly abbreviated) sha locally sidesteps that limit.
       - name: Checkout (for compose files) — rollback, full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -1560,6 +1569,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
             apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
             apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
+            apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql
             apps/api/drizzle/manual/2026-12-09_users_admin_until.sql
             apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
             apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
@@ -1623,6 +1633,30 @@ jobs:
           echo "==> ${#PRESENT[@]} of $(( ${#REQUIRED[@]} + ${#OPTIONAL[@]} )) files will be copied"
           echo "source_list=$(IFS=,; echo "${PRESENT[*]}")" >> "$GITHUB_OUTPUT"
 
+      # The reason is at the same step of write-env.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            for _ in $(seq 1 120); do
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
+            exit 1
+
       # scp-action keeps the source directory tree under the target:
       # apps/api/drizzle/manual/x.sql -> /opt/crm/apps/api/drizzle/manual/x.sql
       - name: Copy compose files, scripts and DDL via SCP
@@ -1639,8 +1673,8 @@ jobs:
   # ── 4. Pull images + up + migrate + health-check ─────────────────────────
   deploy:
     name: Deploy Stack on VPS
-    # Above the 30m command_timeout of the server step, which covers the lock wait and the DDL.
-    timeout-minutes: 45
+    # Above the 15m of the wait step plus the 30m of the server step (lock wait and DDL).
+    timeout-minutes: 60
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: [build, write-env, copy-compose]
     # Pulls images from GHCR on the VPS → needs packages:read (not write).
@@ -1756,7 +1790,31 @@ jobs:
       # unlike the two deliberately `if: always()` checkouts later in this job
       # that exist so their post-mortem steps survive a failed deploy.
       - name: Checkout (for the deploy script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The reason is at the same step of write-env.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            for _ in $(seq 1 120); do
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
+            exit 1
 
       # Same scp-action pattern as scripts/devops/check-backup-freshness.sh and
       # check-security-headers.sh in the copy-compose job: the file lands under
@@ -1797,13 +1855,15 @@ jobs:
           # any other value up front and skips the one-time retained IOU close
           # on 'true' (PR #1596, CR-M-2).
           DEPLOY_IS_ROLLBACK: ${{ inputs.image_tag != '' && 'true' || 'false' }}
+          # The script writes it on top of its DDL summary, for the fetch step below.
+          DEPLOY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK
+          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK,DEPLOY_RUN
           # 30m replaces the 10 m default: each CIC lock wait is capped at 5 min, but a build waits once per older
           # transaction, so only statement_timeout (30min per build) caps a build's waits. A cut step's build may run
           # on in the background; once it has ended, the next deploy's sweep drops and rebuilds an INVALID index.
@@ -1838,7 +1898,7 @@ jobs:
           # used. `bash <file>` and not `./<file>`: no dependence on scp-action
           # preserving the execute bit.
           #
-          # The four `envs:` above still reach the script: drone-ssh prepends
+          # The `envs:` above still reach the script: drone-ssh prepends
           # real `export NAME=value` lines (its default envs_format), and an
           # exported variable is inherited by this `bash` child. Verified in
           # drone-ssh v1.8.0's plugin.go, not assumed — a plain assignment
@@ -1894,6 +1954,8 @@ jobs:
       # multi-minute output, hiding progress during the health-check retry loops — an
       # unrelated regression for a summary-only feature. `if: always()` on both — even a
       # failed main deploy step should still surface whatever was captured before the failure.
+      # But only this run's: after a refused wait or lock the file still holds the numbers of the
+      # script that runs, so its first line must name this run.
       #
       # VERSION PIN: v1.2.3, NOT v1.2.0 — found via fix/backup-freshness-wiring's
       # check-ssh-action-capture-stdout-version.py guard (see the "Backup freshness signal"
@@ -1902,7 +1964,7 @@ jobs:
       # EXACT SAME latent bug — `DDL_SUMMARY` in the job summary has been silently empty
       # since PR #443, just with no alert wired to it to notice (the money-numbers header
       # prints, the code block is blank). Bumping this one step's pin is low-risk: its script
-      # only `cat`s an already-written file and always exits 0, unlike the actual rollout
+      # only reads an already-written file and always exits 0, unlike the actual rollout
       # steps this file deliberately leaves on v1.2.0 (see that same comment for why those
       # stay put).
       - name: Fetch drop-share-pending-parity DDL summary via SSH
@@ -1917,8 +1979,8 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           capture_stdout: true
           script: |
-            if [ -f /opt/crm/.last-ddl-summary.txt ]; then
-              cat /opt/crm/.last-ddl-summary.txt
+            if [ "$(head -n 1 /opt/crm/.last-ddl-summary.txt)" = "run ${{ github.run_id }}-${{ github.run_attempt }}" ]; then
+              tail -n +2 /opt/crm/.last-ddl-summary.txt
             else
               echo "(no output captured — the main deploy step likely failed before reaching its scratch-file reset; see the 'Pull, up, migrate, health-check via SSH' step's own log for the actual failure)"
             fi
@@ -1964,7 +2026,7 @@ jobs:
       # prerendered content yet simply serves the EN fallback (still a valid
       # 200), so notifying it early is harmless, not incorrect.
       - name: Checkout (for IndexNow ping script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Ping IndexNow (Bing + Yandex)
         env:
@@ -2056,7 +2118,7 @@ jobs:
       # so this block gets its own always-run checkout rather than depending on that one.
       - name: Checkout (for backup-freshness + alert scripts)
         if: always()
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check backup freshness on VPS (SSH)
         id: backup_freshness_ssh
@@ -2152,7 +2214,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout (smoke script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Smoke-check production from outside (no credentials)
         env:

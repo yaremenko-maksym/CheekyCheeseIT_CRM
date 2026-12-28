@@ -50,6 +50,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin Caller',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 // A role with no branch in the gates (allowlist proof, survives the enum narrowing).
@@ -78,6 +79,7 @@ interface Harness {
   txInserted: Array<Record<string, unknown>>
   auditRows: Array<Record<string, unknown>>
   markerClaims: Array<Record<string, unknown>>
+  userLocks: Array<{ params: unknown[]; strength: string; rowsBefore: number }>
   readonly markerConflictArgs: Record<string, unknown> | undefined
   readonly markerReturningProjection: Record<string, unknown> | undefined
   usersFindFirst: ReturnType<typeof vi.fn>
@@ -95,8 +97,11 @@ function make(
     insertError?: unknown
     /** SR-795-M-1: false = the month marker was already taken (cron or a sibling part). */
     markerClaimed?: boolean
+    /** What the write transaction finds when it locks the user; default: the first read's row. */
+    lockedUser?: Record<string, unknown>
   } = {},
 ): Harness {
+  const userLocks: Harness['userLocks'] = []
   const txInserted: Array<Record<string, unknown>> = []
   const auditRows: Array<Record<string, unknown>> = []
   const markerClaims: Array<Record<string, unknown>> = []
@@ -106,7 +111,21 @@ function make(
   const lookupQueue = [...(opts.txLookups ?? [])]
   const dbtx = {
     query: { transactions: { findFirst: vi.fn() } },
-    select: liveReceiptSelect,
+    // `lockUserRowsFirst` finds the user the first read found, unless `lockedUser` says otherwise.
+    select: (cols: Record<string, unknown>) => {
+      const locked = opts.lockedUser ?? opts.users?.[0]
+      if (!('role' in cols) || !locked) return liveReceiptSelect()
+      return {
+        from: () => ({
+          where: (w: unknown) => ({
+            for: async (strength: string) => {
+              userLocks.push({ params: paramsOf(w), strength, rowsBefore: txInserted.length })
+              return [locked]
+            },
+          }),
+        }),
+      }
+    },
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
         // SR-795-M-1: the manual salary write claims the receiver/month cron
@@ -159,6 +178,7 @@ function make(
     txInserted,
     auditRows,
     markerClaims,
+    userLocks,
     get markerConflictArgs() {
       return markerConflictArgs
     },
@@ -522,6 +542,35 @@ describe('TransactionEntryService.createSalary', () => {
       const h = make({ users: [employee], insertError: boom })
       await expect(h.svc.createSalary(base, ADMIN)).rejects.toBe(boom)
     })
+
+    it('a refusal under lock answers with the row a twin wrote before it', async () => {
+      const h = make({
+        users: [employee],
+        txLookups: [undefined, { id: 'winner', salaryCreationIntent: BASE_INTENT }],
+        lockedUser: { ...employee, archivedAt: TX_DATE },
+      })
+      await expect(h.svc.createSalary(base, ADMIN)).resolves.toEqual({ id: 'winner' })
+    })
+  })
+
+  it('locks the receiver before the row is written', async () => {
+    const h = make({ users: [employee] })
+    await h.svc.createSalary(base, ADMIN)
+    expect(h.userLocks).toEqual([{ params: ['recv-1'], strength: 'share', rowsBefore: 0 }])
+  })
+
+  it.each([
+    ['archived', { archivedAt: TX_DATE }, 'FINANCE_SALARY_RECEIVER_ARCHIVED'],
+    ['made an ADMIN', { role: 'ADMIN' }, 'FINANCE_ADMIN_NO_SALARY'],
+    ['made a MANAGER', { role: 'MANAGER' }, 'FINANCE_SALARY_ROLE_NOT_ELIGIBLE'],
+  ])('refuses a receiver %s after the first read', async (_change, change, code) => {
+    const h = make({ users: [employee], lockedUser: { ...employee, ...change } })
+    await expect(h.svc.createSalary(base, ADMIN)).rejects.toMatchObject({
+      response: { code },
+      status: 400,
+    })
+    expect(h.txInserted).toHaveLength(0)
+    expect(h.markerClaims).toHaveLength(0)
   })
 
   // SR-795-M-1 / owner decision D-3 (task-retro-salary-ledger-integrity). A

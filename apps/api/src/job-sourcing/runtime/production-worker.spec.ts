@@ -1,5 +1,6 @@
 import type { ConfigService } from '@nestjs/config'
-import type { PoolClient } from 'pg'
+import { Logger } from '@nestjs/common'
+import { Pool, type PoolClient } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 import type { Env } from '../../config/env'
 import type { MeterDb } from '../metering/account-meter.store'
@@ -68,6 +69,32 @@ describe('the heartbeat pool (CR-H-1 / SR-M-1)', () => {
     ])
     expect(pool.options.max).toBe(1)
     await pool.end()
+  })
+
+  it('a statement refused by Postgres (42501) is reported as on the main pool', async () => {
+    const denied = Object.assign(new Error('permission denied for table job_collection_runs'), {
+      code: '42501',
+      severity: 'ERROR',
+    })
+    const query = vi.spyOn(Pool.prototype, 'query').mockImplementation(() => Promise.reject(denied))
+    const said = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined)
+    try {
+      const pool = createHeartbeatPool('postgresql://nobody:nothing@127.0.0.1:1/none', {
+        error: () => undefined,
+      })
+      await expect(pool.query('SELECT 1')).rejects.toBe(denied)
+      expect(said.mock.calls).toEqual([
+        ['db_privilege_denied sqlstate=42501 table=job_collection_runs ctx=pool'],
+      ])
+      // The alert matches the context too.
+      expect(said.mock.contexts).toEqual([
+        expect.objectContaining({ context: 'DatabasePrivilege' }),
+      ])
+      await pool.end()
+    } finally {
+      query.mockRestore()
+      said.mockRestore()
+    }
   })
 
   it('an error without a SQLSTATE says so plainly', async () => {

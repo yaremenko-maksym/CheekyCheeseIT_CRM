@@ -52,8 +52,10 @@ export type ProjectOption = {
   effectiveDropShareSource?: 'PROJECT' | 'USER_DEFAULT' | null
   /** ADMIN viewers only (owner 2026-12-10): offered as an ADMIN_INCOME receiver. */
   managerId?: string | null
-  /** `GET /projects` returns it; only ACTIVE projects are offered for an expense (owner 2026-12-12). */
+  /** `GET /projects` returns it; only ACTIVE projects are offered for an expense (owner 2026-12-12)
+   * or an ADMIN_INCOME. Archiving leaves it as it was: read `archivedAt` for that. */
   status?: string | null
+  archivedAt?: string | null
 }
 
 // Owner 2026-12-12: who carries an EXPENSE. Exactly the keys `refineExpenseScope` accepts
@@ -243,3 +245,23 @@ export type CreateKeyType = 'EXPENSE' | 'ADMIN_INCOME' | 'MANAGER_PAYOUT'
 export const newCreateKey = () => ({ key: crypto.randomUUID() as string, unanswered: 0 })
 
 export type CreateKeys = Record<CreateKeyType, ReturnType<typeof newCreateKey>>
+
+/** The projects the select offers for `type`; a project outside them is not a valid choice. */
+export function projectPool({
+  type,
+  adminProjects,
+  dropProjects,
+  myProjects,
+  projects,
+}: {
+  type: DialogTxType
+  adminProjects: ProjectOption[]
+  dropProjects: ProjectOption[]
+  myProjects: ProjectOption[]
+  projects: ProjectOption[]
+}): ProjectOption[] {
+  if (type === 'ADMIN_INCOME') return adminProjects
+  if (type === 'DROP_INCOME') return dropProjects
+  if (type === 'EXPENSE') return projects.filter((p) => p.status === 'ACTIVE')
+  return myProjects
+}

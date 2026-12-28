@@ -454,7 +454,12 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
                 />
               )}
               {activeTab === 'finance' && visibleTabs.includes('finance') && (
-                <FinanceTab userId={profileUser.id} targetRole={profileUser.role} />
+                // Another person: the list must not start with the failed load of the one before.
+                <FinanceTab
+                  key={profileUser.id}
+                  userId={profileUser.id}
+                  targetRole={profileUser.role}
+                />
               )}
               {activeTab === 'projects' && visibleTabs.includes('projects') && (
                 <ProjectsTab userId={profileUser.id} role={profileUser.role} />

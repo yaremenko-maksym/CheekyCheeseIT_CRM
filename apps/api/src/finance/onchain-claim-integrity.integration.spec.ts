@@ -597,28 +597,132 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
     })
 
-    /** Production has such rows (#1688): the hash is only in the link, and two may share it. */
-    it('two paid salaries that share one unclaimed transfer stay editable and restorable', async () => {
-      const link = linkOf(newHash())
-      const ids = [await seedSalary(), await seedSalary()]
-      for (const id of ids) {
-        okay(await pay(app.admin, id, {}))
-        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, link])
-      }
-      for (const id of ids) {
+    /** Old rows (#1688) carry the hash only in the receipt link. */
+    const linkOnlySalary = async (hash: string): Promise<string> => {
+      const id = await seedSalary()
+      okay(await pay(app.admin, id, {}))
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      return id
+    }
+
+    it('of two paid salaries that share one unclaimed transfer, the first restored takes it', async () => {
+      const hash = newHash()
+      const [first, second] = [await linkOnlySalary(hash), await linkOnlySalary(hash)]
+      for (const id of [first, second]) {
         okay(await app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { notes: 'checked' }))
         okay(await remove(id))
-        okay(await restore(id))
-        expect(await rowOf(id)).toMatchObject({ status: 'PAID', receipt_external_url: link })
-        expect(await isDeleted(id)).toBe(false)
       }
+      okay(await restore(first))
+      expect(await activeClaims(hash)).toEqual(claimOf(first))
+      expect(refusalOf(await restore(second))).toEqual(RESTORE_CONSUMED)
+      expect(await isDeleted(second)).toBe(true)
+    })
+
+    it('a link-only salary restored after a release holds its transfer again, whatever is in the trash', async () => {
+      const hash = newHash()
+      const [id, trashed] = [await linkOnlySalary(hash), await linkOnlySalary(hash)]
+      okay(await remove(trashed))
+      okay(await remove(id))
+      okay(await restore(id))
+      okay(await remove(id))
+      okay(await release(hash))
+
+      okay(await restore(id))
+
+      expect(await activeClaims(hash)).toEqual(claimOf(id))
+      expect(refusalOf(await confirm(await seedPayout(), hash))).toEqual(CONSUMED)
+    })
+
+    it('dropping the link of a salary that holds its transfer only by the link is journalled', async () => {
+      const hash = newHash()
+      const id = await linkOnlySalary(hash)
+      const drop = () =>
+        app.call(app.admin, 'PATCH', url(id, '/admin-edit'), {
+          receiptExternalUrl: 'https://drive.example/receipt',
+        })
+      const dropped = async () =>
+        (
+          await q(
+            `SELECT 1 FROM transaction_audit_log
+             WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
+            [id],
+          )
+        ).length
+      // Nobody claimed the transfer: nothing to journal.
+      okay(await drop())
+      expect(await dropped()).toBe(0)
+
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      okay(await remove(id))
+      okay(await restore(id))
+      okay(await drop())
+      expect(await dropped()).toBe(1)
+      expect(await activeClaims(hash)).toEqual(claimOf(id))
+    })
+
+    it.each([
+      ['only by the link', false],
+      ['by its recorded hash', true],
+    ])(
+      'a link to another transfer is journalled: the salary held the first one %s',
+      async (_, recorded) => {
+        const [first, second] = [newHash(), newHash()]
+        const id = await linkOnlySalary(first)
+        const pointAt = (hash: string) =>
+          app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { receiptExternalUrl: linkOf(hash) })
+        if (recorded) await q(`UPDATE transactions SET tx_hash = $2 WHERE id = $1`, [id, first])
+        okay(await remove(id))
+        okay(await restore(id))
+        expect(await activeClaims(first)).toEqual(claimOf(id))
+
+        okay(await pointAt(second))
+
+        expect(await activeClaims(first)).toEqual(claimOf(id))
+        expect(await activeClaims(second)).toEqual(claimOf(id))
+        const log = await q(
+          `SELECT 1 FROM transaction_audit_log
+         WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
+          [id],
+        )
+        expect(log).toHaveLength(1)
+      },
+    )
+
+    /** How one of those two gets its own link back: an ordinary admin edit is enough. */
+    it('a corrected link claims its own transfer and leaves the shared one unclaimed', async () => {
+      const shared = newHash()
+      const own = newHash()
+      const [right, wrong] = [await seedSalary(), await seedSalary()]
+      for (const id of [right, wrong]) {
+        okay(await pay(app.admin, id, {}))
+        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [
+          id,
+          linkOf(shared),
+        ])
+      }
+      // The whole request of the edit window, unchanged fields included.
+      okay(
+        await app.call(app.admin, 'PATCH', url(wrong, '/admin-edit'), {
+          amount: 500,
+          currency: 'USD',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: linkOf(own),
+        }),
+      )
+      expect(await rowOf(wrong)).toEqual({
+        status: 'PAID',
+        tx_hash: own,
+        receipt_external_url: linkOf(own),
+      })
+      expect(await activeClaims(own)).toEqual(claimOf(wrong))
+      expect(await q(`SELECT 1 FROM consumed_tx_hashes WHERE tx_hash = $1`, [shared])).toEqual([])
+      expect(await rowOf(right)).toMatchObject({ receipt_external_url: linkOf(shared) })
     })
 
     it('a link-only salary stays deleted once a payout has spent its transfer', async () => {
       const hash = newHash()
-      const id = await seedSalary()
-      okay(await pay(app.admin, id, {}))
-      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      const id = await linkOnlySalary(hash)
       okay(await remove(id))
       const payout = await seedPayout()
       okay(await confirm(payout, hash))

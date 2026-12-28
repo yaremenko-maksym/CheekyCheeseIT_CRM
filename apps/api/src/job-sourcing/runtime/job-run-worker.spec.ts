@@ -1819,7 +1819,7 @@ describe('U10 detail tail wiring (ADR 6a #4)', () => {
         return []
       },
       writeFound: async () => 'DONE',
-      recordGone: async () => undefined,
+      recordGone: async () => 'GONE',
       fail: async () => 'RETRY',
       release: async () => undefined,
     }

@@ -660,6 +660,15 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     ).not.toThrow()
   })
 
+  it.each([
+    ['ADMIN_INCOME', 'sm:max-w-5xl'],
+    ['PAYOUT', 'sm:max-w-lg'],
+  ] as const)('%s: the window is wide only beside a receipt panel', async (type, width) => {
+    renderDetail({ ...TX, type }, 'ADMIN')
+    await screen.findByText('Дата')
+    expect(screen.getByRole('dialog')).toHaveClass(width)
+  })
+
   it('the sr-only dialog description renders the full explanatory sentence', async () => {
     renderDetail({ ...TX, type: 'ADMIN_INCOME' }, 'ADMIN')
     expect(
