@@ -45,6 +45,12 @@ concurrency:
   group: auto-merge-${{ github.event.pull_request.number }}${{ (github.event.label.name != 'merge-approved' || contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') || contains(github.event.pull_request.labels.*.name, 'do-not-merge')) && format('-other-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
+env:
+  # A git fetch that hangs gives up after 60 s and actions/checkout tries again. Pinned by
+  # scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   merge:
     name: Squash merge if CI green
@@ -399,7 +405,7 @@ jobs:
           LAND_SECONDS: '10'
         run: |
           # The merge call gets 60 s, so one that was on its way is read for about that long.
-          for try in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             sleep "$LAND_SECONDS"
             STATE=$(timeout -k 5 10 gh pr view "$PR_NUMBER" --repo "$REPO" --json state -q .state) || STATE=unknown
             case "$STATE" in MERGED | CLOSED) break ;; esac

@@ -269,6 +269,21 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['b', 'c'])
   })
 
+  it('every control over the table is a full touch target below 1024 px', async () => {
+    renderTable([a, b, c], { role: 'ADMIN', onToggleShowDeleted: () => {} })
+    await chooseOption(0, 'Дохід з проєкту')
+    const controls = [
+      screen.getByRole('searchbox'),
+      ...screen.getAllByRole('combobox'),
+      screen.getByRole('button', { name: /Скинути/ }),
+      screen.getByRole('button', { name: /Дата/ }),
+      screen.getByRole('button', { name: /Сума/ }),
+      screen.getByTestId('finance-toggle-show-deleted'),
+    ]
+    expect(controls).toHaveLength(7)
+    for (const control of controls) expect(control).toHaveClass('max-lg:min-h-11')
+  })
+
   it('combines the type and status filters and «Скинути» resets both', async () => {
     renderTable([a, b, c])
     await chooseOption(0, 'Дохід з проєкту')

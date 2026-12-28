@@ -25,10 +25,10 @@ const virtual = (over: Partial<NameFields> = {}): NameFields => ({
 describe('getDocumentDisplayName', () => {
   it('renders a virtual contract in the viewer locale (uk and en are separate originals)', async () => {
     expect(getDocumentDisplayName(await localized('uk'), virtual())).toBe(
-      'Трудовий договір CHK-11-2025',
+      'Контракт співробітника CHK-11-2025',
     )
     expect(getDocumentDisplayName(await localized('en'), virtual())).toBe(
-      'Employment contract CHK-11-2025',
+      'Employee contract CHK-11-2025',
     )
   })
 
@@ -36,13 +36,13 @@ describe('getDocumentDisplayName', () => {
     const uk = await localized('uk')
     const noNumber = { contractNumber: null }
     expect(getDocumentDisplayName(uk, virtual({ ...noNumber, nameKind: 'CONTRACT' }))).toBe(
-      'Трудовий договір',
+      'Контракт співробітника',
     )
     expect(getDocumentDisplayName(uk, virtual({ ...noNumber, nameKind: 'CONTRACT_TO_SIGN' }))).toBe(
-      'Трудовий договір (очікує підпису)',
+      'Контракт співробітника (очікує підпису)',
     )
     expect(getDocumentDisplayName(uk, virtual({ ...noNumber, nameKind: 'CONTRACT_DRAFT' }))).toBe(
-      'Трудовий договір (чернетка)',
+      'Контракт співробітника (чернетка)',
     )
   })
 
@@ -50,23 +50,23 @@ describe('getDocumentDisplayName', () => {
     const en = await localized('en')
     const noNumber = { contractNumber: null }
     expect(getDocumentDisplayName(en, virtual({ ...noNumber, nameKind: 'CONTRACT' }))).toBe(
-      'Employment contract',
+      'Employee contract',
     )
     expect(getDocumentDisplayName(en, virtual({ ...noNumber, nameKind: 'CONTRACT_TO_SIGN' }))).toBe(
-      'Employment contract (awaiting signature)',
+      'Employee contract (awaiting signature)',
     )
     expect(getDocumentDisplayName(en, virtual({ ...noNumber, nameKind: 'CONTRACT_DRAFT' }))).toBe(
-      'Employment contract (draft)',
+      'Employee contract (draft)',
     )
   })
 
   it('a SIGNED kind without a number substitutes an empty string, never "null"/"undefined"', async () => {
     const uk = await localized('uk')
     expect(getDocumentDisplayName(uk, virtual({ contractNumber: null })).trim()).toBe(
-      'Трудовий договір',
+      'Контракт співробітника',
     )
     expect(getDocumentDisplayName(uk, virtual({ contractNumber: undefined })).trim()).toBe(
-      'Трудовий договір',
+      'Контракт співробітника',
     )
   })
 

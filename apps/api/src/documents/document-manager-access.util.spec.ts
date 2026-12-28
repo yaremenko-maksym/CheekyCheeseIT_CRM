@@ -23,7 +23,7 @@ vi.mock('./document-upload-rbac.util', async (importOriginal) => {
   return { ...actual, assertCanUpload: vi.fn(actual.assertCanUpload) }
 })
 
-import { nonDeletedTransactions, users } from '../database/schema'
+import { nonDeletedTransactions, projects, users } from '../database/schema'
 import {
   assertManagerMayUpload,
   formerPartnerReadsReceipt,
@@ -210,7 +210,7 @@ describe('assertManagerMayUpload', () => {
   it.each([
     ['RESUME', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ['CONTRACT', 'u-1', 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
-    ['LOGO', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ['LOGO', 'u-1', 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ['INVOICE', MGR, 'DOCUMENT_UPLOAD_INVOICE_FORBIDDEN'],
     ['AVATAR', 'u-1', 'DOCUMENT_UPLOAD_AVATAR_SELF_ONLY'],
   ] as const)('%s for %s: refused by the upload matrix (%s)', async (category, owner, code) => {
@@ -276,6 +276,71 @@ describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
 })
 
 // Former partner history (design 2026-12-12 §5.1, fix round 1 F2): the read-only RECEIPT exception.
+// Owner 2026-12-27: a MANAGER uploads a logo for a project they manage.
+describe('assertManagerMayUpload: LOGO', () => {
+  // Like Postgres, the double answers only the selected columns.
+  const projectDb = (rows: { managerId: string | null; archivedAt: Date | null }[]) => {
+    const where = vi.fn()
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn((cols: object) => {
+      where.mockResolvedValue(
+        rows.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => k in cols))),
+      )
+      return { from }
+    })
+    return { db: { db: { select } } as never, select, from, where }
+  }
+  const OUT_OF_SCOPE = {
+    response: expect.objectContaining({ code: 'MANAGER_PROJECT_OUT_OF_SCOPE', statusCode: 403 }),
+  }
+
+  it('a live project of the manager passes, read by the id the upload names', async () => {
+    const { db, from, where } = projectDb([{ managerId: MGR, archivedAt: null }])
+    await expect(
+      assertManagerMayUpload(db, MGR, 'LOGO', MGR, undefined, 'p-1'),
+    ).resolves.toBeUndefined()
+    expect(from).toHaveBeenCalledWith(projects)
+    expect(render(where.mock.calls[0]![0] as SQL)).toEqual({
+      sql: '"projects"."id" = $1',
+      params: ['p-1'],
+    })
+  })
+
+  it.each([
+    ["another manager's project", [{ managerId: 'mgr-2', archivedAt: null }]],
+    ['a project without a manager', [{ managerId: null, archivedAt: null }]],
+    ['an archived project of the manager', [{ managerId: MGR, archivedAt: new Date(0) }]],
+    ['an unknown project', []],
+  ])('%s is the scope 403', async (_name, rows) => {
+    const { db } = projectDb(rows)
+    await expect(
+      assertManagerMayUpload(db, MGR, 'LOGO', MGR, undefined, 'p-1'),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+  })
+
+  it.each([undefined, null])('no project (%s) passes without a read', async (projectId) => {
+    const { db, select } = projectDb([])
+    await expect(
+      assertManagerMayUpload(db, MGR, 'LOGO', MGR, undefined, projectId),
+    ).resolves.toBeUndefined()
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['LOGO', 'u-1', 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ['CONTRACT', MGR, 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
+    ['INVOICE', MGR, 'DOCUMENT_UPLOAD_INVOICE_FORBIDDEN'],
+    ['RESUME', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ['SCAN', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+  ] as const)('a live project of the manager opens no %s for %s', async (category, owner, code) => {
+    const { db, select } = projectDb([{ managerId: MGR, archivedAt: null }])
+    await expect(
+      assertManagerMayUpload(db, MGR, category, owner, undefined, 'p-1'),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code, statusCode: 403 }) })
+    expect(select).not.toHaveBeenCalled()
+  })
+})
+
 describe('formerPartnerReadsReceipt', () => {
   /** `adminUntil`: his `users` row; `txRows`: what the pre-cutoff receipt-row lookup finds. */
   function receiptDb(adminUntil: string | null, txRows: { id: string }[]) {

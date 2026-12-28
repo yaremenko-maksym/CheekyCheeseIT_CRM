@@ -35,6 +35,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import type { ProjectsService } from './projects.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectMembers } from '../database/schema'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
@@ -120,8 +121,9 @@ function makeInterviewDb(fixture: {
     },
   }))
 
-  const db = { db: { query: { teamMembers: { findMany } }, insert } } as never
-  return { db, findManyArgs, seatedUserIds }
+  const tx = { query: { teamMembers: { findMany } }, insert } as never
+  const db = { db: tx } as never
+  return { db, tx, findManyArgs, seatedUserIds }
 }
 
 // security-review round 2 (SR-H-6): `createFromInterview` now opens an
@@ -177,9 +179,9 @@ describe('backlog #136 — createFromInterview inherits HR only from ACTIVE team
   }
 
   it('AC3 — seats ONLY the HR of the team the senior is currently in', async () => {
-    const { db, seatedUserIds } = makeInterviewDb(fixture)
+    const { db, tx, seatedUserIds } = makeInterviewDb(fixture)
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     // Neither HR-1 (senior already left that team) nor HR-2-GONE (left team B
     // themselves) may appear — exactly HR-2, exactly once.
@@ -187,9 +189,9 @@ describe('backlog #136 — createFromInterview inherits HR only from ACTIVE team
   })
 
   it('AC1 — the senior-membership query asks for OPEN memberships only (`left_at is null`)', async () => {
-    const { db, findManyArgs } = makeInterviewDb(fixture)
+    const { db, tx, findManyArgs } = makeInterviewDb(fixture)
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     const seniorQuery = findManyArgs[0] as { where?: unknown } | undefined
     expect(compileWhere(seniorQuery?.where).sql).toContain('"left_at" is null')
@@ -207,9 +209,9 @@ describe('backlog #136 — createFromInterview inherits HR only from ACTIVE team
         },
       ],
     }
-    const { db, seatedUserIds } = makeInterviewDb(singleTeamFixture)
+    const { db, tx, seatedUserIds } = makeInterviewDb(singleTeamFixture)
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     expect(seatedUserIds).toEqual([HR_2])
   })

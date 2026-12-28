@@ -47,6 +47,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { AuditLogService } from './audit-log.service'
 import { UsersService } from './users.service'
 import { updateUserRow } from './user-write.util'
@@ -549,6 +550,11 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
         senior: null,
       }) as unknown as Parameters<ProjectsService['createFromInterview']>[0]
 
+    const hire = (companyName: string) =>
+      dbSvc.db.transaction((tx) =>
+        projectsService.createFromInterview(makeInterview(companyName), ADMIN, tx, HIRED_PROJECT),
+      )
+
     async function seatedUserIds(projectId: string): Promise<string[]> {
       const rows = await dbSvc.db
         .select({ userId: projectMembers.userId })
@@ -558,9 +564,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
     }
 
     it('seats the active teammate and neither dismissed one', async () => {
-      const project = await projectsService.createFromInterview(makeInterview('AE88 Hired Co'), {
-        ...ADMIN,
-      })
+      const project = await hire('AE88 Hired Co')
       expect(project).toBeDefined()
       createdProjectIds.push(project!.id)
 
@@ -575,9 +579,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // is not a reason to re-seat them.
       await dbSvc.db.update(users).set({ archivedAt: null }).where(eq(users.id, CLOSED_HR_ID))
 
-      const project = await projectsService.createFromInterview(makeInterview('AE88 Hired Co 2'), {
-        ...ADMIN,
-      })
+      const project = await hire('AE88 Hired Co 2')
       createdProjectIds.push(project!.id)
 
       expect(await seatedUserIds(project!.id)).toEqual([ACTIVE_HR_ID])
@@ -588,9 +590,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // and not to the endpoint having quietly stopped seating anyone.
       await dbSvc.db.update(users).set({ archivedAt: null }).where(eq(users.id, OPEN_HR_ID))
 
-      const project = await projectsService.createFromInterview(makeInterview('AE88 Hired Co 3'), {
-        ...ADMIN,
-      })
+      const project = await hire('AE88 Hired Co 3')
       createdProjectIds.push(project!.id)
 
       expect(await seatedUserIds(project!.id)).toEqual([ACTIVE_HR_ID, OPEN_HR_ID].sort())

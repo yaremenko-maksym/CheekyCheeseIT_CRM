@@ -102,9 +102,11 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **Removed:** The Muse — vendor removed the API, 404 on 2026-11-23.
 - **Enabling:** new sources keep seeding `enabled = false`; an ADMIN enables one with the enable switch on
   the admin sources page (#1442, which also shows real runs and resets failures).
-- **Availability reconciliation** runs hourly and is switched on in prod (#1426), but its closures do not
-  fire yet: both closure paths need `FULL_INVENTORY` or `WINDOW` coverage and every prod run is `PARTIAL`
-  (backlog 470).
+- **Availability reconciliation** runs hourly and is switched on in prod (#1426). Both closure paths need a
+  run with `FULL_INVENTORY` or `WINDOW` coverage; a source we read only up to a page cap ends every run
+  `PARTIAL` and can never show that a posting is gone (backlog 470).
+- **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
+  first seen); 30 days when only sources that can never show a closure still list the vacancy.
 - **Owner decisions 2026-11-21 (tasks in flight):**
   - HTML sources run **4 times a day** (task sources-15).
   - SmartRecruiters host budget **10 requests a minute** (task sources-15).
@@ -218,6 +220,9 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - DnD via dnd-kit with `closestCenter` (mandatory for a cross-column drag).
 - `position` — an integer, renormalized on each move.
 - Stages: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`.
+  The first move to HIRED must carry the project with a rate above 0, for every role that may move the card
+  (`INTERVIEW_HIRE_PROJECT_REQUIRED`; owner 2026-12-27). No project is created for an archived SENIOR,
+  whoever creates it.
   `SUBMITTED` is the first column (same order as the Postgres `interview_stage` enum): an HR submit from
   the vacancy queue lands there as the senior's interview card (#1431).
 - SENIOR has **no** access to the vacancy queue; the senior sees HR queue results only as Interviews cards.

@@ -105,6 +105,20 @@ describe('ContractDataSection', () => {
     fireEvent.blur(legal())
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
     expect(legal()).toHaveClass('border-destructive')
+    expect(legal()).toHaveAccessibleDescription(screen.getByRole('alert').textContent ?? '')
+  })
+
+  // The update leaves an empty name out, so the old one stayed after a "saved" message.
+  it.each([
+    { stored: 'Іваненко Іван Іванович', valid: 'false' },
+    { stored: '', valid: 'true' },
+  ])('an edit that empties the name "$stored": the form is valid = $valid', async (row) => {
+    render(<Harness isCreate={false} legalFullName={row.stored} />)
+    fireEvent.change(legal(), { target: { value: 'Петренко Петро' } })
+    fireEvent.change(legal(), { target: { value: ' ' } })
+    await submitForm()
+    expect(screen.getByTestId('valid')).toHaveTextContent(row.valid)
+    expect(legal().classList.contains('border-destructive')).toBe(row.valid === 'false')
   })
 
   it('accepts a legal name of exactly 5 characters', async () => {

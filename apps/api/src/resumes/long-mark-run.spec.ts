@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { sentencesOf } from '../job-sourcing/funnel/layer1.text'
 import { computeContentHash, type HashableFields } from '../job-sourcing/normalize/content-hash'
 import { canonicalNativeId } from '../job-sourcing/normalize/identity-key'
-import { listingItemSchema } from '../job-sourcing/providers/html/html-listing-item'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { headerFromUpload, NO_EXTRACTED_CONTACTS } from './resume-header-extraction'
 import { redactContacts, scanContacts, type ContactContext } from './verification/contact-scan'
@@ -49,7 +48,6 @@ describe('a long run of combining marks', () => {
     ['sentencesOf', sentencesOf],
     ['stackTokens', stackTokens],
     ['canonicalNativeId', canonicalNativeId],
-    ['listingItemSchema', (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
   ])('%s gives the native normalize no long run out of order', (_, read) => {
     // What the native call receives, not how long it takes: a time depends on the machine's load
     const normalize = vi.spyOn(String.prototype, 'normalize')
@@ -106,6 +104,5 @@ describe('a long run of combining marks', () => {
   ])('gives a stored id of %s as the native call gives it', (_, raw) => {
     const stored = raw.normalize('NFC').trim()
     expect(canonicalNativeId(raw)).toBe(stored)
-    expect(listingItemSchema.parse({ id: raw, postingUrl: '/1' }).id).toBe(stored)
   })
 })

@@ -385,7 +385,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             <Link
               to="/projects/$projectId"
               params={{ projectId: tx.projectId }}
-              className="text-xs text-muted-foreground hover:text-foreground mt-0.5 truncate max-w-48 block"
+              className="text-xs text-muted-foreground hover:text-foreground mt-0.5 max-lg:py-3.5 truncate max-w-48 block"
               onClick={(e) => e.stopPropagation()}
             >
               {tx.projectName}
@@ -503,7 +503,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         </td>
 
         <td className="py-3 px-4" hidden={hideActions} onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11">
             {/* task-soft-delete-and-money-audit. A deleted row shows ONLY the
                 restore action (ADMIN) — every other action above is gated
                 `!isDeleted`, so this is the sole affordance left. */}

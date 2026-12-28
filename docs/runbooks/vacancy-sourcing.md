@@ -240,8 +240,13 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   (`VacancyRetentionCronService`, daily at 04:43; `VACANCY_RETENTION_ENABLED` unset means on, and
   production leaves it unset, read 2026-12-23). It removes
   sourced opportunities over 60 days old (publication date, else first seen) and those `CLOSED` or `EXPIRED`;
+  the limit is 30 days (owner decision 2026-12-27) when every source that still lists the vacancy can never show that
+  a posting is gone: it read a list in the last 30 days, and no run of the last 60 days read the whole inventory or a
+  whole window that reaches back further than the expiry window (Arbeitnow and TheirStack never do). A `304` and a
+  details-only run read no list and count neither way; without a list read in 30 days the limit stays 60;
   one with logged queue actions or a tailored resume is emptied, not deleted. One an ADMIN suppressed is left as it is. `false` stops the sweep.
-  The same run purges closed tick cycles after 30 days, whatever the switch says, and unclaimed availability
+  The same run, whatever the switch says, purges finished work of deleted records and vacancies 30 days after it
+  finished, tick cycles 30 days after they closed (or started, when a crash left one open), and unclaimed availability
   work after 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off.
 - **Generations** (immutable browsing snapshots): `GENERATION_POLICY` ttl 15 min, 5000 entries; purge flag
   `JOB_QUEUE_GENERATION_PURGE_ENABLED`. The cursor is signed with `SESSION_SECRET`; without it the queue answers 503
@@ -341,7 +346,7 @@ pass that sends it, in-app beyond). FAILING alerts from the 2nd consecutive fail
 emits nothing, so notifications are suppressed by construction. Thresholds: `HEALTH_THRESHOLDS`
 (`health/detectors.ts`) — volume drop 0.3 over 7 days of history, silence 4× the cadence, 2 empty runs, 10 % invalid
 records, slowdown and payload growth 3×, near cap 75 %, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
-pause. Model health flags: `job_model_health_flags`. Weekly report: Monday 09:00 Kyiv.
+pause. Weekly report: Monday 09:00 Kyiv.
 
 **Plan v1 alerts not built:** missing heartbeat, unreconciled costly requests, growing backlog, exhausted budget,
 isolation errors, parse-validity collapse beyond `SCHEMA_DRIFT`, a rising 403/429 **share** (MP-11). Thresholds are a

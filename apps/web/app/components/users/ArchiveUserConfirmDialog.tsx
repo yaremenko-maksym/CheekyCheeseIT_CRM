@@ -21,7 +21,7 @@ import { api } from '@/lib/axios'
 import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
-import { isUserArchiveImpact } from '@/hooks/use-archive'
+import { isUserArchiveImpact, refreshAfterUserArchive } from '@/hooks/use-archive'
 
 /**
  * Replaces the old DeleteUserDialog. Behaviour:
@@ -36,7 +36,7 @@ import { isUserArchiveImpact } from '@/hooks/use-archive'
  *    (ArchivePendingTransactionsList) — it survives the archive and stays
  *    payable (task-archive-pending-modal AC2).
  *  - Confirm disabled until name input matches displayName exactly
- *  - On confirm, DELETE /users/:id → invalidate ['users-admin'], teams, projects
+ *  - On confirm, DELETE /users/:id → refresh every read it changes (`refreshAfterUserArchive`)
  */
 export function ArchiveUserConfirmDialog({
   user,
@@ -63,51 +63,19 @@ export function ArchiveUserConfirmDialog({
     refetchOnReconnect: true,
   })
 
-  const refreshLists = () => {
-    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-    // task-archive-pending-modal (AC7): DROP cascades team+projects exactly
-    // like SENIOR — both need the same invalidation.
-    //
-    // security-review PR #584 round 3: `onSuccess` reads `user` from
-    // WHATEVER render was current when the mutation settled, not the
-    // render active at `.mutate()` time (TanStack Query v5 stores the
-    // latest options on every render and invokes the CURRENT callback on
-    // settle — @tanstack/query-core's `createMutation`/`setOptions`).
-    // `mutationFn`'s `user!.id` below is captured once, at call time,
-    // inside the async function already in flight — it does NOT prove
-    // anything about what `onSuccess` sees later. Without a guard, a
-    // dismiss gesture mid-mutation (Cancel, Escape, overlay click) could
-    // re-render this component with `user=null` before the delete
-    // resolves, and `onSuccess` would then run against that null. The
-    // `<Dialog>` below now refuses to close while `mutation.isPending`
-    // (Cancel is disabled AND `onOpenChange` ignores Escape/overlay
-    // dismissal during the pending window), so `user` cannot become null
-    // between `.mutate()` and this callback firing — `?.` stays as
-    // defence-in-depth for a state this component's OWN interaction
-    // surface can no longer produce, not a line this test suite can drive
-    // to a genuinely different outcome (the component's own guards make
-    // it unreachable, not the old — incorrect — "mutationFn already
-    // proved it" reasoning this replaces).
-    // Stryker disable next-line OptionalChaining: `user` is provably non-null here — see the long comment above (the dialog's own dismiss-guard makes it unreachable, not the old "mutationFn already proved it" reasoning).
-    if (user?.role === 'SENIOR' || user?.role === 'DROP') {
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    }
-  }
-
   const inFlight = useRef(false)
   const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.delete(`/users/${user!.id}`),
     onSuccess: () => {
-      refreshLists()
+      refreshAfterUserArchive(queryClient)
       // Role stands in the accusative case (uk) — "Сеньйора й команду
       // заархівовано" reads as a completed passive action and stays the same
       // regardless of the archived person's gender, unlike an adjective
       // agreement would. `other` is reachable: HR/JUNIOR/ADMIN
       // all take the generic "Користувача заархівовано".
-      // Stryker disable next-line OptionalChaining: same non-null guarantee as the `if` above
+      // Stryker disable next-line OptionalChaining: `user` is non-null here, the dialog refuses to close while the mutation is pending (see `onOpenChange` below)
       const archivedRole = user?.role ?? 'ADMIN'
       // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's select() macro needs this options object to stay a literal it can statically read at compile time (the `{}` mutant makes the transform throw before any test runs) — `other` covers HR/JUNIOR/ADMIN and is reachable by every one of them.
       const successMessage = select(archivedRole, {
@@ -119,7 +87,7 @@ export function ArchiveUserConfirmDialog({
       handleClose()
     },
     onError: (err: unknown) => {
-      if (isUserSavedViewUnavailable(err)) refreshLists()
+      if (isUserSavedViewUnavailable(err)) refreshAfterUserArchive(queryClient)
       toast.error(getApiErrorMessage(err, t`Не вдалося архівувати користувача — спробуйте ще раз`))
     },
     onSettled: () => {
@@ -167,9 +135,8 @@ export function ArchiveUserConfirmDialog({
 
   return (
     // security-review PR #584 round 3: ignore any dismiss gesture (Escape,
-    // overlay click) while the archive DELETE is in flight — see the long
-    // comment on mutation.onSuccess above for why this is what makes `user`
-    // provably non-null there, not just the disabled Cancel button below.
+    // overlay click) while the archive DELETE is in flight. `onSuccess` runs with
+    // the props of the last render, so only this keeps `user` non-null there.
     <Dialog open={!!user} onOpenChange={(o) => !o && !mutation.isPending && handleClose()}>
       <CrmDialogContent maxWidth="sm:max-w-md" data-testid="archive-confirm-dialog">
         <CrmDialogHeader>

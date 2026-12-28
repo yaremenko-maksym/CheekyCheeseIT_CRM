@@ -765,15 +765,19 @@ def unlimited(code):
             if not re.search(r"timeout -k 5 \d+ gh ", c)]
 
 
+# Digits only: the wait of the verdict workflow, `for _ in $(seq 1 20);`, is another loop.
+LANDING = r"for _ in ([\d ]+);"
+
+
 def landing(code):
     """The reads after a cancelled merge: each try is a pause and a read."""
-    tries = len(re.search(r"for try in ([\d ]+);", code).group(1).split())
+    tries = len(re.search(LANDING, code).group(1).split())
     return tries * (int(re.search(r"LAND_SECONDS: '(\d+)'", code).group(1)) + caps(code))
 
 
 def after_cancel(code):
     """The worst case of one step that runs after a cancelled merge step."""
-    if "for try in " in code:
+    if re.search(LANDING, code):
         return landing(code)
     if "RUN_POLL_SLEEP: " in code:  # one try per dispatch, a shorter file read, no CI polls
         m = re.search(r'if \[ "\$SQUASH_OUTCOME" = cancelled \]; then\n\s+DISPATCH_RETRY_SLEEPS=\'\' FILES_SECONDS=(\d+)\n', code)
@@ -824,7 +828,7 @@ for path in sys.argv[2:]:
             need = wait(step)
         elif "RUN_POLL_SLEEP: " in code:
             need = dispatches(code)
-        elif "for try in " in code:
+        elif re.search(LANDING, code):
             need = landing(code)
         condition = re.search(r"^        if: (.*)$", code, re.M)
         if condition and "always()" in condition[1]:
@@ -867,7 +871,7 @@ sed 's/^    timeout-minutes: .*/    timeout-minutes: 60/' "$WF_DIR/auto-merge-on
 assert_red "budget: a job limit below the sum" --contains "the job limit is 3600 s" -- budget "$WS/short-job.yml"
 sed '0,/^        timeout-minutes: /{/^        timeout-minutes: /d}' "$WF_DIR/owner-verdict-merge.yml" >"$WS/no-limit.yml"
 assert_red "budget: a step without a limit" --contains "has no timeout-minutes" -- budget "$WS/no-limit.yml"
-sed 's/for try in 1 2 3 4 5 6;/for try in 1 2 3 4 5 6 7 8;/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/long-landing.yml"
+sed 's/for _ in 1 2 3 4 5 6;/for _ in 1 2 3 4 5 6 7 8;/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/long-landing.yml"
 assert_red "budget: more reads after a cancel than GitHub leaves time for" --contains "after a cancel the steps need 300 s" \
   -- budget "$WS/long-landing.yml"
 sed "s/DISPATCH_RETRY_SLEEPS='' //" "$WF_DIR/auto-merge-on-label.yml" >"$WS/cancel-retries.yml"
