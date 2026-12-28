@@ -11309,6 +11309,10 @@ msgstr "Standard"
 msgid "Документ відновлено"
 msgstr "Document restored"
 
+#: apps/web/app/components/documents/document-labels.ts
+msgid "Документ в архіві. Файл можна переглянути після відновлення"
+msgstr "This document is archived. You can view the file once it is restored"
+
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "Пошук за ім’ям"
 msgstr "Search by name"
@@ -15533,6 +15537,7 @@ msgstr "The page was reloaded: it’s unclear whether the user was created. Chec
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-row.tsx
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -17052,7 +17057,6 @@ msgstr "Replace token"
 msgid "Прибрати {0}"
 msgstr "Remove {0}"
 
-#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"

@@ -863,8 +863,8 @@ ROWS
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
 # `(` is a subshell only at command position; after a wrapper (`command (v)ite`) zsh globs it.
 # Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh);
-# `dev-ttl.sh vite` is allowed literally, so 28 of 29 wrappers are kept.
-glob_wrapper_table h '"decision": "block"' vite "" 252 \
+# `dev-ttl.sh vite` is allowed literally, so 29 of 30 wrappers are kept.
+glob_wrapper_table h '"decision": "block"' vite "" 261 \
   '(v)ite' '(v|x)ite' '^x' '*ite' '?ite' '[v]ite' 'vite<1-2>' 'vite#' 'vite~x'
 while IFS= read -r c <&3; do
   c=${c//<NL>/$'\n'}
@@ -897,5 +897,17 @@ foo (bar) baz
 echo (a)
 command <1-2>ite
 ROWS
+
+for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/o' '>&2' '>|/tmp/o' '</dev/null'; do
+  assert_red "a redirection glued to a word: $r" --contains '"decision": "block"' -- h "pnpm dev$r"
+done
+
+# A quote in the pattern of an expansion does not end the text around it.
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"' \
+  '"${v[0]%'"'"'"'"'"'}"' '"${v%'"'"'"}'"'"'}"'; do
+  assert_red "a launch behind v=$v" --contains '"decision": "block"' -- h "v=$v && pnpm dev"
+  assert_red "a launch between two of v=$v" --contains '"decision": "block"' -- h "v=$v && pnpm dev && w=$v"
+  assert_green "its text behind v=$v" -- h "v=$v && echo \"never pnpm dev\""
+done
 
 guard_test_summary "test-pre-bash-devserver-ttl-gate.sh"
