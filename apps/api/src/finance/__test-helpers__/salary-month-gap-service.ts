@@ -172,7 +172,6 @@ export function makeService(data: StubData = {}): {
           },
           findFirst: () => Promise.resolve(data.admin ?? { id: 'admin-1', role: 'ADMIN' }),
         },
-        transactions: { findFirst: () => Promise.resolve(undefined) }, // no notice to send
       },
       select: (columns: Record<string, unknown>) => {
         selectCallCount += 1
