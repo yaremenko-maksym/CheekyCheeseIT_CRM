@@ -259,6 +259,23 @@ describe('CreateTransactionDialog — AC11: ADMIN_INCOME project pool is the uni
   })
 })
 
+describe('CreateTransactionDialog — a project that changes the currency', () => {
+  it('removes the error of the old receipt rule', async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('USDT Own Project')
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
+      /etherscan\.io/,
+    )
+    await selectProject('FOP Own Project')
+    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
+  })
+})
+
 describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admin list, no drop', () => {
   it('ADMIN: flat list of admins, no company account (no group headers, no drop)', async () => {
     renderDialog()
