@@ -273,7 +273,11 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     await makeUsersService(db, 'NONE', audit).changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
 
     expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'role_change', targetId: SENIOR_ID, actorId: ADMIN_ID }),
+      expect.objectContaining({
+        action: 'role_change',
+        targetId: SENIOR_ID,
+        actorId: ADMIN_ACTOR.id,
+      }),
       expect.anything(),
     )
   })
