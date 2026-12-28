@@ -351,9 +351,7 @@ describe.skipIf(!hasDatabaseUrl())(
         'google-sub-a-5',
       )
 
-      await expect(
-        usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR),
-      ).rejects.toMatchObject({
+      await expect(usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)).rejects.toMatchObject({
         response: expect.objectContaining({
           code: 'PERSONAL_EMAIL_ALREADY_VERIFIED',
           statusCode: 409,
