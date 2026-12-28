@@ -38,7 +38,7 @@ import type {
   PresignedDownload,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 
 // ---------------------------------------------------------------------------
 // Caching constants — exported for tests / docs assertions
@@ -343,7 +343,12 @@ export function useHardDeleteDocument(): UseMutationResult<void, Error, string> 
       qc.removeQueries({ queryKey: documentThumbnailUrlQueryKey(id) })
       toast.success(t`Документ видалено остаточно`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося видалити документ. Спробуйте ще раз`)),
+    onError: (e: Error) => {
+      // A transaction took the document after the list was loaded: the fresh list has no delete button.
+      if (getApiErrorCode(e) === 'DOCUMENT_OWNED_BY_TRANSACTION') {
+        void qc.invalidateQueries({ queryKey: ['documents'] })
+      }
+      toast.error(getApiErrorMessage(e, t`Не вдалося видалити документ. Спробуйте ще раз`))
+    },
   })
 }

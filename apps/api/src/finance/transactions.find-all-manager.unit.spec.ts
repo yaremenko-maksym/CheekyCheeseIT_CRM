@@ -143,7 +143,6 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       deletionReason: 'r2',
       expenseCategory: 'TAX',
       expenseScope: 'GENERAL',
-      salaryOverrideConflict: true,
     }
     const { svc } = setup([row])
     const [dto] = await svc.findAll(manager)
@@ -192,7 +191,6 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       deletionReason: null,
       expenseCategory: null,
       expenseScope: null,
-      salaryOverrideConflict: null,
       managerId: null,
       managerSharePercent: null,
       canAttachReceipt: false,

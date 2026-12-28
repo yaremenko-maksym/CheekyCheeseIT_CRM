@@ -113,6 +113,16 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('a junior on no project counts like one on a project: the amount, and no empty line', async () => {
+    const free = { ...DUE, userId: 'u-free', displayName: 'Junior Free', projectId: null }
+    getSalaryMonthGap.mockResolvedValue(report(DUE, { ...free, projectName: null }, NO_SALARY))
+    renderDialog()
+    expect(await backfillButton()).toHaveTextContent('Нарахувати зарплати (2)')
+    const row = screen.getByTestId('salary-gap-row-u-free')
+    expect(row).toHaveTextContent(/^Junior FreeДжуніор800,00\sUSD$/)
+    expect(within(row).getAllByRole('paragraph')).toHaveLength(2)
+  })
+
   it('everyone can be accrued: no hint about a missing salary', async () => {
     getSalaryMonthGap.mockResolvedValue(report(DUE))
     renderDialog()

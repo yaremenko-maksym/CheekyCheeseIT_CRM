@@ -44,7 +44,6 @@ import type { RowActionHandlers } from '../RowActionButtons'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
 import { canAttachReceipt } from '../receipt-permissions'
-import { SalaryConflictNote, hasSalaryConflict } from '../transaction-row/SalaryConflictBadge'
 import { AdminPeriodBadge } from '../TransactionRow'
 import { FACT_INNER, FACT_ROW, FactCard, FactsPlaceholder, TransactionFacts } from './detail-facts'
 
@@ -595,7 +594,6 @@ function DetailHead({
         </span>
         {tx.adminPeriod ? <AdminPeriodBadge /> : null}
       </div>
-      {hasSalaryConflict(tx, role) ? <SalaryConflictNote /> : null}
     </div>
   )
 }

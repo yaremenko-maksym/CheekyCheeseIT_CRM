@@ -300,7 +300,7 @@ export function ValidateDialog({
 
           {/* Outside the scrolling body, beside the buttons: the answer is in view on any screen. */}
           {error && (
-            <p role="alert" className="shrink-0 px-6 pt-3 text-xs text-destructive">
+            <p role="alert" className="shrink-0 px-6 py-3 text-xs text-destructive">
               {error}
             </p>
           )}

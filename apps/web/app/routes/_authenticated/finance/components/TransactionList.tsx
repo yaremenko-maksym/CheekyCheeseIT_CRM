@@ -59,7 +59,6 @@ import {
   type RowActionItem,
 } from './RowActionButtons'
 import { SwipeRow, type SwipeTile } from './SwipeRow'
-import { SalaryConflictIcon, hasSalaryConflict } from './transaction-row/SalaryConflictBadge'
 import { partiesFor, partyText, type PartyViewer } from './transaction-row/tx-parties'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -282,7 +281,6 @@ export function TransactionList({
       write,
       edits.find((edit) => edit.tx.id === tx.id),
     )
-    const isConflict = hasSalaryConflict(tx, role)
     const isRefused = failures.some((failure) => covers(failure, tx.id))
     const items = actionHandlers
       ? buildRowActionItems(tx, role, currentUserId, actionHandlers, (d) => i18n._(d), write)
@@ -309,7 +307,6 @@ export function TransactionList({
       status,
       isRefused ? t`Не збережено` : '',
       tx.adminPeriod ? t`Попередній період` : '',
-      isConflict ? t`Різні зарплати в проєктах` : '',
     ]
       .filter(Boolean)
       .join(', ')
@@ -348,13 +345,11 @@ export function TransactionList({
                   tx.status !== 'PAID' ||
                   tx.adminPeriod ||
                   hasReceipt ||
-                  isConflict ||
                   isRefused ||
                   writeState.length > 0 ? (
                     <>
                       {pill}
                       {tx.adminPeriod ? <AdminPeriodBadge /> : null}
-                      {isConflict ? <SalaryConflictIcon /> : null}
                       {hasReceipt ? (
                         <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
                       ) : null}

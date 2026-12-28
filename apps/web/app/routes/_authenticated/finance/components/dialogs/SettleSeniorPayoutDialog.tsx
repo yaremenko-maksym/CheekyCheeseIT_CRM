@@ -690,7 +690,7 @@ export function SettleSeniorPayoutDialog({
         {error && (
           <p
             role="alert"
-            className="shrink-0 px-6 pt-3 text-xs text-destructive"
+            className="shrink-0 px-6 py-3 text-xs text-destructive"
             data-testid="settle-senior-error"
           >
             {error}

@@ -1,7 +1,7 @@
-/** The salary tools of an ADMIN on the surfaces of the finance page: the lists, the detail, its menu. */
+/** The salary tools of an ADMIN in the detail of the finance page and its menu. */
 import type { ReactNode } from 'react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -38,12 +38,7 @@ vi.mock('@/lib/axios', () => ({
 
 import { resetRowWrites, trackRowWrite } from '../../row-writes'
 import { TransactionDetailDialog } from '../dialogs/TransactionDetailDialog'
-import { DeskTable } from '../DeskTable'
 import { RowActionMenu } from '../RowActionButtons'
-import { TransactionList } from '../TransactionList'
-
-const MARK = 'Різні зарплати в проєктах'
-const REASON = 'взято місячну зарплату з профілю'
 
 function salary(over: Partial<TransactionDto> = {}): TransactionDto {
   return {
@@ -69,7 +64,6 @@ function salary(over: Partial<TransactionDto> = {}): TransactionDto {
     deletedAt: null,
     createdBy: 'other',
     salaryMonth: '2026-12',
-    salaryOverrideConflict: true,
     ...over,
   } as TransactionDto
 }
@@ -82,22 +76,6 @@ const show = (ui: ReactNode) =>
       {ui}
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
-  )
-
-const list = (tx: TransactionDto, role = 'ADMIN') =>
-  show(
-    <TransactionList
-      transactions={[tx]}
-      loading={false}
-      error={false}
-      onRetry={vi.fn()}
-      role={role}
-      rates={undefined}
-      currentUserId="me"
-      search={{}}
-      onSearchChange={vi.fn()}
-      onDetail={vi.fn()}
-    />,
   )
 
 const onEdit = vi.fn()
@@ -119,64 +97,6 @@ beforeEach(() => {
   viewer.role = 'ADMIN'
   onEdit.mockReset()
   resetRowWrites()
-})
-
-describe('the mark of different project salaries', () => {
-  // A paid row has no status there, so the mark has to open the place itself.
-  it.each(['PENDING', 'PAID'] as const)(
-    'the phone list, %s: a sign, the words in the name',
-    (status) => {
-      list(salary({ status }))
-      const row = screen.getByTestId('finance-list-row')
-      expect(within(row).getByTestId('tx-salary-conflict-icon')).toBeInTheDocument()
-      expect(
-        within(row).getByRole('button', { name: new RegExp(`, ${MARK}$`) }),
-      ).toBeInTheDocument()
-    },
-  )
-
-  it('the table: the words, and the reason for a screen reader', () => {
-    show(
-      <DeskTable
-        rows={[salary()]}
-        role="ADMIN"
-        currentUserId="me"
-        rates={undefined}
-        handlers={{}}
-        selectedId={null}
-        sort="date"
-        dir="desc"
-        onSort={vi.fn()}
-        onOpen={vi.fn()}
-        onMove={vi.fn()}
-      />,
-    )
-    expect(screen.getByTestId('tx-salary-conflict-badge')).toHaveTextContent(MARK)
-    expect(screen.getByTestId('tx-salary-conflict-badge')).toHaveTextContent(REASON)
-  })
-
-  it('the detail says the reason in words', async () => {
-    detail(salary())
-    const note = await screen.findByTestId('detail-salary-conflict')
-    expect(note).toHaveTextContent(MARK)
-    expect(note).toHaveTextContent(REASON)
-  })
-
-  it.each([
-    ['no conflict', { salaryOverrideConflict: false }, 'ADMIN'],
-    ['another kind of row', { type: 'ADMIN_INCOME' }, 'ADMIN'],
-    ['a MANAGER', {}, 'MANAGER'],
-    ['a SENIOR', {}, 'SENIOR'],
-  ] as const)('%s: nowhere', async (_, over, role) => {
-    viewer.role = role
-    const { unmount } = list(salary(over), role)
-    expect(screen.queryByTestId('tx-salary-conflict-icon')).not.toBeInTheDocument()
-    expect(screen.getByTestId('finance-list-row')).not.toHaveTextContent(MARK)
-    unmount()
-    detail(salary(over))
-    expect(await screen.findByTestId('detail-head')).toBeInTheDocument()
-    expect(screen.queryByTestId('detail-salary-conflict')).not.toBeInTheDocument()
-  })
 })
 
 describe('«Змінити менеджера» in the detail', () => {

@@ -534,6 +534,7 @@ describe('createMonthlySalaries — #7: resolve any admin as author', () => {
       query: {
         transactions: { findFirst: () => Promise.resolve(undefined) },
         users: { findMany: async () => opts.employees.filter((e) => e.id === claimed) },
+        userAuditLog: { findMany: () => Promise.resolve([]) },
       },
       insert: (table: unknown) => ({
         values: (v: unknown) => {
@@ -575,6 +576,8 @@ describe('createMonthlySalaries — #7: resolve any admin as author', () => {
           },
           projects: { findMany: () => Promise.resolve([]) },
           projectMembers: { findMany: () => Promise.resolve([]) },
+          userAuditLog: { findMany: () => Promise.resolve([]) },
+          projectAuditLog: { findMany: () => Promise.resolve([]) },
         },
         transaction: (cb: (tx: typeof dbtx) => Promise<unknown>) => cb(dbtx),
       },

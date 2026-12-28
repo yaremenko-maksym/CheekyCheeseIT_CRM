@@ -227,8 +227,7 @@ export const transactions = pgTable(
     // written before the columns existed (legacy rows keep their category in `receiverLabel`).
     expenseCategory: expenseCategoryEnum('expense_category'),
     expenseScope: expenseScopeEnum('expense_scope'),
-    // PR 5c (AC 2): true on a junior SALARY row whose active projects carry differing
-    // `juniorSalaryOverride` values; the row was written with `monthlySalary` and needs ADMIN.
+    // Nothing reads or writes it since the project salary override was removed (2026-12-27).
     salaryOverrideConflict: boolean('salary_override_conflict'),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the

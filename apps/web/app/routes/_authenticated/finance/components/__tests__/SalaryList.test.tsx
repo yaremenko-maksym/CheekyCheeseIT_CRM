@@ -97,6 +97,13 @@ describe('SalaryList', () => {
     expect(screen.getAllByTestId('salary-list-row')[0]).toHaveTextContent('Альфа')
   })
 
+  it('a JUNIOR row without a project carries the type label alone', () => {
+    setup({ rows: [{ ...ROWS[0]!, projectName: null }] })
+    const row = screen.getByTestId('salary-list-row')
+    expect(row).toHaveTextContent('Зарплата')
+    expect(row).not.toHaveTextContent(/проєкт|null/i)
+  })
+
   it('HR rows carry the type label without the project', () => {
     setup({ showProject: false })
     const row = screen.getAllByTestId('salary-list-row')[0]!

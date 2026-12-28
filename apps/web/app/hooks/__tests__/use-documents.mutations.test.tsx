@@ -198,6 +198,21 @@ describe('useHardDeleteDocument', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Документ видалено остаточно'))
   })
 
+  it.each([
+    ['DOCUMENT_OWNED_BY_TRANSACTION', [[{ queryKey: ['documents'] }]]],
+    ['DOCUMENT_NOT_FOUND', []],
+  ])('refused with %s: the lists asked again are %j', async (code, lists) => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: { data: { statusCode: 409, code, message: 'refused' } },
+    })
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderProbe(() => useHardDeleteDocument(), 'doc-1')
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(invalidate.mock.calls).toEqual(lists)
+    invalidate.mockRestore()
+  })
+
   it('error toast', async () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
     renderProbe(() => useHardDeleteDocument(), 'doc-1')

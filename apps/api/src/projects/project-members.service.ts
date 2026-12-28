@@ -163,25 +163,13 @@ export class ProjectMembersService {
   ): Promise<void> {
     // Manager-role plan PR 3 (design §5): a MANAGER adds only a user exclusively his.
     await this.access.assertManagerMayStaff([user.id], currentUser, db)
-    // task-archived-user-completeness (AC1). A membership row is an ACCRUAL
-    // SUBSCRIPTION, not a label: `createMonthlySalaries` walks
-    // `project_members WHERE left_at IS NULL` and mints a fresh PENDING salary
-    // for the junior on it every month. This INSERT is what re-opens that
-    // subscription — `UsersService.archive` closes a junior's memberships by
-    // stamping `leftAt`, and nothing here consulted `archivedAt`, so a
-    // dismissed junior could simply be added back and start accruing again.
-    // `leftAt` tracks PROJECT membership; `archivedAt` tracks EMPLOYMENT, and
-    // the accrual question belongs to the second one.
+    // task-archived-user-completeness (AC1). `leftAt` tracks PROJECT membership;
+    // `archivedAt` tracks EMPLOYMENT. `UsersService.archive` closes a junior's
+    // memberships by stamping `leftAt`, so without this check a dismissed person
+    // of any role could be put back on a live project.
     //
-    // Refused for every role, not just JUNIOR: HR memberships do
-    // not drive the cron (their salary is role-based and that query already
-    // filters `archivedAt`), but putting a dismissed person back on a live
-    // project is not something this endpoint should be able to express at all.
-    //
-    // This is the FIRST of two layers, deliberately the cheaper one. The
-    // second — `user.archivedAt` in the cron's JUNIOR loop (PR #549) — is what
-    // actually stands between an archived junior and money, and it re-reads
-    // the flag at accrual time, so a race here cannot mint a salary.
+    // No salary depends on it: the cron pays every junior who is not archived, on a
+    // project or not, and reads `users.archivedAt` again when it writes the row.
     assertCanAddMember(user)
 
     // Prevent duplicate active membership on same project

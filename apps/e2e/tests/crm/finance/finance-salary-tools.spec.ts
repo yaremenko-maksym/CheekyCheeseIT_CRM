@@ -1,9 +1,10 @@
 /**
- * finance-salary-tools.spec.ts: the salary tools of an ADMIN in a real browser: the mark of different
- * project salaries, the edit of the manager and the window of the missing salaries. Mocked: the page's
+ * finance-salary-tools.spec.ts: the salary tools of an ADMIN in a real browser: the edit of the manager,
+ * the window of the missing salaries and the payment of a salary planned for later. Mocked: the page's
  * own layout, the way to each tool and the number of requests are asked, not the rules of the server.
  */
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
+import type { MockUser } from '../../fixtures/mock-data'
 import type { Locator, Page } from '@playwright/test'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { salaryMonthGapReportSchema } from '../../../../../packages/shared/src/schemas/finance/income'
@@ -36,7 +37,6 @@ const row = (i: number, over: object = {}) => ({
   txFromAddress: null,
   notes: null,
   salaryMonth: '2026-12',
-  salaryOverrideConflict: i === 1,
   txHash: null,
   managerId: idOf(900),
   managerSharePercent: 20,
@@ -61,10 +61,10 @@ const person = (i: number, role: 'JUNIOR' | 'HR', isPaid = true) => ({
 const OPTIONS = userProfileSchema.pick({ id: true, displayName: true, role: true }).array()
 const MANAGER = { id: idOf(900), displayName: 'Олена Керівна', role: 'MANAGER' }
 
-async function open(page: Page, width: number) {
+async function open(page: Page, width: number, user: MockUser = USERS.admin, over: object = {}) {
   await page.setViewportSize({ width, height: 800 })
-  await mockAuthAs(page, USERS.admin)
-  const rows = [row(1), row(2, { status: 'PAID' })]
+  await mockAuthAs(page, user)
+  const rows = [row(1, over), row(2, { status: 'PAID' })]
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     jsonValid(r, transactionSchema.array(), rows),
   )
@@ -89,7 +89,7 @@ async function fillManager(page: Page, width: number) {
     await page.getByTestId(`tx-row-manager-attribution-${idOf(1)}`).click()
   } else {
     await page.getByTestId('finance-list-row').first().getByRole('button').first().click()
-    await page.getByTestId('detail-salary-conflict').waitFor()
+    await page.getByTestId('detail-head').waitFor()
     await page.waitForTimeout(400)
     await shot(page, `detail-${width}`)
     await page.getByTestId('row-action-more').click()
@@ -129,7 +129,7 @@ for (const width of [320, 375, 768, 1024, 1440])
     const isTouch = width < 1024
     test.use({ hasTouch: isTouch, isMobile: isTouch })
 
-    test('the mark, and the edit of the manager from the menu of the row', async ({ page }) => {
+    test('the edit of the manager from the menu of the row', async ({ page }) => {
       await open(page, width)
       const sent: unknown[] = []
       await page.route(
@@ -139,11 +139,6 @@ for (const width of [320, 375, 768, 1024, 1440])
           return jsonValid(r, transactionSchema, row(1))
         },
       )
-      const marks = page.getByTestId(/^tx-salary-conflict-(icon|badge)$/)
-      await expect(marks).toHaveCount(1)
-      await fits(page, marks, width)
-      await shot(page, `mark-${width}`)
-
       const dialog = await fillManager(page, width)
       await fits(page, dialog, width)
       expect(await smallest(dialog)).toBeGreaterThanOrEqual(isTouch ? 44 : 32)
@@ -197,6 +192,41 @@ for (const width of [320, 375, 768, 1024, 1440])
       await expect(page.getByText(/Менеджера транзакції змінено/).first()).toBeVisible()
       expect(patches).toBe(1)
     })
+
+    for (const isEarly of [false, true])
+      test(`a salary planned for later, ${isEarly ? 'paid today' : 'not payable before its day'}`, async ({
+        page,
+      }) => {
+        const viewer = { ...USERS.junior, id: MANAGER.id, role: 'MANAGER' } as unknown as MockUser
+        const planned = { txDate: '2099-04-05T00:00:00.000Z' }
+        await open(page, width, isEarly ? USERS.admin : viewer, planned)
+        const menu = page.getByTestId(`tx-row-menu-${idOf(1)}`)
+        if (await menu.isVisible()) {
+          await menu.click()
+          await page.getByTestId(`tx-row-pay-salary-${idOf(1)}`).click()
+        } else {
+          await page
+            .locator(`[data-tx-id="${idOf(1)}"]`)
+            .getByRole('button')
+            .first()
+            .click()
+          await page.getByTestId('row-action-salary').click()
+        }
+        const dialog = page.getByTestId('pay-salary-dialog')
+        await expect(dialog).toBeVisible()
+        await page.waitForTimeout(600)
+        await fits(page, dialog, width)
+        await shot(page, `planned-${isEarly ? 'early' : 'waits'}-${width}`)
+        const submit = page.getByTestId('pay-salary-submit')
+        const hint = dialog.getByText(/Найраніша доступна дата: /)
+        await expect(submit).toBeEnabled({ enabled: isEarly })
+        await expect(hint).toHaveCount(1)
+        await expect(hint).toContainText(isEarly ? '01.12.2026' : '05.04.2099')
+        // The reason of a blocked button stands above it in full view, wherever the form is scrolled.
+        const [says, button] = [(await hint.boundingBox())!, (await submit.boundingBox())!]
+        expect(says.y + says.height).toBeLessThanOrEqual(isEarly ? Infinity : button.y - 24)
+        await expect(isEarly ? submit : hint).toBeInViewport({ ratio: 1 })
+      })
 
     test('the missing salaries: a double press asks, and a second one sends one request', async ({
       page,

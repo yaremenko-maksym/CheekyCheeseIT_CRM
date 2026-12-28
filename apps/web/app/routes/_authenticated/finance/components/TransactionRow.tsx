@@ -35,7 +35,6 @@ import { useRowFailure } from '../row-failures'
 import { useEdit } from '../edit-writes'
 import { RowStatusPill } from './RowStatusPill'
 import { FromTo } from './transaction-row/FromTo'
-import { SalaryConflictBadge, hasSalaryConflict } from './transaction-row/SalaryConflictBadge'
 
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   const { i18n } = useLingui()
@@ -423,7 +422,6 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
             {tx.adminPeriod && <AdminPeriodBadge />}
-            {hasSalaryConflict(tx, role) && <SalaryConflictBadge />}
           </div>
           {tx.rejectionReason && (
             <p

@@ -419,7 +419,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           <p
             role="alert"
             data-testid="confirm-payout-error"
-            className="shrink-0 px-6 pt-3 text-sm text-destructive"
+            className="shrink-0 px-6 py-3 text-sm text-destructive"
           >
             {getApiErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
           </p>
