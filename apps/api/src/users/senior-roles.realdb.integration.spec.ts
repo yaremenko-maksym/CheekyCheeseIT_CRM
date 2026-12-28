@@ -525,9 +525,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const id = await selfEditor('b3', false)
         const spy = raceAfterRead((uid) => db.delete(users).where(eq(users.id, uid)))
         try {
-          await expect(
-            editOwn(id, { technicalRoles: ['ML_ENGINEER'] }),
-          ).rejects.toMatchObject({
+          await expect(editOwn(id, { technicalRoles: ['ML_ENGINEER'] })).rejects.toMatchObject({
             response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
           })
         } finally {
