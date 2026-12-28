@@ -107,7 +107,7 @@
 # DELIBERATELY NOT CAUGHT — accepted gaps, not oversights:
 #   1. Indirection: `eval "$CMD"`, `./wait.sh`, a script written by a heredoc and
 #      run afterwards, python/node polling loops. The inner program is not parsed.
-#   2. Loops inside `$( … )` command substitution: the substitution is one word.
+#   2. Loops inside backticks, and inside a `$( … )` in the text of an unquoted heredoc.
 #   3. Other never-ending commands that are not loops: `tail -f`, `watch`,
 #      `sleep infinity`, `read` with no timeout. Not in the three incidents;
 #      `tail -f` in particular is also a legitimate way to follow a log that
@@ -248,6 +248,8 @@ def skip_double(s, i):
     raise ParseError('unterminated "')
 
 
+SUBSTITUTIONS = []  # (start, end) of the text of each `$(…)` that lex() has passed
+
 # `"${v%…}"` and the like: in bash a ' inside this pattern quotes, in zsh it is a plain
 # character. PATTERN_QUOTES picks the reading; the command is analysed in both.
 PATTERN_OP = re.compile(r"\{!?(?:\w+|[@*?$!-])(?:\[[^]]*\])?[%#/^,]")
@@ -261,7 +263,11 @@ def skip_expansion(s, i, in_double=False):
 
 def skip_commands(s, i):
     # `$(…)`, `arr=(…)`: a # comment and a heredoc body in it are no quotes. `$((1<<2))` has neither.
-    end = arithmetic_end(s, i, PATTERN_QUOTES) or command_end(s, i + 1, PATTERN_QUOTES)
+    end = arithmetic_end(s, i, PATTERN_QUOTES)
+    if not end:
+        end = command_end(s, i + 1, PATTERN_QUOTES)
+        if end and s[i - 1:i] == "$":
+            SUBSTITUTIONS.append((i + 1, end - 1))
     return end or skip_balanced(s, i, "(", ")")
 
 
@@ -757,7 +763,19 @@ def snippet(text, limit=140):
 
 
 def analyse(s, outer_bounded, depth, reasons):
+    del SUBSTITUTIONS[:]
     toks = lex(s)
+    inner_end = 0
+    for a, b in sorted(SUBSTITUTIONS):  # the outermost ones: each finds those inside it
+        if a >= inner_end:
+            inner_end = b
+            inner = []
+            try:
+                analyse(s[a:b], outer_bounded, depth, inner)
+            except ParseError:
+                pass
+            # `x=$(cat)`: what its stdin is depends on the command around it
+            reasons += [r for r in inner if r[0] != "STDIN-CAT"]
     events = walk(toks)
     cmds = [e[1] for e in events if e[0] == "cmd"]
     follow_fed = False

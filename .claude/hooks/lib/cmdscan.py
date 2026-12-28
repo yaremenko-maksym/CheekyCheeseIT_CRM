@@ -619,40 +619,40 @@ def _names_shell(word, shells, command=True):
         is_glob_word(word, command) and bool(glob_names(word, shells)))
 
 
-# Commands that start no file and none of their operands, whatever their options say.
-READERS = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "cut", "diff", "ps", "echo", "cd"}
-FIND_EXEC = ("-exec", "-execdir", "-ok", "-okdir")
+# Programs that start no other one: not by an option, a config file or the environment. So no `grep`
+# (ugrep has --filter), `diff` (a pager), `find` (-exec) or `gh` (git and a pager).
+READERS = {"ls", "cat", "head", "tail", "wc", "cut", "ps", "echo", "cd"}
 LITERAL_FILE = re.compile(r"[\w./][\w./-]*")
 
 
 def _only_reads(seg):
-    """`ls *`, `find . -name '*.sh'`, `gh pr view 1`, `bash -n <literal file>`: starts no file."""
+    """`ls *`, `head -3 a.txt`, `bash -n <literal file>`: starts no file."""
     cname, argv = _command_name(seg.name), _strip_redirects(list(seg.argv))[0]
     if list(seg.payload or ())[:1] != [cname] or seg.wrappers or seg.env:
         return False  # `sudo -s </tmp/cat`, `PATH=/x ls`, `$(…)/cat`, `./ls`: maybe not that program
-    if cname == "find":
-        return not any(re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)
-    return cname in READERS or (cname == "gh" and argv[:2] in (["pr", "view"], ["pr", "checks"])) or (
+    return cname in READERS or (
         cname in INTERPRETERS and len(argv) == 2 and argv[0] == "-n" and bool(LITERAL_FILE.fullmatch(argv[1])))
 
 
 def _text_is_data(segs):
-    """Is every heredoc of this command only written to a file (`cat > a.sh <<E`, `tee a.sh <<E`), and
-    does nothing here start one? An allow list: the ways to start a file cannot be listed, so the text
-    is data only if each command is one that starts none and each file is spelled out."""
+    """Is every heredoc of this command only written to a file (`cat > a.sh <<'E'`, `tee a.sh <<'E'`),
+    and does nothing here start one? An allow list: the ways to start a file cannot be listed. So each
+    delimiter is quoted, each command is one that starts none, and each written file is spelled out."""
     written = []
     for g in segs:
+        # `$'…'` hides where a word ends, and `<>` writes unseen by write_targets. `g.raw` is without the text.
+        quoted = re.findall(r"<<-?[ \t]*['\"\\]", g.raw)
+        if len(quoted) != g.opened or g.raw.count("<<") != g.opened or "$'" in g.raw or "<>" in g.raw:
+            return False
+        if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in g.argv):
+            return False  # `"${(e):-\$(./a.sh)}"`, `< "$x[\$(./a.sh)]"`: escaped, and run all the same
         cname, words = _command_name(g.name), list(g.payload or ()) + list(g.argv)
         written += write_targets(words)
-        # `words` ends with the text of the heredocs; behind a quoted delimiter no shell expands it
-        live = words if re.search(r"<<-?[ \t]*[^'\"\\\s<-]", g.raw) else g.argv
-        if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in live):
-            return False  # `"${(e):-\$(./a.sh)}"`, `< "$x[\$(./a.sh)]"`: escaped, and run all the same
         if g.opened and cname in ("cat", "tee") and words[:1] == [cname] and not (g.wrappers or g.env):
-            written += [w for w in _strip_redirects(list(g.argv))[0] if w[:1] != "-"]  # `tee -a a.sh`
+            written += [w for w in _strip_redirects(list(g.argv))[0] if w not in ("-", "-a")]  # `tee -a a.sh`
         elif g.opened or not _only_reads(g):
             return False
-    # `cat > bin/ls <<E … ls *`: a file with the name of a command of the line may be that command
+    # `cat > bin/ls <<'E' … ls *`: a file with the name of a command of the line may be that command
     return all(LITERAL_FILE.fullmatch(f) for f in written) and not (
         {_command_name(f) for f in written} & {_command_name(g.name) for g in segs})
 
@@ -1521,15 +1521,16 @@ def _ansi_c_escape(text, j):
     return "\\" + nx, j + 2
 
 
-def _ansi_c_alt(text):
+def _ansi_c_alt(text, bodies=False):
     """bash reads `$'...'` with backslash escapes, so `\\'` does not close it; every
     other reader here closes it there (SR-H-25: `echo $'\\' '; rm -rf /etc #'` hid the
     rm). Returns the text with each `$'...'` re-spelled in plain quoting, or None
     when there is no `$'...'`. Decoded even with no backslash inside: the other
-    readers keep the `$`, so `pnpm $'dev'` read as `pnpm $dev` (round 3 of #1294)."""
+    readers keep the `$`, so `pnpm $'dev'` read as `pnpm $dev` (round 3 of #1294).
+    `bodies`: copy the text of a heredoc as it is, so its `don't` opens no quote."""
     if "$'" not in text:
         return None
-    out = []
+    out, opened = [], []
     i, n, q, hit = 0, len(text), None, False
     while i < n:
         ch = text[i]
@@ -1544,6 +1545,19 @@ def _ansi_c_alt(text):
             q = None if ch == '"' else q
             out.append(ch)
             i += 1
+        elif bodies and _heredoc_opener(text, i):
+            size, delim, _tabs, _literal = _heredoc_opener(text, i)
+            opened.append(delim)
+            out.append(text[i:i + size])
+            i += size
+        elif ch == "\n" and opened:
+            while i < n and opened:
+                j = text.find("\n", i + 1)
+                j = n if j < 0 else j
+                if text[i:j].strip() == opened[0]:
+                    opened.pop(0)
+                out.append(text[i:j])
+                i = j
         elif text.startswith("$'", i):
             j, val, hit, nul = i + 2, [], True, False
             while j < n and text[j] != "'":
@@ -3158,8 +3172,10 @@ def scan(command_line, depth=0, env=None):
         first = scan(flat, depth, env)
         _merge(first, result)
         result = first
-    ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
-    if ansi is not None:
+    # Twice: a quote in the text of a heredoc shifts the first, a `<<` that opens none the second.
+    for ansi in () if _ANSI_ALT else dict.fromkeys((_ansi_c_alt(command_line), _ansi_c_alt(command_line, True))):
+        if ansi is None:
+            continue
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one
         # above, so it can add segments to judge and never removes one.
         _ANSI_ALT = True

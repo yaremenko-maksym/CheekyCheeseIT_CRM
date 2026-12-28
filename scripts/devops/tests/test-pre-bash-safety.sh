@@ -1031,8 +1031,8 @@ for c in 'bash b.sh' 'bash -n b.sh; bash b.sh' 'bash -n' 'bash -n "$f"' 'bash -n
          'bash -n {+n,b.sh}' 'bash -n -c x' 'bash -n b*' 'bash +n b.sh' 'nu -n b.sh' 'fish -n b.sh'; do
   assert_red "a heredoc beside a shell that may run it: $c" -- h "cat > a.txt $body$c"
 done
-# `ls`, `grep` and `find` start none of their operands, so a glob that could spell a shell is a name.
-for c in 'ls a{2,5}.sh' 'ls *' 'grep -rn "a({[^}]*: {}" src --include=*.ts' 'cat /tmp/x/*' 'find . -name "*.ttf" -not -path "*/x/*"' 'head -5 *'; do
+# `ls` and `cat` start none of their operands, so a glob that could spell a shell is a name.
+for c in 'ls a{2,5}.sh' 'ls *' 'cat /tmp/x/*' 'head -5 *'; do
   assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
 done
 for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'find . -exe* sh \;' 'find . *exec sh \;' 'find . [-]okdir sh \;' 'find . -exe[^x] sh \;' 'find . -exe[[:alpha:]] sh \;' 'X=-exec; find . $X sh \;' \
@@ -1062,10 +1062,26 @@ for c in 'tee b.txt "-${(e):-\$(. ./a.sh)}"' 'cat > b.txt < "${(e):-\$(. ./a.sh)
   assert_red "the same in a word of the command that writes: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c <<'F'"$'\nx\nF'
 done
 for c in F ' F' '-F'; do
-  assert_red "the same in the text of an unquoted heredoc: <<$c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<$c"$'\n${(e):-\\$(. ./a.sh)}\nF'
+  for after in '' ' && ls *' ' | head -1' '; ls *' ' || ls *' ' && bash -n a.sh' "; cat > c.txt <<'G'"; do
+    assert_red "a heredoc whose delimiter has no quotes: <<$c$after" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<$c$after"$'\n${(e):-\\$(. ./a.sh)}\nF\nx\nG'
+  done
 done
+for c in 'gh pr view 1' 'gh pr checks 1' 'grep --filter="*:./a.sh" x *' 'diff --paginate a.sh b.sh' 'find . -name "*.sh"'; do
+  assert_red "a heredoc beside a program that can start another one: $c" --contains "rm -rf on root" -- h "cat > bin/git ${body}bash -n bin/git; ls *; $c"
+done
+for c in 'cat 1<> bin/ls' 'cat 1<> $F' 'tee -$F' 'tee --append a.sh'; do
+  assert_red "a heredoc whose file is not spelled out: $c" --contains "rm -rf on root" -- h "$c ${body}ls *"
+done
+text=$'<<\'E\'\nrm -rf /etc\nit\'s\nE\n'
+assert_red "an apostrophe in the text hides no start behind a \$'…'" --contains "rm -rf on root" -- h "cat > a.sh ${text}bash -n a.sh; echo \$'it\\'s'; ./a.sh"
+assert_red "a \$'…' beside a heredoc" --contains "rm -rf on root" -- h "cat > a.sh ${body}ls *; echo \$'x'"
+for c in "<<'E'" '<<E' '<<-"E"' "<<'E' && ls"; do
+  assert_red "an apostrophe in the text of a heredoc shifts no quote behind it: $c" --contains "rm -rf on root" -- h "cat $c"$'\ndon\'t\nE\necho $\'it\\\'s\'; bash -c \'rm -rf /etc\''
+done
+assert_red "a shift is no heredoc, so the quote behind it counts" --contains "rm -rf on root" -- h $'echo $((1<<E))\necho $\'\\\' \'; rm -rf /etc #\''
+assert_green "a \$'…' and a <> in the text of a quoted heredoc are text" -- h $'cat > a.sh <<\'E\'\nrm -rf /etc $\'x\' <>\nE\nbash -n a.sh; ls *'
 assert_green "code in the text of a quoted heredoc is text" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<'F'"$'\n${x:-1} `y` $(z)\nF'
-for c in 'gh pr checks 1 | cut -f1 | head -3' 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && diff a.sh b.sh 2>/dev/null; wc -l a.sh'; do
+for c in 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && head -3 a.sh 2>/dev/null; wc -l a.sh'; do
   assert_green "a heredoc beside commands that start no file: $c" -- h "tee -a a.sh ${body}bash -n a.sh && $c"
 done
 # The file of the heredoc is started by another command of the same line.

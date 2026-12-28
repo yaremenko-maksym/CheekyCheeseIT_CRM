@@ -140,6 +140,14 @@ for before in $'git commit -m "$(cat <<\'EOF\'\nI don\'t.\nEOF\n)" && git push' 
   $'x=$(echo $(cat <<EOF\nit\'s\nEOF\n))' $'x=$(ls a#b\'s\')' $'arr=(a # don\'t\n b)' $'x=$(cat <<EOF\nplain\nEOF)'; do
   assert_red "a loop behind text that no shell reads: $before -> BLOCK" --contains 'UNBOUNDED-LOOP' -- run_hook "$before; $LOOP"
 done
+for c in $'x=$(case $1 in\n a) id=1 ;;\n *) id=2 ;;\nesac\n'"$LOOP)" "x=\$(case a in a) $LOOP;; esac)" "x=\$($LOOP)" "echo \"a \$(echo \$($LOOP))\"" \
+  "x=\$(for i in 1 2 3; do $LOOP; done)" "arr=(a \$($LOOP))" "echo \${x:-\$($LOOP)}" "bash -c 'x=\$($LOOP)'" "timeout 9 ls \$($LOOP)"; do
+  assert_red "a loop inside a substitution: $c -> BLOCK" --contains 'UNBOUNDED-LOOP' -- run_hook "$c"
+done
+for c in 'x=$(for i in 1 2 3; do ls; sleep 5; done)' 'x=$(SECONDS=0; until [ -f a ] || [ $SECONDS -ge 60 ]; do sleep 5; done)' \
+  "timeout 60 bash -c 'x=\$($LOOP)'" 'while read -r l; do x=$(cat); done < a.txt' "echo '\$($LOOP)'"; do
+  assert_green "a substitution whose loop ends, or that is text: $c -> passes" -- run_hook "$c"
+done
 assert_green "a loop as text of a heredoc in a substitution -> passes" \
   -- run_hook $'git commit -m "$(cat <<\'EOF\'\nI don\'t.\n'"$LOOP"$'\nEOF\n)" && git push'
 
