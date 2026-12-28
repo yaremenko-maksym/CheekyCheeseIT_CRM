@@ -31,7 +31,9 @@ const ADMIN_USERS = [
 ]
 
 // ADMIN_INCOME requires a project (owned by the calling admin, seniorId=self).
-const PROJECTS = [{ id: 'proj-admin-1', name: 'Admin Project', seniorId: 'admin-1' }]
+const PROJECTS = [
+  { id: 'proj-admin-1', name: 'Admin Project', seniorId: 'admin-1', status: 'ACTIVE' },
+]
 
 vi.mock('@/lib/axios', () => ({
   api: {

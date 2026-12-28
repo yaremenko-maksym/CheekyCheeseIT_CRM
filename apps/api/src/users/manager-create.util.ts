@@ -66,7 +66,7 @@ export async function assertManagerMayCreate(
     if (project?.managerId !== managerId) {
       throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
     }
-    // SR-M-1: an archived project accrues no salary, and one active junior per project (the rule
+    // SR-M-1: an archived project takes no new people, and has one active junior (the rule
     // `addMember` enforces) — both refused before the user row is written.
     if (project.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
     assertNoActiveJunior(project.members)

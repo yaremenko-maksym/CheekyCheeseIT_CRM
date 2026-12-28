@@ -55,7 +55,7 @@ describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
     )
   })
 
-  it('inserts a row with a null junior-salary override when none exists', async () => {
+  it('inserts a row when none exists', async () => {
     const h = buildDb(undefined)
     await sync(h, 45, 'actor-2')
     expect(h.update).not.toHaveBeenCalled()
@@ -63,7 +63,6 @@ describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
     expect(h.values).toHaveBeenCalledWith({
       projectId: 'p1',
       seniorSharePercentOverride: 45,
-      juniorSalaryOverride: null,
       updatedBy: 'actor-2',
     })
   })

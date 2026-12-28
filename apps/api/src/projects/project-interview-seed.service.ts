@@ -112,7 +112,7 @@ export class ProjectInterviewSeedService {
       .returning()
 
     if (!created) return created
-    await bindLogoDocument(conn, project?.logoDocumentId, created.id)
+    await bindLogoDocument(conn, project?.logoDocumentId, created.id, currentUser)
     // CR-H-1: a new project with a senior and a client changes that senior's derived exclusions.
     // On `conn`: the caller's transaction (`InterviewsService.move`, the only caller, passes one).
     await markProjectClientDirty(conn, created.id, 'project.create')
@@ -199,10 +199,8 @@ export class ProjectInterviewSeedService {
       //     question "may this person be seated on a project" belongs to the
       //     second one — the same split spelled out on `addMember`.
       //
-      // No money moves through this today (only the JUNIOR branch of
-      // `createMonthlySalaries` mints from project membership, and it re-reads
-      // `user.archivedAt`; HR salaries come from a separate query
-      // that already filters archived). This is about the invariant being true
+      // No money moves through this (`createMonthlySalaries` does not take its people
+      // from project memberships, and it leaves out archived ones). This is about the invariant being true
       // wherever it is stated, not about a live leak.
       const teammates = await conn.query.teamMembers.findMany({
         where: and(inArray(teamMembers.teamId, teamIds), isNull(teamMembers.leftAt)),

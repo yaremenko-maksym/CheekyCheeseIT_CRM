@@ -493,9 +493,9 @@ export class TeamsService {
    *  - Drop-projects of this team's drop → `archivedAt=now()`.
    *  - Active SENIOR in this team → `team_members.leftAt=now()`. SENIOR is
    *    NOT archived (their user row stays active; they become teamless).
-   *    Pre-existing rotation mechanic, unrelated to AC9 — a senior is never a
-   *    project_member/team_member the salary cron reads for THIS person's own
-   *    pay (their income comes via `projects.seniorId`, not team membership).
+   *    Pre-existing rotation mechanic, unrelated to AC9 — a senior gets no
+   *    salary from the cron (their income comes via `projects.seniorId`, not
+   *    team membership).
    *  - HR in this team, and JUNIOR on the drop-projects, are
    *    LEFT ALONE (owner decision 2026-08-19, AC9): archiving the drop's
    *    team/projects is not archiving them — their own `archivedAt` is what

@@ -466,18 +466,17 @@ export type PaySalaryDto = z.infer<typeof paySalarySchema>
 // ---------------------------------------------------------------------------
 //
 // `createMonthlySalaries` (the monthly cron) is the ONLY thing that mints
-// PENDING SALARY rows for HR (unconditionally, if `monthlySalary`
-// is set) and JUNIOR (via an active membership of an ACTIVE project; amount per
-// the AC 2 rule: `monthlySalary`, unless every active project carries the same
-// `juniorSalaryOverride`). It always targets "the previous calendar month, right now" —
+// PENDING SALARY rows for HR (if `monthlySalary` is set) and JUNIOR (on a
+// project or not; the amount is always `monthlySalary`: owner decisions
+// 2026-12-27). It always targets "the previous calendar month, right now" —
 // there was no way to see a month it silently missed (cron didn't fire, died
 // mid-run, or ran before someone's `monthlySalary` was configured) until this
 // report existed. The report's population comes from the same resolvers the
 // cron reads (`SalaryService.resolveHrSalaryReceivers` /
 // `resolveJuniorSalaryPopulation`), not a hand-duplicated query, so the two
-// cannot drift on who is eligible. Two differences: the report also lists people
+// cannot drift on who is eligible. One difference: the report also lists people
 // with no resolvable amount (reason `MISSING_MONTHLY_SALARY`), whom the cron never
-// accrues, and it lists a JUNIOR only if a project membership covers the month. The
+// accrues. The
 // report's DEFAULT month (when `?month` is omitted) is the PREVIOUS calendar
 // month — the one the cron itself would just have targeted — computed by the
 // SAME `previousSalaryMonthKey()` resolver `SalaryCronService` uses
@@ -502,8 +501,7 @@ export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 // not. `expectedAmount` mirrors the cron's own resolution (the AC 2 rule for
 // JUNIOR; `monthlySalary` for HR) — always USD
 // (the cron never writes any other currency for these rows). `projectId` /
-// `projectName` are set for JUNIOR only (the accrual is per active
-// membership); null for HR.
+// `projectName` name an ACTIVE project a JUNIOR is on; null for HR and for a JUNIOR on none.
 // Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary"): a
 // JUNIOR the AC 2 rule resolves no amount for (no `monthlySalary`, no override shared by every
 // active project) gets no SALARY row and is listed here with `expectedAmount: null` and reason
