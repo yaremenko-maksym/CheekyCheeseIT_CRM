@@ -29,7 +29,8 @@ Subcommands:
                            normalise both `pg_dump --schema-only` outputs and fail when
                            database 2 (what Drizzle models) holds an item database 1
                            lacks. One exception: a view that in database 1 only selects
-                           more plain columns is a warning (a column leaves in two deploys).
+                           more plain columns, which no table it reads declares any more,
+                           is a warning (a column leaves in two deploys).
                            Items only database 1 holds are judged by kind:
                              - a column on a table Drizzle declares, absent from the
                                Drizzle table, NOT NULL and with no default (identity and
@@ -286,12 +287,25 @@ def split_view(item):
     return None
 
 
-def split_wider_views(missing, extra):
+# What a view reads. A comma of an argument list, a subquery or another view gives a name that
+# is no declared table: the source is then unknown and the view stays a failure.
+VIEW_SOURCE_RE = re.compile(r"(?:\b(?:FROM|JOIN)|,)\s[\s(]*([^\s(),]+)")
+LAST_NAME_RE = re.compile(r'(?:\w+|"(?:[^"]|"")+")$')
+
+
+def columns_are_gone(columns, rest, declared):
+    """True if the view reads only declared tables and none of them declares these columns."""
+    sources = VIEW_SOURCE_RE.findall(rest)
+    names = {LAST_NAME_RE.search(column).group() for column in columns}
+    return all(source in declared and not names & declared[source] for source in sources)
+
+
+def split_wider_views(missing, extra, declared):
     """Return (still missing, [(view, extra columns)]).
 
     The first deploy of a column removal cannot recreate the view: the old API still reads
     the column by name. So a view of database 1 that differs only by additional plain
-    columns, the shared ones in the same order, is no gap.
+    columns the head no longer declares, the shared ones in the same order, is no gap.
     """
     production = {view[0]: view for view in map(split_view, extra) if view}
     still_missing, wider = [], []
@@ -305,7 +319,8 @@ def split_wider_views(missing, extra):
                 expected = next(shared, None)
             else:
                 more.append(column)
-        if rest == production_rest and expected is None and all(map(PLAIN_COLUMN_RE.fullmatch, more)):
+        same = rest == production_rest and expected is None and all(map(PLAIN_COLUMN_RE.fullmatch, more))
+        if same and columns_are_gone(more, rest, declared):
             wider.append((name, more))
         else:
             still_missing.append(item)
@@ -402,7 +417,7 @@ def main(argv):
         print("{} item(s) only in base push + manual DDL (not in the head push; judged below):".format(len(extra)))
         for item in extra:
             print("  + " + item)
-        missing, wider_views = split_wider_views(missing, extra)
+        missing, wider_views = split_wider_views(missing, extra, declared_columns(normalise(db2_dump)[0]))
         for name, columns in wider_views:
             print("::warning::view {} selects column(s) in production that the schema no longer declares: {}."
                   " Recreate the view in a manual file once no running API reads them.".format(name, ", ".join(columns)))
