@@ -57,6 +57,10 @@ export function ProjectSelectSection({
                 'h-9 text-sm',
                 fieldErrors.project && 'border-destructive',
               )}
+              aria-invalid={!!fieldErrors.project || undefined}
+              aria-describedby={
+                fieldErrors.project ? 'create-transaction-project-error' : undefined
+              }
               data-testid="create-transaction-project-trigger"
             >
               <SelectValue
@@ -83,6 +87,7 @@ export function ProjectSelectSection({
           </Select>
           {fieldErrors.project && (
             <p
+              id="create-transaction-project-error"
               className="text-[11px] text-destructive"
               data-testid="create-transaction-error-project"
             >

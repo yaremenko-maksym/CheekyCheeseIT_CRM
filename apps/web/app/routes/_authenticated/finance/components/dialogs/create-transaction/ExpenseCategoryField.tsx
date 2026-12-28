@@ -33,11 +33,17 @@ export function ExpenseCategoryField({
         onChange={(e) => setCategory(e.target.value)}
         placeholder={t`Категорія витрати`}
         className={cn('h-9 text-sm', error && 'border-destructive')}
-        aria-invalid={!!error}
+        aria-invalid={!!error || undefined}
+        aria-describedby={error ? 'create-transaction-category-error' : undefined}
         data-testid="create-transaction-expense-category-input"
       />
       {error && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-category">
+        <p
+          id="create-transaction-category-error"
+          role="alert"
+          className="text-[11px] text-destructive"
+          data-testid="create-transaction-error-category"
+        >
           {error}
         </p>
       )}

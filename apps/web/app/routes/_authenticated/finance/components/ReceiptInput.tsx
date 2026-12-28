@@ -394,7 +394,12 @@ export function ReceiptInput({
             <button
               key={mode}
               type="button"
-              onClick={mode === 'file' ? switchToFile : switchToUrl}
+              onClick={() => {
+                // A switch empties the receipt; a press on the open tab is not a switch.
+                if (mode === state.mode) return
+                if (mode === 'file') switchToFile()
+                else switchToUrl()
+              }}
               disabled={uploading}
               data-testid={`receipt-input-mode-${mode}`}
               className={cn(

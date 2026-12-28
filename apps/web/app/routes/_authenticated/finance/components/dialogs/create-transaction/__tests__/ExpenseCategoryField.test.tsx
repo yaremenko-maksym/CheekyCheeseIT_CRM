@@ -31,7 +31,8 @@ describe('ExpenseCategoryField', () => {
   it('without an error the input is valid and has no destructive border', () => {
     const input = renderField()
     expect(input).not.toHaveClass('border-destructive')
-    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input).not.toHaveAttribute('aria-describedby')
     expect(screen.queryByTestId('create-transaction-error-category')).not.toBeInTheDocument()
   })
 

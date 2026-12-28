@@ -10,6 +10,7 @@ import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
+import { amountFieldText } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -60,7 +61,7 @@ export function EditSeniorIncomeDialog({
 
   useEffect(() => {
     if (tx) {
-      setAmount(tx.amount)
+      setAmount(amountFieldText(tx.amount))
       setCurrency((tx.currency as Currency) || 'USDT')
       // Prefer documentId over externalUrl when both somehow exist
       // (DB enforces XOR so at most one is non-null here).

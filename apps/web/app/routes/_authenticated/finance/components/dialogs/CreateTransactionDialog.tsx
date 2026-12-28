@@ -391,8 +391,10 @@ export function CreateTransactionDialog({
     const wrongFields = Object.keys(errors)
     // The receipt stands below every other field. With no receipt error this does nothing.
     if (wrongFields.length === 1) scrollToReceiptError()
-    if (errors.amount || errors.backdateReason) focusFirstInvalidInDialog()
-    if (wrongFields.length > 0) return
+    if (wrongFields.length > 0) {
+      focusFirstInvalidInDialog()
+      return
+    }
     mutation.mutate()
   }
 

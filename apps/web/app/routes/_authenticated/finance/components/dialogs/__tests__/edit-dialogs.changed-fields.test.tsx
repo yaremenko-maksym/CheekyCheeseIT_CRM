@@ -72,7 +72,10 @@ beforeEach(async () => {
 
 type EditDialog = typeof AdminEditTransactionDialog | typeof EditSeniorIncomeDialog
 
-/** Opens the dialog on a row; the returned function hands it another row, as the page does. */
+/**
+ * Opens the dialog on a row; the returned function hands it another one, or `null` to close it. The
+ * finance page never swaps the row of an open dialog: it passes the row as it was at the click.
+ */
 function open(Dialog: EditDialog, tx: TransactionDto) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const page = (row: TransactionDto | null) => (
@@ -150,6 +153,17 @@ describe.each([
   it('nothing for the stored amount written another way', async () => {
     open(Dialog, ROW)
     type(amountField(), '500.00')
+    expect(await save()).toStrictEqual({})
+  })
+
+  it.each([
+    ['120.000000', '120'],
+    ['33.333333', '33.333333'],
+    ['0.000001', '0.000001'],
+    ['45.125000', '45.1250'],
+  ])('nothing for the untouched amount %s, shown as %s', async (amount, shown) => {
+    open(Dialog, { ...ROW, amount })
+    expect(amountField()).toHaveValue(shown)
     expect(await save()).toStrictEqual({})
   })
 

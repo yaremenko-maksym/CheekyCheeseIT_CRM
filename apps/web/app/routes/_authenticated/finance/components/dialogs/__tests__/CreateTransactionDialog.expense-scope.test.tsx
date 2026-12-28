@@ -7,6 +7,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin User' } }),
@@ -89,6 +90,8 @@ function openExpense() {
 async function pickOption(triggerTestId: string, name: string) {
   fireEvent.click(screen.getByTestId(triggerTestId))
   fireEvent.click(await screen.findByRole('option', { name }))
+  // The closed select gives its trigger the focus back in a later task.
+  await waitFor(() => expect(screen.getByTestId(triggerTestId)).toHaveFocus())
 }
 
 function fillValidExpense() {
@@ -118,18 +121,72 @@ describe('CreateTransactionDialog: a refused submit', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('leaves the focus where it is when the amount is right', async () => {
+  it('moves the focus to the empty category and scrolls to it when nothing else is wrong', async () => {
+    const scrolled = spyOnScroll()
     openExpense()
     fillValidExpense()
-    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
-      target: { value: '' },
-    })
+    const category = screen.getByTestId('create-transaction-expense-category-input')
+    fireEvent.change(category, { target: { value: '' } })
     const submit = screen.getByTestId('create-transaction-submit')
     submit.focus()
+    await scrolled()
     fireEvent.click(submit)
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    expect(submit).toHaveFocus()
+    expect(await scrolled()).toEqual([[category, { block: 'center' }]])
+    expect(category).toHaveFocus()
     expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('ties the category error to its field and announces it', () => {
+    openExpense()
+    fillValidExpense()
+    const category = screen.getByTestId('create-transaction-expense-category-input')
+    expect(category).not.toHaveAttribute('aria-invalid')
+    expect(category).not.toHaveAttribute('aria-describedby')
+    fireEvent.change(category, { target: { value: ' ' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(category).toBeInvalid()
+    expect(category).toHaveAccessibleDescription('Вкажіть категорію витрати')
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть категорію витрати')
+  })
+
+  // Every other field is empty too; the first one on the form is a select.
+  it.each([
+    {
+      form: 'an income without a project',
+      trigger: 'create-transaction-project-trigger',
+      error: 'Виберіть проєкт',
+      open: () => fireEvent.click(screen.getByTestId('create-transaction-type-admin_income')),
+    },
+    {
+      form: 'an income on a project without a receiver',
+      trigger: 'admin-income-receiver-trigger',
+      error: 'Виберіть отримувача',
+      open: () => {
+        fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+        return pickOption('create-transaction-project-trigger', 'Usdt Project')
+      },
+    },
+    {
+      form: 'a salary without an employee',
+      trigger: 'create-transaction-receiver-trigger',
+      error: 'Виберіть співробітника',
+      open: () => fireEvent.click(screen.getByTestId('create-transaction-type-salary')),
+    },
+    {
+      form: 'a shared expense without a manager',
+      trigger: 'manager-payout-receiver-trigger',
+      error: 'Виберіть менеджера',
+      open: () => pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером'),
+    },
+  ])('moves the focus to the select of $form', async ({ trigger, error, open }) => {
+    openExpense()
+    await open()
+    const select = screen.getByTestId(trigger)
+    expect(select).not.toHaveAttribute('aria-invalid')
+    expect(select).not.toHaveAttribute('aria-describedby')
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(select).toHaveFocus())
+    expect(select).toHaveAccessibleDescription(error)
   })
 })
 

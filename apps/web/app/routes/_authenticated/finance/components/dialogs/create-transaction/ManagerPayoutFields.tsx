@@ -50,6 +50,8 @@ export function ManagerPayoutReceiverField({
             fieldErrors.receiver && 'border-destructive',
           )}
           aria-label={t`Менеджер`}
+          aria-invalid={!!fieldErrors.receiver || undefined}
+          aria-describedby={fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined}
           data-testid="manager-payout-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть менеджера`} />
@@ -63,7 +65,11 @@ export function ManagerPayoutReceiverField({
         </SelectContent>
       </Select>
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-receiver">
+        <p
+          id="create-transaction-receiver-error"
+          className="text-[11px] text-destructive"
+          data-testid="create-transaction-error-receiver"
+        >
           {fieldErrors.receiver}
         </p>
       )}

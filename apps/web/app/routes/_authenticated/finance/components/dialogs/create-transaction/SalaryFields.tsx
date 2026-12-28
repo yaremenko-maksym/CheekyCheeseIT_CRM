@@ -60,6 +60,10 @@ export function SalaryFields({
                 'h-9 text-sm',
                 fieldErrors.receiver && 'border-destructive',
               )}
+              aria-invalid={!!fieldErrors.receiver || undefined}
+              aria-describedby={
+                fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined
+              }
               data-testid="create-transaction-receiver-trigger"
             >
               <SelectValue
@@ -105,7 +109,11 @@ export function SalaryFields({
         </div>
       </div>
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-receiver">
+        <p
+          id="create-transaction-receiver-error"
+          className="text-[11px] text-destructive"
+          data-testid="create-transaction-error-receiver"
+        >
           {fieldErrors.receiver}
         </p>
       )}

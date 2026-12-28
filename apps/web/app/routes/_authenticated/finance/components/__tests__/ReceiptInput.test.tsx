@@ -130,6 +130,25 @@ describe('ReceiptInput — explorerOnly rendering', () => {
   })
 })
 
+describe('ReceiptInput — the tab that is already open', () => {
+  it.each([
+    ['url', { ...emptyReceiptState(), mode: 'url', externalUrl: 'https://files.example/old.pdf' }],
+    ['file', { ...emptyReceiptState(), documentId: 'doc-1', previewUrl: 'https://cdn.example/r' }],
+  ] as const)('a press on "%s" keeps the receipt', (mode, state) => {
+    const onChange = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <ReceiptInput state={state} onChange={onChange} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
 describe('ReceiptInput — explorerOnly auto-normalization (file → url)', () => {
   it('switching explorerOnly to true while a file is "selected" resets to an empty url state', () => {
     // Start in a file-mode state with a documentId (simulating an already

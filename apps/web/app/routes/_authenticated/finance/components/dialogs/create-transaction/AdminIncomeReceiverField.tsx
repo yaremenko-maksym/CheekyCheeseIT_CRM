@@ -67,6 +67,8 @@ export function AdminIncomeReceiverField({
             'h-9 text-sm',
             fieldErrors.receiver && 'border-destructive',
           )}
+          aria-invalid={!!fieldErrors.receiver || undefined}
+          aria-describedby={fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined}
           data-testid="admin-income-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть отримувача`} />
@@ -116,7 +118,11 @@ export function AdminIncomeReceiverField({
         </p>
       )}
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="admin-income-error-receiver">
+        <p
+          id="create-transaction-receiver-error"
+          className="text-[11px] text-destructive"
+          data-testid="admin-income-error-receiver"
+        >
           {fieldErrors.receiver}
         </p>
       )}
