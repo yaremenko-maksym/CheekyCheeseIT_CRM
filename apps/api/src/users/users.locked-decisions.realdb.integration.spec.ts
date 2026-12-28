@@ -86,11 +86,15 @@ const archiveService = () =>
     noProposals as never,
   )
 
-const updateService = () =>
-  new AdminUserUpdateService(svc, {
+const updateService = () => {
+  const audit = new AuditLogService(svc)
+  return new AdminUserUpdateService(svc, {
     ...noProposals,
     findById: (id: string) => userRow(id),
+    diff: audit.diff.bind(audit),
+    recordAudit: audit.record.bind(audit),
   } as never)
+}
 
 const salaryService = () => {
   const audit = new AuditLogService(svc)

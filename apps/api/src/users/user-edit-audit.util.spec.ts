@@ -47,7 +47,8 @@ describe('recordUserEdit', () => {
     await recordUserEdit(h.tx, h.sink, 'profile_edit', actor, row(), after)
 
     const marker = { __impersonation: { before: null, after: true } }
-    const name = { legalFullName: { before: 'Old Name', after: 'New Name' } }
+    // The legal name is a sensitive field: the record says it changed, not what it was.
+    const name = { legalFullName: { before: '[redacted]', after: '[redacted]' } }
     const base = { actorId: 'real-1', targetId: 'u-1' }
     expect(h.record.mock.calls).toEqual([
       [{ ...base, action: 'legal_name_change', changes: { ...name, ...marker } }, h.tx],
@@ -67,7 +68,7 @@ describe('recordUserEdit', () => {
     const after = row({ legalFullName: 'New Name' })
     await recordUserEdit(h.tx, h.sink, 'profile_edit', ADMIN, row(), after)
 
-    const changes = { legalFullName: { before: 'Old Name', after: 'New Name' } }
+    const changes = { legalFullName: { before: '[redacted]', after: '[redacted]' } }
     expect(h.record.mock.calls.map(([params]) => params)).toEqual([
       { actorId: 'admin-1', targetId: 'u-1', action: 'legal_name_change', changes },
       { actorId: 'admin-1', targetId: 'u-1', action: 'profile_edit', changes },

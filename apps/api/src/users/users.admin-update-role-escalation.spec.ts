@@ -46,7 +46,10 @@ type DrizzleDb = { db: NodePgDatabase<typeof schema> }
 
 const makeAccessService = (): UsersAccessService => ({}) as unknown as UsersAccessService
 const makeAuditLogService = (): AuditLogService =>
-  ({ record: vi.fn().mockResolvedValue(undefined) }) as unknown as AuditLogService
+  ({
+    diff: vi.fn().mockReturnValue({}),
+    record: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as AuditLogService
 const makeTosService = () =>
   ({ getLatestAcceptanceForUser: vi.fn().mockResolvedValue(null) }) as never
 

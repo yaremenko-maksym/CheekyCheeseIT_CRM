@@ -37,6 +37,8 @@ function makeTx(log: unknown[], rows: unknown[], opts: HarnessOpts) {
     select: vi.fn((fields: Record<string, unknown>) => ({
       from: (table: never) => ({
         where: (cond: SQL) => {
+          // `readUserRow` (no projection): the locked before-row of the audit record.
+          if (!fields) return Promise.resolve([{ id: 'u-1', adminNote: 'before' }])
           const q = compile(cond)
           const at = [getTableName(table), Object.keys(fields), q.sql, q.params]
           return {
@@ -70,8 +72,12 @@ function harness(rows: unknown[] = [{ id: 'u-1' }], opts: HarnessOpts = {}) {
     return out
   })
   const db = { db: { transaction } }
-  const svc = new AdminUserUpdateService(db as never, {} as never)
-  return { svc, set, log, transaction }
+  const helpers = {
+    diff: vi.fn(() => ({ walletUsdtLabel: { before: 'a', after: 'b' } })),
+    recordAudit: vi.fn().mockResolvedValue(undefined),
+  }
+  const svc = new AdminUserUpdateService(db as never, helpers as never)
+  return { svc, set, log, transaction, tx, helpers }
 }
 
 const USDT = { walletUsdtErc20: '0xabc', walletUsdtLabel: 'main' }
@@ -299,5 +305,31 @@ describe('assertAdminWalletUnlocked (F3)', () => {
       undefined,
     )
     expect(log).toEqual([])
+  })
+})
+
+describe('AdminUserUpdateService: the write records itself', () => {
+  it.each([
+    [
+      'updateRequisites',
+      'requisites_edit',
+      (svc: AdminUserUpdateService) =>
+        svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', ...USDT }, ACTOR),
+    ],
+    [
+      'setAdminNote',
+      'note_set',
+      (svc: AdminUserUpdateService) => svc.setAdminNote('u-1', 'note', ACTOR),
+    ],
+  ])('%s records %s on its transaction, from the locked row', async (_name, action, call) => {
+    const h = harness()
+    await call(h.svc)
+
+    expect(h.helpers.diff).toHaveBeenCalledWith({ id: 'u-1', adminNote: 'before' }, { id: 'u-1' })
+    expect(h.helpers.recordAudit).toHaveBeenCalledTimes(1)
+    expect(h.helpers.recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: ACTOR.id, targetId: 'u-1', action }),
+      h.tx,
+    )
   })
 })

@@ -2423,9 +2423,9 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
     const growSet = (grow.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
     expect(growSet).toHaveBeenCalledWith(expect.objectContaining({ techStack: ['React'] }))
-    // Senior roles PR 4: the stack no longer feeds matching, so a stack-only edit is the plain
-    // UPDATE with no roster mark (it was `senior.stack` in a transaction before).
-    expect(grow.db.transaction).not.toHaveBeenCalled()
+    // Senior roles PR 4: the stack no longer feeds matching, so a stack-only edit leaves no roster
+    // mark. The transaction is the one its audit record commits with.
+    expect(grow.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
     const none = self('SENIOR', ['BACKEND_ENGINEER'], ['React'])
     await makeUsersService(none).updateProfile('user-1', { techStack: null }, SELF)

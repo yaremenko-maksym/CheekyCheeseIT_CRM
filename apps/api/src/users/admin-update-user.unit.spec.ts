@@ -232,11 +232,16 @@ function makeHarness(opts: HarnessOpts = {}) {
     log.push({ op: 'reconcile', args })
   })
 
+  const audit = {
+    diff: vi.fn((): Record<string, unknown> => ({})),
+    record: vi.fn().mockResolvedValue(undefined),
+  }
   const service = Object.create(UsersService.prototype) as UsersService
   Object.assign(service, {
     db: { db },
     _seniorShare: { proposeSeniorShareChangeInTx, cancelShareProposalsInTx },
     _teamReconcile: { reconcileSeniorTeamTx },
+    auditLogService: audit,
   })
   return {
     service,
@@ -247,6 +252,7 @@ function makeHarness(opts: HarnessOpts = {}) {
     proposeSeniorShareChangeInTx,
     cancelShareProposalsInTx,
     reconcileSeniorTeamTx,
+    audit,
   }
 }
 
@@ -1555,5 +1561,34 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
     const h = lockedHarness(true)
     await expect(edit(h, { displayName: 'New' }, 'target-1')).resolves.toBeDefined()
     expect(fromTx(h.log).map((e) => e.op)).toEqual(['tx-begin', 'lock', 'update', 'tx-end'])
+  })
+})
+
+describe('UsersService.adminUpdateUser — the write records itself', () => {
+  const changes = { displayName: { before: 'a', after: 'b' } }
+  const run = (h: ReturnType<typeof makeHarness>) =>
+    h.service.adminUpdateUser('target-1', { displayName: 'New Name' }, null, ADMIN_ACTOR)
+
+  it('records profile_edit on its transaction, the row read before and after the write', async () => {
+    const h = makeHarness()
+    h.audit.diff.mockReturnValue(changes)
+    await run(h)
+
+    const steps = h.log
+      .filter((e) => e.on === 'tx' && (e.fields === 'all' || e.op === 'update'))
+      .map((e) => `${String(e.op)} ${String(e.table)}`)
+    expect(steps).toEqual(['select users', 'update users', 'select users'])
+    expect(h.audit.record).toHaveBeenCalledWith(
+      { actorId: 'test-admin-actor', targetId: 'target-1', action: 'profile_edit', changes },
+      h.tx,
+    )
+  })
+
+  it('a record that cannot be written fails the edit, so its transaction rolls back', async () => {
+    const h = makeHarness()
+    h.audit.diff.mockReturnValue(changes)
+    h.audit.record.mockRejectedValue(new Error('audit insert failed'))
+
+    await expect(run(h)).rejects.toThrow('audit insert failed')
   })
 })

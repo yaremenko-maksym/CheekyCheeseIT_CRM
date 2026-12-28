@@ -66,7 +66,7 @@ function usersService(db: unknown): UsersService {
   return new UsersService(
     db as never,
     {} as never,
-    { record: vi.fn() } as never,
+    { record: vi.fn(), diff: vi.fn(() => ({})) } as never,
     {} as never,
     {} as never,
     {} as never,
@@ -130,7 +130,8 @@ describe('UsersService.setAdminNote', () => {
     const row = { id: 'u-1', adminNote: 'n' }
     const returning = vi.fn(async () => [row])
     const set = vi.fn((_v: unknown) => ({ where: () => ({ returning }) }))
-    const tx = { update: vi.fn(() => ({ set })) }
+    const select = () => ({ from: () => ({ where: async () => [row] }) })
+    const tx = { select, update: vi.fn(() => ({ set })) }
     const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
     expect(await usersService(db).setAdminNote('u-1', 'n', MANAGER)).toBe(row)
     expect(set).toHaveBeenCalledWith({ adminNote: 'n', updatedAt: expect.any(Date) })
@@ -142,8 +143,8 @@ describe('UsersService.setAdminNote', () => {
   })
 
   it('no such user: 404 USER_NOT_FOUND', async () => {
-    const returning = vi.fn(async () => [])
-    const tx = { update: vi.fn(() => ({ set: () => ({ where: () => ({ returning }) }) })) }
+    const select = () => ({ from: () => ({ where: async () => [] }) })
+    const tx = { select, update: vi.fn() }
     const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
     await expect(usersService(db).setAdminNote('u-1', 'n', ADMIN)).rejects.toMatchObject({
       status: 404,

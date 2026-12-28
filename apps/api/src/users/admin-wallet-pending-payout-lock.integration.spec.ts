@@ -20,6 +20,7 @@ import { payoutRequests, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { AdminUserUpdateService } from './admin-user-update.service'
+import { AuditLogService } from './audit-log.service'
 
 const ADMIN_ID = 'f3a10000-0000-4000-aa00-000000000001'
 const SENIOR_ID = 'f3a10000-0000-4000-aa00-000000000002'
@@ -78,7 +79,13 @@ describe.skipIf(!hasDatabaseUrl())(
       const findByEmail = (email: string) =>
         db.query.users.findFirst({ where: eq(users.email, email) })
       // Only the helpers an edit of the wallet reaches; the rest are never called here.
-      svc = new AdminUserUpdateService(dbSvc, { findById, findByEmail } as never)
+      const audit = new AuditLogService(dbSvc)
+      svc = new AdminUserUpdateService(dbSvc, {
+        findById,
+        findByEmail,
+        diff: audit.diff.bind(audit),
+        recordAudit: audit.record.bind(audit),
+      } as never)
     })
 
     beforeEach(async () => {

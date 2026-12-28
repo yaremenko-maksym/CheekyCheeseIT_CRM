@@ -150,7 +150,11 @@ const archiveService = (f: Fake) => {
 const updateService = (f: Fake, user: unknown = person()) =>
   new AdminUserUpdateService(
     f.db as never,
-    { findById: async () => user } as unknown as AdminUserUpdateHelpers,
+    {
+      findById: async () => user,
+      diff: () => ({}),
+      recordAudit: async () => undefined,
+    } as unknown as AdminUserUpdateHelpers,
   )
 const salaryService = (f: Fake) =>
   new SalaryService(f.db as never, { findById: async () => person() } as unknown as SalaryHelpers)
@@ -418,7 +422,10 @@ describe('a role that moved between the first read and the lock', () => {
     locked('HR')
     const f = fakeDb(undefined)
     const returning = async () => [person()]
-    Object.assign(f.tx, { update: () => ({ set: () => ({ where: () => ({ returning }) }) }) })
+    Object.assign(f.tx, {
+      select: () => ({ from: () => ({ where: async () => [person()] }) }),
+      update: () => ({ set: () => ({ where: () => ({ returning }) }) }),
+    })
     const before = person({ role: 'HR', monthlySalary: '1000' })
     await updateService(f, before).changeRole('u-1', 'JUNIOR', ADMIN.id, ADMIN)
     expect(vi.mocked(markUserEditDirty).mock.calls).toEqual([
@@ -600,7 +607,10 @@ describe('what the requisites and personal email writes decide under the lock', 
     const write = vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [{}] }) }) }))
     const locked = { for: async () => [{ role, walletUsdtErc20: null }] }
     Object.assign(f.tx, {
-      select: () => ({ from: () => ({ where: () => locked }) }),
+      // `where()` answers the plain before-row read; `.for()` the locked one.
+      select: () => ({
+        from: () => ({ where: () => Object.assign(Promise.resolve([{ id: 'u-1' }]), locked) }),
+      }),
       update: write,
     })
     lockGate.mockResolvedValueOnce([])
