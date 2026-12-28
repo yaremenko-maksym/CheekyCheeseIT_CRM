@@ -1,10 +1,10 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, desc, eq, isNull, ne } from 'drizzle-orm'
-import { extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
+import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
+import { extractOnChainTxHash, looksLikeMalformedTxHash, ON_CHAIN_TX_HASH_RE } from '@crm/shared'
 
 import { apiError } from '../common/api-error'
 import type { DrizzleTx } from '../database/types'
-import { consumedTxHashes } from '../database/schema'
+import { consumedTxHashes, transactions } from '../database/schema'
 
 /**
  * task-onchain-payment-integrity — shared on-chain settlement primitives.
@@ -18,7 +18,9 @@ import { consumedTxHashes } from '../database/schema'
  *      roughly the right size and claim it" impractical.
  *   2. SINGLE CONSUMPTION — a real on-chain transfer settles AT MOST ONE thing
  *      across the WHOLE system (`consumeTxHash` + `consumed_tx_hashes`), not
- *      one thing per table.
+ *      one thing per table. One exception: several `ADMIN_INCOME` rows may name one
+ *      client transfer. They share its one claim, and the ADMIN sees a mark
+ *      (`shared-transfer.util.ts`).
  *   3. RECORDED SENDER — the on-chain `from` is normalised and persisted
  *      (`normalizeEthAddress`) so an investigator can see who actually paid.
  *      It is NOT a gate: staff often withdraw straight from an exchange, whose
@@ -61,6 +63,28 @@ import { consumedTxHashes } from '../database/schema'
  */
 export function normalizeOnChainTxHash(raw: string | null | undefined): string | null {
   return extractOnChainTxHash(raw)
+}
+
+/** The transfer a ledger row names: the recorded hash, else the one in its receipt link. */
+export function namedTransferHash(row: {
+  txHash: string | null
+  receiptExternalUrl: string | null
+}): string | null {
+  return normalizeOnChainTxHash(row.txHash) ?? normalizeOnChainTxHash(row.receiptExternalUrl)
+}
+
+/**
+ * `namedTransferHash` as a condition, by the same regex: ledger rows that name one of `hashes`.
+ * shortcut: a scan of all rows with a hash or a link, add an expression index over the pattern (as a
+ * literal) from about 20,000 rows.
+ */
+export function namesTransferIn(hashes: string[]): SQL {
+  const inColumn = (column: typeof transactions.txHash | typeof transactions.receiptExternalUrl) =>
+    sql`substring(lower(${column}) from ${ON_CHAIN_TX_HASH_RE.source})`
+  return inArray(
+    sql`coalesce(${inColumn(transactions.txHash)}, ${inColumn(transactions.receiptExternalUrl)})`,
+    hashes,
+  )
 }
 
 /** The hash a receipt link or a typed hash names, null when it names none; 400 when malformed. */
@@ -144,8 +168,8 @@ export function usdtToMinorUnits(raw: string | number | null | undefined): bigin
  *
  * `ADMIN_INCOME` joined the set in the security-review fix round: it is the
  * THIRD term `computeCompanyAccountBalanceFromLedger` credits, so leaving it
- * out kept the "one transfer settles one thing" invariant non-global (the same
- * transfer could be declared as admin income AND settle a payout/deposit).
+ * out kept the registry non-global (the same transfer could be declared as
+ * admin income AND settle a payout/deposit).
  */
 export type ConsumedTxPurpose = 'PAYOUT' | 'COMPANY_DEPOSIT' | 'ADMIN_INCOME' | 'SALARY'
 
@@ -204,11 +228,11 @@ export type OnChainSettlement =
  *     happened once and settled this payout, so it must not also be spendable
  *     as a deposit. Synthetic markers (`0xSIM…`/`0xMANUAL…`) carry no transfer
  *     and are filtered by `consumeTxHash` itself.
- *   • `ADMIN_INCOME` — ALWAYS claims a real on-chain hash (owner decision
- *     OD-HASH, 2026-12-17). Before the company-account removal (S2) only a
- *     pool-funded income claimed; after it every income is personal, and a
- *     personal income that claims nothing let one USDT transfer settle the
- *     income AND a payout. `fundingSource` no longer decides anything here.
+ *   • `ADMIN_INCOME` — ALWAYS asks for the claim on a real on-chain hash (owner decision
+ *     OD-HASH, 2026-12-17); behind another income `consumeTxHash` accepts it without a claim.
+ *     Before the company-account removal (S2) only a pool-funded income claimed;
+ *     after it every income is personal, and a personal income that claims
+ *     nothing let one USDT transfer settle the income AND a payout. `fundingSource` no longer decides anything here.
  *   • `SALARY` — claims once PAID (issue #1697). A PENDING salary is a reminder: nothing was
  *     transferred yet, and `paySalary` claims the hash it is paid with.
  *
@@ -240,15 +264,22 @@ export function settlementConsumesTransfer(settlement: OnChainSettlement): boole
  * Claim an on-chain hash for `purpose` — MUST be called INSIDE the same DB
  * transaction that performs the credit.
  *
- * Throws the raw Postgres unique violation (23505) when the hash was already
- * consumed by ANY path; callers translate it into a 400 via `isUniqueViolation`.
+ * Throws the raw Postgres unique violation (23505) when another record holds the
+ * hash, except for an income behind another income (last paragraph); callers
+ * translate it into a 400 via `isUniqueViolation`.
  * Letting the DB decide (rather than a preceding SELECT) is what makes two
  * concurrent requests with the same hash resolve to exactly one winner.
  *
- * Returns `true` when a claim row was written, `false` when the input carried
- * no on-chain hash (synthetic `0xSIM…`/`0xMANUAL…` markers, or a receipt link
- * without a hash). Callers on CREDITING paths must record that `false` — see
- * `OnChainClaimService.recordUnclaimedCredit`.
+ * `claimed` is `true` when a claim row was written. It is `false` in two cases:
+ * the input carried no on-chain hash (synthetic `0xSIM…`/`0xMANUAL…` markers, or
+ * a receipt link without a hash), or another income holds the transfer (last
+ * paragraph).
+ *
+ * Owner decision 2026-12-27 (#1721): one client transfer may stand behind several incomes. So an
+ * `ADMIN_INCOME` whose transfer another income already holds is accepted and claims nothing
+ * (`claimed: false`): the one claim keeps the transfer closed to every payout, salary and
+ * deposit. The holder's claim is locked until the caller commits, so a release
+ * (`releaseOnChainHash`) sees this income and hands the claim to it.
  */
 export async function consumeTxHash(
   dbtx: DrizzleTx,
@@ -270,15 +301,28 @@ export async function consumeTxHash(
   // The INSERT goes FIRST and is the serialization point: the partial unique
   // index makes a competing ACTIVE claim fail here, so whatever we observe
   // afterwards is settled fact.
-  const [inserted] = await dbtx
-    .insert(consumedTxHashes)
-    .values({
+  const insert = () =>
+    dbtx.insert(consumedTxHashes).values({
       txHash: normalized,
       purpose: params.purpose,
       referenceId: params.referenceId,
       consumedByUserId: params.consumedByUserId,
     })
-    .returning({ id: consumedTxHashes.id })
+  let inserted: { id: string } | undefined
+  if (params.purpose === 'ADMIN_INCOME') {
+    ;[inserted] = await insert().onConflictDoNothing().returning({ id: consumedTxHashes.id })
+    if (!inserted) {
+      const [holder] = await dbtx
+        .select({ purpose: consumedTxHashes.purpose })
+        .from(consumedTxHashes)
+        .where(and(eq(consumedTxHashes.txHash, normalized), isNull(consumedTxHashes.releasedAt)))
+        .for('share')
+      if (holder?.purpose === 'ADMIN_INCOME')
+        return { claimed: false, reclaimedAfterRelease: false }
+    }
+  }
+  // An income that met another kind of holder lands here too, and raises the same conflict.
+  if (!inserted) [inserted] = await insert().returning({ id: consumedTxHashes.id })
 
   // MED-J (round 5): is this hash being spent AGAIN after an ADMIN released it?
   // The release is legitimate (it exists to unstick money) but the pair

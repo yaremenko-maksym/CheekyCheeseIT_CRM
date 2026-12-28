@@ -304,7 +304,7 @@ describe('pendingPdfBody — the 202 body while the PDF is not ready (backlog 44
       status: 'FAILED',
       code: 'RESUME_RENDER_TIMEOUT',
       params: { seconds: 20 },
-      message: 'The PDF could not be built: the layout did not finish within 20 s.',
+      message: 'The PDF could not be built within 20 s. Try again or shorten the resume.',
     })
   })
 

@@ -32,9 +32,16 @@ permissions:
   pull-requests: write
   issues: write
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   check-formatting:
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}

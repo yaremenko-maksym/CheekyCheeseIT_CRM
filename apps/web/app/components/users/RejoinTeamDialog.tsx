@@ -2,11 +2,16 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Sparkles, Users } from 'lucide-react'
 import { useState } from 'react'
-import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
+import type { ApiErrorCode, TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  translateZodCode,
+  translateZodIssue,
+} from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import { RetryButton } from '@/components/RetryButton'
 import {
@@ -42,6 +47,15 @@ const useReadState = (query: UseQueryResult, open: boolean) => ({
   loading: query.isPending || (query.isError && query.isFetching),
   canRetry: useLoadError(query, open) !== null,
 })
+
+/** The refusals of `POST /users/me/rejoin-team` that are about the chosen drop team. */
+const TEAM_REFUSAL_CODES: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>([
+  'REJOIN_TEAM_MUST_BE_FORMER_MEMBER',
+  'TEAM_NOT_FOUND',
+  'TEAM_DROP_TEAMS_ONLY',
+  'TEAM_ALREADY_ARCHIVED',
+  'TEAM_ALREADY_HAS_SENIOR',
+])
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -88,7 +102,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   const rejoin = useMutation({
     mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
       api.post('/users/me/rejoin-team', data),
-    onSuccess: () => {
+    onSuccess: (_, { teamMode }) => {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
       void queryClient.invalidateQueries({ queryKey: ['team'] })
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -96,15 +110,17 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(t`Команду оновлено`)
+      toast.success(teamMode === 'CREATE_NEW' ? t`Команду створено` : t`Команду оновлено`)
       handleClose()
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
       // The refusal may mean that a chosen HR has just been archived.
       void hrQuery.refetch()
-      // The team may have been taken or archived since the list was read: choose from the new list.
-      form.setFieldValue('dropTeamId', '')
+      // The team was taken or archived since the list was read: choose from the new list. Any other
+      // error (no answer, a limit, a server failure) says nothing about the team: the choice stays.
+      const code = getApiErrorCode(err)
+      if (code && TEAM_REFUSAL_CODES.has(code)) form.setFieldValue('dropTeamId', '')
       void dropTeamsQuery.refetch()
     },
   })

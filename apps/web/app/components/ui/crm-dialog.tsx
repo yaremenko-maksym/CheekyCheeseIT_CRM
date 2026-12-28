@@ -104,7 +104,7 @@ CrmDialogContent.displayName = 'CrmDialogContent'
 
 // Fixed header — never scrolls away
 const CrmDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('shrink-0 px-6 pt-6 pb-4', className)} {...props} />
+  <div className={cn('shrink-0 pt-6 pr-12 pb-4 pl-6', className)} {...props} />
 )
 CrmDialogHeader.displayName = 'CrmDialogHeader'
 

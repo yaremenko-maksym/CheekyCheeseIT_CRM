@@ -534,14 +534,17 @@ done
 # program that names the ledger (`w <file>`), and every real operand, are still judged.
 for c in "sed -i '' '141,142s/.*//' ./a.txt" "sed -i '' -e '/^msgid \"x\"\$/,/^\$/d' ./a.txt" \
   "sed -n 's/.*/X/p' ./a.txt" "sed -i '' 's/a: /b: /; s/c/d/' ./te.txt" "sed -i '' 's/^p = .*/&/' ./te.txt" \
-  "sed -i '' '25s/.*/- the ... \`uses:\` line, ... quoted ... /' ./a.md"; do
+  "sed -i '' '25s/.*/- the ... \`uses:\` line, ... quoted ... /' ./a.md" \
+  "D=./d; sed -i '' '11s/.*/- **Log.** text./;36s/a/b/' \$D/a.md" "sed -i '' '8s/.*/x/' \"\$D\"/a.md \$D/b.md"; do
   assert_green "a sed program is not a path: $c" --not-contains '"decision": "block"' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
 for c in "sed -i '' 's/.*//w ./.cross-agent-pending/x' a" "sed -i -e p '.cross-agent-w*'" \
   "sed -i -fprog '$L'" "sed -e p -i -e './.c*-w*'" "sed -i -e './.c*-w*'" "sed -i '' p a -e './.c*-w*'" \
   "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'" \
-  "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md"; do
+  "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md" \
+  "sed -i '' '11s/.*/x/' \$D/a.md $L" "sed -i '' '11s/.*/x/w $L' \$D/a.md" "sed -i '' '11s/.*/x/' \$D/a.md ./.c*-w*" \
+  "sed -i '' '11s/.*/x/' \$D/a.md './.c*-w*'" "sed -i '' ../.c*-w* \$D"; do
   assert_red "a sed that can write the ledger: $c" --contains 'LEDGER-WRITE' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
@@ -732,15 +735,34 @@ for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz
   "sed -i '' '/^a.*/w $T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' 'x/../../t3-xyz/f' a" \
   "sed -i '' 's#../../a#b#' ../t3-xyz/f" "sed -i '' 's#../a#b#w ../t3-xyz/f' a" "sed -i '' 's#x/../../t3-xyz/f' a" "sed -i '' 'sub/../../t3-xyz/f' a" \
   "sed -i '' '5a\\
-x' ../t3-xyz/f"; do
+x' ../t3-xyz/f" "F=./a; sed -i '' '/^x y/d' \$F ../t3-xyz/f" "F=./a; sed -i '' '/^x y/w ../t3-xyz/f' \$F" \
+  "F=./a; sed -i '' \$F '/^x y/../$T3_WT/../t3-xyz/f'" "sed -i '' s/a/b/ \"/\$X/a\"" "sed -i '' 's/a/b/' /*sers/x" \
+  "sed -i '' 's/a/b/' /\"U\"*/x/a" "sed -i '' 's/a/b/' /\\U*/x/a" \
+  "echo '/*sers/x'; sed -i '' 's/a/b/' /*sers/x"; do
   assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
 done
 for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt" \
   "sed -i '' '/^msgid \"a.*\"/{n;s/x/y/;}' packages/a.po" "sed -i '' '/^msgid \"a[bc]\"\$/{s/x/y/;}' packages/a.po" \
   "sed -i '' 's#\"../../#\"../../../../#g' a.json" "sed -i '' 's|/../a|/../../a|' a.json" \
   "sed -i '' '5a\\
-see ../../t3-xyz/f' packages/a.po"; do
+see ../../t3-xyz/f' packages/a.po" "sed -i '' '/^  seen.confirm = x\$/d' ./a{,.flows}.tsx" \
+  "F=./a; sed -i '' -e \"/^import { t } from 'x'\$/d\" -e '/^const X = {\$/,/^}\$/d' \$F" \
+  "F=./a; grep -n x \$F; sed -i '' '/^msgid \"a b\"\$/{n;s/^x\$/y/;}' packages/a.po"; do
   assert_green "T3 worktree: $c" --not-contains '"decision": "block"' -- run_hook "$T3_WT" "$c"
+done
+# The body of a script that the command also starts is read as commands. In a JavaScript template
+# string an escaped backtick after `>` is a backtick, not the root directory.
+script() { printf "cat > ./a.mjs <<'EOF'\n%s\nEOF\nnode ./a.mjs" "$1"; }
+BT="$(printf '\140')"
+for c in "const t = (h) => \\${BT}b\\${BT}" "const u = [h] => \\${BT}https://x.org/\${h}\\${BT}" \
+  "const v = (h) => \\\\n${BT}, 1" $'const w = (h) =>\n  // a note\n  h'; do
+  assert_green "T3 worktree: a script with a template string: $c" --not-contains '"decision": "block"' \
+    -- run_hook "$T3_WT" "$(script "$c")"
+done
+for c in "x > \\${BT}b\\${BT}; rm -rf ../t3-xyz" "echo x > ../t3-xyz/a" "echo x > ../\\${BT}b" "echo x > /\\${BT}b" "echo x > \\../t3-xyz/a" \
+  $'x =>\n  // a note\nrm -rf ../t3-xyz'; do
+  assert_red "T3 worktree: a script that reaches a tree beside mine: $c" --contains 'FOREIGN-WORKTREE' \
+    -- run_hook "$T3_WT" "$(script "$c")"
 done
 assert_green "T3 worktree: a path that merely looks like the checkout" \
   --not-contains '"decision": "block"' \

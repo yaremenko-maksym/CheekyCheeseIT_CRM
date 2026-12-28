@@ -25,7 +25,7 @@ import { EXTRACTION_SYSTEM_PROMPT } from '../job-sourcing/structuring/prompt-env
 export const MIN_WORKER_SECRET_CHARS = 32
 /** Fewer distinct characters than this is a placeholder, whatever its length. */
 export const MIN_WORKER_SECRET_DISTINCT_CHARS = 8
-/** One rule for both ends of the worker link: the worker and the collection side. */
+/** One rule for both ends of the worker link: the worker and the API. */
 export const isUsableWorkerSecret = (secret: string): boolean =>
   secret.length >= MIN_WORKER_SECRET_CHARS &&
   new Set(secret).size >= MIN_WORKER_SECRET_DISTINCT_CHARS

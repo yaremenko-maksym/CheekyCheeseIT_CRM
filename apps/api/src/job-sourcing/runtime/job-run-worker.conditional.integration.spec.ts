@@ -39,7 +39,12 @@ const URL_ = `https://${HOST}/jobs`
 const MODIFIED = 'Wed, 21 Oct 2026 07:28:00 GMT'
 
 const configSchema = baseSourceConfigSchema.extend({})
-const itemSchema = z.object({ id: z.string(), title: z.string(), company: z.string() })
+const itemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  company: z.string(),
+  posted: z.string().optional(),
+})
 const envelopeSchema = z.object({ jobs: z.array(z.unknown()) })
 const BODY = { jobs: [{ id: '1', title: 'Senior Engineer', company: 'Studio' }] }
 
@@ -64,6 +69,7 @@ const provider: ReportingJobSourceProvider = {
           url: `https://jobs.example.com/${i.id}`,
           title: i.title,
           companyName: i.company,
+          dates: [{ raw: i.posted, contract: 'ISO_ZONED', semantics: 'PUBLISHED' }],
         }),
         scopeOf: (c) => ({
           namespace: c.namespace,
@@ -251,6 +257,48 @@ describe.skipIf(!hasDatabaseUrl())('U6b: conditional requests, end to end', () =
     fixture.answer = () => ({ body: BODY })
     await runAgain()
     expect(headerOf(0, 'if-none-match')).toBeUndefined()
+  })
+
+  it('the first whole list leaves out a 40-day-old posting: no validators, and the next run takes it', async () => {
+    const namespace = `u6b-aged-${TAG}`
+    const { sourceId: agedId } = await w.source({
+      type: 'REMOTIVE_API',
+      config: { namespace, configVersion: 1 },
+    })
+    // The source has read lists, and none was whole: its age limit is the short one.
+    await w.admin.query(
+      `INSERT INTO job_collection_runs
+         (source_id, cycle_id, attempt_id, config_version, adapter_version, trigger, coverage,
+          outcome, received, created, started_at, ended_at, account_key)
+       VALUES ($1, $2, $3, 1, 'u6b-1', 'SCHEDULED', 'PARTIAL', 'SUCCEEDED', 5, 5,
+               now() - interval '1 day', now() - interval '1 day', $4)`,
+      [agedId, await w.cycle(), `past-${randomUUID()}`, `past-${TAG}`],
+    )
+    const posted = new Date(Date.now() - 40 * 86_400_000).toISOString()
+    const body = { jobs: [...BODY.jobs, { ...BODY.jobs[0], id: '2', posted }] }
+    // An unchanged board: it answers 304 to anyone who shows its validator.
+    fixture.answer = (req) =>
+      req.headers['if-none-match'] === undefined
+        ? { body, headers: { etag: '"aged"' } }
+        : { status: 304 }
+    const stored = async () => {
+      const { rows } = await w.admin.query(
+        `SELECT count(*)::int AS n FROM job_source_records WHERE namespace = $1`,
+        [namespace],
+      )
+      return rows[0].n
+    }
+
+    const first = await runAgain(agedId)
+    expect(first['outcome']).toBe('SUCCEEDED')
+    expect(await stored()).toBe(1)
+    expect(first['validators']).toBeNull()
+
+    const second = await runAgain(agedId)
+    expect(second).toMatchObject({ outcome: 'SUCCEEDED', last_http_status: 200 })
+    expect(await stored()).toBe(2)
+    // Everything is stored now, so the validators are too.
+    expect(second['validators']).toEqual({ url: URL_, etag: '"aged"', lastModified: null })
   })
 
   it('run 6: validators stored under one config version are not sent after the config changes', async () => {

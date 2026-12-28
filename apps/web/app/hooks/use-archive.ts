@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { AxiosError } from 'axios'
@@ -53,6 +53,29 @@ export function isUserArchiveImpact(
 }
 
 // ── Archive mutation ──────────────────────────────────────────────────────────
+
+/**
+ * Every read that shows an archived or restored user, or a team, project or list that changes with them.
+ * One list for all roles: the server ends the memberships of an HR, a manager and a junior too.
+ */
+const USER_ARCHIVE_QUERY_KEYS = [
+  ['user-profile'],
+  ['user-team'],
+  ['user-projects'],
+  ['users'],
+  ['users-admin'],
+  ['users-all'],
+  ['login-as-users'],
+  ['finance-salary-recipients'],
+  ['teams'],
+  ['team'],
+  ['projects'],
+  ['interviews', 'seniors'],
+]
+
+export function refreshAfterUserArchive(qc: QueryClient): void {
+  for (const queryKey of USER_ARCHIVE_QUERY_KEYS) void qc.invalidateQueries({ queryKey })
+}
 
 /** `pair`: who goes to the archive with a team, `null` for nobody; only the toast differs. */
 export function useArchiveEntity(

@@ -44,10 +44,12 @@ import {
   TYPE_COLORS,
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
 import { PayoutDetailDialog } from './PayoutDetailDialog'
@@ -495,7 +497,7 @@ export function TransactionDetailDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Renamed from bare `t` (pre-existing) — `useLingui()`'s own `t` macro
@@ -556,7 +558,7 @@ export function TransactionDetailDialog({
           }}
         >
           <CrmDialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
+            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base">
               {row && (
                 <span
                   className={cn(
@@ -816,6 +818,8 @@ function TransactionInfoBlock({
           </span>
         </Row>
       )}
+
+      {tx.isTransferShared && <SharedTransferNote />}
 
       {/* Type-specific rows */}
       {isLoading && !detailReady ? (

@@ -1,6 +1,3 @@
-/** Model calls one collection cycle may make, shared by every HTML provider. */
-export const HTML_MODEL_CALLS_PER_CYCLE = 20
-
 declare const reservationBrand: unique symbol
 /** An opaque hold on one call; only the budget that issued it can settle it. */
 export interface Reservation {
@@ -14,7 +11,7 @@ export interface ModelUsage {
 /**
  * Reserve a call BEFORE making it. Every reservation ends exactly once: `commit` once a request may
  * have reached the provider (any reply, a timeout, an abort: it may be billed), `release` only when
- * no request was sent, which returns the slot to the cycle.
+ * no request was sent, which returns the slot.
  */
 export interface ModelBudgetPort {
   reserve(): Reservation | null
@@ -28,13 +25,13 @@ export interface BudgetSnapshot {
   readonly totalTokens: number
 }
 
-/** One cycle's budget held in memory. The DB-backed reservation / daily-usage adapter is separate. */
+/** One structurer's budget, held in memory. */
 export class InMemoryModelBudget implements ModelBudgetPort {
   private readonly open = new Set<Reservation>()
   private committed = 0
   private totalTokens = 0
 
-  constructor(private readonly limit: number = HTML_MODEL_CALLS_PER_CYCLE) {
+  constructor(private readonly limit: number) {
     if (!Number.isSafeInteger(limit) || limit < 0) {
       throw new Error(`model call limit must be a non-negative integer, got ${String(limit)}`)
     }

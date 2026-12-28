@@ -28,9 +28,12 @@ describe('financeApi — on-chain hash', () => {
     })
   })
 
-  it('releaseOnChainHash posts the hash and the reason', async () => {
-    post.mockResolvedValueOnce({ data: { txHash: HASH } })
-    await financeApi.releaseOnChainHash({ txHash: HASH, reason: 'because' })
+  it('releaseOnChainHash posts the hash and the reason and returns the body', async () => {
+    const body = { heldBy: null }
+    post.mockResolvedValueOnce({ data: body })
+    await expect(financeApi.releaseOnChainHash({ txHash: HASH, reason: 'because' })).resolves.toBe(
+      body,
+    )
     expect(post).toHaveBeenCalledExactlyOnceWith('/transactions/onchain-hash/release', {
       txHash: HASH,
       reason: 'because',

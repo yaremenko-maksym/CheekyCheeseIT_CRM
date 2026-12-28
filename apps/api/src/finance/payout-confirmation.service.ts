@@ -147,7 +147,9 @@ export class PayoutConfirmationService {
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
         const txHash = normalizeOnChainTxHash(receiptExternalUrl)
-        if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
+        const holder = txHash && (await findConsumedTxHash(dbtx, txHash))
+        // Another income on the same transfer is accepted; the ADMIN was warned (#1721).
+        if (holder && holder.purpose !== 'ADMIN_INCOME') {
           throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
 

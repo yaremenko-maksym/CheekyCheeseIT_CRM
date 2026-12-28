@@ -25,6 +25,7 @@ import {
   STATUS_LABEL_MESSAGES,
   TYPE_LABEL_MESSAGES,
   typeLabelMessage,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '@/routes/_authenticated/finance/constants'
 import { withLocalizedCompanyLabels } from '@/routes/_authenticated/finance/components/counterparty-label'
@@ -109,7 +110,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   const [search, setSearch] = useState('')
@@ -218,7 +219,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const earnedCard =
     showTotalEarned && totalEarned ? (
       <Card className="mb-3 border-primary/30 bg-primary/5" data-testid="total-earned-card">
-        <CardContent className="flex items-center justify-between gap-4 py-4">
+        <CardContent className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               <Wallet className="h-4 w-4" aria-hidden />
@@ -227,16 +228,20 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
                 <Trans>Усього виплачено цій людині</Trans>
               </p>
-              <p className="text-xs text-muted-foreground/70">
+              <p className="text-xs text-muted-foreground">
                 <Trans>Сума всіх виплат за весь час</Trans>
               </p>
             </div>
           </div>
           <span
-            className="text-2xl font-bold tabular-nums whitespace-nowrap"
+            className="text-xl md:text-2xl font-bold tabular-nums min-w-0 break-words"
             data-testid="total-earned-amount"
           >
-            {formatAmount(totalEarned.totalEarned, totalEarned.currency)}
+            {/* A plain space before the currency: a long amount wraps there, not inside a word. */}
+            {formatAmount(totalEarned.totalEarned, totalEarned.currency).replace(
+              `\u00a0${totalEarned.currency}`,
+              ` ${totalEarned.currency}`,
+            )}
           </span>
         </CardContent>
       </Card>

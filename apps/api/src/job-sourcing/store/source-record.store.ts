@@ -7,9 +7,15 @@ import { enqueueDirty } from '../ownership/dirty-work.store'
 import { type SavedPage, writePageProgress } from '../ownership/job-run-ledger'
 import { type OwnedRun, type RunHandle, assertOwned } from '../ownership/run-ownership'
 import type { SqlExecutor } from '../scheduling/host-state'
+import { cannotProveClosure } from './opportunity-purge'
 import { byNaturalKey, setLockTimeout, withLockRetry } from './lock-order'
 import { purgeClosedOwners } from './opportunity-purge'
-import { isPastRetention, vacancyRetentionEnabled } from '../retention'
+import {
+  UNPROVEN_VACANCY_RETENTION_DAYS,
+  VACANCY_RETENTION_DAYS,
+  isPastRetention,
+  vacancyRetentionEnabled,
+} from '../retention'
 import { revisionPayload, validateObservation } from './record-payload'
 
 /**
@@ -396,6 +402,7 @@ export async function saveObservations(
   tx: SqlExecutor,
   h: RunHandle,
   observations: readonly SourceObservation[],
+  onHeldBack?: () => void,
 ): Promise<SavedObservation[]> {
   assertPageSize(observations)
   const ctx = await pageContext(tx, h)
@@ -404,12 +411,31 @@ export async function saveObservations(
   const now = new Date()
   // ERN-1: the kill switch gates the intake age skip too; off = intake as before this work.
   const retentionOn = vacancyRetentionEnabled()
+  // Owner 2026-11-25 and 2026-12-27: a posting past the age limit of its source is not collected at
+  // all, or the nightly sweep would remove it and the next run would bring it back as new. The
+  // source is read only when a posting is old enough for the answer to matter.
+  const inDoubt = observations.some((o) =>
+    isPastRetention(o.normalized.publishedAt, now, UNPROVEN_VACANCY_RETENTION_DAYS),
+  )
+  const days =
+    retentionOn && inDoubt
+      ? await sourceRetentionDays(tx, ctx.owned.sourceId)
+      : VACANCY_RETENTION_DAYS
   for (const o of byNaturalKey(observations)) {
-    // Owner 2026-11-25: a posting published over VACANCY_RETENTION_DAYS ago is not collected at all.
-    if (retentionOn && isPastRetention(o.normalized.publishedAt, now)) continue
+    if (retentionOn && isPastRetention(o.normalized.publishedAt, now, days)) {
+      if (!isPastRetention(o.normalized.publishedAt, now, VACANCY_RETENTION_DAYS)) onHeldBack?.()
+      continue
+    }
     saved.push(await writeObservation(tx, ctx, o))
   }
   return saved.map((s, i) => ({ ...s, superseded: saved[i + 1]?.recordId === s.recordId }))
+}
+
+async function sourceRetentionDays(tx: SqlExecutor, sourceId: string): Promise<number> {
+  const { rows } = await tx.execute(
+    sql`SELECT ${cannotProveClosure(sql`${sourceId}::uuid`)} AS unproven`,
+  )
+  return rows[0]?.['unproven'] === true ? UNPROVEN_VACANCY_RETENTION_DAYS : VACANCY_RETENTION_DAYS
 }
 
 /** A page, or a chunk of one: `checkpoint: null` adds the counters and keeps the checkpoint. */
@@ -497,16 +523,21 @@ export interface PageWriteOptions {
   readonly lockTimeoutMs?: number
   /**
    * The run worker's page-write budget `H` (T7 SR-L-9, "Lease, heartbeat and page writes"): each
-   * attempt runs under `statement_timeout` AND `lock_timeout` of this many ms, so a heartbeat
-   * queued behind it still lands before the lease expires.
+   * attempt runs under `statement_timeout` AND `lock_timeout` of this many ms.
    *
-   * PER ATTEMPT, not per call (CR-M-4): a lock error is retried up to 3 attempts, so one call can
-   * take up to 3 H plus the backoff (two sleeps, under 50 ms together), and a chunked page that many times its chunk
-   * count. Between attempts the transaction is gone, so the heartbeat lands and the lease holds.
+   * PER STATEMENT, not per attempt or call: PostgreSQL 16 cannot limit a whole transaction. A
+   * heartbeat queued behind an attempt lands once that attempt ends, so the lease holds while an
+   * attempt takes less than `L - 2H`. A lock error is retried up to 3 attempts (CR-M-4), and
+   * between attempts the transaction is gone, so the heartbeat lands.
    * The run-level bound is the worker's deadline: past `runDeadlineMs + deadlineGraceMs` it ends
    * the run itself, and the next attempt is fenced (`RunFencedError`, never retried).
    */
   readonly timeoutMs?: number
+  /**
+   * Called when a posting is left out only because its source has not proven a closure yet. This very
+   * run can prove one, and then the next run takes the posting: it must get the list again, not a 304.
+   */
+  readonly onHeldBack?: () => void
 }
 
 /** `SET LOCAL statement_timeout` and `lock_timeout` to one budget, bound as parameters. */
@@ -526,7 +557,7 @@ export async function saveObservationPage(
   db: MeterDb,
   h: RunHandle,
   page: PageChunk,
-  { lockTimeoutMs = STORE_LOCK_TIMEOUT_MS, timeoutMs }: PageWriteOptions = {},
+  { lockTimeoutMs = STORE_LOCK_TIMEOUT_MS, timeoutMs, onHeldBack }: PageWriteOptions = {},
 ): Promise<SavedObservation[]> {
   if (timeoutMs !== undefined && !(Number.isSafeInteger(timeoutMs) && timeoutMs > 0))
     throw new RangeError('saveObservationPage: invalid timeout')
@@ -535,7 +566,7 @@ export async function saveObservationPage(
     db.transaction(async (tx) => {
       if (timeoutMs === undefined) await setLockTimeout(tx, lockTimeoutMs)
       else await setPageBudget(tx, timeoutMs)
-      const saved = await saveObservations(tx, h, page.observations)
+      const saved = await saveObservations(tx, h, page.observations, onHeldBack)
       await writePageCheckpoint(tx, h, page, saved)
       return saved
     }, READ_COMMITTED),
