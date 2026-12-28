@@ -304,7 +304,7 @@ export function DocumentDetailDialog({
             </div>
           </CrmDialogHeader>
 
-          <CrmDialogBody className="overflow-y-hidden pb-4">
+          <CrmDialogBody className="pb-4" data-testid="document-detail-body">
             {/* PR #56 final UT (AC5): 2-column split — metadata on the left
                 (~40%), large preview on the right (~60%). Mirrors the layout
                 used in TransactionDetailDialog for receipt previews so the
