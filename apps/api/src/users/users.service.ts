@@ -27,6 +27,9 @@ import { ApprovalsService } from '../approvals/approvals.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
+import { withDeadlockRetry } from '../database/pg-errors'
+import { lockUserRowsFirst } from '../common/lock-order'
+import { readUserRow, recordUserEdit } from './user-edit-audit.util'
 import { AuditLogService } from './audit-log.service'
 import { assertSeniorOnlyRoles, assertSeniorRoleFloor, rolesChanged } from './role-guards.util'
 import { UsersAccessService } from './users-access.service'
@@ -239,6 +242,8 @@ export class UsersService {
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
       cancelShareProposalsInTx: (...a) => this.seniorShare.cancelShareProposalsInTx(...a),
       reconcileSeniorTeamTx: (...a) => this.teamReconcile.reconcileSeniorTeamTx(...a),
+      diff: (...a) => this.auditLogService.diff(...a),
+      recordAudit: (...a) => this.auditLogService.record(...a),
     }))
   }
 
@@ -520,6 +525,7 @@ export class UsersService {
       /** task-i18n-stage2 (Task 3) — self-service interface language change. */
       locale?: Locale
     },
+    actor: WriteActor,
   ): Promise<User> {
     const set: Record<string, unknown> = { updatedAt: new Date() }
     if (data.displayName !== undefined) set.displayName = data.displayName
@@ -553,33 +559,27 @@ export class UsersService {
     // r5 4.6 S5 / senior roles PR 4: a REAL roles change commits with its roster dirty row
     // (CR-M-1); the stack no longer feeds matching. Backlog 442: a name or Telegram write commits
     // with the resume re-check flag (locked read before the UPDATE).
-    const identity = 'displayName' in set || 'telegram' in set
-    // Roles review SR2-L-1: the role was read without a lock, so a non-empty roles write re-checks
-    // it in the UPDATE itself; a demotion that landed after the read writes nothing.
     const rolesGuarded = (data.technicalRoles?.length ?? 0) > 0
     const where = rolesGuarded ? and(eq(users.id, id), eq(users.role, 'SENIOR')) : eq(users.id, id)
-    if (!rolesWritten && !identity && !rolesGuarded) {
-      const [updated] = await this.db.db.update(users).set(set).where(where).returning()
-      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      return updated
-    }
-    return this.db.db.transaction(async (tx) => {
-      await markResumeRecheckNeeded(tx, id, set)
-      const [written] = await tx.update(users).set(set).where(where).returning()
-      if (!written) {
-        // Throwing rolls back the re-check flag written above. A guarded write that missed is a
-        // demotion only while the row still exists; a deleted row is a 404 either way.
-        const [row] = rolesGuarded
-          ? // Stryker disable next-line ObjectLiteral: the unit double ignores the projection; the 400-vs-404 split is covered on a real DB by senior-roles.realdb.integration.spec.ts
-            await tx.select({ id: users.id }).from(users).where(eq(users.id, id))
-          : []
-        throw row
-          ? apiError('TECHNICAL_ROLES_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
-          : apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      }
-      if (rolesWritten) await markSeniorDirty(tx, id, 'senior.roles') // a non-SENIOR user: no-op
-      return written
-    })
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // The operator's row too: the record below references it (lock order: the users rows first).
+        await lockUserRowsFirst(tx, [
+          [actor.impersonatorId ?? actor.id, 'share'],
+          [id, 'no key update'],
+        ])
+        const before = await readUserRow(tx, id)
+        await markResumeRecheckNeeded(tx, id, set)
+        const [written] = await tx.update(users).set(set).where(where).returning()
+        // The row is there and locked, so it is the SENIOR filter of a roles write that missed it.
+        if (!written && rolesGuarded)
+          throw apiError('TECHNICAL_ROLES_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
+        if (!written) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        if (rolesWritten) await markSeniorDirty(tx, id, 'senior.roles') // a non-SENIOR user: no-op
+        await recordUserEdit(tx, this.auditLogService, 'profile_edit', actor, before, written)
+        return written
+      }),
+    )
   }
 
   updateRequisites(id: string, data: RequisitesInput, actor: WriteActor): Promise<User> {

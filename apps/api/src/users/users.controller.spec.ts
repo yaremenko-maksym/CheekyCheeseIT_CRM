@@ -743,6 +743,20 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
       expect(action).toBe('salary_change')
     },
   )
+
+  // These writes record themselves in their own transaction: the interceptor must not record them too.
+  it.each([
+    ['updateMe'],
+    ['updateMeRequisites'],
+    ['updateUser'],
+    ['changeRole'],
+    ['changeRequisites'],
+    ['setNote'],
+  ])('%s carries no @AuditLog', (method) => {
+    const handler = UsersController.prototype[method as keyof UsersController] as object
+
+    expect(Reflect.getMetadata(AUDIT_LOG_KEY, handler)).toBeUndefined()
+  })
 })
 
 // #1615 g3 review round 1: a unit double for the MANAGER preview gate, which the mutation gate cannot

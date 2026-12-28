@@ -20,12 +20,14 @@ import {
 import { buildAdminUserUpdateSet } from './user-update.util'
 import { assertAvatarDocument } from './user-avatar.util'
 import { updateUserRow } from './user-write.util'
+import { readUserRow, recordUserEdit } from './user-edit-audit.util'
 import {
   assertActorMayWriteUser,
   assertManagerDropRoleChange,
   lockWriteActor,
   type WriteActor,
 } from './manager-user-writes'
+import type { AuditLogService } from './audit-log.service'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 
 type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
@@ -80,6 +82,8 @@ export interface RequisitesInput {
  * collaborators. They stay implemented once and are passed in as bound callbacks.
  */
 export interface AdminUserUpdateHelpers {
+  diff: AuditLogService['diff']
+  recordAudit: AuditLogService['record']
   upsertWorkEmail(
     db: DatabaseService['db'] | DrizzleTx,
     userId: string,
@@ -114,6 +118,10 @@ export class AdminUserUpdateService {
     private readonly db: DatabaseService,
     private readonly helpers: AdminUserUpdateHelpers,
   ) {}
+
+  private get audit(): Pick<AuditLogService, 'diff' | 'record'> {
+    return { diff: this.helpers.diff, record: this.helpers.recordAudit }
+  }
 
   async adminUpdateUser(
     id: string,
@@ -227,6 +235,7 @@ export class AdminUserUpdateService {
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
         await assertMayBecomeSenior(tx, id, existing.role, data.role)
+        const before = await readUserRow(tx, id)
         await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, data.role, actor)
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
@@ -293,6 +302,9 @@ export class AdminUserUpdateService {
 
         // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
         await markUserEditDirty(tx, id, existing, set)
+        // Re-read: the row after every write above.
+        const after = await readUserRow(tx, id)
+        await recordUserEdit(tx, this.audit, 'profile_edit', actor, before, after)
         return u
       }),
     )
@@ -332,6 +344,7 @@ export class AdminUserUpdateService {
         ) {
           throw apiError('SENIOR_ADMIN_USDT_ONLY', HttpStatus.FORBIDDEN)
         }
+        const before = await readUserRow(tx, id)
         const rows = await tx.update(users).set(set).where(eq(users.id, id)).returning()
         const updated = rows[0]
         if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -340,6 +353,7 @@ export class AdminUserUpdateService {
           walletOwner,
           (set.walletUsdtErc20 as string | null) ?? null,
         )
+        await recordUserEdit(tx, this.audit, 'requisites_edit', actor, before, updated)
         return updated
       }),
     )
@@ -389,10 +403,12 @@ export class AdminUserUpdateService {
         assertRoleUnchangedUnderLock(lockedRole, existing.role) // every rule used the read role
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
         await assertMayBecomeSenior(tx, id, existing.role, role)
+        const before = await readUserRow(tx, id)
         await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, role, actor)
         const updated = await updateUserRow(tx, id, existing, set)
         // r5 4.6 S5: in the write's tx, from the role this write replaces.
         await markUserEditDirty(tx, id, existing, set)
+        await recordUserEdit(tx, this.audit, 'role_change', actor, before, updated)
         return updated
       }),
     )
@@ -420,6 +436,7 @@ export class AdminUserUpdateService {
       this.db.db.transaction(async (tx) => {
         await lockWriteActor(tx, actor, [[id, 'no key update']])
         await assertActorMayWriteUser({ db: tx }, actor, id) // SR-L-1: the MANAGER gate, under the lock
+        const before = await readUserRow(tx, id)
         const rows = await tx
           .update(users)
           .set({ adminNote: note, updatedAt: new Date() })
@@ -427,6 +444,7 @@ export class AdminUserUpdateService {
           .returning()
         const updated = rows[0]
         if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        await recordUserEdit(tx, this.audit, 'note_set', actor, before, updated)
         return updated
       }),
     )

@@ -148,6 +148,7 @@ class SentinelController {
     return this.usersService.updateProfile(
       user.id,
       dto as Parameters<UsersService['updateProfile']>[1],
+      user,
     )
   }
 

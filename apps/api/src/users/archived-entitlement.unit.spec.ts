@@ -432,19 +432,18 @@ describe('archived-entitlement — the two writers that legitimately bypass the 
   const forbidden = new Set<string>(ENTITLEMENT_FIELDS)
 
   it('updateProfile writes no entitlement column', async () => {
-    // updateProfile reads the caller's own row (SENIOR technology floor) when techStack is sent.
+    // Reads: the caller's row (techStack is sent), the row lock, the locked before-row.
     const { db, setFn } = makeDb({
-      selects: [[{ ...active, id: 'u1', role: 'JUNIOR' }]],
+      selects: Array.from({ length: 3 }, () => [{ ...active, id: 'u1', role: 'JUNIOR' }]),
       updateReturns: [{ id: 'u1' }],
     })
     const svc = makeService(db)
 
-    await svc.updateProfile('u1', {
-      displayName: 'New Name',
-      telegram: '@x',
-      phone: '+380000000000',
-      techStack: ['ts'],
-    })
+    await svc.updateProfile(
+      'u1',
+      { displayName: 'New Name', telegram: '@x', phone: '+380000000000', techStack: ['ts'] },
+      { id: 'u1', role: 'JUNIOR' },
+    )
 
     const written = Object.keys((setFn.mock.calls[0]?.[0] ?? {}) as Record<string, unknown>)
     expect(written.length).toBeGreaterThan(0)
@@ -461,7 +460,11 @@ describe('archived-entitlement — the two writers that legitimately bypass the 
         bankUahRnokpp: '1234567890',
       },
     ]) {
-      const { db, setFn } = makeDb({ selects: [], updateReturns: [{ id: 'u1' }] })
+      // Reads: the two row locks, the wallet owner, then the before-row of the audit record.
+      const { db, setFn } = makeDb({
+        selects: [[], [], [], [{ ...active, id: 'u1' }]],
+        updateReturns: [{ id: 'u1' }],
+      })
       const svc = makeService(db)
 
       await svc.updateRequisites('u1', payload, ADMIN_ACTOR)

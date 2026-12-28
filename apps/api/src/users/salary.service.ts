@@ -1,12 +1,12 @@
 import { HttpStatus } from '@nestjs/common'
-import { eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
-import { users, type User } from '../database/schema'
+import type { User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { AuditLogService } from './audit-log.service'
 import { updateUserRow } from './user-write.util'
+import { readUserRow, recordUserEdit } from './user-edit-audit.util'
 import { assertRoleUnchangedUnderLock } from './admin-user-update.service'
 import { assertActorMayWriteUser, lockWriteActor, type WriteActor } from './manager-user-writes'
 
@@ -88,8 +88,7 @@ export class SalaryService {
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
         await lockWriteActor(tx, actor, [[id, 'no key update']])
         await assertActorMayWriteUser({ db: tx }, actor, id)
-        const [before] = await tx.select().from(users).where(eq(users.id, id))
-        if (!before) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        const before = await readUserRow(tx, id)
         // A share is asked for or not by the role read before the lock.
         if (data.seniorSharePercent !== undefined) {
           assertRoleUnchangedUnderLock(before.role, existing.role)
@@ -109,31 +108,11 @@ export class SalaryService {
           if (shareChangeResult)
             updated.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
         }
-        await this.recordSalaryChange(tx, before, updated, actor)
+        const audit = { diff: this.helpers.diff, record: this.helpers.recordAudit }
+        await recordUserEdit(tx, audit, 'salary_change', actor, before, updated)
         return updated
       }),
     )
   }
 
-  /** The shape `AuditInterceptor` gives a user edit: one record per real change. */
-  private async recordSalaryChange(
-    tx: DrizzleTx,
-    before: User,
-    after: User,
-    actor: WriteActor,
-  ): Promise<void> {
-    const changes = this.helpers.diff(before, after)
-    if (Object.keys(changes).length === 0) return
-    await this.helpers.recordAudit(
-      {
-        actorId: actor.impersonatorId ?? actor.id,
-        targetId: after.id,
-        action: 'salary_change',
-        changes: actor.impersonatorId
-          ? { ...changes, __impersonation: { before: null, after: true } }
-          : changes,
-      },
-      tx,
-    )
-  }
 }

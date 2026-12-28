@@ -280,18 +280,17 @@ export class UsersController {
   }
 
   @Patch('me')
-  @AuditLog('profile_edit')
   async updateMe(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     const dto = updateProfileSchema.parse(body)
     await this.usersService.updateProfile(
       currentUser.id,
       compact(dto) as Parameters<typeof this.usersService.updateProfile>[1],
+      currentUser,
     )
     return this.profileResponse(currentUser, currentUser.id)
   }
 
   @Patch('me/requisites')
-  @AuditLog('requisites_edit')
   async updateMeRequisites(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     const dto = paymentRequisitesSchema.parse(body)
     if (
@@ -404,7 +403,6 @@ export class UsersController {
 
   @Patch(':id')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('profile_edit')
   async updateUser(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -426,7 +424,6 @@ export class UsersController {
 
   @Patch(':id/role')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('role_change')
   async changeRole(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -528,7 +525,6 @@ export class UsersController {
 
   @Patch(':id/requisites')
   @Roles('ADMIN')
-  @AuditLog('requisites_edit')
   async changeRequisites(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -553,7 +549,6 @@ export class UsersController {
 
   @Patch(':id/note')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('note_set')
   async setNote(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

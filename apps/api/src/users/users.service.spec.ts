@@ -26,6 +26,8 @@ vi.mock('./manager-user-writes', async (original) =>
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+// `updateProfile` is a self-edit: the actor is the edited user.
+const SELF = { id: 'user-1', role: 'SENIOR' } as const
 
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
@@ -52,7 +54,10 @@ type DrizzleDb = { db: NodePgDatabase<typeof schema> }
 const makeAccessService = (): UsersAccessService => ({}) as unknown as UsersAccessService
 
 const makeAuditLogService = (): AuditLogService =>
-  ({ record: vi.fn().mockResolvedValue(undefined) }) as unknown as AuditLogService
+  ({
+    diff: vi.fn().mockReturnValue({}),
+    record: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as AuditLogService
 
 // TosService stub — getLatestAcceptanceForUser returns null (no acceptance)
 const makeTosService = () =>
@@ -2377,7 +2382,7 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
   it('a SENIOR self-edit that clears the roles -> 400 SENIOR_MIN_ROLES, nothing written', async () => {
     const db = self('SENIOR', ['BACKEND_ENGINEER'])
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'SENIOR_MIN_ROLES', statusCode: 400 }),
     })
@@ -2388,13 +2393,13 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
     const db = self('SENIOR', ['BACKEND_ENGINEER', 'QA_ENGINEER'])
     await makeUsersService(db).updateProfile('user-1', {
       technicalRoles: ['QA_ENGINEER', 'BACKEND_ENGINEER'],
-    })
+    }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a legacy SENIOR with no roles: a self-edit of the phone passes (Review Focus 4)', async () => {
     const db = self('SENIOR', [])
-    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' })
+    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
@@ -2407,14 +2412,14 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
   // passes the floor anyway, and an absent field skips the block entirely (both covered above).
   it('an empty-to-empty roles write skips the floor (service guard below the DTO)', async () => {
     const db = self('SENIOR', [])
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] })
+    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a SENIOR with valid roles may cut the stack to one or none (the stack floor is gone)', async () => {
     vi.mocked(markSeniorDirty).mockClear()
     const grow = self('SENIOR', ['BACKEND_ENGINEER'], ['React', 'Go', 'AWS'])
-    await makeUsersService(grow).updateProfile('user-1', { techStack: ['React'] })
+    await makeUsersService(grow).updateProfile('user-1', { techStack: ['React'] }, SELF)
     const growSet = (grow.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
     expect(growSet).toHaveBeenCalledWith(expect.objectContaining({ techStack: ['React'] }))
@@ -2423,20 +2428,20 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
     expect(grow.db.transaction).not.toHaveBeenCalled()
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
     const none = self('SENIOR', ['BACKEND_ENGINEER'], ['React'])
-    await makeUsersService(none).updateProfile('user-1', { techStack: null })
+    await makeUsersService(none).updateProfile('user-1', { techStack: null }, SELF)
     expect(none.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a JUNIOR may keep a single technology', async () => {
     const db = self('JUNIOR', [])
-    await makeUsersService(db).updateProfile('user-1', { techStack: ['React'] })
+    await makeUsersService(db).updateProfile('user-1', { techStack: ['React'] }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a missing caller row with techStack -> 404 USER_NOT_FOUND before any write', async () => {
     const db = makeDb({ existingUser: undefined })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { techStack: ['a', 'b', 'c'] }),
+      makeUsersService(db).updateProfile('user-1', { techStack: ['a', 'b', 'c'] }, SELF),
     ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'USER_NOT_FOUND' }) })
     expect(db.db.update).not.toHaveBeenCalled()
   })
@@ -2456,7 +2461,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     const db = self('SENIOR')
     await makeUsersService(db).updateProfile('user-1', {
       technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
-    })
+    }, SELF)
     expect(setOf(db)).toHaveBeenCalledWith(
       expect.objectContaining({ technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'] }),
     )
@@ -2465,7 +2470,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a non-SENIOR setting roles -> 400 TECHNICAL_ROLES_SENIOR_ONLY, nothing written', async () => {
     const db = self('JUNIOR')
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
     })
@@ -2479,7 +2484,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
     })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { phone: null }),
+      makeUsersService(db).updateProfile('user-1', { phone: null }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
@@ -2489,7 +2494,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a missing caller row with roles -> 404 USER_NOT_FOUND before any write', async () => {
     const db = makeDb({ existingUser: undefined })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
     ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'USER_NOT_FOUND' }) })
     expect(db.db.update).not.toHaveBeenCalled()
   })
@@ -2498,7 +2503,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a roles write carries `role = SENIOR` in the UPDATE; a write without roles does not', async () => {
     const whereSql = async (data: { technicalRoles?: ['BACKEND_ENGINEER'] }) => {
       const db = self('SENIOR')
-      await makeUsersService(db).updateProfile('user-1', { ...data, phone: null })
+      await makeUsersService(db).updateProfile('user-1', { ...data, phone: null }, SELF)
       const where = setOf(db).mock.results[0]?.value?.where as ReturnType<typeof vi.fn>
       return new PgDialect().sqlToQuery(
         where.mock.calls[0]?.[0] as Parameters<PgDialect['sqlToQuery']>[0],
@@ -2516,7 +2521,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       set: () => ({ where: () => ({ returning: async () => [] }) }),
     })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
     })
@@ -2533,7 +2538,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
         technicalRoles: ['BACKEND_ENGINEER'],
         displayName: 'New Name',
         techStack: ['React', 'Go', 'AWS', 'Docker'],
-      }),
+      }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
     })
@@ -2545,7 +2550,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a SENIOR self-edit of technicalRoles alone runs in a transaction and marks senior.roles dirty', async () => {
     vi.mocked(markSeniorDirty).mockClear()
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] })
+    await makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF)
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledWith(
@@ -2566,7 +2571,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     })
     await makeUsersService(db).updateProfile('user-1', {
       technicalRoles: ['DATA_ENGINEER', 'BACKEND_ENGINEER'],
-    })
+    }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
@@ -2580,7 +2585,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     const db = makeDb({
       existingUser: makeUser({ id: 'user-1', role: 'JUNIOR', technicalRoles: ['QA_ENGINEER'] }),
     })
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] })
+    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }, SELF)
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledWith(
       expect.anything(),
@@ -2589,43 +2594,55 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     )
   })
 
-  // Correction 3: a guarded write that updated 0 rows re-reads the row once, in the same tx.
-  it('a guarded roles write on a row deleted after the read -> 404 USER_NOT_FOUND after one re-read', async () => {
+  it('a row deleted after the role read -> 404 from the locked read, nothing written', async () => {
     vi.mocked(markSeniorDirty).mockClear()
-    const db = self('SENIOR')
-    const where = (db.db as unknown as { where: ReturnType<typeof vi.fn> }).where
-    where.mockResolvedValueOnce([makeUser({ id: 'user-1', role: 'SENIOR' })])
-    where.mockResolvedValueOnce([])
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
+    const existingUser = makeUser({ id: 'user-1', role: 'SENIOR' })
+    const db = makeDb({ existingUser, createdUser: null as never })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUsersService(db).updateProfile(
+        'user-1',
+        { technicalRoles: ['BACKEND_ENGINEER'] },
+        SELF,
+      ),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
-    expect(where).toHaveBeenCalledTimes(2) // the findById read + exactly one re-read
-    expect(db.db.transaction).toHaveBeenCalledTimes(1)
+    expect(db.db.update).not.toHaveBeenCalled()
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
 
-  it('the demotion race re-reads the row and finds it: 400, not 404', async () => {
-    const db = self('SENIOR')
-    const where = (db.db as unknown as { where: ReturnType<typeof vi.fn> }).where
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
+  it('a self-edit records profile_edit on its transaction, from the locked row', async () => {
+    const audit = makeAuditLogService()
+    vi.mocked(audit.diff).mockReturnValue({ phone: { before: '1', after: '2' } })
+    const before = makeUser({ id: 'user-1', phone: '1' })
+    const written = makeUser({ id: 'user-1', phone: '2' })
+    const db = makeDb({ existingUser: before, updatedUser: written })
+    await makeUsersService(db, audit).updateProfile('user-1', { phone: '2' }, SELF)
+
+    expect(audit.diff).toHaveBeenCalledWith(before, written)
+    expect(audit.record).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(audit.record).mock.calls[0]?.[0]).toMatchObject({
+      actorId: 'user-1',
+      targetId: 'user-1',
+      action: 'profile_edit',
     })
+    expect(vi.mocked(audit.record).mock.calls[0]?.[1]).toBeDefined()
+  })
+
+  it('a record that cannot be written fails the self-edit (its transaction rolls back)', async () => {
+    const audit = makeAuditLogService()
+    vi.mocked(audit.diff).mockReturnValue({ phone: { before: '1', after: '2' } })
+    vi.mocked(audit.record).mockRejectedValue(new Error('audit insert failed'))
+    const db = makeDb({ existingUser: makeUser({ id: 'user-1' }) })
+
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
-    })
-    expect(where).toHaveBeenCalledTimes(2)
+      makeUsersService(db, audit).updateProfile('user-1', { phone: '2' }, SELF),
+    ).rejects.toThrow('audit insert failed')
   })
 
   it('roles stay optional: a write without them leaves the column out of the update', async () => {
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', { techStack: ['React', 'Go', 'AWS'] })
+    await makeUsersService(db).updateProfile('user-1', { techStack: ['React', 'Go', 'AWS'] }, SELF)
     expect(setOf(db)).toHaveBeenCalledWith(expect.not.objectContaining({ technicalRoles: [] }))
     expect(Object.keys(setOf(db).mock.calls[0]?.[0] as object)).not.toContain('technicalRoles')
   })
@@ -2633,10 +2650,10 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
 
 describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
   it('sets locale when provided', async () => {
-    const db = makeDb({ updatedUser: makeUser({ locale: 'en' }) })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser({ locale: 'en' }) })
     const service = makeUsersService(db)
 
-    await service.updateProfile('user-1', { locale: 'en' })
+    await service.updateProfile('user-1', { locale: 'en' }, SELF)
 
     const setMock = (db.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
@@ -2644,10 +2661,10 @@ describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
   })
 
   it('omits locale from the set payload when not provided', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
     const service = makeUsersService(db)
 
-    await service.updateProfile('user-1', { displayName: 'New Name' })
+    await service.updateProfile('user-1', { displayName: 'New Name' }, SELF)
 
     const setMock = (db.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
@@ -2663,6 +2680,11 @@ describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
   it('throws USER_NOT_FOUND when the update affects no row', async () => {
     // A name write runs in a transaction (backlog 442); this one passes through.
     const inner: Record<string, unknown> = {
+      select: (fields?: object) => ({
+        from: () => ({
+          where: () => (fields ? { for: async () => [] } : Promise.resolve([])),
+        }),
+      }),
       update: vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
@@ -2673,7 +2695,7 @@ describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
     const db = { db: inner } as unknown as DrizzleDb
     const service = makeUsersService(db)
 
-    await expect(service.updateProfile('ghost', { displayName: 'X' })).rejects.toMatchObject({
+    await expect(service.updateProfile('ghost', { displayName: 'X' }, SELF)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
   })
@@ -2688,8 +2710,8 @@ describe('UsersService.updateProfile — resume re-check flag (backlog 442)', ()
   })
 
   it('a display name write marks in a transaction, before the UPDATE, and no roster row', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
-    await makeUsersService(db).updateProfile('user-1', { displayName: 'New Name' })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
+    await makeUsersService(db).updateProfile('user-1', { displayName: 'New Name' }, SELF)
     expect(tx(db)).toHaveBeenCalledTimes(1)
     expect(flag()).toHaveBeenCalledTimes(1)
     expect(flag().mock.calls[0]?.[1]).toBe('user-1')
@@ -2698,17 +2720,18 @@ describe('UsersService.updateProfile — resume re-check flag (backlog 442)', ()
   })
 
   it('a Telegram-only write marks too', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
-    await makeUsersService(db).updateProfile('user-1', { telegram: '@new' })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
+    await makeUsersService(db).updateProfile('user-1', { telegram: '@new' }, SELF)
     expect(tx(db)).toHaveBeenCalledTimes(1)
     expect(flag().mock.calls[0]?.[2]).toMatchObject({ telegram: '@new' })
   })
 
-  it('a write without a name or Telegram: no transaction, no mark', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
-    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' })
-    expect(tx(db)).not.toHaveBeenCalled()
-    expect(flag()).not.toHaveBeenCalled()
+  it('a write without a name or Telegram runs in a transaction too, for its audit record', async () => {
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
+    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' }, SELF)
+    expect(tx(db)).toHaveBeenCalledTimes(1)
+    expect(flag().mock.calls[0]?.[2]).not.toHaveProperty('displayName')
+    expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
 })
 
@@ -2718,7 +2741,11 @@ describe('UsersService.updateRequisites', () => {
   it('throws USER_NOT_FOUND when the update affects no row', async () => {
     // F3 (PR #1689): the write runs in a transaction that first reads the row `FOR NO KEY UPDATE`.
     const inner: Record<string, unknown> = {
-      select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
+      select: (fields?: object) => ({
+        from: () => ({
+          where: () => (fields ? { for: async () => [] } : Promise.resolve([])),
+        }),
+      }),
       update: vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
