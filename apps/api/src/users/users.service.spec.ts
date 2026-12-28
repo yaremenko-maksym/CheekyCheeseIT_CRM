@@ -2485,6 +2485,12 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       typeof vi.fn
     >
 
+  it('a self-edit writes only the fields it was sent', async () => {
+    const db = self('SENIOR')
+    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' }, SELF)
+    expect(Object.keys(setOf(db).mock.calls[0]?.[0] ?? {}).sort()).toEqual(['phone', 'updatedAt'])
+  })
+
   it('a SENIOR sets their own roles', async () => {
     const db = self('SENIOR')
     await makeUsersService(db).updateProfile(
