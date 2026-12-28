@@ -1,6 +1,6 @@
 /**
  * project-status.util — the fused fetch+check choke point for "does this
- * project accept transactions yet". task-project-draft-status, decision Д2:
+ * project accept transactions yet". task-project-draft-status, decision D2:
  *
  * "На уровне сервиса, слитой парой «выборка + проверка» в одном вызове» —
  * по образцу transaction-visibility.util.ts. Причина ровно та, что записана
@@ -22,7 +22,7 @@ import { apiError } from '../common/api-error'
 
 /**
  * Fused not-found + status guard. `status` is checked because a project only
- * accepts transactions once it is `ACTIVE` (Д2) — a `DRAFT` was never agreed
+ * accepts transactions once it is `ACTIVE` (decision D2) — a `DRAFT` was never agreed
  * to and a `REJECTED` one was explicitly declined; money must not move
  * against either.
  *

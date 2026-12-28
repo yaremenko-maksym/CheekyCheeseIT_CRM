@@ -70,7 +70,7 @@ export function HomePageContent({
   // Hero glow + terminal "docking" (§M.1.1) — the ONLY parallax allowed
   // inside the hero: it's an EXIT effect (fires as the visitor scrolls PAST
   // the hero), not an entrance — the hero itself stays visible immediately,
-  // no scroll-reveal (§5.1 contract, unchanged). §M v3.3 п.2 — touch merges
+  // no scroll-reveal (§5.1 contract, unchanged). §M v3.3 point 2 — touch merges
   // into the SAME static fallback as reduced-motion below (ambient effect,
   // no natural one-shot equivalent).
   const { scrollYProgress: heroProgress } = useScroll({

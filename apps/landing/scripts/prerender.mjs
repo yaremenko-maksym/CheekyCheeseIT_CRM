@@ -204,7 +204,7 @@ function estimateRequestWeight(route) {
 // ---------------------------------------------------------------------------
 // 1. Fetch the PUBLISHED vacancy list, once per locale (drives which
 //    /careers/:slug pages get prerendered + sitemap entries + hreflang
-//    exclusions — round-4 follow-up, see `vacancyHreflangExcludes()` above
+//    exclusions — round-4 "final trim", see `vacancyHreflangExcludes()` above
 //    for why one request per locale, not one total). Failure on any single
 //    locale is non-fatal — the task explicitly requires the build not to
 //    fail when the API is unreachable; the live SPA still fetches this
@@ -589,7 +589,7 @@ async function main() {
     throw new Error(`prerender: ${DIST}/index.html not found — run "vite build" first`)
   }
 
-  // task-landing-i18n.md round-4 follow-up — one PUBLISHED-list fetch per
+  // task-landing-i18n.md round-4 "final trim" — one PUBLISHED-list fetch per
   // locale (5 total), not 1: the public API only reports `isFallback` for
   // the ONE `?locale=` a request asked about, so building an accurate
   // hreflang-exclusion map (`vacancyHreflangExcludes()`) needs every

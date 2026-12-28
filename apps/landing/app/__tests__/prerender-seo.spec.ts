@@ -616,7 +616,7 @@ describe('extractJsonLd + assertJsonLd', () => {
       },
     ],
   }
-  // task-vacancy-i18n-jobposting C6 / round-4 "дорезка" — VacancyDetailContent's
+  // task-vacancy-i18n-jobposting C6 / round-4 "final trim" — VacancyDetailContent's
   // `jsonLd` array is [JobPosting, BreadcrumbList, FAQPage], a THIRD entry
   // this fixture (and `assertJsonLd`'s length check) originally predated.
   const validFaq = {

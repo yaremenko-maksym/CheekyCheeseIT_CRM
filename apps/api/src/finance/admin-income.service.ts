@@ -174,7 +174,7 @@ export class AdminIncomeService {
     // SO-2: an unknown project answers a MANAGER the same 403 as another manager's.
     await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
-    // task-project-draft-status (Д2): fused fetch+status guard — a DRAFT or
+    // task-project-draft-status (decision D2): fused fetch+status guard — a DRAFT or
     // REJECTED project must never accrue income. See project-status.util.ts's
     // own doc for why this is one call, not a fetch followed by a separate
     // check.
@@ -487,7 +487,7 @@ export class AdminIncomeService {
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
 
-    // task-project-draft-status (Д2): fused fetch+status guard.
+    // task-project-draft-status (decision D2): fused fetch+status guard.
     const project = assertProjectActive(
       // Stryker disable next-line ObjectLiteral: the `where` SHAPE is unobservable
       // from this file's mocked unit specs — they stub `query.projects.findFirst`

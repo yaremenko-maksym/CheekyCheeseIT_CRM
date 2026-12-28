@@ -100,7 +100,7 @@ function assertJsonLd(html, route) {
   }
 
   if (route.requireJsonLd === 'job-posting-breadcrumb') {
-    // 3, not 2 — task-vacancy-i18n-jobposting C6 / round-4 follow-up added a
+    // 3, not 2 — task-vacancy-i18n-jobposting C6 / round-4 "final trim" added a
     // THIRD entry (FAQPage) to VacancyDetailContent's `useDocumentHead`
     // `jsonLd` array (see components/marketing/pages/vacancy-detail-page-
     // content.tsx). This assertion originally shipped BEFORE that change and

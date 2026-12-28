@@ -83,7 +83,7 @@ export async function getIncomeComplianceOverview(
   // DROP owner (when dropId is set). The owner's role decides the income type
   // we look for (SENIOR_INCOME vs ADMIN_INCOME vs DROP_INCOME).
   // task-project-draft-status: sourced from `visibleProjects` — a DRAFT or
-  // REJECTED project cannot have declared income yet (Д2 refuses
+  // REJECTED project cannot have declared income yet (decision D2 refuses
   // transaction creation on either), so including it here would only ever
   // show a false "hasn't submitted income" flag. Views are not registered
   // in Drizzle's relational-query schema config (same reason as the

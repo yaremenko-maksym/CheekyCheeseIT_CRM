@@ -1,5 +1,5 @@
 /**
- * Unit tests for AC4 (task-project-draft-status, decision Д2): "Транзакция
+ * Unit tests for AC4 (task-project-draft-status, decision D2): "Транзакция
  * на проект в статусе DRAFT или REJECTED отбивается на сервере". Covers all
  * FOUR transaction-creation entry points that take a `projectId` —
  * createAdminIncome, declareUsdtProjectIncome, createSeniorIncome,
@@ -7,7 +7,7 @@
  *
  * Each test asserts the SPECIFIC `PROJECT_NOT_ACTIVE` code (not just "any
  * 400") — the fixture is otherwise valid for that entry point's OWN later
- * checks (payment type, ownership, receipt), so a pass here proves the Д2
+ * checks (payment type, ownership, receipt), so a pass here proves the decision D2
  * gate fired, not some other guard down the line.
  *
  * CR-H-1/SPEC-M-1 (code-review + spec-review PR #701 round 1): this file is
@@ -64,7 +64,7 @@ const DROP: SessionUser = {
  * with EVERY entry point's own later RBAC checks (seniorId=SENIOR.id,
  * dropId=DROP.id, paymentType=FOP so the USDT-only/FOP-only gates never
  * fire first) — the ONLY thing that varies is `status`, so a thrown
- * BadRequestException can only be attributed to the Д2 guard.
+ * BadRequestException can only be attributed to the decision D2 guard.
  */
 function makeDb(status: 'DRAFT' | 'REJECTED' | 'ACTIVE') {
   return {
@@ -95,7 +95,7 @@ const BASE_PAYLOAD = {
   idempotencyKey: 'idem-key-1',
 }
 
-describe('Д2 — transaction creation refuses a DRAFT or REJECTED project', () => {
+describe('decision D2 — transaction creation refuses a DRAFT or REJECTED project', () => {
   for (const status of ['DRAFT', 'REJECTED'] as const) {
     it(`createAdminIncome refuses a ${status} project`, async () => {
       const svc = makeTransactionsService({ db: makeDb(status) as never })
@@ -112,7 +112,7 @@ describe('Д2 — transaction creation refuses a DRAFT or REJECTED project', () 
             ...BASE_PAYLOAD,
             receiverId: ADMIN.id,
             // Valid explorer-only receipt so receiptMandatoryError never
-            // fires first — isolates the assertion to the Д2 gate.
+            // fires first — isolates the assertion to the decision D2 gate.
             receiptExternalUrl: 'https://etherscan.io/address/0xabc',
           },
           ADMIN,

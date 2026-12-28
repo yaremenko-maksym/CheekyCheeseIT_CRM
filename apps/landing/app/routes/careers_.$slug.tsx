@@ -13,7 +13,7 @@ import { en } from '@/i18n/dictionaries/en'
  * alternates cluster must still OMIT any OTHER locale that IS a fallback for
  * this vacancy (plan §3/A10) — see `lib/api.ts`
  * `fetchVacancyHreflangExcludes()` module doc for why this needs its own
- * request alongside the main `fetchVacancy` call (round-4 "дорезка").
+ * request alongside the main `fetchVacancy` call (round-4 "final trim").
  */
 export const Route = createFileRoute('/careers_/$slug')({
   loader: async ({ params }) => {

@@ -74,7 +74,7 @@ describe('fetchVacancies', () => {
 })
 
 /**
- * task-landing-i18n.md round-4 "дорезка" — the public API only ever reports
+ * task-landing-i18n.md round-4 "final trim" — the public API only ever reports
  * `isFallback` for the ONE `?locale=` a request asked about (server-side
  * resolution), so this fetches the PUBLISHED list once per non-`en` locale
  * and reads each one's own `isFallback` flag for the target slug — see

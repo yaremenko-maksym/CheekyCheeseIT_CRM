@@ -16,7 +16,7 @@ import type { CaseStudy } from '@/content/case-studies'
  * scroll progress (same `useScroll` offset the outer `ScrollReveal` uses)
  * with a shifted input domain — it "catches up" to the rest of the card's
  * content ~15% later, a subtle depth cue instead of one flat simultaneous
- * fade. §M v3.3 п.2 (touch) — the lag is disabled: metrics appear TOGETHER
+ * fade. §M v3.3 point 2 (touch) — the lag is disabled: metrics appear TOGETHER
  * with the rest of the card via the same static/plain render as the
  * reduced-motion branch (no separate one-shot lag effect, per spec — the
  * parent `ScrollReveal`'s own touch fallback already handles the entrance).

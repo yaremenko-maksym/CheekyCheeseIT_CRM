@@ -122,7 +122,7 @@ const TX_PENDING_UAH = 'ad111111-0000-4000-8c00-000000000008' // SENIOR_INCOME P
 // so the shared `FromTo` can render the participant instead of «—».
 const TX_DROP_INCOME = 'ad111111-0000-4000-8c00-000000000009'
 // SPEC-M-1 (security-review round 2): PENDING rows against PROJ_ARCHIVED and
-// PROJ_DRAFT — neither could exist through the real API (Д2 refuses
+// PROJ_DRAFT — neither could exist through the real API (decision D2 refuses
 // transaction creation on a non-ACTIVE project, and an archived project
 // cannot receive NEW transactions either), so both are seeded directly, the
 // same way this file already seeds every other fixture. That is legitimate
@@ -485,7 +485,7 @@ describe.skipIf(!hasDatabaseUrl())(
           createdBy: SENIOR.id,
         }),
         // SPEC-M-1: the negative control — same shape, DRAFT project. Could
-        // not exist through the real API (Д2), seeded directly so the VIEW's
+        // not exist through the real API (decision D2), seeded directly so the VIEW's
         // own `status = 'ACTIVE'` filter is what is under test here, not the
         // app-level guard (that is SR-H-4, proven end-to-end in apps/e2e).
         withPeriodMonth({

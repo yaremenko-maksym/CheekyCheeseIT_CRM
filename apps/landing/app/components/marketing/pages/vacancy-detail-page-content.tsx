@@ -40,7 +40,7 @@ import { careersRoutePath } from '@/i18n/routes'
  * `dict` (required — review round 1, HIGH-1b) — see
  * `home-page-content.tsx`'s module doc for the code-splitting rationale.
  *
- * `hreflangExcludes` (round-4 "дорезка") — the route loader's OWN resolved
+ * `hreflangExcludes` (round-4 "final trim") — the route loader's OWN resolved
  * result from `lib/api.ts` `fetchVacancyHreflangExcludes(slug)`, passed down
  * rather than computed here — see that function's module doc for why it
  * needs its own multi-request round trip the vacancy DETAIL fetch alone
@@ -292,7 +292,7 @@ function VacancyDetailContent({
         </div>
 
         {/* "Похожие вакансии" (task-vacancy-i18n-jobposting C8, round-4
-            "дорезка") — up to 3 other PUBLISHED roles in the same domain,
+            "final trim") — up to 3 other PUBLISHED roles in the same domain,
             already resolved + locale-localized server-side
             (`VacanciesService.findRelated` + `mapPublic`, same `isFallback`/
             title-resolution contract as the main vacancy). Reuses

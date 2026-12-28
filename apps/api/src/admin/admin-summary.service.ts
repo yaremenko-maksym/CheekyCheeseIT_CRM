@@ -185,7 +185,7 @@ export class AdminSummaryService {
         // task-project-draft-status, fixed in security-review round 2
         // (SPEC-M-1): joined against `confirmedProjects`, not the raw table
         // — and NOT against `visibleProjects` either. A transaction can only
-        // ever have been created against an `ACTIVE` project (decision 2 of that task refuses
+        // ever have been created against an `ACTIVE` project (decision D2 of that task refuses
         // transaction creation on a DRAFT/REJECTED one, and no code path
         // ever moves `status` back off `ACTIVE`), so this join could never
         // have been hiding a DRAFT/REJECTED leak. `visibleProjects`'s EXTRA

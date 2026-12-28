@@ -43,7 +43,7 @@ export function TechStackChips({ stack }: { stack: string[] }) {
   const coarse = useCoarsePointer()
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 0.6'] })
 
-  // §M v3.3 п.2 — ambient chip-wave has no natural one-shot equivalent;
+  // §M v3.3 point 2 — ambient chip-wave has no natural one-shot equivalent;
   // touch merges into the SAME static fallback as reduced-motion.
   if (reduced || coarse) {
     // `ref` MUST still be attached here even though its value goes unused —

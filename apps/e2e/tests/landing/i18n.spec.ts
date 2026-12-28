@@ -265,7 +265,7 @@ test.describe('orchestrator finding — vacancy DETAIL pages render the DETAIL c
 })
 
 // ---------------------------------------------------------------------------
-// plan §3/A10, round-4 "дорезка" — a locale with NO real translation for a
+// plan §3/A10, round-4 "final trim" — a locale with NO real translation for a
 // given vacancy must NEVER advertise that vacancy's URL as an hreflang
 // alternate (duplicate-content guard: the untranslated locale page shows the
 // SAME `en` copy verbatim, so telling Google "this is the ru/uk/es/pt

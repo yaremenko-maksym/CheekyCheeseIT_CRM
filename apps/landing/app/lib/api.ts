@@ -20,7 +20,7 @@ import { DEFAULT_LOCALE, NON_DEFAULT_LOCALES, type Locale } from '@/i18n/locale'
  * SERVER-SIDE for whatever `?locale=` was requested (original `en` copy as a
  * fallback + `isFallback: true` when no translation exists, see
  * `VacanciesService.resolveLocalized()`); this file no longer mocks the
- * contract (task-landing-i18n.md round-4 "дорезка" — was a local `.extend()`
+ * contract (task-landing-i18n.md round-4 "final trim" — was a local `.extend()`
  * shim with a `translations` object resolved CLIENT-side, superseded now
  * that Block C's real column + response field exist).
  */
@@ -95,7 +95,7 @@ export async function fetchVacancy(
 /**
  * Locales (of `NON_DEFAULT_LOCALES`) where THIS vacancy is a fallback
  * (untranslated — showing the original `en` copy) — task-landing-i18n.md
- * round-4 "дорезка", plan §3/A10 "непереведённая — оригинал БЕЗ hreflang на
+ * round-4 "final trim", plan §3/A10 "непереведённая — оригинал БЕЗ hreflang на
  * неё" (duplicate-content guard). The public API only ever reports
  * `isFallback` for the ONE locale a request asked about (server-side
  * resolution, see this file's module doc) — there is no single endpoint that

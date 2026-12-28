@@ -1,5 +1,5 @@
 /**
- * Unit tests for AC5 (task-project-draft-status, item 4 + decision Д1):
+ * Unit tests for AC5 (task-project-draft-status, item 4 + decision D1):
  * "Черновик невидим всем, кроме админа и подтверждающих." One test per role
  * in `ADMIN | SENIOR | JUNIOR | HR` + DROP, on a DRAFT project —
  * ADMIN and an INVITED SENIOR/DROP see it, everyone else (including a
