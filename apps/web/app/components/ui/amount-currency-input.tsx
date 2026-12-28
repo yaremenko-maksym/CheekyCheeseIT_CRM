@@ -35,7 +35,7 @@ export type Currency = (typeof CURRENCIES)[number]
  * `Date()` doesn't parse it — converted to ISO YYYY-MM-DD first, same as
  * before.
  */
-function fmtRateDate(date: string, locale: Parameters<typeof formatDate>[1]): string {
+function fmtRateDate(date: string | undefined, locale: Parameters<typeof formatDate>[1]): string {
   if (!date) return ''
   const iso = /^\d{8}$/.test(date)
     ? `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`
@@ -280,7 +280,7 @@ export function AmountCurrencyInput({
                     : `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
               </span>
               <span className="ml-auto text-muted-foreground/60">
-                {fmtRateDate(rates.rateDate ?? (rates.stale ? '' : rates.date), locale)}
+                {fmtRateDate(rates.rateDate ?? (rates.stale ? undefined : rates.date), locale)}
               </span>
             </>
           ) : null}

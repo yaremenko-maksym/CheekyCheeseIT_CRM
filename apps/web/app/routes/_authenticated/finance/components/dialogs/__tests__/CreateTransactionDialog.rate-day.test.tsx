@@ -96,5 +96,9 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
     await pickCurrency('USD')
     expect(await screen.findByText('1 USD = 1 USD')).toBeInTheDocument()
     expect(note()).toBeNull()
+
+    await pickCurrency('USDT')
+    expect(screen.queryByText(/1 USD =/)).toBeNull()
+    expect(note()).toBeNull()
   })
 })

@@ -901,7 +901,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       .map(([url]) => url as string)
     // The dialog's own query — scoped to the obligation's creation date
     // (UAH_DROP_TX.createdAt = 2026-08-01), the picker's default.
-    expect(new Set(rateCalls)).toEqual(new Set(['/finance/exchange-rate?date=20260801']))
+    expect(rateCalls).toEqual(['/finance/exchange-rate?date=20260801'])
   })
 
   // The mount-sync effect is keyed on `tx?.id` so it re-runs when the SAME

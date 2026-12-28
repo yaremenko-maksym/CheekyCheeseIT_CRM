@@ -149,6 +149,12 @@ function amountInput(): HTMLInputElement {
   return input as HTMLInputElement
 }
 
+const rateRequests = () =>
+  vi
+    .mocked(api.get)
+    .mock.calls.map(([url]) => url)
+    .filter((url) => url.startsWith('/finance/exchange-rate'))
+
 /** Picks the ADMIN payer and fills the receipt — the two fields every submit needs. */
 async function fillPayment() {
   fireEvent.click(await screen.findByTestId('pay-salary-account-admin-maksym-id'))
@@ -292,7 +298,41 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     fireEvent.click(screen.getAllByRole('combobox').find((el) => el.textContent === 'USDT')!)
     fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
     expect(await screen.findByText(/≈/)).toBeInTheDocument()
-    expect(get.mock.calls.map(([url]) => url)).not.toContain('/finance/exchange-rate')
+    // The dialog has already asked for that day, so the hint reads the same answer.
+    expect(rateRequests()).toEqual([])
+  })
+
+  it('without a salary no rate is asked for', () => {
+    vi.mocked(api.get).mockClear()
+    renderDialog(null)
+    expect(rateRequests()).toEqual([])
+  })
+
+  it('an emptied payout day asks for no rate', () => {
+    renderDialog()
+    vi.mocked(api.get).mockClear()
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: '' } })
+    expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('')
+    expect(rateRequests()).toEqual([])
+  })
+
+  it('an amount that is not converted has no note about the rate', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate')
+        ? Promise.resolve({ data: { ...RATES, stale: true } })
+        : served(url),
+    )
+    try {
+      renderDialog(TX_USD)
+      fireEvent.click(screen.getAllByRole('combobox').find((el) => el.textContent === 'USDT')!)
+      fireEvent.click(await screen.findByRole('option', { name: 'USD' }))
+      expect(await screen.findByText('1 USD = 1 USD')).toBeInTheDocument()
+      expect(screen.queryByTestId('pay-salary-rate-date-note')).not.toBeInTheDocument()
+    } finally {
+      get.mockImplementation(served)
+    }
   })
 
   it('a backdated payment is calculated at the rate of its own day (backlog 283)', async () => {
