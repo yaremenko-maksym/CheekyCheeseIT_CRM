@@ -11,10 +11,10 @@
  * gate rejects.
  *
  * WHY THE GUARD IS HERE AT ALL. A `project_members` row with `left_at IS NULL`
- * is an accrual subscription: `createMonthlySalaries` walks exactly that set
- * and mints a fresh PENDING salary for the junior on it every month. Adding a
- * dismissed junior back is therefore not a bookkeeping detail, it is a standing
- * order to pay them.
+ * is live access to the project, and it decides which project a junior's salary
+ * is booked on and which manager is charged. It does not decide whether they are
+ * paid: that reads only their own `archivedAt`, role and `monthlySalary`. A
+ * dismissed junior must not get either back.
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
@@ -107,7 +107,7 @@ function makeService(userRow: unknown): ProjectsService {
 }
 
 describe('AC1 — addMember refuses an archived user', () => {
-  it('refuses, and never reaches the INSERT that opens the accrual subscription', async () => {
+  it('refuses, and never reaches the INSERT that opens the membership', async () => {
     const svc = makeService({ ...juniorRow, archivedAt: new Date('2026-01-31T00:00:00.000Z') })
 
     await expect(svc.addMember(PROJECT_ID, USER_ID, ADMIN)).rejects.toMatchObject({

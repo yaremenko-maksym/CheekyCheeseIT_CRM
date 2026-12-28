@@ -81,6 +81,7 @@ vi.mock('@/hooks/use-documents', () => ({
   }),
   useDocumentPreviewUrl: (documentId: string | undefined, opts?: unknown) =>
     mockUseDocumentPreviewUrl(documentId, opts),
+  useRestoreDocument: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 // ---------------------------------------------------------------------------
@@ -183,6 +184,7 @@ function renderDialog({
           onOpenChange={() => {}}
           transactionId={invoice.transactionId}
           viewer={viewer}
+          onRestored={() => {}}
         />
       </>
     ),

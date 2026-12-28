@@ -3,7 +3,7 @@
  *
  * His `project_members` row was inserted after the creation had committed, with no lock and, for an
  * ADMIN, no check: two creations at once, or a creation and a project add, left two active JUNIORs on
- * one project, each accruing a salary. A MANAGER could also staff a project that was archived or given
+ * one project. A MANAGER could also staff a project that was archived or given
  * to another manager while his creation ran. Now the row is written in the creating transaction, under
  * a lock on the project, and a refusal leaves nothing behind.
  *

@@ -181,7 +181,7 @@ const approve = (park: () => Promise<void>) => {
   return facade.approveSeniorShareChange(PROJECT_ID, SENIOR)
 }
 
-/** The share of the project, its mirror, the junior salary and how many settings rows there are. */
+/** The share of the project, its mirror and how many settings rows there are. */
 async function stored() {
   const db = first.svc.db
   const [project] = await db.select().from(projects).where(eq(projects.id, PROJECT_ID))
@@ -192,7 +192,6 @@ async function stored() {
   return {
     share: project?.seniorSharePercentOverride,
     mirror: rows[0]?.seniorSharePercentOverride,
-    salary: rows[0]?.juniorSalaryOverride,
     rows: rows.length,
   }
 }
@@ -258,7 +257,7 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
 
   it('the project became manager-owned while the save waited: 400, nothing written', async () => {
     const raced = await race(parked(becomesManagerOwned), () =>
-      save(second, { seniorSharePercentOverride: 40, juniorSalaryOverride: 500 }),
+      save(second, { seniorSharePercentOverride: 40 }),
     )
     expect(raced).toMatchObject({ blocked: true, late: FORBIDDEN })
     expect(await stored()).toMatchObject({ share: null, rows: 0 })
@@ -267,10 +266,10 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
   it('it got another manager instead (control): the save waits and is written', async () => {
     const raced = await race(
       parked(() => editProject({ managerId: MANAGER_ID })),
-      () => save(second, { seniorSharePercentOverride: 40, juniorSalaryOverride: 500 }),
+      () => save(second, { seniorSharePercentOverride: 40 }),
     )
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
-    expect(await stored()).toEqual({ share: 40, mirror: 40, salary: '500.00', rows: 1 })
+    expect(await stored()).toEqual({ share: 40, mirror: 40, rows: 1 })
   })
 
   it('it became manager-owned before the retry after a deadlock: 400, nothing written', async () => {
@@ -291,15 +290,13 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
       audit,
       notify,
     ).proposeSeniorShareChange(PROJECT_ID, SENIOR_ID, 35, ADMIN, 'I17191', undefined)
-    const raced = await race(approve, () =>
-      save(second, { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 }),
-    )
+    const raced = await race(approve, () => save(second, { seniorSharePercentOverride: 25 }))
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
     // The save came second, so its values stay, in both tables.
-    expect(await stored()).toEqual({ share: 25, mirror: 25, salary: '500.00', rows: 1 })
+    expect(await stored()).toEqual({ share: 25, mirror: 25, rows: 1 })
   })
 
-  it('a salary-only save against the approval of 35 %: both rows end at 35, both succeed', async () => {
+  it('a save without the share against the approval of 35 %: both rows end at 35, both succeed', async () => {
     await save(first, { seniorSharePercentOverride: 20 })
     const { notify, approvalsSvc, audit } = projectsService()
     const read = {} as ProjectReadService
@@ -310,19 +307,19 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
       audit,
       notify,
     ).proposeSeniorShareChange(PROJECT_ID, SENIOR_ID, 35, ADMIN, 'I17191', undefined)
-    const raced = await race(approve, () => save(second, { juniorSalaryOverride: 500 }))
+    const raced = await race(approve, () => save(second, {}))
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
     // CR-L-1: the left-out share is read under the project lock, after the approval committed 35.
-    expect(await stored()).toEqual({ share: 35, mirror: 35, salary: '500.00', rows: 1 })
+    expect(await stored()).toEqual({ share: 35, mirror: 35, rows: 1 })
   })
 
   it('two first saves at one time: one row, the second replaces the first', async () => {
     const raced = await race(
-      parked(() => save(first, { seniorSharePercentOverride: 20, juniorSalaryOverride: 300 })),
-      () => save(second, { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 }),
+      parked(() => save(first, { seniorSharePercentOverride: 20 })),
+      () => save(second, { seniorSharePercentOverride: 25 }),
     )
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
-    expect(await stored()).toEqual({ share: 25, mirror: 25, salary: '500.00', rows: 1 })
+    expect(await stored()).toEqual({ share: 25, mirror: 25, rows: 1 })
   })
 
   // A retry after a deadlock hides a wrong order, so the order itself is asked for: while the save
@@ -364,23 +361,23 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     )
     const expectedUpdatedAt = opened!.updatedAt.toISOString()
     const raced = await race(
-      parked(() => save(first, { juniorSalaryOverride: 300, expectedUpdatedAt })),
+      parked(() => save(first, { seniorSharePercentOverride: 30, expectedUpdatedAt })),
       () => save(second, { seniorSharePercentOverride: 25, expectedUpdatedAt }),
     )
     expect(raced).toMatchObject({ blocked: true, late: STALE })
-    expect(await stored()).toEqual({ share: 20, mirror: 20, salary: '300.00', rows: 1 })
+    expect(await stored()).toEqual({ share: 30, mirror: 30, rows: 1 })
   })
 
   it('a form opened before the first settings: null passes while there are none, then 409', async () => {
     const [stale] = await Promise.allSettled([
-      save(first, { juniorSalaryOverride: 1, expectedUpdatedAt: '2026-01-01T00:00:00.000Z' }),
+      save(first, { seniorSharePercentOverride: 1, expectedUpdatedAt: '2026-01-01T00:00:00.000Z' }),
     ])
     expect(stale).toMatchObject(STALE)
-    await save(first, { juniorSalaryOverride: 300, expectedUpdatedAt: null })
+    await save(first, { seniorSharePercentOverride: 30, expectedUpdatedAt: null })
     const [late] = await Promise.allSettled([
-      save(second, { juniorSalaryOverride: 500, expectedUpdatedAt: null }),
+      save(second, { seniorSharePercentOverride: 40, expectedUpdatedAt: null }),
     ])
     expect(late).toMatchObject(STALE)
-    expect(await stored()).toMatchObject({ salary: '300.00', rows: 1 })
+    expect(await stored()).toEqual({ share: 30, mirror: 30, rows: 1 })
   })
 })

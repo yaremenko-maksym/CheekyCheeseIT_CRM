@@ -132,8 +132,9 @@ export class UserArchiveService {
           // (`SalaryAccrualService.createMonthlySalaries`) decides whether to
           // accrue a JUNIOR/HR their next PENDING salary by reading
           // ONLY their own `users.archivedAt` — never `projects.archivedAt` or
-          // `teams.archivedAt` — so leaving `leftAt` untouched here is exactly
-          // what keeps their pay flowing, not an oversight. An earlier revision
+          // `teams.archivedAt`, and never the membership either. An open
+          // membership only decides which project the salary is booked on, so
+          // leaving `leftAt` untouched is not an oversight. An earlier revision
           // of this cascade DID set `leftAt` on both (see git history) — that
           // was a deliberate removal, not a regression.
           // Review round 3 on PR #1559 (SO-R2-3): his live regular team, never a drop team he is on.

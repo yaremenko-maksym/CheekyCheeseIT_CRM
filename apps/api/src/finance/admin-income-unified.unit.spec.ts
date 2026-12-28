@@ -131,6 +131,7 @@ function makeService(initial: Partial<MockState> = {}) {
     insert: () => makeInsertBuilder(),
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
       const dbtx = {
+        query: { projects: { findFirst: async () => state.projectRow } },
         insert: () => makeInsertBuilder(),
         select: () => ({
           from: (table: unknown) => ({

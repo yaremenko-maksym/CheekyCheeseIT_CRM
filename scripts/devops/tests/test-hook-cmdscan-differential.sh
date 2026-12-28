@@ -36,12 +36,10 @@
 # COVERAGE GAPS of the hand-run differential (backlog 250), as this file stands:
 #   1. outside-a-worktree gating never entered   CLOSED: the launcher hooks also run in the
 #                                                repository-root cwd.
-#   2. no quoting/escaping inside the payload    PARTLY CLOSED: the corpus block "differential
-#                                                payload families (248)" quotes the command
-#                                                word inside the payload for bash; other
-#                                                escapes and shells are not varied.
-#   3. less common interpreter names are textual OPEN: dash and ksh are compared as text the
-#                                                hooks read, never against the real shells.
+#   2. no quoting/escaping inside the payload    CLOSED: the corpus varies quotes, a backslash,
+#                                                an empty pair and $'..' for each shell.
+#   3. less common interpreter names are textual CLOSED: test-hook-cmdscan-real-shells.sh runs
+#                                                the real shells and compares what they ran.
 #
 # Nothing here executes a corpus command: each is handed to a hook as the text of a tool call.
 set -u
@@ -161,7 +159,7 @@ echo "   changed consumers:$CHANGED"
 # ── 4. replay ─────────────────────────────────────────────────────────────────
 JOBS="${GUARD_TEST_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 read -r -d '' DRIVER <<'PY'
-import concurrent.futures as cf, json, os, subprocess, sys
+import concurrent.futures as cf, json, os, shutil, subprocess, sys
 
 ws, repo, corpus, intended, changed, gated, advisory, jobs, reverse = sys.argv[1:10]
 changed, gated, advisory = changed.split(), set(gated.split()), set(advisory.split())
@@ -192,12 +190,13 @@ for n, line in enumerate(open(intended, encoding="utf-8"), 1):
 
 cwds = {"worktree": os.path.join(repo, ".claude", "worktrees", "agent-differential"), "outside": repo}
 env = dict(os.environ, CROSS_AGENT_WORKTREE_OWNERS=os.path.join(ws, "owners-ledger"))
+bash = shutil.which("bash") or sys.exit("bash is not on PATH")
 
 def verdict(side, hook, cwd, row):
     payload = json.dumps({"session_id": "differential", "tool_name": "Bash", "cwd": cwds[cwd],
                           "tool_input": {"command": row.replace("<NL>", "\n")}})
     try:
-        p = subprocess.run(["bash", os.path.join(ws, side, ".claude", "hooks", hook)], input=payload,
+        p = subprocess.run([bash, os.path.join(ws, side, ".claude", "hooks", hook)], input=payload,
                            capture_output=True, text=True, timeout=180, env=env)
     except subprocess.TimeoutExpired:
         return "unread"

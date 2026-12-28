@@ -385,10 +385,9 @@ export async function applyEditCascade(
           // moment the remainder is topped up, which is the "not on the
           // screen ≠ not handed over" defect class.
           //
-          // This insert is inside the money transaction, unlike the
-          // best-effort `PAY` entry — so it is a RELIABLE carrier. Money is
-          // still never computed from the journal (ADR AC5 п.9); this is
-          // provenance only.
+          // This insert is inside the money transaction, so it is a RELIABLE
+          // carrier. Money is still never computed from the journal
+          // (ADR AC5 п.9); this is provenance only.
           before: {
             amount: snap.amount,
             type: snap.type,
