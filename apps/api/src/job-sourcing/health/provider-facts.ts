@@ -98,9 +98,13 @@ export function feedDepthMsFor(type: JobSourceType): number | undefined {
  * the posting has been unseen long enough to count as gone (the expiry window). A WINDOW run of
  * such a source is therefore no closure proof (`store/opportunity-purge.ts`, owner 2026-12-27).
  */
-export const WINDOW_NEVER_EXPIRES_TYPES: readonly JobSourceType[] = (
-  Object.keys(FEED_DEPTH_MS) as JobSourceType[]
-).filter((type) => (feedDepthMsFor(type) ?? Infinity) <= expiryWindowMsFor(type))
+export function typesThatNeverExpire(depths: Partial<Record<JobSourceType, number>>) {
+  return (Object.entries(depths) as [JobSourceType, number][])
+    .filter(([type, depthMs]) => depthMs <= expiryWindowMsFor(type))
+    .map(([type]) => type)
+}
+
+export const WINDOW_NEVER_EXPIRES_TYPES = typesThatNeverExpire(FEED_DEPTH_MS)
 
 /**
  * A provider's known policy deadline after which it may stop serving us (ADR section 10: Recruitee

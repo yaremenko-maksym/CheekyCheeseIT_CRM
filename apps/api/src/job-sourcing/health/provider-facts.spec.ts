@@ -15,6 +15,7 @@ import {
   WINDOW_NEVER_EXPIRES_TYPES,
   feedDepthMsFor,
   freshnessMaxAgeMsFor,
+  typesThatNeverExpire,
   policyDeadlineFor,
 } from './provider-facts'
 import { isEmployerBoard } from '../providers/employer-board'
@@ -49,6 +50,12 @@ describe('feedDepthMsFor (CR-M-3)', () => {
 describe('WINDOW_NEVER_EXPIRES_TYPES (owner 2026-12-27)', () => {
   it('names the types whose feed forgets a posting before its expiry window ends', () => {
     expect([...WINDOW_NEVER_EXPIRES_TYPES].sort()).toEqual(['ARBEITNOW_API', 'THEIRSTACK_API'])
+  })
+
+  it('counts a feed as deep as its window, not one that reaches further back', () => {
+    const window = expiryWindowMsFor('ARBEITNOW_API')
+    expect(typesThatNeverExpire({ ARBEITNOW_API: window })).toEqual(['ARBEITNOW_API'])
+    expect(typesThatNeverExpire({ ARBEITNOW_API: window + 1 })).toEqual([])
   })
 })
 
