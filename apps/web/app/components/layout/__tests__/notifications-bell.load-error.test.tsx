@@ -135,8 +135,10 @@ it('after a failed onboarding status the retry asks for the status, then the lis
     .fn<() => Promise<boolean>>()
     .mockRejectedValueOnce(new Error('Network Error'))
     .mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(true))))
+  const askOther = vi.fn(() => Promise.resolve(true))
   function Shell() {
     const status = useQuery({ queryKey: ['onboarding-status'], queryFn: askStatus })
+    useQuery({ queryKey: ['other'], queryFn: askOther })
     return <NotificationsBell enabled={status.data === true} />
   }
   vi.mocked(api.get).mockClear().mockResolvedValue(EMPTY)
@@ -156,6 +158,7 @@ it('after a failed onboarding status the retry asks for the status, then the lis
   await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
   expect(await screen.findByRole('button', { name: 'Завантаження…' })).toHaveFocus()
   expect(askStatus).toHaveBeenCalledTimes(2)
+  expect(askOther).toHaveBeenCalledTimes(1)
   expect(api.get).not.toHaveBeenCalled()
 
   answer()
