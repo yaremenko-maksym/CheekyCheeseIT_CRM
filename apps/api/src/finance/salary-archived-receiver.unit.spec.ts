@@ -77,6 +77,7 @@ const ADMIN_USER: SessionUser = {
   displayName: 'Admin',
   email: 'admin@test.spec',
   avatarUrl: null,
+  locale: 'uk',
   avatarDocumentId: null,
   seniorSharePercent: 26,
 }
@@ -128,7 +129,11 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
           transactions: { findFirst: vi.fn().mockResolvedValue(undefined) },
           users: { findFirst: vi.fn().mockResolvedValue(receiver) },
         },
-        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb({ insert: insertInTx }),
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            insert: insertInTx,
+            select: () => ({ from: () => ({ where: () => ({ for: async () => [receiver] }) }) }),
+          }),
         insert: insertInTx,
       },
     } as never
@@ -155,13 +160,20 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
 
   function makeIdempotencySalaryService(opts: {
     replayRows?: Array<
-      { id: string; salaryCreationIntent: typeof salaryCreationIntent | null } | undefined
+      | {
+          id: string
+          salaryCreationIntent:
+            (Omit<typeof salaryCreationIntent, 'notes'> & { notes: string | null }) | null
+        }
+      | undefined
     >
     insertError?: unknown
     insertRow?: Record<string, unknown>
   }) {
     const replayRows = [...(opts.replayRows ?? [])]
-    const transactionsFindFirst = vi.fn(() => Promise.resolve(replayRows.shift()))
+    const transactionsFindFirst = vi.fn((_query: { where: unknown }) =>
+      Promise.resolve(replayRows.shift()),
+    )
     const usersFindFirst = vi.fn().mockResolvedValue(ACTIVE_HR)
     const insertValues: Record<string, unknown>[] = []
     const markerClaims: Record<string, unknown>[] = []
@@ -189,7 +201,12 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
           transactions: { findFirst: transactionsFindFirst },
           users: { findFirst: usersFindFirst },
         },
-        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb({ insert }),
+        // The write locks the receiver the first read found.
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            insert,
+            select: () => ({ from: () => ({ where: () => ({ for: async () => [ACTIVE_HR] }) }) }),
+          }),
         insert,
       },
     } as never
@@ -465,7 +482,7 @@ describe('paySalary — AC2: a salary of an archived receiver cannot be paid', (
   }
 
   const payData = {
-    fundingSource: 'COMPANY_ACCOUNT' as const,
+    fundingSource: 'ADMIN_PERSONAL' as const,
     currency: 'USDT' as const,
     txHash: '0x' + 'a'.repeat(64),
   }
@@ -516,7 +533,7 @@ describe('paySalary — AC2: a salary of an archived receiver cannot be paid', (
       )
 
     expect(rejection).not.toBeNull()
-    expect(rejection).not.toContain('архивирован')
+    expect(rejection).not.toContain('archived')
   })
 
   it('does not look up a user at all for a row without a receiverId', async () => {
@@ -533,7 +550,7 @@ describe('paySalary — AC2: a salary of an archived receiver cannot be paid', (
     )
 
     expect(usersFindFirst).not.toHaveBeenCalled()
-    expect(rejection).not.toContain('архивирован')
+    expect(rejection).not.toContain('archived')
   })
 })
 

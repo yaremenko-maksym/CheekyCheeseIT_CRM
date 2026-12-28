@@ -37,6 +37,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin Caller',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
   legalFullName: null,
 }
@@ -286,6 +287,13 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
     const ctx = makeCtx()
     await ctx.svc.adminUpdateTransaction(TX_ID, { currency: 'USDT', notes: 'x' }, ADMIN)
     expect(Object.keys(txUpdate(ctx).set).sort()).toEqual(['notes', 'updatedAt'])
+  })
+
+  it('neither writes nor binds a note that was sent unchanged', async () => {
+    const ctx = makeCtx({ row: { notes: 'read note' } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { currency: 'EUR', notes: 'read note' }, ADMIN)
+    expect(Object.keys(txUpdate(ctx).set).sort()).toEqual(['currency', 'updatedAt'])
+    expect(paramsOf(txUpdate(ctx).where)).not.toContain('read note')
   })
 
   it('writes an explicit null note', async () => {

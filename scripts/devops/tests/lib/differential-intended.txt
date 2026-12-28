@@ -12,3 +12,20 @@
 # A listed pair stops being a loosening once the base contains the change; the run then prints
 # it as a stale NOTE. Prune it in the next change that touches the hooks. Stale is not a failure,
 # because the entry has to exist in the PR that makes the change and is stale right after merge.
+pre:bash:safety	echo "$(( $(date +%s)-s ))s"	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	s=$(date +%s); echo "$t rc $? $(( $(date +%s)-s ))s"	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	echo $(( $(date +%s) - s ))	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	( s=$(date +%s); echo "$(( $(date +%s)-s ))s" ) &	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	( s=1; echo "$t rc $? $(( $(date +%s)-s ))s" ) & wait	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	( echo $(( $(date +%s)-s )) )	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	echo $(( $(date +%s)-s )); bash x.sh	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	echo $(( `date +%s` - s ))	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	echo $(( ${#a[@]} * 2 )); bash x.sh	the clock (`date +%s`) and a count (`${#a[@]}`) are always numbers, so no text reaches the arithmetic
+pre:bash:safety	bash "$H/$i/a.sh" > "$o"	a quoted path that ends in a script name is one word: the shell runs that file, not code from a variable
+pre:bash:cross-agent-blast	ls | xargs bash -c 2>&1 'rm -rf /'	was refused as unreadable only; it now reads as the plain `rm -rf /`, which pre:bash:safety refuses
+pre:bash:safety	diff <(git show HEAD:a.mjs) $f	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
+pre:bash:safety	comm -13 <(sort a) $b	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
+pre:bash:safety	tee >(cat) $f	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
+pre:bash:safety	command -v "$tool"	a lookup prints where the program is and runs nothing
+pre:bash:safety	pnpm exec vitest -c "$cfg"	after `pnpm exec <program>` the options are the program's own, so `-c` and `--write` name no shell and no script
+pre:bash:safety	pnpm exec prettier --write "$F"	after `pnpm exec <program>` the options are the program's own, so `-c` and `--write` name no shell and no script

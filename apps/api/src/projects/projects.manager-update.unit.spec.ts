@@ -413,3 +413,29 @@ describe('ProjectsService.update — manager-owned project (owner decision 2026-
     expect(h.shareChange.proposeSeniorShareChange).toHaveBeenCalledOnce()
   })
 })
+
+describe('ProjectsService.update — the logo document', () => {
+  const LOGO = 'aaaaaaaa-0000-4000-8000-000000000001'
+  const withLogo = () => {
+    const h = harness(MGR)
+    const row = { ...stored(MGR), logoDocumentId: LOGO }
+    h.db.db.query.projects.findFirst.mockResolvedValue(row as never)
+    Object.assign(h.locked, row)
+    Object.assign(h.db.db.query, { documents: { findFirst: vi.fn(async () => undefined) } })
+    return h
+  }
+
+  it('the same logo sent again, in capitals, is no change and is not checked', async () => {
+    const h = withLogo()
+    await h.svc.update('p-1', { logoDocumentId: LOGO.toUpperCase() }, who('admin-1', 'ADMIN'))
+    expect(h.db.db.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('another logo is checked before anything is written', async () => {
+    const h = withLogo()
+    await expect(
+      h.svc.update('p-1', { logoDocumentId: LOGO.replace(/1$/, '2') }, who('admin-1', 'ADMIN')),
+    ).rejects.toMatchObject({ response: { code: 'LOGO_DOCUMENT_NOT_FOUND' } })
+    expect(h.db.db.transaction).not.toHaveBeenCalled()
+  })
+})

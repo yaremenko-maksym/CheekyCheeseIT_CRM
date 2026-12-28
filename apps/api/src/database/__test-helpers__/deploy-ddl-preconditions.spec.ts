@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 
 import type { Pool } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
@@ -58,7 +58,7 @@ describe('deploy DDL preconditions — the shipped file paths', () => {
       path: resolved,
       exists: true,
     })
-    expect(resolved.endsWith(`/drizzle/manual/${expectedName}`)).toBe(true)
+    expect(resolved.split(sep).join('/').endsWith(`/drizzle/manual/${expectedName}`)).toBe(true)
   })
 
   it('lists exactly the roles the roles DDL creates', () => {

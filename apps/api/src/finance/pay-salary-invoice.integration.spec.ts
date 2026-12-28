@@ -78,8 +78,6 @@ const stubInvoices = {
   autoCreateForSalary: invoiceAutoCreateSpy,
 } as unknown as InvoicesService
 
-const stubDocuments = {} as never
-
 const fakeNbu: Pick<NbuCurrencyService, 'getRates'> = {
   getRates: () =>
     Promise.resolve({

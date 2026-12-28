@@ -130,6 +130,7 @@ const stubInvoices = {
   autoCreateForPayout: () => Promise.resolve(),
   autoCreateForSeniorPayout: () => Promise.resolve(),
   autoCreateForSalary: () => Promise.resolve(),
+  voidAndReissueInvoiceForAmountEdit: () => Promise.resolve('NOT_NEEDED'),
 } as never
 const stubDocuments = {} as never
 

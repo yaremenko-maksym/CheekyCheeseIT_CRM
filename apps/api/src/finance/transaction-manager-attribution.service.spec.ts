@@ -256,15 +256,16 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
     expect(h.values).toHaveBeenCalledTimes(1)
   })
 
-  it('the same manager and percent from a USER_DEFAULT snapshot is re-sourced to ADMIN', async () => {
+  it('the same manager and percent from a USER_DEFAULT snapshot is no change: the source stays', async () => {
     const h = setup(settlement)
-    await h.service.setAttribution(actor(), TX_ID, {
-      managerId: OLD_MANAGER,
-      managerSharePercent: 50,
+    const same = { managerId: OLD_MANAGER, managerSharePercent: 50 }
+    expect(await h.service.setAttribution(actor(), TX_ID, same)).toEqual({
+      id: TX_ID,
+      ...same,
+      managerSharePercentSource: 'USER_DEFAULT',
     })
-    expect(h.set).toHaveBeenCalledWith(
-      expect.objectContaining({ managerSharePercentSource: 'ADMIN' }),
-    )
+    expect(h.update).not.toHaveBeenCalled()
+    expect(h.insert).not.toHaveBeenCalled()
   })
 })
 

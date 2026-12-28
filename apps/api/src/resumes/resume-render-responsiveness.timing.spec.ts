@@ -654,16 +654,19 @@ describe('densest admitted input against its deadline (backlog 32)', () => {
     expect(await extractWithinBudget(pdf, RESUME_PDF_MIME)).toContain('lorem ipsum dolor')
   }, 300_000)
 
-  it('a PDF page at the content-byte cap', async () => {
-    // One page only: a stream shared by N pages is charged once but parsed N times, and at this
-    // cap that does NOT fit the deadline. The sandbox kill is what bounds it.
-    const pdf = buildPdfWithRawContentStream(repeatedBuffer('q Q ', MAX_PDF_CONTENT_BYTES - 1024))
+  it.each([1, MAX_PDF_PAGES])(
+    'a PDF at the content-byte cap, one stream shared by %i pages',
+    async (pages) => {
+      const share = Math.floor((MAX_PDF_CONTENT_BYTES - 1024) / pages)
+      const pdf = buildPdfWithRawContentStream(repeatedBuffer('q Q ', share), pages)
 
-    const { contentBytes } = await inspectPdfContent(pdf, 1)
-    expect(contentBytes).toBeGreaterThan(MAX_PDF_CONTENT_BYTES * 0.99)
+      const { amplifiedBytes } = await inspectPdfContent(pdf, pages)
+      expect(amplifiedBytes).toBeGreaterThan(MAX_PDF_CONTENT_BYTES * 0.99)
 
-    expect(await extractWithinBudget(pdf, RESUME_PDF_MIME)).toBe('')
-  }, 300_000)
+      expect(await extractWithinBudget(pdf, RESUME_PDF_MIME)).toBe('')
+    },
+    300_000,
+  )
 
   it.each(resumeTemplateNameSchema.options)(
     'the largest content the schema accepts, template %s',

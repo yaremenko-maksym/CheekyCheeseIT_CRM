@@ -533,13 +533,15 @@ done
 # Backlog 582: a quoted sed program is not a file, so its `.*` and its `/…/` name nothing. A
 # program that names the ledger (`w <file>`), and every real operand, are still judged.
 for c in "sed -i '' '141,142s/.*//' ./a.txt" "sed -i '' -e '/^msgid \"x\"\$/,/^\$/d' ./a.txt" \
-  "sed -n 's/.*/X/p' ./a.txt"; do
+  "sed -n 's/.*/X/p' ./a.txt" "sed -i '' 's/a: /b: /; s/c/d/' ./te.txt" "sed -i '' 's/^p = .*/&/' ./te.txt" \
+  "sed -i '' '25s/.*/- the ... \`uses:\` line, ... quoted ... /' ./a.md"; do
   assert_green "a sed program is not a path: $c" --not-contains '"decision": "block"' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
 for c in "sed -i '' 's/.*//w ./.cross-agent-pending/x' a" "sed -i -e p '.cross-agent-w*'" \
   "sed -i -fprog '$L'" "sed -e p -i -e './.c*-w*'" "sed -i -e './.c*-w*'" "sed -i '' p a -e './.c*-w*'" \
-  "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'"; do
+  "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'" \
+  "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md"; do
   assert_red "a sed that can write the ledger: $c" --contains 'LEDGER-WRITE' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
@@ -724,10 +726,20 @@ for c in "sed -i 's/a/b/' $T3_CHECKOUT/apps/x" "sed -i '' $T3_CHECKOUT/apps/x a"
   "sed -i '' 's/now/x/w $T3_CHECKOUT/apps/x' a"; do
   assert_red "T3 worktree: $c" --contains 'SHARED-CHECKOUT' -- run_hook "$T3_WT" "$c"
 done
-for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a"; do
+for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' .." "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a" \
+  "sed -i '' '$T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' $T3_WS/.t3/worktrees/crm/t3-xyz/f" \
+  "sed -i '' '/^msgid \"a.*\"/d' $T3_WS/.t3/worktrees/crm/t3-xyz/f" "sed -i '' '$T3_WS/.t3/worktrees/crm/*/f' a" \
+  "sed -i '' '/^a.*/w $T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' 'x/../../t3-xyz/f' a" \
+  "sed -i '' 's#../../a#b#' ../t3-xyz/f" "sed -i '' 's#../a#b#w ../t3-xyz/f' a" "sed -i '' 's#x/../../t3-xyz/f' a" "sed -i '' 'sub/../../t3-xyz/f' a" \
+  "sed -i '' '5a\\
+x' ../t3-xyz/f"; do
   assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
 done
-for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt"; do
+for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt" \
+  "sed -i '' '/^msgid \"a.*\"/{n;s/x/y/;}' packages/a.po" "sed -i '' '/^msgid \"a[bc]\"\$/{s/x/y/;}' packages/a.po" \
+  "sed -i '' 's#\"../../#\"../../../../#g' a.json" "sed -i '' 's|/../a|/../../a|' a.json" \
+  "sed -i '' '5a\\
+see ../../t3-xyz/f' packages/a.po"; do
   assert_green "T3 worktree: $c" --not-contains '"decision": "block"' -- run_hook "$T3_WT" "$c"
 done
 assert_green "T3 worktree: a path that merely looks like the checkout" \
@@ -850,6 +862,469 @@ for c in "bash *" "bash scripts/devops/*" "scripts/devops/s*" \
          'bash -c "scripts/devops/sweep-\*.sh"' 'bash scripts/devops/\\\\*'; do
   assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
 done
+
+# S9: the forms that hid the script from the hook: a word the shell fills in, `trap`, `ssh`
+# and `find -exec`. Each ran on the hook before this check without a refusal.
+for c in "S=$S; bash \$S --yes" "S=$S; \"\$S\" --yes" "export S=$S && env -i bash \"\${S}\" --yes" \
+         "N=sweep-orphan-worktrees; bash scripts/devops/\$N.sh --yes" "S=$S"$'\nenv -i $S --yes' \
+         "for s in $S; do bash \$s --yes; done" 'for s in scripts/devops/*.sh; do bash "$s"; done' \
+         'cd scripts/devops && for s in *.sh; do bash "$s" --yes; done' "f() { bash \"\$1\" --yes; }; f $S" \
+         "ls $S | while read -r f; do bash \"\$f\"; done" "set -- $S; . \"\$1\"" "S=$S; eval \"bash \$S\"" \
+         "S=$S; bash -n +n \$S" "bash --rcfile -n $S" 'X=$(ls scripts/devops/sweep-*); bash $X' \
+         "ls $S | xargs -I{} bash {}" \
+         "trap '$S --yes' EXIT" "trap 'bash $S --yes' EXIT" "trap \"env -i bash $S --yes\" 0 INT" "trap -- '$S' EXIT" \
+         "ssh localhost $S --yes" "ssh localhost 'bash $S --yes'" "ssh -o BatchMode=yes localhost -- bash $S" \
+         "ssh -4p 22 h env -i $S" "ssh h 'S=$S; bash \$S'" \
+         "find scripts -name 'sweep-orphan*' -exec bash {} --yes \\;" "find scripts -name 'sweep-orphan*' -exec {} \\;" \
+         "find scripts -name 'sweep-*.sh' -execdir env -i bash {} +" "find scripts/devops -name '*.sh' -exec bash {} \\;" \
+         "find . -name 'sweep-*' -exec sh -c 'bash \"\$1\"' _ {} \\;" 'find scripts/devops -type f -exec bash {} \;'; do
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in "S=$S; cat \$S" "S=$S; shellcheck \"\$S\"" "S=$S; bash -n \$S" "bash -n $S" \
+         "S=$S; H=/x; bash \$H/other.sh; cat \$S" "for f in $S; do shellcheck \$f; done" "git add $S && git commit -F \$M" \
+         'for t in scripts/devops/tests/*.sh; do bash "$t"; done' 'cd scripts/devops && for t in tests/*.sh; do bash $t; done' \
+         "T=scripts/devops/tests/test-sweep-orphan-worktrees.sh; bash \$T" 'bash $T' '$CMD --yes' \
+         "trap 'cat $S' EXIT" "trap 'rm -f x' EXIT; cat $S" "trap 'kill \$PID' EXIT" "trap - EXIT" \
+         "ssh localhost 'cat $S'" "ssh localhost cat $S" "ssh h uptime" "ssh -N -L 1:2:3 h" "ssh h" \
+         "find scripts -name 'sweep-orphan*' -exec cat {} \\;" "find . -name '*.sh' -exec bash -n {} \\;" \
+         "find scripts -name 'test-*.sh' -exec bash {} \\;" "find scripts -name 'sweep-orphan*' | xargs cat"; do
+  assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# The next round of the same class: a redirection, a flag the shell fills in, options after the
+# ssh host, an xargs replacement word other than {}, a cut `${S#./}`, ssh inside ssh, and a glob
+# on another part of the name. `@S` stands for the script.
+for c in 'S=@S; bash -n >/dev/null +n $S' 'x=+n; bash -n $x @S' 'bash -n >/dev/null +n @S' 'bash -n {+n,@S}' \
+         'bash -n `echo +n` @S' 'S=@S; bash -n $x $S' 'ssh h -p 22 bash @S' 'ssh h -t @S' \
+         'ssh h -o BatchMode=yes -- bash @S' 'ssh -t h -p 22 -- @S --yes' 'S=@S; bash >/dev/null $S' \
+         'S=@S; bash 2>&1 $S' 'S=@S; bash </dev/null $S --yes' 'S=@S; . >/dev/null $S' 'ls @S | xargs -I% bash %' \
+         'ls @S | xargs -I % bash %' 'ls @S | xargs -I% %' 'ls @S | xargs -IFOO bash FOO --yes' \
+         'ls @S | xargs --replace=X bash X' 'ls @S | xargs -i bash {}' 'ls @S | xargs -J % bash % --yes' \
+         'S=./@S; ${S#./} --yes' 'S=@S; ${S%/} --yes' 'S=@S; ${S:-/x/y} --yes' 'S=@S; "${S/x/y}" --yes' \
+         'S=@S; bash ${S#./} --yes' "ssh h 'ssh g @S'" "ssh h \"trap 'bash @S' EXIT\"" "trap 'ssh h @S' EXIT" \
+         "ssh h 'ssh g \"ssh i bash @S\"'" "find scripts -name '*orphan-worktrees.sh' -exec bash {} \\;" \
+         "find scripts -name '*worktrees*' -exec bash {} \\;" "find . -name '*orphan*.sh' -exec bash {} +" \
+         'for s in scripts/*/*orphan*.sh; do bash $s; done'; do
+  c="${c//@S/$S}"
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in 'bash -n @S 2>&1' 'bash -n @S && echo ok' 'S=@S; bash -n "$S"' 'ssh h -p 22 cat @S' 'ssh h -t uptime' \
+         "ssh -o X=y h 'cat @S'" "ssh h 'ssh g cat @S'" 'S=@S; cat >/dev/null $S' 'ls @S | xargs -I% cat %' \
+         'ls @S | xargs -I% shellcheck %' 'ls @S | xargs -I% bash -n %' 'S=@S; echo ${S#./}' \
+         'ls a | xargs -I% bash %' "find . -name '*' -exec cat {} +" 'S=@S; cat $S; bash >/dev/null other.sh' \
+         "git worktree list | grep '*worktree*'" 'git worktree list; H=x; bash $H/other.sh' \
+         "grep -rn 'worktree' @S; bash /tmp/x.sh"; do
+  c="${c//@S/$S}"
+  assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# A redirection may stand between any two words, a quoted word may only look like one, `bash -n`
+# reads its options after expansion, and an xargs word also fills the code of a `sh -c`.
+for c in "ssh h '>/dev/null bash @S --yes'" "ssh h '2>/dev/null; bash @S'" 'ssh 2>&1 h bash @S' \
+         'ssh >/dev/null h -t @S' 'bash >| /dev/null @S' 'S=@S; bash >| /dev/null $S' 'S=@S; bash >|/dev/null $S' \
+         'set -- +n @S; bash -n $@' 'set -- +n @S; bash -n $*' 'set -- +n @S; bash -n ${@}' 'set -- @S; bash -n ${@:1}' \
+         'a=(+n @S); bash -n ${a[@]}' 'a=(@S); bash -n ${a[*]}' 'S="+n @S"; bash -n $S' \
+         'a=(@S); bash ${a[0]}' 'a=(x "@S"); "${a[1]}" --yes' \
+         "ls @S | xargs -I X sh -c 'bash X --yes'" "ls @S | xargs -IX sh -c 'env -i bash X'" \
+         "ls @S | xargs -0I {x} bash -c '. {x}'" "ls @S | xargs --repl=X sh -c X" "ls @S | xargs -I 'a b' bash 'a b'" \
+         "ls @S | xargs -I X xargs -I Y bash X/Y" "ls a | xargs -I s cat s; ls @S | xargs -I X bash X" \
+         "ls @S | xargs -I s bash s" "ls @S | xargs -I h sh h" "ls @S | xargs -I %# bash %#" \
+         "ls @S | xargs -d a#b -I X bash X" "ssh host <<EOF -p 22 bash @S
+x
+EOF"; do
+  c="${c//@S/$S}"
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in 'for f in scripts/devops/*.sh; do bash -n "$f"; done' "ls @S | xargs -I X sh -c 'cat X'" \
+         "ls @S | xargs -I s cat s; ls" 'cat @S >| /tmp/x' "ssh h '>/dev/null cat @S'" 'ssh 2>&1 h cat @S' \
+         'a=(@S); cat "${a[@]}"' '{ echo x; } > /tmp/f; ls scripts/devops/*.sh' '{ cat @S; } | head'; do
+  c="${c//@S/$S}"
+  assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# S9, review of the same rule: a redirection between a program and its code, `exec`, zsh
+# redirections, a brace list in the options of `bash -n`, perl without a program of its own, ssh
+# and xargs in one line, a loop without `;` before its body. `@S` is the script, `@O` a tree of
+# another agent.
+while IFS= read -r c <&3; do
+  c="${c//@S/$S}"
+  c="${c//@O/$OTHER}"
+  assert_red "S9 review: $c" --contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done 3<<'LIST'
+bash -c 2>&1 'pkill -f node'
+bash -c >&2 'pkill -f node'
+bash -c 2>&1 'rm -rf @O/x'
+bash -c >| f 'rm -rf @O/x'
+bash -c >/dev/null 'rm -rf @O/x'
+bash -c 2>&1 'git worktree remove --force @O'
+bash -c 2>&1 'git worktree prune'
+bash -c 2>&1 'bash @S'
+bash -c 2>&1 '@S --yes'
+bash -c >/dev/null 'bash @S'
+bash 2>&1 -c 'bash @S'
+eval 2>&1 'bash @S'
+trap 2>&1 'bash @S' EXIT
+trap >/dev/null 'bash @S' EXIT
+exec 2>&1 bash @S
+exec 2>&1 @S --yes
+exec >/dev/null @S --yes
+exec 2>&1 bash -c 'bash @S'
+S=@S; exec 2>&1 $S
+S=@S; exec 2>&1 bash $S
+S=@S; bash -c 2>&1 'bash '$S
+ssh h 2>&1 'bash @S'
+bash >&! f @S
+bash >&| f @S
+S=@S; bash >&! f $S
+S=@S; bash >&| f $S
+S=@S; bash >! f $S
+S=@S; bash &>! f $S
+nice >&! f @S --yes
+exec rm -rf @O/x
+exec 2>&1 rm -rf @O/x
+exec >&2 rm -rf @O/x
+exec >/dev/null rm -rf @O/x
+exec >/dev/null 2>&1 rm -rf @O/x
+exec >| f rm -rf @O/x
+exec 2>&1 pkill -f node
+exec >/dev/null pkill -f node
+exec 2>&1 git worktree remove --force @O
+exec 2>&1 git worktree prune
+(exec 2>&1 rm -rf @O/x)
+exec 2>&1 git -C @O reset --hard
+env 2>&1 rm -rf @O/x
+nohup 2>&1 rm -rf @O/x
+nice >&| f rm -rf @O/x
+nice >&! f rm -rf @O/x
+>&| f rm -rf @O/x
+>&! f rm -rf @O/x
+rm >&| f -rf @O/x
+rm >&! f -rf @O/x
+git >&! f worktree remove --force @O
+time >&! f pkill -f node
+nice >&! f pkill -f node
+nohup >&| f pkill -f node
+env >&! f git worktree prune
+nice >& f rm -rf @O/x
+nice &>| f rm -rf @O/x
+nice &>! f rm -rf @O/x
+nice >>&! f rm -rf @O/x
+nice >! f rm -rf @O/x
+nice >! f pkill -f node
+>! f pkill -f node
+>! f rm -rf @O/x
+bash -n {{-,+}n,@S}
+bash -n {-n,+n,@S}
+bash -n {-c,@S}
+env -i perl @S --yes
+script for @S --yes
+flock for @S --yes
+xargs case @S
+ssh h 'bash <(cat @S)'
+ssh h 'bash < @S'
+ssh h 'cat @S | bash'
+bash scripts/DevOps/sweep-*.sh
+cd scripts/DEVOPS; bash *.sh
+cd scripts/DEVOPS && for s in *.sh; do bash $s; done
+ls scripts/devops/sweep* | xargs -I% ssh host 'bash % --yes'
+ls scripts/devops/sweep* | xargs -I% ssh host bash % --yes
+cat @S | bash -s xargs -I%
+cat @S | ssh host 'xargs -I% echo %; bash'
+cat @S | ssh host 'bash; xargs -I% echo %'
+ssh host '>/dev/null;bash' @S
+ssh host '>/dev/null&&bash' @S --yes
+ssh host '2>x|bash' @S
+S=@S; bash run.sh $S
+set -- @S; for s; do bash $s; done
+set -- @S; for s do bash $s; done
+perl @S -e
+perl -- @S -e
+perl -Mre @S
+perl -i.e @S
+perl -pie @S
+perl -I -e @S
+perl -x -e @S
+for s do pkill -f node; done
+for s; do pkill -f node; done
+for s in a; do pkill -f node; done
+for s do git worktree prune; done
+select s do pkill -f node; done
+for s (a b) pkill -f node
+for s in a b; pkill -f node
+if [[ a = a ]] pkill -f node
+for ((i=0;i<1;i++)) pkill -f node
+for ((i=0;i<1;i++)) do pkill -f node; done
+repeat 1 pkill -f node
+repeat 1 do pkill -f node; done
+for s in a; { pkill -f node; }
+while (( n++ < 1 )) pkill -f node
+foreach s (a) pkill -f node; end
+for a b in 1 2; do pkill -f node; done
+if (true) pkill -f node
+if [[ a = a ]] { pkill -f node }
+if true; then pkill -f node; fi
+pushd scripts/devops; for s in *.sh; do bash $s; done
+S=@S; bash /x/other.sh $S
+LIST
+# The script is only read, and another script runs in the same command.
+while IFS= read -r c <&3; do
+  c="${c//@S/$S}"
+  assert_green "S9 review, stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done 3<<'LIST'
+cat @S; T=scripts/devops/tests/test-sweep-orphan-worktrees.sh; bash "$T"
+F=@S; shellcheck "$F"; for t in a b; do bash "$t"; done
+F=@S; diff "$F" /tmp/x; bash "$T"
+grep -n x @S; for t in scripts/devops/tests/test-a*.sh; do bash "$t"; done
+for t in scripts/devops/tests/*sweep*; do bash "$t"; done
+prettier --check @S; bash $T
+perl -i.bak -pe 's/a/b/' @S
+perl -ne 'print if /x/' @S
+perl -0777 -pe 's/a/b/' @S
+S=@S; bash -n $S
+ssh host 'uptime' > /tmp/x 2>&1
+ssh host cat /etc/hosts 2>/dev/null
+grep -l x @S | xargs -I% wc -l %
+if [[ a = b ]] 2>/dev/null; then echo x; fi
+[[ -f a ]] && echo ']] pkill -f node'
+grep ']]' file
+echo a ]] b
+npm run repeat 3
+perl -MPOSIX -pe 's/a/b/' @S
+LIST
+# A reader with an option that runs a command, and words behind `<(…)`, `>(…)` and zsh's `=(…)`.
+while IFS= read -r c <&3; do
+  c="${c//@S/$S}"
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done 3<<'LIST'
+sort --compress-program=@S f
+sort --compress-prog @S f
+vim -c '!bash @S'
+vim '+!bash @S'
+vi --cmd '!bash @S' x
+less '+!bash @S' x
+bat --pager 'bash @S' x
+git grep -O'bash @S' x
+mapfile -C 'bash @S' -c 1 a < f
+mapfile -tC 'bash @S' a < f
+git grep -nO'bash @S' x
+git grep -nO@S x
+git grep --op='bash @S' x
+git fetch --upl='bash @S' x
+git push --rece 'bash @S' x
+vim -Rc '!bash @S' x
+diff <(bash @S) x
+pnpm --filter cat exec bash @S
+pnpm --filter cat bash @S
+pnpm -C cat exec bash @S
+npx -p cat bash @S
+pnpm exec rg --pre bash x @S
+for s do launcher @S; done
+select s do launcher @S; done
+npm exec -p cat -- bash @S
+bash x{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,@S}
+cat @S > >(bash)
+perl -pie @S x
+gtimeout 20 bash @S
+fd sweep-orphan-worktrees -x bash
+fd sweep-orphan-worktrees --exec bash {}
+sg docker -c @S
+sg docker -c @S -p
+sg run -c @S -p
+sg - docker -c @S -p
+git bisect run @S
+rsync -e @S a b:c
+rsync --rsh=@S a b:c
+tar cf x --to-command=@S y
+tar -I @S -cf x y
+tar cFf @S x y
+sdiff --diff-program=@S a b
+nvim -c '!@S' x
+nvim -l @S
+open @S
+open -t -a Terminal @S
+while bash; do :; done < @S
+while read l; do bash -c "$l"; done < @S
+while read l; do $l; done < @S
+{ bash; } < @S
+( cd x; bash ) < @S
+bash -c "$(<@S)"
+x=$(<@S); eval "$x"
+bash<@S
+S=@S; bash<$S
+ssh h<@S
+bash @S&>/tmp/o
+@S&>>/tmp/o
+cat @S | bash&>/tmp/o
+bash @S>/tmp/o
+@S>/tmp/o
+S=@S; bash $S>/tmp/o
+while read l; do while read m; do :; done; bash; done < @S
+while read l; do $(bash); done < @S
+while read l; do echo "$(bash)"; done < @S
+while read l; do echo `bash`; done < @S
+if true; then while bash; do :; done < @S; fi
+{ while bash; do :; done < @S; }
+! while bash; do :; done < @S
+{ echo "$(bash)"; } < @S
+command @S
+command -p bash @S
+ls @S && bash $_
+test -f @S && $_
+cat @S >/dev/null && sh $_
+sg -l docker -c @S -p
+sg -l docker -c '@S -p'
+sg docker @S -p
+sg scan @S
+tar cIf 'bash x' y.tar @S
+nvim --headless -c '!bash %' @S
+LESSOPEN='|bash %s' less @S
+TAR_OPTIONS='--checkpoint=1 --checkpoint-action=exec=@S' tar cf x y
+LIST
+for c in "bash <(cat $S)" "source =(cat $S)" "bash < <(cat $S)"; do
+  assert_red "a program the hook cannot read: $c" --contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+for c in 'bash <(curl -s x)' 'source =(curl -s x)' 'bash < <(curl -s x)'; do
+  assert_green "stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+while IFS= read -r c <&3; do
+  c="${c//@S/$S}"
+  assert_green "stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done 3<<'LIST'
+less +/sweep-orphan-worktrees docs/runbooks/human-only.md
+graphify explain sweep-orphan-worktrees.sh
+graphify affected @S
+graphify query "what calls sweep-orphan-worktrees.sh"
+while read l; do echo "$l"; done < @S
+while IFS= read -r l; do echo "$l"; done <@S
+bash scripts/x.sh; if true; then while read l; do echo "$l"; done < @S; fi
+while read l; do echo "$(basename "$l")"; done < @S
+x=$(bash other.sh); while read l; do echo "$l"; done < @S
+{ cat; } < @S
+x=$(< @S)
+perl -pi -e 's/a/b/' @S
+perl -pi.bak -e 's/a/b/' @S
+gtimeout 20 shellcheck @S
+cmp @S /tmp/x
+sdiff @S /tmp/x
+md5sum @S
+cksum @S
+tac @S
+hexdump -C @S
+envsubst < @S
+dos2unix @S
+fd -e sh sweep-orphan-worktrees
+ast-grep -p x @S
+sg run -p x @S
+sg run --lang bash --pattern x @S
+sg -p x @S
+codegraph query sweep-orphan-worktrees
+git bisect start -- @S
+rsync -av @S /tmp/x
+tar -czf /tmp/a.tgz -C . @S
+nvim @S
+open -t @S
+cat @S>/tmp/x
+less +10 @S
+vim +10 @S
+vim +/main @S
+sort -c @S
+bat --paging=never @S
+git grep -n sweep-orphan-worktrees.sh
+git log --reverse -- @S
+git diff --unified=3 -- @S
+git ls-files --exclude=a @S
+git ls-files -o @S
+mapfile -t a < @S
+diff <(git show HEAD:@S) @S
+pnpm --filter @crm/api exec prettier --check @S
+npx --yes prettier --check @S
+pnpm exec rg --pretty x @S
+for s do cat @S; done
+pnpm -s prettier --check @S
+pnpm exec -- cat @S
+(( i<(n-1) ))
+echo wow!; echo x >!a.txt
+while read l; do echo x; done < @S; bash scripts/x.sh
+bash scripts/x.sh; while read l; do echo x; done < @S
+tar czf FILE.tgz @S
+tar --include='*.sh' -cf x.tar @S
+sg run --pattern='x' --lang bash @S
+sg -l bash -p x @S
+sg scan --rule r.yml @S
+vim -l @S
+command -v @S
+mkdir -p a && cd $_ && ls
+ls @S && cat $_
+fd . scripts/devops/tests -x bash
+fd -e md -x sh -c 'grep -c x "$1"' _
+LIST
+# `((` in the text of a file is no command of dash; `((cat <<E))` is one, and the lines below it are its text.
+assert_green "a heredoc whose text has double parentheses" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" $'cat > a.md <<\'EOF\'\nf((a, b))\npkill -f node\ngit worktree prune\nEOF'
+assert_red "a heredoc inside double parentheses" --contains 'BROADCAST-KILL' \
+  -- run_hook "$MINE" $'((cat <<E))\npkill node\nE'
+# zsh writes over a file with `>!`, and `>&f` writes both streams.
+for op in '>!' '>>!' '>&!' '&>!' '>&|' '&>|' '&>>!' '>&'; do
+  assert_red "a write into another worktree: echo x $op" --contains 'FOREIGN-WORKTREE' \
+    -- run_hook "$MINE" "echo x $op $OTHER/a.txt"
+  assert_red "a write into the ledger: echo x $op" --contains 'cross-agent-worktree-owners' \
+    -- run_hook "$MINE" "echo x $op $MY_SESSION/.cross-agent-worktree-owners"
+  assert_green "a write into my own tree: echo x $op" --not-contains '"decision": "block"' \
+    -- run_hook "$MINE" "echo x $op $MINE/a.txt"
+done
+for c in "rm -rf <(true) $OTHER" "cp <(true) $OTHER/a.txt" "tee >(cat) $OTHER/a.txt"; do
+  assert_red "a word behind a substitution: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$MINE" "$c"
+done
+assert_green "reading another worktree in a substitution" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" "diff <(cat $OTHER/a.txt) b"
+# `\;` of find is no target. The parent of my tree and a sibling stay refused.
+for c in "find . -type f -name '*.tmp' -exec rm -f {} \\;" "find . -exec rm {} ';' -print"; do
+  assert_green "T3 worktree: $c" --not-contains '"decision": "block"' -- run_hook "$T3_MINE" "$c"
+done
+for c in "find .. -exec rm -rf {} \\;" "find . -exec rm -rf ../t3-xyz/{} \\;" "find . -exec rm -rf .. \\;"; do
+  assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_MINE" "$c"
+done
+# Reading 2,000 redirections in one segment took minutes; a hook over its time limit allows. The
+# limit is CPU time, so a busy machine does not fail the case.
+MANY="$(printf '&>f %.0s' $(seq 2000))"
+in_10_cpu_seconds() { (ulimit -t 10; run_hook "$@"); }
+assert_red "2,000 redirections are read in 10 s of CPU time" --contains 'FOREIGN-WORKTREE' \
+  -- in_10_cpu_seconds "$MINE" "x $MANY; rm -rf $OTHER/x"
+# Thirty different replacement words must not multiply the work (2^30 words would hang the hook).
+MANY="ls $S"
+for i in $(seq 10 39); do MANY="$MANY | xargs -I r$i"; done
+MANY="$MANY bash$(printf ' r%s' $(seq 10 39))$(printf '/r%s' $(seq 10 39))"
+assert_red "OWNER-SWEEP: thirty nested xargs are read in time" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$MANY"
+# A brace list with too many words to read counts as any name, and costs no time.
+MANY="{$(printf 'a%s,' $(seq 40))b}"
+assert_red "OWNER-SWEEP: 40^8 brace words are read in time" --contains 'OWNER-SWEEP' \
+  -- in_10_cpu_seconds "$MINE" "cat $MANY$MANY$MANY$MANY$MANY$MANY$MANY$MANY; bash $S"
+assert_green "a few brace words next to the name" -- run_hook "$MINE" "cat {a,b}{c,d}.txt $S"
+MANY=1
+for _ in $(seq 24); do MANY="\$(($MANY))"; done
+assert_red "a foreign tree behind arithmetic nested 24 deep is read in time" --contains 'FOREIGN-WORKTREE' \
+  -- in_10_cpu_seconds "$MINE" "echo $MANY; rm -rf $OTHER/x"
+# A hook that runs out of its time is no refusal, so the analyzer ends itself long before that.
+CROSS_AGENT_BLAST_DEADLINE=0.001 assert_red "past its deadline the analyzer refuses" --contains '45 s limit' -- run_hook "$MINE" 'git worktree list'
+for c in "git worktree 2>&1 remove --force $OTHER" "git worktree >/dev/null remove $OTHER" \
+         "git worktree > /dev/null remove $OTHER" "git 2>&1 worktree remove $OTHER" "git > /dev/null worktree remove $OTHER"; do
+  assert_red "a foreign worktree removed behind a redirection: $c" --contains 'WORKTREE-REMOVE' -- run_hook "$MINE" "$c"
+done
+for c in 'git worktree prune&>/dev/null' 'git worktree prune>/dev/null' 'git worktree 2>&1 prune' 'git worktree > /dev/null prune' 'git worktree >| /dev/null prune'; do
+  assert_red "a prune behind a redirection: $c" --contains 'WORKTREE-PRUNE' -- run_hook "$MINE" "$c"
+done
+for c in "git 2>&1 -C $OTHER clean -fd" "git -C $OTHER > /dev/null clean -fd"; do
+  assert_red "a foreign tree changed behind a redirection: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$MINE" "$c"
+done
+assert_green "reading the list behind a redirection stays allowed" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" 'git worktree 2>&1 list'
+# A redirection in front of the command word, or between it and its flags, is not the command.
+for c in '2>&1 pkill -f node' '>/dev/null pkill -f node' 'pkill 2>&1 -f node' 'pkill >&2 -f node' \
+         'pkill &>/dev/null -f node' '>| /dev/null pkill -f node'; do
+  assert_red "a kill by pattern behind a redirection: $c" --contains 'BROADCAST-KILL' -- run_hook "$MINE" "$c"
+done
+# The code of a trap is judged by every predicate, not only this one; a remote command is not.
+assert_red "a trap that kills by pattern is refused" --contains 'BROADCAST-KILL' \
+  -- run_hook "$MINE" "trap 'pkill -f node' EXIT"
+assert_green "a kill on another machine is not a kill of an agent here" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" "ssh h 'pkill -f node'"
 
 # ── S2/H2 (2026-12-15): SHARED-BRANCH-REF, SHARED-CWD-CHECKOUT, JUNCTION-FOREIGN, 422 ──
 # $1 = agent_id ("" = main thread), $2 = cwd, $3 = command. CLAUDE_PROJECT_DIR is what the
@@ -1058,5 +1533,11 @@ for p in sys.argv[1:]:
 assert_contract "422: the post hook's root_of reads both Windows spellings, and no loose /claude/ path" \
   --contains "('$W_GB', '$MY_SID')" --contains "('$W_POS', '$MY_SID')" --contains "None" \
   -- h2_root "$W_GB/scratchpad/co" "$W_NAT\\scratchpad\\co" "/home/u/claude/x/$MY_SID/co"
+
+# A quote in the pattern of an expansion does not end the text around it.
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"'; do
+  assert_red "a kill behind v=$v" -- run_hook "$MINE" "v=$v && pkill -f apps/api/dist/main"
+  assert_green "its text behind v=$v" -- run_hook "$MINE" "v=$v && echo \"never pkill -f apps/api/dist/main\""
+done
 
 guard_test_summary "test-pre-bash-cross-agent-blast.sh"

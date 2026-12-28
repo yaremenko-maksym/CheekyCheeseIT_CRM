@@ -159,7 +159,8 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
     await svc.adminUpdateTransaction(row!.id, { salaryMonth: MOVE_MONTH }, ADMIN_ACTOR)
   }
 
-  const errorText = () => errorSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n')
+  const errorText = (): string =>
+    errorSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n')
   const lastAttemptErrors = () =>
     errorText()
       .split('\n')

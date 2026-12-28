@@ -6,10 +6,11 @@ import {
   Logger,
   forwardRef,
 } from '@nestjs/common'
-import { and, eq, isNull } from 'drizzle-orm'
-import { receiptMandatoryError } from '@crm/shared'
+import { and, eq, isNull, type SQL } from 'drizzle-orm'
+import { amountsDiffer, receiptMandatoryError } from '@crm/shared'
 import type { SessionUser, TransactionStatus } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { documents, transactions, transactionAuditLog, users } from '../database/schema'
@@ -17,6 +18,7 @@ import type { DrizzleTx } from '../database/types'
 import { isEarlierReceipt } from '../documents/document-delete-guard.util'
 import { DocumentsService } from '../documents/documents.service'
 import { keyWithoutName } from '../documents/s3.service'
+import { amountSnapshotPredicates, textSnapshotPredicates } from './close-paid-out-share.util'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
@@ -35,6 +37,14 @@ import {
   rethrowReceiptAlreadyBound,
 } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
+
+type ResubmitIncomeInput = {
+  amount?: number | undefined
+  currency?: string | undefined
+  receiptDocumentId?: string | null | undefined
+  receiptExternalUrl?: string | null | undefined
+  notes?: string | null | undefined
+}
 
 /**
  * Income-receipt cluster: `updateSeniorIncome` / `updateDropIncome` (resubmit a
@@ -82,12 +92,19 @@ export class IncomeReceiptService {
     prev: { receiptDocumentId: string | null; receiptExternalUrl: string | null },
     nextDocId: string | null,
     set: Partial<typeof transactions.$inferInsert>,
-    // Refuse when the row no longer has the status the caller decided on.
-    expectedStatus?: TransactionStatus,
+    guard: {
+      /** Refuse when the row no longer has the status the caller decided on. */
+      expectedStatus?: TransactionStatus | undefined
+      /** The other values the caller read and decided on. */
+      asRead: SQL[]
+      /** The author who must still be active: locked before the row, so an archive waits. */
+      activeAuthorId?: string
+      /** Whose receipt rules the UPDATE re-asserts itself (`receiptWriteGuard`; no write on 0 rows). */
+      writer?: SessionUser
+    },
     runInTx?: (dbtx: DrizzleTx) => Promise<void>,
-    // Whose receipt rules the UPDATE re-asserts itself (`receiptWriteGuard`; no write on 0 rows).
-    writer?: SessionUser,
   ): Promise<void> {
+    const { expectedStatus, asRead, activeAuthorId, writer } = guard
     const oldDocId = prev.receiptDocumentId
     // Fetch the old document's S3 keys BEFORE the transaction (post-commit
     // cleanup needs them without another DB read).
@@ -104,6 +121,12 @@ export class IncomeReceiptService {
     }
 
     const replaced = this.db.db.transaction(async (dbtx) => {
+      if (activeAuthorId) {
+        const [author] = await lockUserRowsFirst(dbtx, [[activeAuthorId, 'share']])
+        if (author?.archivedAt) {
+          throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
+        }
+      }
       // security-review PR #456 (MED-1, delete↔write TOCTOU): the caller
       // already ran `assertTransactionWritable` against a row read BEFORE
       // this transaction opened — a concurrent `adminDeleteTransaction` could
@@ -121,6 +144,7 @@ export class IncomeReceiptService {
             isNull(transactions.deletedAt),
             expectedStatus && eq(transactions.status, expectedStatus),
             receiptUnchanged(prev),
+            ...asRead,
             writer && receiptWriteGuard(writer, prev),
           ),
         )
@@ -162,17 +186,7 @@ export class IncomeReceiptService {
 
   // ── Update REJECTED SENIOR_INCOME ────────────────────────────────────────
 
-  async updateSeniorIncome(
-    id: string,
-    data: {
-      amount?: number | undefined
-      currency?: string | undefined
-      receiptDocumentId?: string | null | undefined
-      receiptExternalUrl?: string | null | undefined
-      notes?: string | null | undefined
-    },
-    currentUser: SessionUser,
-  ) {
+  async updateSeniorIncome(id: string, data: ResubmitIncomeInput, currentUser: SessionUser) {
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
     })
@@ -189,12 +203,50 @@ export class IncomeReceiptService {
       throw apiError('FINANCE_EDIT_REJECTED_ONLY', HttpStatus.BAD_REQUEST)
     if (tx.receiverId !== currentUser.id) throw new ForbiddenException()
 
+    await this.resubmitIncome(tx, data, currentUser)
+  }
+
+  // ── Update REJECTED DROP_INCOME (BIZ-17) ─────────────────────────────────
+  //
+  // Parallel to `updateSeniorIncome` for DROP users. A DROP can resubmit a
+  // REJECTED DROP_INCOME by editing the amount / currency / receipt / notes and
+  // resetting the status back to PENDING for re-validation. Ownership is
+  // enforced via `tx.receiverId === currentUser.id`.
+  //
+  // Like the senior path it goes through replaceReceiptAtomic: a replaced
+  // receipt document is deleted, unless it proves an earlier payment.
+
+  async updateDropIncome(id: string, data: ResubmitIncomeInput, currentUser: SessionUser) {
+    if (currentUser.role !== 'DROP') throw new ForbiddenException()
+
+    const tx = await this.db.db.query.transactions.findFirst({
+      where: eq(transactions.id, id),
+    })
+    if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // security-review PR #456 (HIGH-3): mirrors updateSeniorIncome — must run
+    // before the type/status/ownership checks below.
+    assertTransactionWritable(tx, currentUser)
+    if (tx.type !== 'DROP_INCOME')
+      throw apiError('FINANCE_EDIT_DROP_INCOME_ONLY', HttpStatus.BAD_REQUEST)
+    if (tx.status !== 'REJECTED')
+      throw apiError('FINANCE_EDIT_REJECTED_ONLY', HttpStatus.BAD_REQUEST)
+    if (tx.receiverId !== currentUser.id) throw new ForbiddenException()
+
+    await this.resubmitIncome(tx, data, currentUser)
+  }
+
+  /** The part both resubmits share: a REJECTED income of the author goes back to PENDING. */
+  private async resubmitIncome(
+    tx: typeof transactions.$inferSelect,
+    data: ResubmitIncomeInput,
+    currentUser: SessionUser,
+  ) {
     // task-archive-pending-modal (round 2, security MED-1): resubmitting a
     // REJECTED income back to PENDING with a caller-supplied amount mints a
-    // NEW entitlement — the exact same "must be active" rule this PR already
-    // enforces in createSeniorIncome, same TOCTOU rationale (JwtAuthGuard's
-    // 60s archived-status cache lets an in-flight request from a
-    // just-archived session still reach here).
+    // NEW entitlement — the exact same "must be active" rule as createSeniorIncome
+    // (JwtAuthGuard's 60s archived-status cache lets an in-flight request from a
+    // just-archived session still reach here). A fast answer: `replaceReceiptAtomic`
+    // asks again under lock.
     const receiver = await this.db.db.query.users.findFirst({
       where: eq(users.id, currentUser.id),
     })
@@ -229,116 +281,42 @@ export class IncomeReceiptService {
       await assertReceiptDocumentBindable(this.db.db, nextDocId, currentUser)
     }
 
+    // The form sends every field. A value equal to the one read is not a change: writing it would put
+    // the old value back over an ADMIN edit committed since. A changed one is bound to what was read.
+    const amountChanged = data.amount !== undefined && amountsDiffer(data.amount, Number(tx.amount))
+    const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
+    const notesChanged = data.notes !== undefined && data.notes !== tx.notes
+
     // ── 1:1 receipt replace-with-delete (PR-3) — via shared helper ──────────
-    // Invariant: one SENIOR_INCOME ↔ exactly one RECEIPT document. On resubmit
-    // the old receipt document is hard-deleted (S3 + DB row) atomically with the
-    // tx update. The ordering-sensitive logic lives in replaceReceiptAtomic (DRY;
-    // reused by updateDropIncome + attachOrReplaceReceipt).
+    // Invariant: one income ↔ exactly one RECEIPT document. On resubmit the old
+    // receipt document is hard-deleted (S3 + DB row) atomically with the tx update,
+    // unless it proves an earlier payment.
     await this.replaceReceiptAtomic(
-      id,
+      tx.id,
       tx,
       nextDocId,
       {
-        amount: data.amount !== undefined ? String(data.amount) : tx.amount,
-        currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
+        ...(amountChanged && { amount: String(data.amount) }),
+        ...(currencyChanged && {
+          currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+        }),
         receiptDocumentId: nextDocId,
         receiptExternalUrl: nextExtUrl,
-        notes: data.notes !== undefined ? data.notes : tx.notes,
+        ...(notesChanged && { notes: data.notes }),
         status: 'PENDING',
         rejectionReason: null,
         validatedBy: null,
         validatedAt: null,
         updatedAt: new Date(),
       },
-      'REJECTED',
-    )
-  }
-
-  // ── Update REJECTED DROP_INCOME (BIZ-17) ─────────────────────────────────
-  //
-  // Parallel to `updateSeniorIncome` for DROP users. A DROP can resubmit a
-  // REJECTED DROP_INCOME by editing the amount / currency / receipt / notes and
-  // resetting the status back to PENDING for re-validation. Ownership is
-  // enforced via `tx.receiverId === currentUser.id`.
-  //
-  // Like the senior path it goes through replaceReceiptAtomic: a replaced
-  // receipt document is deleted, unless it proves an earlier payment.
-
-  async updateDropIncome(
-    id: string,
-    data: {
-      amount?: number | undefined
-      currency?: string | undefined
-      receiptDocumentId?: string | null | undefined
-      receiptExternalUrl?: string | null | undefined
-      notes?: string | null | undefined
-    },
-    currentUser: SessionUser,
-  ) {
-    if (currentUser.role !== 'DROP') throw new ForbiddenException()
-
-    const tx = await this.db.db.query.transactions.findFirst({
-      where: eq(transactions.id, id),
-    })
-    if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
-    // security-review PR #456 (HIGH-3): mirrors updateSeniorIncome — must run
-    // before the type/status/ownership checks below.
-    assertTransactionWritable(tx, currentUser)
-    if (tx.type !== 'DROP_INCOME')
-      throw apiError('FINANCE_EDIT_DROP_INCOME_ONLY', HttpStatus.BAD_REQUEST)
-    if (tx.status !== 'REJECTED')
-      throw apiError('FINANCE_EDIT_REJECTED_ONLY', HttpStatus.BAD_REQUEST)
-    if (tx.receiverId !== currentUser.id) throw new ForbiddenException()
-
-    // task-archive-pending-modal (round 2, security MED-1): mirrors the guard
-    // just added to updateSeniorIncome — see its comment for the full
-    // TOCTOU rationale.
-    const dropReceiver = await this.db.db.query.users.findFirst({
-      where: eq(users.id, currentUser.id),
-    })
-    if (dropReceiver?.archivedAt) {
-      throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
-    }
-
-    // XOR receipt resolution — mirrors updateSeniorIncome
-    const receiptDocChanged = data.receiptDocumentId !== undefined
-    const receiptUrlChanged = data.receiptExternalUrl !== undefined
-    const nextDocId = receiptDocChanged
-      ? (data.receiptDocumentId ?? null)
-      : receiptUrlChanged && data.receiptExternalUrl
-        ? null
-        : tx.receiptDocumentId
-    const nextExtUrl = receiptUrlChanged
-      ? (data.receiptExternalUrl ?? null)
-      : receiptDocChanged && data.receiptDocumentId
-        ? null
-        : tx.receiptExternalUrl
-    await this.onChainClaim.assertIncomeLinkFree(nextExtUrl, currentUser, tx)
-
-    if (nextDocId && nextDocId !== tx.receiptDocumentId) {
-      await assertReceiptDocumentBindable(this.db.db, nextDocId, currentUser)
-    }
-
-    // task-receipts-backend: adopt the shared 1:1 replace-with-delete helper so a
-    // DROP resubmit that swaps its receipt hard-deletes the old file too (matches
-    // updateSeniorIncome's invariant — previously the old DROP receipt leaked).
-    await this.replaceReceiptAtomic(
-      id,
-      tx,
-      nextDocId,
       {
-        amount: data.amount !== undefined ? String(data.amount) : tx.amount,
-        currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
-        receiptDocumentId: nextDocId,
-        receiptExternalUrl: nextExtUrl,
-        notes: data.notes !== undefined ? data.notes : tx.notes,
-        status: 'PENDING',
-        rejectionReason: null,
-        validatedBy: null,
-        validatedAt: null,
-        updatedAt: new Date(),
+        expectedStatus: 'REJECTED',
+        activeAuthorId: currentUser.id,
+        asRead: [
+          ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
+          ...textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged: false }),
+        ],
       },
-      'REJECTED',
     )
   }
 
@@ -468,8 +446,13 @@ export class IncomeReceiptService {
           ...transition.txHashPatch,
           updatedAt: new Date(),
         },
-        // Issue #1697: a salary paid since the read claimed its link's hash; `transition` did not see it.
-        tx.type === 'SALARY' ? tx.status : undefined,
+        {
+          // Issue #1697: a salary paid since the read claimed its link's hash; `transition` did not see it.
+          expectedStatus: tx.type === 'SALARY' ? tx.status : undefined,
+          // The currency decided which kind of receipt is allowed.
+          asRead: [eq(transactions.currency, tx.currency)],
+          writer: currentUser,
+        },
         async (dbtx) => {
           // MED-E: the new evidence must be claimed too — otherwise the row would
           // credit the pool while its (new) transfer stayed spendable elsewhere.
@@ -512,7 +495,6 @@ export class IncomeReceiptService {
             },
           })
         },
-        currentUser,
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the

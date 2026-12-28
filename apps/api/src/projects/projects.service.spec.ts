@@ -121,7 +121,6 @@ interface FinanceSettingsRow {
   id: string
   projectId: string
   seniorSharePercentOverride: number | null
-  juniorSalaryOverride: string | null
   updatedBy: string | null
   updatedAt: Date
 }
@@ -229,7 +228,6 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
               projectId: values['projectId'] as string,
               seniorSharePercentOverride:
                 (values['seniorSharePercentOverride'] as number | null) ?? null,
-              juniorSalaryOverride: null,
               updatedBy: (values['updatedBy'] as string | null) ?? null,
               updatedAt: new Date(),
             })
