@@ -5,7 +5,7 @@
 # exemption, exits 2 on a scan that found nothing, and passes on the real repository.
 # It also goes RED on a job that runs actions/checkout under a `permissions:` block (job
 # or workflow level) that lists no `contents:` (task-audit-hardening §F follow-up), and on a
-# workflow that runs actions/checkout without the two limits for a hanging git fetch.
+# workflow that runs actions/checkout without the two limits for a slow git fetch.
 #
 # Why by running: a tag ref works exactly like a SHA ref until the day the tag moves.
 # The guard is the only signal, so it must be seen going red on the broken input.
