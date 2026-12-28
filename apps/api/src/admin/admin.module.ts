@@ -4,7 +4,7 @@ import { AdminController } from './admin.controller'
 import { AdminSummaryService } from './admin-summary.service'
 
 /**
- * ADMIN dashboard module — backs the «центр действий» admin dashboard.
+ * ADMIN dashboard module — backs the "action center" admin dashboard.
  * Read-only aggregate over projects / users / transactions / interviews; no
  * write paths, so it only needs DatabaseModule.
  */
