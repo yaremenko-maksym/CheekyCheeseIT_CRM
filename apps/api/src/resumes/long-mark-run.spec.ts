@@ -27,8 +27,6 @@ const noOverrides = { displayName: null, email: null, phone: null, telegram: nul
 const run = (length: number) => '\u0301\u0323'.repeat(length / 2)
 /** The largest text a request can bring (`RESUME_LIMITS.extractionRawChars`). */
 const LARGEST = 200_000
-/** The largest vacancy text of a request (`DESCRIPTION_MD_MAX`), for the readers of several passes. */
-const VACANCY = 50_000
 
 const job = (descriptionMd: string): HashableFields => ({
   title: 'Engineer',
@@ -44,20 +42,20 @@ const job = (descriptionMd: string): HashableFields => ({
 })
 
 describe('a long run of combining marks', () => {
-  it.each<[string, number, (text: string) => unknown]>([
-    ['headerFromUpload', LARGEST, (t) => headerFromUpload(NO_EXTRACTED_CONTACTS, t, noOverrides)],
-    ['stripContacts', LARGEST, stripContacts],
-    ['normaliseContactText', LARGEST, normaliseContactText],
-    ['redactContacts', VACANCY, (t) => redactContacts(t, ctx)],
-    ['scanContacts', VACANCY, (t) => scanContacts(t, ctx)],
-    ['computeContentHash', LARGEST, (t) => computeContentHash(job(t))],
-    ['sentencesOf', LARGEST, sentencesOf],
-    ['stackTokens', LARGEST, stackTokens],
-    ['canonicalNativeId', LARGEST, canonicalNativeId],
-    ['listingItemSchema', LARGEST, (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
-  ])('%s is not quadratic on %i characters', SCALING_TEST_TIMEOUT_MS, (_, length, read) => {
-    const small = `a${run(length / 4)}`
-    const big = `a${run(length)}`
+  it.each<[string, (text: string) => unknown]>([
+    ['headerFromUpload', (t) => headerFromUpload(NO_EXTRACTED_CONTACTS, t, noOverrides)],
+    ['stripContacts', stripContacts],
+    ['normaliseContactText', normaliseContactText],
+    ['redactContacts', (t) => redactContacts(t, ctx)],
+    ['scanContacts', (t) => scanContacts(t, ctx)],
+    ['computeContentHash', (t) => computeContentHash(job(t))],
+    ['sentencesOf', sentencesOf],
+    ['stackTokens', stackTokens],
+    ['canonicalNativeId', canonicalNativeId],
+    ['listingItemSchema', (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
+  ])('%s is not quadratic', SCALING_TEST_TIMEOUT_MS, (_, read) => {
+    const small = `a${run(LARGEST / 4)}`
+    const big = `a${run(LARGEST)}`
     expectScaling(
       () => read(small),
       () => read(big),
