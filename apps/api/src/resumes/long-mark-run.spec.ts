@@ -4,10 +4,6 @@ import { sentencesOf } from '../job-sourcing/funnel/layer1.text'
 import { computeContentHash, type HashableFields } from '../job-sourcing/normalize/content-hash'
 import { canonicalNativeId } from '../job-sourcing/normalize/identity-key'
 import { listingItemSchema } from '../job-sourcing/providers/html/html-listing-item'
-import {
-  expectScaling,
-  SCALING_TEST_TIMEOUT_MS,
-} from '../job-sourcing/structuring/__test-helpers__/scaling'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { headerFromUpload, NO_EXTRACTED_CONTACTS } from './resume-header-extraction'
 import { redactContacts, scanContacts, type ContactContext } from './verification/contact-scan'
@@ -25,8 +21,8 @@ const ctx: ContactContext = {
 const noOverrides = { displayName: null, email: null, phone: null, telegram: null }
 /** Marks of two combining classes in turn: every second one moves over all the others. */
 const run = (length: number) => '\u0301\u0323'.repeat(length / 2)
-/** The largest text a request can bring (`RESUME_LIMITS.extractionRawChars`). */
-const LARGEST = 200_000
+/** Such a run, longer than the 30 characters the shared normaliser hands to the native call as is. */
+const UNORDERED_RUN = /(?:\u0301\u0323){16}/
 
 const job = (descriptionMd: string): HashableFields => ({
   title: 'Engineer',
@@ -53,14 +49,14 @@ describe('a long run of combining marks', () => {
     ['stackTokens', stackTokens],
     ['canonicalNativeId', canonicalNativeId],
     ['listingItemSchema', (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
-  ])('%s is not quadratic', SCALING_TEST_TIMEOUT_MS, (_, read) => {
-    const small = `a${run(LARGEST / 4)}`
-    const big = `a${run(LARGEST)}`
-    expectScaling(
-      () => read(small),
-      () => read(big),
-      8,
-    )
+  ])('%s gives the native normalize no long run out of order', (_, read) => {
+    // What the native call receives, not how long it takes: a time depends on the machine's load
+    const normalize = vi.spyOn(String.prototype, 'normalize')
+    read(`a${run(1000)}`)
+    const received = normalize.mock.contexts.map(String)
+    normalize.mockRestore()
+    expect(received.length).toBeGreaterThan(0)
+    expect(received.filter((text) => UNORDERED_RUN.test(text))).toEqual([])
   })
 
   it.each([
