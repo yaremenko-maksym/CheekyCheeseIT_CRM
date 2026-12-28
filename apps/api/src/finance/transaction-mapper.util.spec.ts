@@ -262,12 +262,11 @@ describe('mapTx — senior% snapshot only on rows where it is the row share (PR 
   })
 })
 
-describe('mapTx — PR 5c expense category/scope, salary override flag and manager attribution: ADMIN only', () => {
+describe('mapTx — PR 5c expense category, scope and manager attribution: ADMIN only', () => {
   const attributed = {
     type: 'EXPENSE',
     expenseCategory: 'TAX',
     expenseScope: 'MANAGER_SETTLEMENT',
-    salaryOverrideConflict: true,
     managerId: 'mgr-9',
     managerSharePercent: 0,
   }
@@ -276,7 +275,6 @@ describe('mapTx — PR 5c expense category/scope, salary override flag and manag
     const dto = mapTx(makeTx(attributed as never), viewer('ADMIN'))
     expect(dto.expenseCategory).toBe('TAX')
     expect(dto.expenseScope).toBe('MANAGER_SETTLEMENT')
-    expect(dto.salaryOverrideConflict).toBe(true)
     expect(dto.managerId).toBe('mgr-9')
     expect(dto.managerSharePercent).toBe(0)
   })
@@ -285,7 +283,6 @@ describe('mapTx — PR 5c expense category/scope, salary override flag and manag
     const dto = mapTx(makeTx(), viewer('ADMIN'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
-    expect(dto.salaryOverrideConflict).toBeNull()
     expect(dto.managerId).toBeNull()
     expect(dto.managerSharePercent).toBeNull()
   })
@@ -296,7 +293,6 @@ describe('mapTx — PR 5c expense category/scope, salary override flag and manag
       const dto = mapTx(makeTx(attributed as never), viewer(role))
       expect(dto.expenseCategory).toBeNull()
       expect(dto.expenseScope).toBeNull()
-      expect(dto.salaryOverrideConflict).toBeNull()
       expect(dto.managerId).toBeNull()
       expect(dto.managerSharePercent).toBeNull()
     },
@@ -306,7 +302,6 @@ describe('mapTx — PR 5c expense category/scope, salary override flag and manag
     const dto = mapTxForManager(makeTx(attributed as never), viewer('MANAGER'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
-    expect(dto.salaryOverrideConflict).toBeNull()
     expect(dto.managerId).toBeNull()
     expect(dto.managerSharePercent).toBeNull()
   })

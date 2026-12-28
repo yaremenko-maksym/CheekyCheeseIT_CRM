@@ -449,7 +449,7 @@ describe('ProjectSelectSection', () => {
     renderSection({ ...failed, type: 'ADMIN_INCOME' })
     const alert = screen.getByTestId('create-transaction-archived-projects-error')
     // 44 px for a finger below 1024 px.
-    expect(within(alert).getByRole('button')).toHaveClass('min-h-11', 'lg:min-h-8')
+    expect(within(alert).getByRole('button')).toHaveClass('max-lg:min-h-11')
     cleanup()
     renderSection({ ...failed, type: 'EXPENSE', expenseScope: 'PROJECT' })
     expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()

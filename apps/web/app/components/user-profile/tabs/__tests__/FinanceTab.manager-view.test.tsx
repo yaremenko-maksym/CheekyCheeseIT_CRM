@@ -8,8 +8,8 @@
  *     in the loading skeleton and in the populated table.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -62,6 +62,7 @@ vi.mock('@/routes/_authenticated/finance/constants', () => ({
   TYPE_LABEL_MESSAGES: {},
 }))
 
+import { refreshPayoutQueries } from '@/routes/_authenticated/finance/utils/refresh-payout'
 import { FinanceTab } from '../FinanceTab'
 
 const TX = {
@@ -86,8 +87,10 @@ function serve(list: Promise<{ data: TransactionDto[] }>) {
   })
 }
 
-function renderTab(userId = TARGET_ID) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderTab(
+  userId = TARGET_ID,
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={qc}>
       <FinanceTab userId={userId} targetRole="JUNIOR" />
@@ -127,6 +130,55 @@ describe('FinanceTab — empty-state text (CPY-1)', () => {
     renderTab(userId)
     expect(await screen.findByText(PLAIN_EMPTY)).toBeInTheDocument()
     expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
+  })
+})
+
+describe('FinanceTab — a failed list is not an empty list', () => {
+  it('says that the first load failed, and the button loads the list again', async () => {
+    serve(Promise.reject(new Error('network')))
+    renderTab()
+    expect(await screen.findByTestId('profile-transactions-error')).toBeInTheDocument()
+    expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
+
+    serve(Promise.resolve({ data: [TX] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await waitFor(() => expect(rowProps).toHaveBeenCalled())
+    expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
+  })
+
+  it('without a connection there is no answer yet, so no row is drawn', async () => {
+    serve(Promise.resolve({ data: [TX] }))
+    onlineManager.setOnline(false)
+    try {
+      renderTab()
+      expect(await screen.findByRole('searchbox')).toBeInTheDocument()
+      expect(getMock).not.toHaveBeenCalled()
+      expect(rowProps).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('keeps the loaded rows and reads the total again when the re-read of the list fails', async () => {
+    viewerRole = 'ADMIN'
+    serve(Promise.resolve({ data: [TX] }))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    renderTab(TARGET_ID, qc)
+    await waitFor(() => expect(rowProps).toHaveBeenCalled())
+
+    getMock.mockClear()
+    rowProps.mockClear()
+    getMock.mockImplementation(() => Promise.reject(new Error('network')))
+    refreshPayoutQueries(qc)
+    await waitFor(() =>
+      expect(qc.getQueryState(['profile-transactions', TARGET_ID, 'ADMIN'])?.status).toBe('error'),
+    )
+    expect(getMock.mock.calls.flat()).toEqual(
+      expect.arrayContaining([`/balances/total-earned/${TARGET_ID}`]),
+    )
+    expect(screen.queryByText(PLAIN_EMPTY)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeInTheDocument()
   })
 })
 

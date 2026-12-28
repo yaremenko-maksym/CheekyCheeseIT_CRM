@@ -1,6 +1,7 @@
 /**
  * The shared part of `CashPartiesLoadError`: where the focus goes when the alert is taken away. The
- * places that show it are covered by `load-error-retry-focus.test.tsx` of the finance dialogs.
+ * places that show it, the profile's transactions too, are covered by `load-error-retry-focus.test.tsx`
+ * of the finance dialogs.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -49,15 +50,27 @@ beforeEach(async () => {
 })
 
 describe('CashPartiesLoadError', () => {
-  it('asks again on a press, and says that the retry runs without disabling the button', () => {
+  const alert = (retrying: boolean, onRetry = vi.fn()) => (
+    <CashPartiesLoadError
+      message="Не вдалося"
+      retrying={retrying}
+      onRetry={onRetry}
+      testId="load-error"
+    />
+  )
+
+  it('says what failed and retries with a button of 44 px below 1024 px', () => {
     const onRetry = vi.fn()
-    const alert = (retrying: boolean) => (
-      <CashPartiesLoadError testId="alert" message="Failed" retrying={retrying} onRetry={onRetry} />
-    )
-    const view = render(alert(false), { wrapper: I18nTestProvider })
-    fireEvent.click(screen.getByRole('button', RETRY))
-    expect(onRetry).toHaveBeenCalledTimes(1)
-    view.rerender(alert(true))
+    render(alert(false, onRetry), { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('load-error')).toHaveTextContent('Не вдалося')
+    const retry = screen.getByRole('button', RETRY)
+    expect(retry).toHaveClass('max-lg:min-h-11')
+    fireEvent.click(retry)
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('says that the retry runs without disabling the button', () => {
+    render(alert(true), { wrapper: I18nTestProvider })
     expect(screen.getByRole('button', { name: 'Завантаження…' })).toBeEnabled()
   })
 

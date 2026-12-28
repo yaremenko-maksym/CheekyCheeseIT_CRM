@@ -36,6 +36,12 @@ export function previousSalaryMonthKey(now: Date = new Date()): string {
   return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** The archive time in the log row of a restore (`user_unarchived`, `project_unarchived`). */
+export function archivedAtBeforeRestore(changes: unknown): Date | null {
+  const before = (changes as { archivedAt?: { before?: string | null } }).archivedAt?.before
+  return before ? new Date(before) : null
+}
+
 /**
  * Whether the person's account was created after `month` (Kyiv, `YYYY-MM`) ended. The automatic
  * accrual skips them: `membershipCoversMonth` applies the same rule to the manager's side.
