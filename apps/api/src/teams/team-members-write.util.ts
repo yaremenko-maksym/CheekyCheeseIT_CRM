@@ -132,7 +132,7 @@ export async function lockJoiningUsers(
 export async function lockJoinedTeam(
   handle: DatabaseService['db'] | DrizzleTx,
   teamId: string,
-  strength: 'key share' | 'share' | 'no key update' = 'key share',
+  strength: 'key share' | 'share' | 'no key update',
 ): Promise<void> {
   const [team] = await handle
     .select({ archivedAt: teams.archivedAt })
