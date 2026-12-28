@@ -14,7 +14,8 @@
 // `node scripts/devops/check-spec-typecheck-ratchet.mjs --update` (the only way
 // the baseline changes). Measured 2026-12-15: 2346 errors in 518 files before
 // adding the vitest globals types below, 1873 errors in 509 files after;
-// 1763 errors in 475 files on 2026-12-22, when CI started to enforce it.
+// 1763 errors in 475 files on 2026-12-22, when CI started to enforce it; 0 since
+// 2026-12-27, so with an empty baseline every error in a spec fails CI.
 //
 // `types`: api vitest runs with `globals: true` and some specs use
 // describe/it/expect without importing them, so the vitest globals types are

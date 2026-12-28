@@ -24,6 +24,7 @@ function sessionUser(role: SessionUser['role']): SessionUser {
     displayName: `Test ${role}`,
     email: `${role.toLowerCase()}@test.com`,
     avatarUrl: null,
+    locale: 'uk',
     avatarDocumentId: null,
     seniorSharePercent: 26,
   }

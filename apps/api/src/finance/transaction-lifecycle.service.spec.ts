@@ -7,7 +7,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { NOTIFICATION_TITLES, type SessionUser } from '@crm/shared'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
-const ACTOR = { id: 'actor-1', email: 'a@example.com', role: 'ADMIN', name: 'A' } as SessionUser
+const ACTOR: SessionUser = {
+  id: 'actor-1',
+  email: 'a@example.com',
+  role: 'ADMIN',
+  displayName: 'A',
+  avatarUrl: null,
+  locale: 'uk',
+  seniorSharePercent: 0,
+}
 
 interface Row {
   id: string

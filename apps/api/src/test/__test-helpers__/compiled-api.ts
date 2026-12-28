@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { withBuildLock } from '../build-lock'
+import { API_ROOT, REPO_ROOT } from './repo-root'
 
 /**
  * The compiled `@crm/api` build that specs load instead of the source.
@@ -14,7 +15,6 @@ import { withBuildLock } from '../build-lock'
  * that boots the real graph shares one compile.
  */
 
-export const API_ROOT = join(__dirname, '..', '..', '..')
 export const CACHE_DIR = join(API_ROOT, '.build-cache', 'dist')
 const LOCK_DIR = join(API_ROOT, '.build-cache', '.lock')
 const MARKER = join(CACHE_DIR, 'app.module.js')
@@ -34,7 +34,7 @@ function inputFiles(): string[] {
   files.push(
     join(API_ROOT, 'tsconfig.json'),
     join(API_ROOT, 'tsconfig.build.json'),
-    join(API_ROOT, '..', '..', 'tsconfig.base.json'),
+    join(REPO_ROOT, 'tsconfig.base.json'),
   )
   return files
 }

@@ -50,6 +50,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin Caller',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 // A role with no branch in the gates (allowlist proof, survives the enum narrowing).

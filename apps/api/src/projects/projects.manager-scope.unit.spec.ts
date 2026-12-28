@@ -584,16 +584,11 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     },
   )
 
-  it.each(['SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(
-    'a %s cannot create',
-    async (role) => {
-      const { service, values } = buildProjects()
-      await expect(
-        service.create(DTO, session(role as SessionUser['role'], 'x-1')),
-      ).rejects.toMatchObject({ status: 403 })
-      expect(values()).toBeUndefined()
-    },
-  )
+  it.each(['SENIOR', 'JUNIOR', 'DROP'] as const)('a %s cannot create', async (role) => {
+    const { service, values } = buildProjects()
+    await expect(service.create(DTO, session(role, 'x-1'))).rejects.toMatchObject({ status: 403 })
+    expect(values()).toBeUndefined()
+  })
 })
 
 // Owner decision 2026-12-06: a drop-project starts with a 20% senior share unless the creator sends
