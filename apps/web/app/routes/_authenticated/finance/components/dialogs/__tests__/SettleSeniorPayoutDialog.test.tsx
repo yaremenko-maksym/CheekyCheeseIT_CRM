@@ -211,21 +211,22 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
   })
 
   it.each([
-    ['a malformed transaction link', 'https://etherscan.io/tx/0xabc'],
-    ['a bare hash', `0x${'ab'.repeat(32)}`],
-  ])('%s is refused under the field and nothing is sent', async (_case, value) => {
+    [
+      'a malformed transaction link',
+      'https://etherscan.io/tx/0xabc',
+      /Вкажіть повне посилання на транзакцію/,
+    ],
+    ['a bare hash', `0x${'ab'.repeat(32)}`, /Вкажіть повне посилання на транзакцію/],
+    ['a link to another site', 'https://example.com/tx/0xabc', /Посилання має вести на etherscan/],
+  ])('%s is refused under the field and nothing is sent', async (_case, value, text) => {
     renderDialog()
     await pickPayer()
     await fillReceipt(value)
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('settle-senior-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
-    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      /Вкажіть повне посилання на транзакцію/,
-    )
-    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(
-      /Вкажіть повне посилання на транзакцію/,
-    )
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(text)
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(text)
     expect(settleMock).not.toHaveBeenCalled()
   })
 

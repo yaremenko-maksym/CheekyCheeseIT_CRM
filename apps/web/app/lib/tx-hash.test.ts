@@ -114,6 +114,7 @@ describe('txLinkError where only an explorer link is taken', () => {
     expect(txLinkError('', true)).toBeNull()
     expect(txLinkError(null, true)).toBeNull()
     expect(txLinkError(HASH, true)).toBe(LINK_TEXT)
+    expect(txLinkError(`${HASH} https://etherscan.io`, true)).toBe(LINK_TEXT)
     expect(txLinkError(`http://etherscan.io/tx/${HASH}`, true)).toBe(LINK_TEXT)
     expect(txLinkError('https://etherscan.io/tx/0xabc', true)).toBe(LINK_TEXT)
   })

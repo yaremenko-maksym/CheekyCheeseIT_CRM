@@ -350,9 +350,14 @@ describe('PaySalaryDialog — account + currency selectors', () => {
   })
 
   it.each([
-    ['a malformed transaction link', 'https://etherscan.io/tx/0xabc'],
-    ['a bare hash', `0x${'ab'.repeat(32)}`],
-  ])('%s is refused under the field and nothing is sent', async (_case, value) => {
+    [
+      'a malformed transaction link',
+      'https://etherscan.io/tx/0xabc',
+      /Вкажіть повне посилання на транзакцію/,
+    ],
+    ['a bare hash', `0x${'ab'.repeat(32)}`, /Вкажіть повне посилання на транзакцію/],
+    ['a link to another site', 'https://example.com/tx/0xabc', /Посилання має вести на etherscan/],
+  ])('%s is refused under the field and nothing is sent', async (_case, value, text) => {
     renderDialog()
     await pickPayer()
     const field = screen.getByTestId('receipt-input-url-field')
@@ -360,10 +365,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('pay-salary-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
-      /Вкажіть повне посилання на транзакцію/,
-    )
-    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(text)
+    expect(field).toHaveAccessibleDescription(text)
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
