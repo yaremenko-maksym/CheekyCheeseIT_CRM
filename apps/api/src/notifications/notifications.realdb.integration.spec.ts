@@ -22,8 +22,11 @@ import {
   projects,
   teamMembers,
   teams,
+  transactions,
   users,
 } from '../database/schema'
+import { withPeriodMonth } from '../finance/period-month.util'
+import { resolveTransactionDate } from '../finance/transaction-date.util'
 import { makeTelemetryErrorsStub } from '../telemetry/__test-helpers__/telemetry-errors-stub'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 
@@ -295,6 +298,49 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
 
   // ─── AC6. Деградация: объект исчез ──────────────────────────────────────
   describe('AC6 — уведомление живёт дольше объекта', () => {
+    it('an old signature request without a stored object loses its button after the trash', async () => {
+      const [tx] = await db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'SALARY',
+            status: 'PAID',
+            amount: '1000',
+            currency: 'USD',
+            receiverId: NEWCOMER_ID,
+            createdBy: ADMIN_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
+        .returning({ id: transactions.id })
+      if (!tx) throw new Error('[notifications-realdb] the transaction was not inserted')
+      try {
+        await db.insert(notifications).values({
+          userId: NEWCOMER_ID,
+          type: 'INVOICE_SIGN_REQUIRED',
+          title: 'Рахунок на підпис',
+          link: `/documents?category=INVOICE&openTx=${tx.id}`,
+        })
+        const action = async () => {
+          const { items } = await service.listForUser(NEWCOMER_ID, { unreadOnly: false, limit: 10 })
+          const item = items.find((n) => n.type === 'INVOICE_SIGN_REQUIRED')
+          return renderNotification(item as RenderableNotification, UK).actions
+        }
+        expect(await action()).toMatchObject([
+          { href: `/documents?category=INVOICE&openTx=${tx.id}`, disabled: false },
+        ])
+        await db
+          .update(transactions)
+          .set({ deletedAt: new Date() })
+          .where(eq(transactions.id, tx.id))
+        expect(await action()).toEqual([
+          { label: 'Транзакцію видалено', href: null, disabled: true },
+        ])
+      } finally {
+        await db.delete(transactions).where(eq(transactions.id, tx.id))
+      }
+    })
+
     it('проект удалён → честное «объекта больше нет», а не кнопка в никуда', async () => {
       // Живое согласование обязательно: «подтвердить проект» перестаёт быть
       // живым не только когда исчез проект, но и когда подтверждать уже

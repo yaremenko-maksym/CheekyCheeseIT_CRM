@@ -10991,6 +10991,10 @@ msgstr "Стандартно"
 msgid "Документ відновлено"
 msgstr "Документ відновлено"
 
+#: apps/web/app/components/documents/document-labels.ts
+msgid "Документ в архіві. Файл можна переглянути після відновлення"
+msgstr "Документ в архіві. Файл можна переглянути після відновлення"
+
 #. placeholder {0}: extra.profitMargin.toFixed(1)
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Маржа: {0}%"
@@ -11621,10 +11625,6 @@ msgstr "Ви не керуєте жодною командою"
 msgid "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 msgstr "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 
-#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
-msgid "Файл в архіві. Відновіть документ, щоб переглянути його."
-msgstr "Файл в архіві. Відновіть документ, щоб переглянути його."
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Працюю тут зараз"
 msgstr "Працюю тут зараз"
@@ -11745,6 +11745,10 @@ msgstr "Змінні шаблону"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "немає у фактах"
 msgstr "немає у фактах"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Поточного менеджера немає серед активних. Виберіть іншого."
+msgstr "Поточного менеджера немає серед активних. Виберіть іншого."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід дропа з проєкту"
@@ -12042,10 +12046,6 @@ msgstr "Очистити запит"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
 msgstr "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-msgid "Поточний менеджер і його відсоток тут не показані. Збереження замінить їх."
-msgstr "Поточний менеджер і його відсоток тут не показані. Збереження замінить їх."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Мова, рядок {position}"
@@ -14998,6 +14998,7 @@ msgstr "назву команди"
 
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentRowMenu.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
@@ -16434,7 +16435,6 @@ msgstr "Замінити token"
 msgid "Прибрати {0}"
 msgstr "Прибрати {0}"
 
-#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
