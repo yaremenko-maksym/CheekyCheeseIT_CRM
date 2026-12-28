@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { ProjectInterviewSeedService } from './project-interview-seed.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectMembers, projects } from '../database/schema'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
@@ -81,19 +82,15 @@ function makeSeed(
     },
   }
   const proposeInTx = makeProposeInTxStub()
-  const seed = new ProjectInterviewSeedService(
-    db as never,
-    { proposeInTx } as never,
-    makeNotificationsStub(),
-  )
-  return { seed, inserted, seated, bound, proposeInTx, findManyArgs }
+  const seed = new ProjectInterviewSeedService({ proposeInTx } as never, makeNotificationsStub())
+  return { seed, tx: db.db as never, inserted, seated, bound, proposeInTx, findManyArgs }
 }
 
 describe('ProjectInterviewSeedService', () => {
-  it('defaults the domain to "Other", mints DRAFT, proposes to the senior only', async () => {
-    const { seed, inserted, proposeInTx } = makeSeed()
+  it('carries the rate of the form, mints DRAFT, proposes to the senior only', async () => {
+    const { seed, tx, inserted, proposeInTx } = makeSeed()
 
-    const result = await seed.createFromInterview(interview, ACTOR)
+    const result = await seed.createFromInterview(interview, ACTOR, tx, HIRED_PROJECT)
 
     expect(result?.id).toBe('p-1')
     // r5 4.6 S5 (CR-H-1): the new project's client is marked dirty on the insert's connection.
@@ -101,10 +98,11 @@ describe('ProjectInterviewSeedService', () => {
     expect(rest).toEqual(['p-1', 'project.create'])
     expect(vi.mocked(proposeInTx).mock.calls.at(-1)![0]).toBe(conn)
     expect(inserted[0]).toMatchObject({
-      domain: 'Other',
+      domain: 'AI / ML',
       status: 'DRAFT',
-      rate: 0,
-      currency: 'USDT',
+      rate: 5000,
+      currency: 'USD',
+      logoDocumentId: null,
       techStack: null,
       teamSize: null,
       benefits: null,
@@ -122,23 +120,23 @@ describe('ProjectInterviewSeedService', () => {
 
   it('PR 3 (AC 6): the project gets the manager of the interview senior team', async () => {
     vi.mocked(resolveTeamManagerId).mockResolvedValueOnce('mgr-1')
-    const { seed, inserted } = makeSeed()
-    await seed.createFromInterview(interview, ACTOR)
+    const { seed, tx, inserted } = makeSeed()
+    await seed.createFromInterview(interview, ACTOR, tx, HIRED_PROJECT)
     expect(vi.mocked(resolveTeamManagerId).mock.calls.at(-1)![1]).toEqual([SENIOR_ID])
     expect(inserted[0]).toMatchObject({ managerId: 'mgr-1' })
   })
 
   it('PR 3b-1: a MANAGER hire is his project; the team-manager lookup is skipped', async () => {
     vi.mocked(resolveTeamManagerId).mockClear()
-    const { seed, inserted } = makeSeed()
+    const { seed, tx, inserted } = makeSeed()
     const manager = { id: 'mgr-self', role: 'MANAGER' } as unknown as SessionUser
-    await seed.createFromInterview(interview, manager)
+    await seed.createFromInterview(interview, manager, tx, HIRED_PROJECT)
     expect(inserted[0]).toMatchObject({ managerId: 'mgr-self' })
     expect(resolveTeamManagerId).not.toHaveBeenCalled()
   })
 
   it('copies every interview note onto the project', async () => {
-    const { seed, inserted } = makeSeed()
+    const { seed, tx, inserted } = makeSeed()
     const full = {
       ...interview,
       notesDomain: 'ai',
@@ -150,12 +148,9 @@ describe('ProjectInterviewSeedService', () => {
       notesGeneral: 'g',
     } as unknown as Interview
 
-    await seed.createFromInterview(full, ACTOR)
+    await seed.createFromInterview(full, ACTOR, tx, HIRED_PROJECT)
 
     expect(inserted[0]).toMatchObject({
-      name: 'Seed Co',
-      companyName: 'Seed Co',
-      domain: 'ai',
       techStack: 'ts',
       teamSize: '5',
       benefits: 'b',
@@ -165,8 +160,8 @@ describe('ProjectInterviewSeedService', () => {
     })
   })
 
-  it('QA-M-40: the hire dialog values replace the interview seed in the one insert', async () => {
-    const { seed, inserted } = makeSeed()
+  it('QA-M-40: the hire dialog values go into the one insert', async () => {
+    const { seed, tx, inserted } = makeSeed()
     const project = {
       name: 'Dialog name',
       companyName: 'Dialog client',
@@ -178,7 +173,7 @@ describe('ProjectInterviewSeedService', () => {
       startDate: '2026-12-01T00:00:00.000Z',
     } as const
 
-    await seed.createFromInterview(interview, ACTOR, undefined, project)
+    await seed.createFromInterview(interview, ACTOR, tx, project)
 
     expect(inserted).toHaveLength(1)
     expect(inserted[0]).toMatchObject({
@@ -195,8 +190,8 @@ describe('ProjectInterviewSeedService', () => {
   })
 
   it('backlog 570: the logo of the hire dialog goes to the new project', async () => {
-    const { seed, bound } = makeSeed()
-    await seed.createFromInterview(interview, ACTOR, undefined, {
+    const { seed, tx, bound, inserted } = makeSeed()
+    await seed.createFromInterview(interview, ACTOR, tx, {
       name: 'Dialog name',
       companyName: 'Dialog client',
       domain: 'AI / ML',
@@ -206,23 +201,15 @@ describe('ProjectInterviewSeedService', () => {
       currency: 'USD',
       startDate: '2026-12-01T00:00:00.000Z',
     })
+    expect(inserted[0]).toMatchObject({ logoDocumentId: 'doc-1' })
     expect(bound).toEqual([{ projectId: 'p-1' }])
   })
 
-  it('without dialog values the project starts today from the interview', async () => {
-    const { seed, inserted } = makeSeed()
-    const before = Date.now()
-    await seed.createFromInterview(interview, ACTOR)
-    const start = (inserted[0] as { startDate: Date }).startDate.getTime()
-    expect(start).toBeGreaterThanOrEqual(before)
-    expect(inserted[0]).toMatchObject({ logoDocumentId: null, logoExternalUrl: null })
-  })
-
   it('returns early without proposing when the insert yields no row', async () => {
-    const { seed, proposeInTx, findManyArgs } = makeSeed({ returned: [] })
+    const { seed, tx, proposeInTx, findManyArgs } = makeSeed({ returned: [] })
     vi.mocked(markProjectClientDirty).mockClear()
 
-    const result = await seed.createFromInterview(interview, ACTOR)
+    const result = await seed.createFromInterview(interview, ACTOR, tx, HIRED_PROJECT)
 
     expect(result).toBeUndefined()
     expect(proposeInTx).not.toHaveBeenCalled()
@@ -231,7 +218,7 @@ describe('ProjectInterviewSeedService', () => {
   })
 
   it('seats only active HR teammates, once each, of the senior team ids', async () => {
-    const { seed, seated, findManyArgs } = makeSeed({
+    const { seed, tx, seated, findManyArgs } = makeSeed({
       memberships: [{ teamId: 'team-1' }, { teamId: 'team-2' }],
       teammates: [
         { user: null },
@@ -244,7 +231,7 @@ describe('ProjectInterviewSeedService', () => {
       ],
     })
 
-    await seed.createFromInterview(interview, ACTOR)
+    await seed.createFromInterview(interview, ACTOR, tx, HIRED_PROJECT)
 
     expect(seated).toEqual([{ projectId: 'p-1', userId: 'u-hr' }])
     const teammatesWhere = compileWhere((findManyArgs[1] as { where?: unknown }).where)

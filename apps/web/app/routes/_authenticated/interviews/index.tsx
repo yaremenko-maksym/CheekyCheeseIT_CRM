@@ -27,7 +27,6 @@ import { useInterviewMove } from './use-interview-move'
 import { useWideScreen } from './use-wide-screen'
 import { CreateInterviewDialog } from './components/CreateInterviewDialog'
 import { CreateProjectFromHiredDialog } from './components/CreateProjectFromHiredDialog'
-import { HireConfirmDialog } from './components/HireConfirmDialog'
 import { InterviewBoard } from './components/InterviewBoard'
 import { InterviewDetailSheet, type LeaveInterviewDetail } from './components/InterviewDetailSheet'
 import { InterviewList } from './components/InterviewList'
@@ -75,8 +74,6 @@ function InterviewsPage() {
   const isSenior = user?.role === 'SENIOR'
   const isManager = user?.role === 'MANAGER'
   const isJunior = user?.role === 'JUNIOR'
-  // ADMIN and HR create the project in the hire dialog; SENIOR and MANAGER confirm a plain move (D2)
-  const canCreateProject = isAdmin || isHR
 
   const search = Route.useSearch()
   const navigate = useNavigate()
@@ -201,8 +198,6 @@ function InterviewsPage() {
   const hireCard = hireState
     ? (interviews.find((i) => i.id === hireState.id) ?? hireState.snapshot)
     : null
-  const [hirePending, setHirePending] = useState(false)
-  const hireInFlight = useRef(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
@@ -252,30 +247,13 @@ function InterviewsPage() {
   }
 
   function hireRequest() {
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: hireCard is null exactly when hireState is, and both callers exist only while a hire dialog is rendered for a card, so the `false` and operator variants are unreachable; the `if (true)` variant is killed by every hire test but cannot be split from them by mutator name
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: hireCard is null exactly when hireState is, and its one caller, the Save of the project form, exists only while that form is rendered for a card, so the `false` and operator variants are unreachable; the `if (true)` variant is killed by every hire test but cannot be split from them by mutator name
     if (!hireState || !hireCard) return null
     return {
       interview: hireCard,
       stage: 'HIRED' as const,
       ...(hireState.position !== undefined && { position: hireState.position }),
     }
-  }
-
-  function confirmHire() {
-    const request = hireRequest()
-    // the ref, not the state: a double click lands before the pending render
-    if (!request || hireInFlight.current) return
-    hireInFlight.current = true
-    setHirePending(true)
-    hire(request)
-      .then(() => {
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-        setHireState(null)
-      }, onHireError)
-      .finally(() => {
-        hireInFlight.current = false
-        setHirePending(false)
-      })
   }
 
   if (isJunior) {
@@ -526,13 +504,15 @@ function InterviewsPage() {
         />
       )}
 
-      {/* D2: ADMIN and HR fill the project first; Save sends the one move with it. */}
-      {hireCard && canCreateProject && (
+      {/* D2, owner 2026-12-27: whoever hires fills the project and its rate first; Save sends the one move with it. */}
+      {hireCard && (
         <CreateProjectFromHiredDialog
           open
           onClose={() => setHireState(null)}
           seniorName={hireCard.seniorName}
           companyName={hireCard.companyName}
+          domain={hireCard.notesDomain}
+          canAddMembers={!isSenior}
           onHire={(project) => {
             const request = hireRequest()
             // Stryker disable next-line ConditionalExpression: this dialog renders only while hireCard is set, so hireRequest() never answers null here and the `false` variant is unreachable; the `if (true)` variant is killed by the Save tests but cannot be split from them by mutator name
@@ -548,20 +528,6 @@ function InterviewsPage() {
               },
             )
           }}
-        />
-      )}
-
-      {/* D2: SENIOR and a writing MANAGER confirm, then a plain move (the API makes the draft project). */}
-      {hireCard && !canCreateProject && (
-        <HireConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !hirePending) setHireState(null)
-          }}
-          companyName={hireCard.companyName}
-          seniorName={isSenior ? undefined : hireCard.seniorName}
-          onConfirm={confirmHire}
-          pending={hirePending}
         />
       )}
     </div>

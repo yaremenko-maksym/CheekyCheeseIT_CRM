@@ -46,6 +46,24 @@ export function isManagersProject(
 }
 
 /**
+ * 403 unless `projectId` is a live project of the manager (`isManagersLiveProject`). An unknown
+ * project gets the same 403 as a foreign one: no existence oracle.
+ */
+export async function assertManagersLiveProject(
+  db: ScopeDb,
+  managerId: string,
+  projectId: string,
+): Promise<void> {
+  const [project] = await db.db
+    .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+  if (!project || !isManagersLiveProject(project, { id: managerId, role: 'MANAGER' })) {
+    throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+}
+
+/**
  * Owner OQ-4: a MANAGER who is the project's senior never proposes, approves, rejects or withdraws a
  * senior-share change on it: the proposal is for himself. An ADMIN handles it.
  */

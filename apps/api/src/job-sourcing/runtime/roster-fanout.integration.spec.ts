@@ -8,6 +8,7 @@ import {
   openCrmAppSession,
 } from '../../database/__test-helpers__/crm-app-session'
 import { buildApprovalsService } from '../../approvals/__test-helpers__/build-approvals-service'
+import { HIRED_PROJECT } from '../../projects/__test-helpers__/hired-project'
 import { DatabaseService } from '../../database/database.service'
 import * as schema from '../../database/schema'
 import { makeNotificationsStub } from '../../notifications/__test-helpers__/notifications-stub'
@@ -333,7 +334,6 @@ describe.skipIf(!hasDatabaseUrl())('roster-side producers converge (r5 Task 4.6 
       db,
     })
     const seed = new ProjectInterviewSeedService(
-      dbSvc,
       buildApprovalsService(dbSvc),
       makeNotificationsStub() as never,
     )
@@ -347,7 +347,9 @@ describe.skipIf(!hasDatabaseUrl())('roster-side producers converge (r5 Task 4.6 
       senior: null,
     } as unknown as Parameters<ProjectInterviewSeedService['createFromInterview']>[0]
     const actor = { id: users[0]!, role: 'ADMIN' } as never
-    const project = await db.transaction((tx) => seed.createFromInterview(interview, actor, tx))
+    const project = await db.transaction((tx) =>
+      seed.createFromInterview(interview, actor, tx, { ...HIRED_PROJECT, companyName: 'Acme' }),
+    )
     projects.push(project!.id)
     await drain()
     expect(of(await matches(o), h)).toEqual({ [h]: 'EXCLUDED' })
