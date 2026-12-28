@@ -5684,7 +5684,7 @@ msgstr "Проєктів не оплачено цього місяця"
 msgid "Введіть {0}"
 msgstr "Введіть {0}"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата в USDT"
 msgstr "Виплата в USDT"
 
@@ -6535,7 +6535,7 @@ msgstr "Активні проєкти"
 msgid "Пишіть лише латиницею — резюме англійською"
 msgstr "Пишіть лише латиницею — резюме англійською"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "Виплата в USDT (підтверджено вручну)"
 
@@ -10624,7 +10624,7 @@ msgstr "Загальні"
 msgid "Немає прикріпленого чека"
 msgstr "Немає прикріпленого чека"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата готівкою"
 msgstr "Виплата готівкою"
 
@@ -10716,10 +10716,8 @@ msgid "Очікує підпису"
 msgstr "Очікує підпису"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Рахунок компанії"
 msgstr "Рахунок компанії"
 
@@ -15074,7 +15072,7 @@ msgstr "джерело просило зачекати (429)"
 msgid "Попередній перегляд умов"
 msgstr "Попередній перегляд умов"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Виплата"

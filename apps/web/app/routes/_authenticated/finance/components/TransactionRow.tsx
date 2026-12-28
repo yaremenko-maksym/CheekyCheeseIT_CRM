@@ -31,6 +31,7 @@ import {
 import { settlementSplit } from '../cascade-preview'
 import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
+import { withOwnPayoutName } from './transaction-row/shown-parties'
 import { isManagerAttributionRow } from './transaction-row/manager-attribution'
 import { ManagerAttributionAction } from './transaction-row/ManagerAttributionAction'
 import { SalaryConflictBadge } from './transaction-row/SalaryConflictBadge'
@@ -362,16 +363,8 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               sender -> receiver pair would read "<project> → —"; the project link below is the cell.
               PR #1639 QA-LOW-2: an ADMIN-period row reaches a former partner with both parties
               (spec §5.1), so it keeps the ADMIN pair. */}
-          {!managerLayout && <FromTo tx={tx} />}
-          {/* PR #1629 QA-MED-1: his own payout (the API returns him no other) names him as receiver. */}
-          {managerLayout && tx.type === 'MANAGER_PAYOUT' && (
-            <FromTo
-              tx={{
-                ...tx,
-                receiverId: tx.receiverId ?? user?.id ?? null,
-                receiverName: tx.receiverName ?? user?.displayName ?? null,
-              }}
-            />
+          {(!managerLayout || tx.type === 'MANAGER_PAYOUT') && (
+            <FromTo tx={withOwnPayoutName(tx, role, user)} />
           )}
           {/* D-PAYEE: the mapper unmasks a receiver for a MANAGER only on a salary he may pay. */}
           {managerLayout && tx.type !== 'MANAGER_PAYOUT' && tx.receiverName && (
