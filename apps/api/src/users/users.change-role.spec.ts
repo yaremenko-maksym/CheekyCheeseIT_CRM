@@ -51,11 +51,15 @@ const cancelInTx = vi.fn(async (_tx: unknown, _type: string, _id: string) => und
 /** The cancel of the pending project share proposals. */
 const cancelPendingOfSeniorInTx = vi.fn(async (..._args: unknown[]) => undefined)
 
-const makeUsersService = (db: DrizzleDb, shareStatus = 'NONE'): UsersService =>
+const makeUsersService = (
+  db: DrizzleDb,
+  shareStatus = 'NONE',
+  audit = makeAuditLogService(),
+): UsersService =>
   new UsersService(
     db as never,
     makeAccessService() as never,
-    makeAuditLogService() as never,
+    audit as never,
     makeTosService(),
     {} as never,
     {} as never,
@@ -258,6 +262,20 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
 
     const result = await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
     expect(result.role).toBe('HR')
+  })
+
+  it('records the change as role_change on the transaction of the write', async () => {
+    const existing = { ...makeDbUser(SENIOR_ID, 'SENIOR'), monthlySalary: '900.00' }
+    const audit = makeAuditLogService()
+    vi.mocked(audit.diff).mockReturnValue({ role: { before: 'SENIOR', after: 'HR' } })
+    const db = makeDb({ existingUser: existing, updatedUser: makeDbUser(SENIOR_ID, 'HR') })
+
+    await makeUsersService(db, 'NONE', audit).changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'role_change', targetId: SENIOR_ID, actorId: ADMIN_ID }),
+      expect.anything(),
+    )
   })
 
   // Owner decision 2026-12-25: a pending share proposal is cancelled when the person stops being a senior.

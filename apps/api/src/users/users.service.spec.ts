@@ -1631,6 +1631,30 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
     },
   )
 
+  it('the address became the requested one before the lock: no record, no invite, returns null', async () => {
+    const { db, txHandle, deleteMock, insertMock } = makeChangeDb({
+      target: { id: 'u-1', email: 'work@example.com', displayName: 'Ivan' },
+      existingRow: { id: 'old-row-id', email: 'old-personal@example.com' },
+    })
+    const select = txHandle.select
+    txHandle.select = (fields?: object) =>
+      fields && 'role' in fields
+        ? select(fields)
+        : {
+            from: () => ({
+              where: async () => [{ id: 'old-row-id', email: 'new@example.com' }],
+            }),
+          }
+    const auditLogService = makeAuditLogService()
+
+    await expect(
+      makeUsersService(db, auditLogService).changePersonalEmail('u-1', 'new@example.com', CHANGER),
+    ).resolves.toBeNull()
+    expect(auditLogService.record).not.toHaveBeenCalled()
+    expect(deleteMock).not.toHaveBeenCalled()
+    expect(insertMock).not.toHaveBeenCalled()
+  })
+
   // mutation-gate closure (PR #623 round 4): mirrors createUser's identical
   // defensive-guard gap — the new PERSONAL row's OWN `.returning()` coming
   // back empty had zero coverage (`if (row)` at the insert site, and the

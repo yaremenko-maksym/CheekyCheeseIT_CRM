@@ -309,6 +309,18 @@ describe('assertAdminWalletUnlocked (F3)', () => {
 })
 
 describe('AdminUserUpdateService: the write records itself', () => {
+  it('a note write that changes no row answers USER_NOT_FOUND and records nothing', async () => {
+    const h = harness()
+    Object.assign(h.tx, {
+      update: () => ({ set: () => ({ where: () => ({ returning: async () => [] }) }) }),
+    })
+
+    await expect(h.svc.setAdminNote('u-1', 'note', ACTOR)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'USER_NOT_FOUND' }),
+    })
+    expect(h.helpers.recordAudit).not.toHaveBeenCalled()
+  })
+
   it.each([
     [
       'updateRequisites',

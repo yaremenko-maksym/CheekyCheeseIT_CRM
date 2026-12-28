@@ -18,7 +18,7 @@ import type { WriteActor } from './manager-user-writes'
 import { SalaryService, type SalaryHelpers } from './salary.service'
 import { UserArchiveService } from './user-archive.service'
 import { UsersController } from './users.controller'
-import type { UsersService } from './users.service'
+import { UsersService } from './users.service'
 
 vi.mock('../common/lock-order', async (original) => ({
   ...(await original<typeof import('../common/lock-order')>()),
@@ -327,6 +327,40 @@ describe('every write locks the operator with the rows it names, before its othe
       expect(f.transaction).toHaveBeenCalledTimes(3)
     },
   )
+})
+
+describe('a self edit', () => {
+  it('locks the operator behind it and the row before anything else in the transaction', async () => {
+    locks.mockRejectedValueOnce(STOP)
+    const f = fakeDb(person())
+    const none = {} as never
+    const service = new UsersService(
+      f.db as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+    )
+
+    await expect(
+      service.updateProfile('u-1', {}, { ...SELF, impersonatorId: 'real-1' }),
+    ).rejects.toBe(STOP)
+    expect(locks.mock.calls).toEqual([
+      [
+        f.tx,
+        [
+          ['real-1', 'share'],
+          ['u-1', 'no key update'],
+        ],
+      ],
+    ])
+  })
 })
 
 describe('a MANAGER out of scope is refused before any row lock', () => {
