@@ -436,6 +436,7 @@ export const TRON_TX_HASH_RE =
  * caller that skips the claim on null must refuse such input (`looksLikeMalformedTxHash`).
  */
 export function extractTransferHash(raw: string | null | undefined): string | null {
+  // Stryker disable next-line StringLiteral: equivalent, any text without a hash gives null
   const value = raw ?? ''
   const hash = TRON_TX_HASH_RE.exec(value)?.[1] ?? ON_CHAIN_TX_HASH_RE.exec(value)?.[0]
   return hash?.toLowerCase() ?? null
@@ -486,8 +487,9 @@ function opensExplorer(value: string): boolean {
       const host = new URL(link).hostname.replace(/^www\./, '').replace(/\.$/, '')
       return BLOCKCHAIN_EXPLORER_HOSTS.has(host)
     } catch {
-      return false
+      // Not a link.
     }
+    return false
   })
 }
 
@@ -497,12 +499,13 @@ function opensExplorer(value: string): boolean {
  */
 function isOddExplorerLink(value: string): boolean {
   if (!opensExplorer(value)) return false
-  const https = value.replace(/^(?:https?:\/\/)?/i, 'https://')
+  const https = value.replace(/(?:https?:\/\/)?/i, 'https://')
   return !isExplorerUrl(https) || extractTransferHash(https) !== extractTransferHash(value)
 }
 
 /** Two transfers in one link: the page shows one of them, the claim could take the other. */
 export function namesTwoTransfers(raw: string | null | undefined): boolean {
+  // Stryker disable next-line StringLiteral: equivalent, any text without a hash gives false
   const value = raw?.trim() ?? ''
   return !!extractTransferHash(value) && !isOtherLink(value) && shownHashes(value).length > 1
 }

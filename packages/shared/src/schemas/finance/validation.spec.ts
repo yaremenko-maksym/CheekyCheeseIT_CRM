@@ -470,6 +470,11 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       'a file link with a signature in front of the hash',
       `https://files.example.com/?sig=${'b'.repeat(64)}&file=${real}`,
     ],
+    [
+      'a file link with a hash and a signature behind a space',
+      ` https://files.example.com/${real}.pdf?sig=${'b'.repeat(64)}`,
+    ],
+    ['a link to a host with www inside its name', `https://etherscan.www.io/tx/${real}`],
     ['an Etherscan link over http', `http://etherscan.io/tx/${real}`],
     ['an Etherscan link without a scheme', `etherscan.io/tx/${real}`],
     ['a longer hex run beside the hash', `https://etherscan.io/tx/${real}?t=${'b'.repeat(65)}`],
@@ -490,6 +495,7 @@ describe('namesTwoTransfers', () => {
     ['a link with an escaped hash', `https://tronscan.org/?x=${B}#/transaction/%61${A.slice(1)}`],
     ['a link over http', `http://etherscan.io/tx/0x${A}?x=0x${B}`],
     ['text', `0x${A} 0x${B}`],
+    ['a hash and a file link', `0x${A} https://files.example.com/0x${B}`],
   ])('%s with two hashes: yes, and it is refused', (_case, raw) => {
     expect(namesTwoTransfers(raw)).toBe(true)
     expect(looksLikeMalformedTxHash(raw)).toBe(true)
