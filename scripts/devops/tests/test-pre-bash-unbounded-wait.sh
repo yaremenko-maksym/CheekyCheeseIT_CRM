@@ -113,7 +113,25 @@ echo \$'a\'
 echo $$'a\'
 echo $((1<<2)) $$$'it\'s'
 arr=(a "it's" b)
+x="$(case $1 in a) echo "it's";; esac)"
+x="$(case $1 in (a) ls;; b|c) case y in z) ls;; esac;; *) echo "it's"; esac)"
+x="$(if x; then case $1 in (a|b)*) (ls); echo "it's";; esac; fi)"
+echo "$(case $x in a) echo ${v%'"'}; echo "it's";; esac)"
+echo "$(echo case; echo "it's")"
+echo "$(for case in a b; do (ls); echo "it's"; done)"
+echo "$( (( 1 << 2 )); echo "it's")"
 ROWS
+
+# `<<` in `(( … ))` is a shift, no heredoc; a heredoc typed with CRLF ends at its delimiter.
+for c in $'(( d = (1 << 3) + 2 ))\n'"$LOOP" $'d=1; until gh pr checks 1; do\n  sleep $d\n  (( d <<= 1 ))\ndone' \
+  $'x=$((( x = 1 << 3 ))\ncat <<\'E\'\n${x\nE\n)\n'"$LOOP" $'x="$(cat <<\'EOF\'\r\ndon\'t\r\nEOF\r\n)"; '"$LOOP" \
+  $'cat > a <<\'EOF\'\r\nplain\r\nEOF\r\n'"$LOOP"; do
+  assert_red "a loop behind a shift or a CRLF heredoc: $c -> BLOCK" --contains 'UNBOUNDED-LOOP' -- run_hook "$c"
+done
+assert_green "a loop as text of a CRLF heredoc -> passes" -- run_hook $'cat > a <<\'EOF\'\r\n'"$LOOP"$'\r\nEOF\r\nls'
+assert_green "a counter in (( … )) bounds the loop -> passes" -- run_hook 'i=0; until (( i >= 20 )); do sleep 5; (( i++ )); done'
+deep="$(printf '"$(echo %.0s' $(seq 900))a$(printf ')"%.0s' $(seq 900))"
+assert_red "a loop behind text that nests too deep to be read -> BLOCK" --contains 'UNBOUNDED-LOOP' -- run_hook "x=$deep; $LOOP"
 
 for before in $'git commit -m "$(cat <<\'EOF\'\nI don\'t.\nEOF\n)" && git push' $'x=$(cat <<EOF\nit\'s\nEOF\n)' \
   $'x=$(ls # don\'t\n)' $'x="$(ls\n# don\'t\n)"' $'x=$(cat <<-EOF\n\tit\'s "\n\tEOF\n)' $'x=$(cat <<EOF\nit\'s a ) here\nEOF\n)' \

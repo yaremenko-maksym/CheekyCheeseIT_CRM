@@ -261,7 +261,7 @@ def skip_expansion(s, i, in_double=False):
 
 def skip_commands(s, i):
     # `$(…)`, `arr=(…)`: a # comment and a heredoc body in it are no quotes. `$((1<<2))` has neither.
-    end = 0 if s.startswith("((", i) else command_end(s, i + 1, PATTERN_QUOTES)
+    end = arithmetic_end(s, i, PATTERN_QUOTES) or command_end(s, i + 1, PATTERN_QUOTES)
     return end or skip_balanced(s, i, "(", ")")
 
 
@@ -355,9 +355,27 @@ def unquote(word):
     return parts[0] if len(parts) == 1 else word
 
 
+BEFORE_COMMAND = {"do", "then", "else", "elif", "if", "while", "until", "{", "!", "time"}
+
+
+@functools.lru_cache(maxsize=None)
+def arithmetic_end(s, i, _pattern_quotes):
+    """The place behind the `))` when a `((` at i opens arithmetic, as bash decides it; else 0."""
+    if not s.startswith("((", i):
+        return 0
+    try:
+        e = skip_balanced(s, i + 1, "(", ")")
+    except ParseError:
+        return 0
+    return e + 1 if s.startswith(")", e) else 0
+
+
 def lex(s, i=0, nested=False):
     """The tokens of s; nested: the place behind the `)` that closes what was open at i."""
     depth = 0
+    cases = []  # the open `case` commands: "word", "pattern", "(pattern" or "branch"
+    cmdpos = True
+    arithmetic = 0  # up to here `<<` is a shift
     toks = []  # (kind, text, start, end)
     pending_heredocs = []  # (delimiter, strip_tabs)
     expect_delim = None
@@ -373,13 +391,14 @@ def lex(s, i=0, nested=False):
         if c == "\n":
             toks.append(("op", "\n", i, i + 1))
             i += 1
+            cmdpos = True
             # heredoc bodies start on the line after their operator; skip them
             for delim, strip in pending_heredocs:
                 while i < n:
                     e = s.find("\n", i)
                     line = s[i:] if e < 0 else s[i:e]
                     i = n if e < 0 else e + 1
-                    if (line.lstrip("\t") if strip else line) == delim:
+                    if (line.lstrip("\t") if strip else line).rstrip("\r") == delim.rstrip("\r"):
                         break
             pending_heredocs = []
             continue
@@ -390,10 +409,22 @@ def lex(s, i=0, nested=False):
         op = next((o for o in OPS if s.startswith(o, i)), None)
         if op:
             toks.append(("op", op, i, i + len(op)))
-            depth += {"(": 1, ")": -1}.get(op, 0)
+            cmdpos = op not in REDIR
+            if i >= arithmetic:
+                arithmetic = arithmetic_end(s, i, PATTERN_QUOTES)
+            state = cases[-1] if cases else ""
+            if "pattern" in state and op == "(":
+                cases[-1] = "(pattern"
+            elif "pattern" in state and op == ")":
+                # `a)`, `(a) `; zsh knows `(a|b)*)` too
+                cases[-1] = "pattern" if state == "(pattern" and not s[i + 1:i + 2].isspace() else "branch"
+            else:
+                depth += {"(": 1, ")": -1}.get(op, 0)
+            if cases and op in (";;", ";&", ";;&"):
+                cases[-1] = "pattern"
             if nested and depth < 0:
                 return i + 1
-            if op in ("<<", "<<-"):
+            if op in ("<<", "<<-") and i >= arithmetic:
                 expect_delim = op == "<<-"
             i += len(op)
             continue
@@ -401,6 +432,13 @@ def lex(s, i=0, nested=False):
         if j == i:  # defensive: never loop in place
             j = i + 1
         word = s[i:j]
+        if cmdpos and word == "case" and "pattern" not in cases[-1:]:
+            cases.append("word")
+        elif cases[-1:] == ["word"] and word == "in":
+            cases[-1] = "pattern"
+        elif cases and cmdpos and word == "esac" and toks[-1][1] not in ("|", "("):
+            cases.pop()
+        cmdpos = cases[-1:] == ["pattern"] and word == "in" or cmdpos and word in BEFORE_COMMAND
         toks.append(("w", word, i, j))
         if expect_delim is not None:
             pending_heredocs.append((unquote(word), expect_delim))
@@ -799,6 +837,8 @@ for PATTERN_QUOTES in (True, False):
         analyse(cmd, False, 0, reasons)
     except ParseError:
         pass
+    except RecursionError:
+        reasons.append(("UNBOUNDED-LOOP", "the command nests too deep to be read"))
 
 if not reasons:
     sys.exit(0)

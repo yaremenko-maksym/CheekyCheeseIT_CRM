@@ -1040,7 +1040,23 @@ for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'fi
          '"$L" *' 'env ls* *'; do
   assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
 done
-# The file of the heredoc is started by another command of the same line: its body is code again.
+# The text of a heredoc is data only if every command of the line is on a short list that starts no
+# file and every written file is spelled out: no list of ways to start one is complete.
+for w in 'cat > "$F"' 'cat > $N.sh' 'cat > a.{sh,txt}' 'cat > a*' 'tee "$F"' 'install -m 755 /dev/stdin a.sh' 'cp /dev/stdin a.sh' \
+         'dd of=a.sh' 'sponge a.sh' 'split - a' 'docker exec -i c tee /a.sh' 'patch -p1' 'git apply' 'env cat > a.sh' './cat > a.sh' \
+         'cat > bin/ls' 'cat > bash' 'cat a.sh > a.txt; ls'; do
+  assert_red "a heredoc written by: $w" --contains "rm -rf on root" -- h "$w ${body}bash -n a.sh; ls *"
+done
+for c in 'docker run -v "$PWD/a.sh:/run.sh" img /run.sh' 'docker exec -i c /run < a.sh' 'at now < a.sh' 'cat a.sh | docker exec -i c /run' \
+         'ls * | xargs -I{} timeout 9 ./{}' 'node run.js --script=a.sh' 'x=$(./a.sh)' 'ls <(./a.sh)' 'cat a.sh > >(./run)' 'git commit -m x' \
+         'export GH_PAGER=./a.sh; gh pr view 1' 'GH_PAGER=./a.sh gh pr view 1' 'gh pr checkout 1' 'PATH=.:$PATH; ls' 'trap ./a.sh EXIT' \
+         'ls() { ./a.sh; }; ls' 'alias ls=./a.sh' 'find . -name a.sh -exec {} \;'; do
+  assert_red "a heredoc beside a command that may start its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
+done
+for c in 'gh pr checks 1 | cut -f1 | head -3' 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && diff a.sh b.sh 2>/dev/null; wc -l a.sh'; do
+  assert_green "a heredoc beside commands that start no file: $c" -- h "tee -a a.sh ${body}bash -n a.sh && $c"
+done
+# The file of the heredoc is started by another command of the same line.
 for c in 'chmod +x a.sh && bash -n a.sh && ./a.sh' 'bash -n a.sh && timeout 60 ./a.sh' 'bash -n a.sh; nohup ./a.sh &' \
          'bash -n a.sh && docker cp a.sh c:/a.sh && docker exec c /a.sh' 'chmod +x a.sh; ls *; ./a.sh' 'grep -c rm *; ./a.sh' \
          'find . -name "*.sh"; ls *; ./a.sh' 'bash -n a.sh; x=$(./a.sh)' 'bash -n a.sh; "$PWD"/a.sh' 'bash -n a.sh; ./A.sh' \
