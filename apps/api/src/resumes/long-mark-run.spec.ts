@@ -53,9 +53,11 @@ describe('a long run of combining marks', () => {
     ['listingItemSchema', LARGEST, (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
   ])('%s is not quadratic on %i characters', { timeout: 180_000 }, (_, length, read) => {
     const text = `a${run(length)}`
-    const start = performance.now()
+    // CPU time: on a loaded machine the wall clock grows with no change to the code.
+    const start = process.cpuUsage()
     read(text)
-    expect(performance.now() - start).toBeLessThan(3000)
+    const { user, system } = process.cpuUsage(start)
+    expect((user + system) / 1000).toBeLessThan(3000)
   })
 
   it.each([
