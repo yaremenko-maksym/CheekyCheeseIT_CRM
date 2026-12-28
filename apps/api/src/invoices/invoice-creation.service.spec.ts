@@ -33,6 +33,7 @@ interface Chain {
 
 interface Harness {
   svc: InvoiceCreationService
+  columns: string[][]
   froms: unknown[]
   wheres: unknown[]
   orders: unknown[][]
@@ -73,6 +74,7 @@ function makeHarness(o: {
   const selectQueue = [...(o.selects ?? [])]
   const userQueue = [...(o.users ?? [])]
   const projectQueue = [...(o.projects ?? [])]
+  const columns: string[][] = []
   const froms: unknown[] = []
   const wheres: unknown[] = []
   const orders: unknown[][] = []
@@ -82,7 +84,8 @@ function makeHarness(o: {
   const inserts: Harness['inserts'] = []
   const locks: Harness['locks'] = []
 
-  const select = vi.fn(() => {
+  const select = vi.fn((picked: Record<string, unknown> = {}) => {
+    columns.push(Object.keys(picked))
     const chain: Chain = {
       from: (t) => {
         froms.push(t)
@@ -199,6 +202,7 @@ function makeHarness(o: {
   )
   return {
     svc,
+    columns,
     froms,
     wheres,
     orders,
@@ -479,6 +483,7 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       await expect(h.svc.autoCreateForSeniorPayout('x')).rejects.toBe(failure)
 
       expect(h.discard).not.toHaveBeenCalled()
+      expect(h.columns.at(-1)).toEqual(['id'])
     })
 
     it('a failed clean-up is logged by ids and does not hide the first error', async () => {

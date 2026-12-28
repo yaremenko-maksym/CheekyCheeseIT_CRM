@@ -70,7 +70,8 @@ export class InvoiceRetryCronService {
     return rows.flatMap(({ id, type, paidAt: at }) =>
       at && (type === 'PAYOUT' || type === 'SALARY' || type === 'SENIOR_INCOME')
         ? [{ id, type, age: now - at.getTime() }]
-        : [],
+        : // Stryker disable next-line ArrayDeclaration: equivalent, the caller skips an entry without an age
+          [],
     )
   }
 

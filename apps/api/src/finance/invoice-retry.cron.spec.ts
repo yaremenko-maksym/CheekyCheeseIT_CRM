@@ -21,14 +21,15 @@ const paid = (type: string, ageMs: number) => ({
 function setUp(read: () => Promise<ReturnType<typeof paid>[]>) {
   const where = vi.fn<(condition: SQL) => { groupBy: typeof read }>(() => ({ groupBy: read }))
   const innerJoin = vi.fn((_view: unknown, _on: SQL) => ({ where }))
+  const select = vi.fn((_columns: Record<string, unknown>) => ({ from: () => ({ innerJoin }) }))
   const safeAutoCreateInvoice = vi.fn().mockResolvedValue(undefined)
   const recordError = vi.fn().mockResolvedValue(undefined)
   const cron = new InvoiceRetryCronService(
-    { db: { select: () => ({ from: () => ({ innerJoin }) }) } } as unknown as DatabaseService,
+    { db: { select } } as unknown as DatabaseService,
     { safeAutoCreateInvoice } as unknown as TransactionLifecycleService,
     { recordError } as unknown as TelemetryErrorsService,
   )
-  return { cron, innerJoin, where, safeAutoCreateInvoice, recordError }
+  return { cron, select, innerJoin, where, safeAutoCreateInvoice, recordError }
 }
 
 describe('InvoiceRetryCronService', () => {
@@ -100,8 +101,9 @@ describe('InvoiceRetryCronService', () => {
   })
 
   it('reads the journal of the payment, back to one run past the 3 days', async () => {
-    const { cron, innerJoin, where } = setUp(() => Promise.resolve([]))
+    const { cron, select, innerJoin, where } = setUp(() => Promise.resolve([]))
     await cron.handleMissingInvoices()
+    expect(Object.keys(select.mock.calls[0]![0])).toEqual(['id', 'type', 'paidAt'])
     const dialect = new PgDialect()
     const row = (name: string) => `"non_deleted_transactions"."${name}"`
     const journal = (name: string) => `"transaction_audit_log"."${name}"`
