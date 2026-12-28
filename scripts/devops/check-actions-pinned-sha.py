@@ -26,7 +26,9 @@ THE GIT STALL LIMIT. Now and then GitHub accepts the fetch of actions/checkout a
 nothing, so the job sits there until its time limit. A workflow that runs actions/checkout must
 set `GIT_HTTP_LOW_SPEED_LIMIT` (bytes per second) and `GIT_HTTP_LOW_SPEED_TIME` (seconds) in its
 top-level `env:`. Git then ends such a fetch by itself, and actions/checkout, which hands the
-environment to git, tries up to three times.
+environment to git, tries up to three times. Below the top level the two names are refused: a job
+or a step could switch the limit off again. So is a composite action that runs actions/checkout:
+nothing here checks the limits of the workflows that call it.
 
 DISCOVERY FAILS CLOSED. A scan that found zero `uses:` lines exits 2: an instrument that
 read nothing must not report a pass (`.claude/rules/common/verification-integrity.md`).
@@ -53,6 +55,7 @@ DOCKER_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 REMOTE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/(?!\.{1,2}[/@])[^@/\s]+)*@(?P<sha>[0-9a-f]{40})$")
 TAG_COMMENT_RE = re.compile(r"^#\s*v\d+(?:\.\d+){0,2}(?:\s.*)?$")
 EXEMPT_RE = re.compile(r"#\s*pin-exempt:(?P<reason>.*)$")
+STALL_KEYS = ("GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME")
 
 
 def classify(value, comment, scanned):
@@ -96,21 +99,31 @@ def child(node, key):
     return None
 
 
+def runs_checkout(node):
+    return any(scalars(m).get("uses", "").lower().startswith("actions/checkout@") for m in mappings(child(node, "steps")))
+
+
 def checkout_jobs(root):
     """[(name, job)] of the jobs that run actions/checkout."""
     jobs = child(root, "jobs")
     return [(name.value, job) for name, job in (jobs.value if isinstance(jobs, yaml.MappingNode) else [])
-            if any(scalars(m).get("uses", "").lower().startswith("actions/checkout@") for m in mappings(child(job, "steps")))]
+            if runs_checkout(job)]
 
 
 def checkout_without_stall_limit(rel, root):
-    """The limits a workflow with actions/checkout does not set. 0 switches a limit off."""
-    if not checkout_jobs(root):
-        return []
-    env = scalars(child(root, "env"))
-    return ["{}: `{}` is missing or not a positive number".format(rel, key)
-            for key in ("GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME")
-            if not re.fullmatch(r"[1-9][0-9]*", env.get(key, ""))]
+    """The limits a workflow with actions/checkout does not set, and every place that could change
+    one for a part of it. 0 switches a limit off."""
+    top = child(root, "env")
+    found = ["{}:{}: `{}` is named below the top level".format(rel, k.start_mark.line + 1, key)
+             for m in mappings(root) if m is not top for k, v in m.value for key in STALL_KEYS
+             if key in str(k.value) or isinstance(v, yaml.ScalarNode) and key in v.value]
+    if runs_checkout(child(root, "runs")):
+        found.append("{}: a composite action runs actions/checkout".format(rel))
+    if checkout_jobs(root):
+        env = scalars(top)
+        found += ["{}: `{}` is missing or not a positive number".format(rel, key)
+                  for key in STALL_KEYS if not re.fullmatch(r"[1-9][0-9]*", env.get(key, ""))]
+    return found
 
 
 def checkout_without_contents(rel, root):
@@ -158,7 +171,7 @@ def main():
     print("  Exempt (pin-exempt, listed):  {}".format(len(exemptions)))
     print("  Violations found:             {}".format(len(violations)))
     print("  Checkout jobs without contents: {}".format(len(perm_gaps)))
-    print("  Git stall limits missing:     {}".format(len(stall_gaps)))
+    print("  Git stall limit problems:     {}".format(len(stall_gaps)))
     for e in exemptions:
         print("    exempt: " + e)
 
@@ -177,10 +190,11 @@ def main():
 
     if stall_gaps:
         print()
-        print("FAIL: a workflow runs actions/checkout without a limit for a hanging git fetch:")
+        print("FAIL: actions/checkout can run without a limit for a hanging git fetch:")
         for g in stall_gaps:
             print("  " + g)
-        print("Fix: copy both lines from the top-level `env:` of .github/workflows/ci.yml.")
+        print("Fix: set both only in the top-level `env:`, as .github/workflows/ci.yml does, and keep")
+        print("actions/checkout in the workflow, not in a composite action.")
 
     if violations:
         print()

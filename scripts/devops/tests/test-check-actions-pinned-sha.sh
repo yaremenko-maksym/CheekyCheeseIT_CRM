@@ -340,16 +340,16 @@ assert_red "a file that is not UTF-8 -> red with the file named" \
 
 # ── the limits for a hanging git fetch ──────────────────────────────────────────
 assert_red "checkout without the two limits -> red, names both" \
-  --contains "Git stall limits missing:     2" \
+  --contains "Git stall limit problems:     2" \
   --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_LIMIT\` is missing" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
   -- run_guard "$(make_case stall-none "${HEAD/"$STALL"/}${CO}")"
 
 assert_red "a limit of 0 is switched off -> red" \
-  --contains "Git stall limits missing:     1" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
+  --contains "Git stall limit problems:     1" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
   -- run_guard "$(make_case stall-zero "${HEAD/SPEED_TIME: 60/SPEED_TIME: 0}${CO}")"
 
 assert_red "the limits on one job do not cover the workflow -> red" \
-  --contains "Git stall limits missing:     2" \
+  --contains "Git stall limit problems:     4" --contains "\`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
   -- run_guard "$(make_case stall-job "name: A
 on: [push]
 jobs:
@@ -358,8 +358,32 @@ jobs:
     ${STALL}    steps:
 ${CO}")"
 
+assert_red "a job that sets a limit again -> red with the line" \
+  --contains "Git stall limit problems:     1" --contains "ci.yml:7: \`GIT_HTTP_LOW_SPEED_LIMIT\` is named below the top level" \
+  -- run_guard "$(make_case stall-again-job "${HEAD%    steps:*}    env: { GIT_HTTP_LOW_SPEED_LIMIT: 0 }
+    steps:
+${CO}")"
+
+assert_red "a step that sets a limit again -> red" \
+  --contains "Git stall limit problems:     1" --contains "\`GIT_HTTP_LOW_SPEED_TIME\` is named below the top level" \
+  -- run_guard "$(make_case stall-again-step "${HEAD}${CO}        env: { GIT_HTTP_LOW_SPEED_TIME: 0 }
+")"
+
+assert_red "a script that sets a limit for the steps after it -> red" \
+  --contains "Git stall limit problems:     1" --contains "\`GIT_HTTP_LOW_SPEED_LIMIT\` is named below the top level" \
+  -- run_guard "$(make_case stall-again-script "${HEAD}      - run: echo GIT_HTTP_LOW_SPEED_LIMIT=0 >> \"\$GITHUB_ENV\"
+${CO}")"
+
+stall_action="$(make_case stall-composite "${HEAD/"$STALL"/}      - uses: ./.github/actions/get
+")"
+mkdir -p "$stall_action/.github/actions/get"
+printf 'name: G\ndescription: g\nruns:\n  using: composite\n  steps:\n%s' "$CO" >"$stall_action/.github/actions/get/action.yml"
+assert_red "a composite action that runs actions/checkout -> red" \
+  --contains "Git stall limit problems:     1" --contains "get/action.yml: a composite action runs actions/checkout" \
+  -- run_guard "$stall_action"
+
 assert_green "no checkout, no limits needed -> green" \
-  --contains "Git stall limits missing:     0" \
+  --contains "Git stall limit problems:     0" \
   -- run_guard "$(make_case stall-no-co "${HEAD/"$STALL"/}      - uses: ./.github/actions/setup
 ")"
 
@@ -371,7 +395,7 @@ assert_red "empty workflows dir -> exit 2 (reading nothing is not a pass)" \
 # ── the real repository ────────────────────────────────────────────────────────
 assert_green "the real repository passes" \
   --contains "Violations found:             0" --contains "Checkout jobs without contents: 0" \
-  --contains "Git stall limits missing:     0" \
+  --contains "Git stall limit problems:     0" \
   -- python3 "$SELF_DIR/../$GUARD"
 
 guard_test_summary "test-check-actions-pinned-sha.sh"
