@@ -14,7 +14,7 @@
  * patched.
  */
 
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, type HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '../database/schema'
@@ -263,8 +263,8 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     })
   })
 
-  it('AC1d: throws ForbiddenException when caller role is not ADMIN (create is ADMIN-only per HIGH-2 fix)', async () => {
-    // HIGH-2 (security-review #328): POST /api/teams is ADMIN-only.
+  it('AC1d: throws ForbiddenException when caller role is neither ADMIN nor MANAGER (HIGH-2 fix)', async () => {
+    // HIGH-2 (security-review #328): POST /api/teams is for an ADMIN and a MANAGER.
     // HR uses POST /api/users (HrCreateSeniorDialog) — a separate, safe workflow.
     // Verify that SENIOR and HR are both rejected.
     const db = makeDb()
@@ -279,7 +279,7 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     )
   })
 
-  it('AC1e: HR self-scoping guard is superseded — HR gets 403 at ADMIN-only role gate', async () => {
+  it('AC1e: HR self-scoping guard is superseded — HR gets 403 at the role gate', async () => {
     // HIGH-2 (security-review #328): HR is blocked before reaching any self-scoping
     // check. Test documents that the ForbiddenException fires regardless of hrIds.
     const db = makeDb()
@@ -391,16 +391,16 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
   })
 
   it.each([
-    ['HR', 'the plain 403', new ForbiddenException()],
+    ['HR', 'the plain 403', new ForbiddenException().getResponse()],
     [
       'MANAGER',
       '409',
       expect.objectContaining({
-        status: 409,
-        response: expect.objectContaining({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' }),
+        statusCode: 409,
+        code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
       }),
     ],
-  ])('an ADMIN who became %s before the lock: %s, nothing inserted', async (role, _what, error) => {
+  ])('an ADMIN who became %s before the lock: %s, nothing inserted', async (role, _what, want) => {
     const joinLock = makeActorLock()
     joinLock.roles[adminUser.id] = role
     const db = makeDb({
@@ -410,9 +410,10 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
       },
       joinLock,
     })
-    await expect(
-      makeService(db).create('Team X', seniorUser.id, [hrUser.id], adminUser),
-    ).rejects.toEqual(error)
+    const answer = makeService(db)
+      .create('Team X', seniorUser.id, [hrUser.id], adminUser)
+      .catch((e: HttpException) => e.getResponse())
+    await expect(answer).resolves.toEqual(want)
     expect(joinLock.locks).toEqual(ADMIN_LOCKS.slice(0, 3))
     expect(db.db.insert).not.toHaveBeenCalled()
   })
@@ -455,9 +456,9 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     )
   })
 
-  it('AC1h: HR caller is always forbidden — create is ADMIN-only (HIGH-2 fix)', async () => {
+  it('AC1h: HR caller is always forbidden (HIGH-2 fix)', async () => {
     // HIGH-2 (security-review #328): Previously HR could create by including
-    // themselves in hrIds. Now blocked at the ADMIN-only gate — no DB access needed.
+    // themselves in hrIds. Now blocked at the role gate — no DB access needed.
     const db = makeDb()
     const service = makeService(db)
 
@@ -472,7 +473,7 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
 describe('TeamsService.create — MANAGER (design §5)', () => {
   const managerLock = () => {
     const joinLock = makeActorLock()
-    joinLock.roles[hrUser.id] = 'HR' // locked `no key update` here, for which the double says SENIOR
+    joinLock.roles[hrUser.id] = 'HR' // locked `update` here, for which the double says SENIOR
     return joinLock
   }
   const validDb = (joinLock = managerLock()) =>
@@ -510,9 +511,9 @@ describe('TeamsService.create — MANAGER (design §5)', () => {
       [false, managerUser.id, hrUser.id],
     ])
     expect(joinLock.locks.slice(0, 3)).toEqual([
-      ['no key update', hrUser.id],
+      ['update', hrUser.id],
       ['share', managerUser.id],
-      ['no key update', seniorUser.id],
+      ['update', seniorUser.id],
     ])
     expect(vi.mocked(lockTiesOf).mock.calls.map((c) => c[1])).toEqual([[seniorUser.id, hrUser.id]])
   })

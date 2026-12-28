@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, type HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import type { DrizzleTx } from '../database/types'
@@ -211,11 +211,17 @@ describe('lockTeamActor', () => {
     ])
   })
 
-  it('a session user who is one of the others is locked once, in their strength', async () => {
-    const lock = makeJoinLock({ m: 'MANAGER' })
-    await lockTeamActor(handle(lock), actor('m', 'MANAGER'), [['m', 'update']], ALLOWED)
-    expect(lock.locks).toEqual([['update', 'm']])
-  })
+  it.each([
+    ['update', 'update'],
+    ['key share', 'share'],
+  ] as const)(
+    'a session user who is one of the others under %s is locked once, under %s',
+    async (other, taken) => {
+      const lock = makeJoinLock({ m: 'MANAGER' })
+      await lockTeamActor(handle(lock), actor('m', 'MANAGER'), [['m', other]], ALLOWED)
+      expect(lock.locks).toEqual([[taken, 'm']])
+    },
+  )
 
   it('a role outside the allowed ones under the lock: the plain 403 of a forbidden role', async () => {
     const run = lockTeamActor(
@@ -224,7 +230,10 @@ describe('lockTeamActor', () => {
       [],
       ALLOWED,
     )
-    await expect(run).rejects.toEqual(new ForbiddenException())
+    // The exact answer: a refusal with a code would differ.
+    await expect(run.catch((e: HttpException) => e.getResponse())).resolves.toEqual(
+      new ForbiddenException().getResponse(),
+    )
   })
 
   it('another allowed role under the lock: 409, the checks before it used the old one', async () => {

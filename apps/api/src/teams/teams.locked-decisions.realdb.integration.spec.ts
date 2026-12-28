@@ -30,6 +30,7 @@ import type { Refusal } from '../common/testing/capture-rejection'
 import { lockRace } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { TeamAuditLogService } from './team-audit-log.service'
+import { createTeam } from './team-create.util'
 import { addTeamMembers, lockJoiningUsers } from './team-members-write.util'
 import { TeamsService } from './teams.service'
 
@@ -543,6 +544,117 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
       })
       expect(await answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
       expect(await svc.db.select().from(teams).where(eq(teams.name, CREATED_TEAM))).toEqual([])
+    })
+
+    // A project insert by an ADMIN or an HR locks the people it names by its foreign keys only.
+    const NEW_PROJECT = `INSERT INTO projects
+        (id, name, company_name, domain, senior_id, manager_id, status, start_date, rate)
+      VALUES ('${PROJECT_ID}', 'Locked project', 'Locked', 'OTHER', $1, $2, 'ACTIVE', now(), 1000)`
+    const NEW_PROJECT_MEMBER = `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`
+    const newTies = [
+      ['a project of the senior', async () => undefined, NEW_PROJECT, [SENIOR_ID, MANAGER2_ID]],
+      [
+        'a project membership of an HR',
+        () => raw.query(NEW_PROJECT, [ADMIN_ID, MANAGER2_ID]),
+        NEW_PROJECT_MEMBER,
+        [PROJECT_ID, FREE_HR_ID],
+      ],
+    ] as const
+
+    it.each(newTies)(
+      'create: %s inserted first is waited for',
+      async (_l, arrange, statement, params) => {
+        await arrange()
+        expect(await runAgainst(statement, [...params], () => writes.create(MANAGER))).toEqual({
+          first: 'queued',
+          answer: 'MANAGER_USER_NOT_EXCLUSIVE',
+        })
+        await expectNothingWritten()
+      },
+    )
+
+    it.each(newTies)(
+      'create first: %s waits until the team is committed',
+      async (_l, arrange, statement, params) => {
+        await arrange()
+        let release!: () => void
+        const open = new Promise<void>((r) => (release = r))
+        const parked = Object.create(svc.db) as typeof svc.db
+        const reached = new Promise<void>((arrive) => {
+          parked.transaction = (run, config) =>
+            svc.db.transaction(async (tx) => {
+              const result = await run(tx)
+              arrive()
+              await open
+              return result
+            }, config)
+        })
+        const create = answerOf(createTeam(parked, CREATED_TEAM, SENIOR_ID, [FREE_HR_ID], MANAGER))
+        await Promise.race([reached, create])
+        const insert = pool.query(statement, [...params]).then(() => 'inserted')
+        const first = await Promise.race([insert, race.untilQueued(1).then(() => 'queued')])
+        release()
+        expect([first, await create, await insert]).toEqual(['queued', 'ok', 'inserted'])
+      },
+    )
+  })
+
+  // `addMember` reads the membership of the pair before its transaction.
+  describe('addMember: the membership changed after it was read', () => {
+    const pair = [TEAM_ID, FREE_JUNIOR_ID]
+    const LEFT_ROW = `INSERT INTO team_members (team_id, user_id, left_at) VALUES ($1, $2, '2026-01-02')`
+    const APPEARED = `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`
+    const changes = [
+      ['appeared', [], APPEARED, 'TEAM_USER_ALREADY_MEMBER', 1],
+      ['appeared beside a left one', [LEFT_ROW], APPEARED, 'TEAM_USER_ALREADY_MEMBER', 2],
+      [
+        'was reactivated',
+        [LEFT_ROW],
+        `UPDATE team_members SET left_at = NULL WHERE team_id = $1 AND user_id = $2`,
+        'TEAM_USER_ALREADY_MEMBER',
+        1,
+      ],
+      [
+        'was reactivated and ended again',
+        [LEFT_ROW],
+        `UPDATE team_members SET left_at = now() WHERE team_id = $1 AND user_id = $2`,
+        'ok',
+        1,
+      ],
+      [
+        'appeared and ended',
+        [],
+        `WITH held AS (SELECT id FROM users WHERE id = $2 FOR UPDATE)
+         INSERT INTO team_members (team_id, user_id, left_at) SELECT $1, id, now() FROM held`,
+        'ok',
+        2,
+      ],
+    ] as const
+
+    it.each(changes.flatMap((c) => [HR1, MANAGER].map((by) => [c[0], by.role, by, c] as const)))(
+      '%s, added by %s: one active membership',
+      async (_l, _role, by, [, seed, statement, answer, rowCount]) => {
+        for (const row of seed) await raw.query(row, pair)
+        const run = await runAgainst(statement, pair, () => writes.addMember(by))
+        expect(run).toEqual({ first: 'queued', answer })
+        const rows = await svc.db
+          .select()
+          .from(teamMembers)
+          .where(eq(teamMembers.userId, FREE_JUNIOR_ID))
+        expect(rows).toHaveLength(rowCount)
+        expect(rows.filter((m) => m.leftAt === null)).toHaveLength(1)
+      },
+    )
+
+    it('ended, not committed yet: he is a member at the read, 400 at once', async () => {
+      await raw.query(APPEARED, pair)
+      const { first } = await runAgainst(
+        `UPDATE team_members SET left_at = now() WHERE team_id = $1 AND user_id = $2`,
+        pair,
+        () => writes.addMember(HR1),
+      )
+      expect(first).toBe('TEAM_USER_ALREADY_MEMBER')
+      expect(await activeMembers(TEAM_ID)).not.toContain(FREE_JUNIOR_ID)
     })
   })
 

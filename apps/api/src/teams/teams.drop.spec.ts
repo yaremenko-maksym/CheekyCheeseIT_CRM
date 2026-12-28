@@ -11,7 +11,7 @@
  * already exercises elsewhere (see users.archive.spec.ts) but slimmer: we
  * only need to verify routing and validation messages.
  */
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, type HttpException } from '@nestjs/common'
 import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
@@ -751,9 +751,11 @@ describe('TeamsService.rotateSenior', () => {
 
   it('an ADMIN who lost the role while waiting for the lock → the plain 403, the team never locked', async () => {
     const { svc, selects } = harness(liveDrop, { lockedActorRole: 'HR' })
-    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toEqual(
-      new ForbiddenException(),
-    )
+    // The exact answer: a refusal with a code would differ.
+    const answer = svc
+      .rotateSenior('team-1', 'sn-2', adminUser)
+      .catch((e: HttpException) => e.getResponse())
+    await expect(answer).resolves.toEqual(new ForbiddenException().getResponse())
     expect(locks(selects)).toEqual(LOCKS.slice(0, 2))
   })
 
@@ -783,18 +785,24 @@ describe('TeamsService.rotateSenior', () => {
     expect(lockTiesOf).not.toHaveBeenCalled()
   })
 
-  it('a deadlock (40P01, also as `.cause`) on every attempt → 409 conflict, never 500', async () => {
-    const { svc, db } = harness(liveDrop)
-    const deadlock = Object.assign(new Error('wrapped'), { cause: { code: '40P01' } })
-    db.transaction = vi.fn().mockRejectedValue(deadlock)
-    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
-        statusCode: 409,
-      }),
-    })
-    expect(db.transaction).toHaveBeenCalledTimes(3)
-  })
+  it.each([
+    ['ADMIN', adminUser],
+    ['the MANAGER', manager],
+  ])(
+    '%s: a deadlock (40P01, also as `.cause`) on every attempt → 409, never 500',
+    async (_w, by) => {
+      const { svc, db } = harness(liveDrop)
+      const deadlock = Object.assign(new Error('wrapped'), { cause: { code: '40P01' } })
+      db.transaction = vi.fn().mockRejectedValue(deadlock)
+      await expect(svc.rotateSenior('team-1', 'sn-2', by)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+          statusCode: 409,
+        }),
+      })
+      expect(db.transaction).toHaveBeenCalledTimes(3)
+    },
+  )
 
   it('past every check, the new senior joins the team as one member row', async () => {
     const { svc, db } = harness(liveDrop)

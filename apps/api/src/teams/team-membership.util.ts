@@ -66,8 +66,8 @@ export async function addTeamMember(
   // POST /teams/:id/members is the same BOLA class as the create() vector —
   // HR gains getHrScope-based scope over a senior they had no prior
   // relationship with. The legitimate way to assign a SENIOR to a team is
-  // via POST /api/teams (create, ADMIN-only) or rotateSenior. Restrict
-  // SENIOR additions through addMember to ADMIN-only; HR may still add
+  // via POST /api/teams (create) or rotateSenior, both closed to an HR. So
+  // an HR adds no SENIOR here either; HR may still add
   // JUNIOR / HR members (their established recruiting workflow).
   // A MANAGER may (design §5 "Add a user to a team"): the target must be exclusively his, below,
   // and on no other active team (`assertSeniorOnNoActiveTeam`, every caller).
@@ -173,9 +173,15 @@ export async function addTeamMember(
   // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
   // The guards below lock users one by one, so one ascending pass takes them all first, each in the
   // strength its guard uses, together with the session user, whose role is decided there.
+  // An HR or a MANAGER holds the team row in a lock that the archive of the team's senior waits for,
+  // and that archive holds the senior's row, which the notification insert needs. So these adds take
+  // the senior here too, in the strength of that insert.
   const onDropTeam = team.type === 'DROP'
   const dropIds = team.members
     .filter((m) => onDropTeam && m.leftAt === null && m.user?.role === 'DROP')
+    .map((m) => m.userId)
+  const seniorIds = team.members
+    .filter((m) => currentUser.role !== 'ADMIN' && m.leftAt === null && m.user?.role === 'SENIOR')
     .map((m) => m.userId)
   const joinLock =
     currentUser.role === 'MANAGER' || (user.role === 'DROP' && onDropTeam)
@@ -188,7 +194,11 @@ export async function addTeamMember(
     await lockTeamActor(
       tx,
       currentUser,
-      [...dropIds.map((id) => [id, 'update'] as const), [userId, joinLock]],
+      [
+        ...dropIds.map((id) => [id, 'update'] as const),
+        ...seniorIds.map((id) => [id, 'key share'] as const),
+        [userId, joinLock],
+      ],
       ['ADMIN', 'HR', 'MANAGER'],
     )
     if (user.role === 'DROP' && onDropTeam) {

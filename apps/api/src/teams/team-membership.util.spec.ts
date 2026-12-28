@@ -243,6 +243,16 @@ describe('addTeamMember', () => {
       }
     })
 
+    it('starts again after a deadlock and adds him once', async () => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const user = { id: 'u1', role: 'JUNIOR', displayName: 'U' }
+      const m = makeDeps({ team: mine(), user, txRows: locked() })
+      m.transaction.mockRejectedValueOnce(Object.assign(new Error('deadlock'), { code: '40P01' }))
+      await addTeamMember(m.deps, 'T1', 'u1', manager)
+      expect(m.transaction).toHaveBeenCalledTimes(2)
+      expect(m.inserts).toHaveLength(1)
+    })
+
     // Round 7 (CR7-L-1): the role every check above used is the one read under the user row lock.
     it.each([
       ['the role changed', '409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', [[{ role: 'HR' }]]],

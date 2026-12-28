@@ -21,11 +21,9 @@ export async function createTeam(
   hrIds: string[],
   currentUser: SessionUser,
 ): Promise<TeamResponse> {
-  // HIGH-2 (security-review #328): POST /api/teams is ADMIN-only.
-  // HR creates senior+team via POST /api/users (HrCreateSeniorDialog) — that is
-  // the established HR workflow and is NOT this endpoint. Restricting to ADMIN
-  // eliminates the HR-BOLA vector without breaking any existing HR UX.
-  // Manager-role plan PR 3 (design §5): a MANAGER may build a team, only from people exclusively
+  // HIGH-2 (security-review #328): POST /api/teams is for an ADMIN and a MANAGER, not an HR, who
+  // creates a senior with his team through POST /api/users (HrCreateSeniorDialog).
+  // Manager-role plan PR 3 (design §5): a MANAGER builds a team only from people exclusively
   // his (the same BOLA class as SEC-02 below), and the team is his (`teams.managerId = me`).
   if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
     throw new ForbiddenException()
@@ -57,12 +55,14 @@ export async function createTeam(
   // inserted but members not) cannot leave an orphaned team row.
   const insertTeam = async (tx: DrizzleTx): Promise<TeamResponse> => {
     // The checks above again, on locked rows: the session user, the people, then their ties.
-    // A join holds `share` on the HR: a MANAGER's exclusivity check needs a lock that waits for it.
-    const hrLock = managerId ? 'no key update' : 'share'
+    // A MANAGER's exclusivity check needs `update`, as in the add and the rotation: a project insert
+    // that names one of the people takes only its foreign key's KEY SHARE, which waits for no other.
+    const lockOf = (id: string) =>
+      managerId ? 'update' : id === seniorId ? 'no key update' : 'share'
     await lockTeamActor(
       tx,
       currentUser,
-      [...hrIds.map((id) => [id, hrLock] as const), [seniorId, 'no key update']],
+      people.map((id) => [id, lockOf(id)] as const),
       ['ADMIN', 'MANAGER'],
     )
     await lockJoiningUsers(tx, { SENIOR: [seniorId], HR: hrIds })

@@ -646,9 +646,9 @@ export class TeamsService {
         ['ADMIN', 'MANAGER'],
       )
       if (notActiveSenior(locked.find((u) => u.id === newSeniorId.toLowerCase()))) throw wrongRole()
-      // NO KEY UPDATE, not UPDATE: it still conflicts with itself, `archiveDropTeam`'s FOR UPDATE
-      // and a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership
-      // inserts through, so an archive that waits for a row held here cannot close a cycle (CR-M-5).
+      // NO KEY UPDATE is enough: it conflicts with itself, `archiveDropTeam`'s FOR UPDATE and a
+      // `managerId` / `archivedAt` write, all that the checks below need. UPDATE would also hold up
+      // the FK KEY SHARE of every audit and membership insert of this team (CR-M-5).
       const lockedTeam = await tx
         .select(teamRow)
         .from(teams)

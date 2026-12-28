@@ -96,13 +96,13 @@ export function assertManagerOwnsTeam(
  * the session user (and the ADMIN behind an impersonation) with them, so his role holds until the
  * commit. The checks made before the lock used his session role, so the locked one must be the same:
  * archived, or a role outside `allowed`, is a 403, another allowed role a 409. After this call the
- * role of `actor` is the locked one. `others` come last: an actor who is one of them keeps their
- * strength. Returns the locked rows.
+ * role of `actor` is the locked one. An actor who is also one of the `others` is locked once, in the
+ * stronger of the two. Returns the locked rows.
  */
 export async function lockTeamActor(
   tx: DrizzleTx,
   actor: SessionUser,
-  others: ReadonlyArray<readonly [userId: string, strength: 'share' | 'no key update' | 'update']>,
+  others: Parameters<typeof lockUserRowsFirst>[1],
   allowed: readonly Role[],
 ): ReturnType<typeof lockUserRowsFirst> {
   const locked = await lockUserRowsFirst(tx, [

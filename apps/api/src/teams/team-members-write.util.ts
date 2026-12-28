@@ -115,8 +115,9 @@ export async function lockJoiningUsers(
  * `FOR KEY SHARE` is enough for a DROP team: `TeamsService.archiveDropTeam`, its only archive, holds
  * the row `FOR UPDATE` from before its check to its commit, and the two conflict. So either this
  * waits and reads the committed `archivedAt`, or the archive waits and detaches the new senior. It is
- * the lock the `team_members.team_id` FK takes at the insert anyway, so it adds no lock-order edge
- * there; on a reactivation it is new.
+ * the lock the `team_members.team_id` FK takes at the insert anyway, so in this strength it adds no
+ * lock-order edge there; on a reactivation it is new. The two stronger ones below do add one: a plain
+ * UPDATE of the team waits for them, so the caller first locks the users such a writer holds.
  *
  * The archive of a regular team (its senior's archive) is a plain UPDATE, `FOR NO KEY UPDATE`, which
  * KEY SHARE does not conflict with. That one needs no wait: it closes no membership, so a member who

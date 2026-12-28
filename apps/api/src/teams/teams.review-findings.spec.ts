@@ -13,7 +13,7 @@
  *   workflow (HR uses POST /api/users to create a senior, which auto-forms
  *   the team). Allowing HR to call POST /api/teams with an arbitrary seniorId
  *   lets HR attach a teamless-senior they have no prior relationship with →
- *   BOLA. Fix: restrict create to ADMIN-only.
+ *   BOLA. Fix: create is closed to HR.
  *
  * MED (role oracle): assertUserRole leaks role/existence info via error
  *   message ("Пользователь X не найден" / "Ожидалась роль Y, получено Z").
@@ -238,7 +238,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
   })
 })
 
-// ── HIGH-2: create() ADMIN-only ────────────────────────────────────────────
+// ── HIGH-2: create() closed to HR ──────────────────────────────────────────
 
 /**
  * Minimal DB mock for create(). Needs to return user-role lookups + empty
@@ -297,7 +297,7 @@ function makeCreateService(dbSvc: DbSvc) {
   return new TeamsService(dbSvc as never, {} as never, auditLog, makeNotificationsStub())
 }
 
-describe('TeamsService.create — HIGH-2: ADMIN-only (HR removed from create gate)', () => {
+describe('TeamsService.create — HIGH-2: HR removed from create gate', () => {
   it('H2a: HR caller → ForbiddenException regardless of other args', async () => {
     const { dbSvc } = makeCreateDb({ [SENIOR_ID]: 'SENIOR' })
     const service = makeCreateService(dbSvc)

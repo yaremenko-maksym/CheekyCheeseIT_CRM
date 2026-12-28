@@ -40,6 +40,12 @@ describe('addTeamMember', () => {
     { userId: 'hr-2', role: 'HR' },
     { userId: 'gone', role: null },
   ]
+  const hr = { id: 'hr-2', role: 'HR' } as typeof admin
+  const WITH_SENIOR = [
+    ...ROSTER,
+    { userId: 's0', role: 'SENIOR' },
+    { userId: 's-left', role: 'SENIOR', leftAt: LEFT },
+  ]
   it.each([
     ['a JUNIOR, a regular team', 'JUNIOR', admin, team(ROSTER), [['u1', 'share']]],
     ['a DROP, a regular team', 'DROP', admin, team(ROSTER), [['u1', 'share']]],
@@ -70,6 +76,35 @@ describe('addTeamMember', () => {
       manager,
       team(ROSTER, 'Team A', 'mgr-1'),
       [['u1', 'update']],
+    ],
+    // The notification of the add names the team's senior: an HR and a MANAGER take his row here.
+    [
+      'a JUNIOR added by an HR, a team with a senior',
+      'JUNIOR',
+      hr,
+      team(WITH_SENIOR),
+      [
+        ['s0', 'key share'],
+        ['u1', 'share'],
+      ],
+    ],
+    [
+      'a JUNIOR added by a MANAGER, a drop team with a senior',
+      'JUNIOR',
+      manager,
+      dropTeam(WITH_SENIOR, 'mgr-1'),
+      [
+        ['d0', 'update'],
+        ['s0', 'key share'],
+        ['u1', 'update'],
+      ],
+    ],
+    [
+      'a JUNIOR added by an ADMIN, a team with a senior',
+      'JUNIOR',
+      admin,
+      team(WITH_SENIOR),
+      [['u1', 'share']],
     ],
   ])(
     'the first lock takes the session user with every user row of the add: %s',
