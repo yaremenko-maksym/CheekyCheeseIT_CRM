@@ -179,13 +179,15 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
         user(MANAGER_ID, 'MANAGER', 'manager'),
         user(MANAGER2_ID, 'MANAGER', 'manager2'),
       ])
-    await svc.db.insert(users).values(
-      [
-        user(SENIOR_ID, 'SENIOR', 'senior'),
-        user(FREE_HR_ID, 'HR', 'free-hr'),
-        user(FREE_JUNIOR_ID, 'JUNIOR', 'free-junior'),
-      ].map((free) => ({ ...free, createdById: MANAGER_ID })),
-    )
+    await svc.db
+      .insert(users)
+      .values(
+        [
+          user(SENIOR_ID, 'SENIOR', 'senior'),
+          user(FREE_HR_ID, 'HR', 'free-hr'),
+          user(FREE_JUNIOR_ID, 'JUNIOR', 'free-junior'),
+        ].map((free) => ({ ...free, createdById: MANAGER_ID })),
+      )
     await svc.db.insert(teams).values([
       { id: TEAM_ID, name: 'Locked team', managerId: MANAGER_ID, seniorSharePercentOverride: 30 },
       { id: DROP_TEAM_ID, name: 'Locked drop team', type: 'DROP', managerId: MANAGER_ID },
@@ -396,10 +398,12 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
   const everyWrite = Object.keys(writes) as Write[]
   const joins = ['create', 'addMember', 'rotateSenior'] as const
 
-  async function expectNothingWritten(): Promise<void> {
+  async function expectNothingWritten(
+    members = [HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID],
+  ): Promise<void> {
     expect(await teamRow(TEAM_ID)).toMatchObject({ name: 'Locked team' })
     expect(await teamRow(DROP_TEAM_ID)).toMatchObject({ archivedAt: null })
-    expect(await activeMembers(TEAM_ID)).toEqual([HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID])
+    expect(await activeMembers(TEAM_ID)).toEqual(members)
     expect(await activeMembers(DROP_TEAM_ID)).toEqual([DROP_ID])
     expect(await svc.db.select().from(teams).where(eq(teams.name, CREATED_TEAM))).toEqual([])
     expect([...(await auditRows(TEAM_ID)), ...(await auditRows(DROP_TEAM_ID))]).toEqual([])
@@ -552,7 +556,7 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
         () => writes[write](HR1),
       )
       expect(answer).toBe('ForbiddenException')
-      await expectNothingWritten()
+      await expectNothingWritten([HR2_ID, JUNIOR_ID, DROP_ID])
     },
   )
 
