@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
@@ -50,6 +50,7 @@ import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
+import { PayoutDetailDialog } from './PayoutDetailDialog'
 import { canAttachReceipt } from '../receipt-permissions'
 import { AdminPeriodBadge } from '../TransactionRow'
 
@@ -476,6 +477,11 @@ export function TransactionDetailDialog({
   // button below ReceiptPanel (primary entry point on mobile — the row icon
   // in TransactionRow is hidden below md).
   const [attachOpen, setAttachOpen] = useState(false)
+  // The payout window with the manual confirmation, opened from the footer by an ADMIN.
+  const [payoutId, setPayoutId] = useState<string | null>(null)
+  // Asked for in the footer. It opens once the details are gone and focus is back on the row, so
+  // that the payout window returns focus there and not to the button that left with the details.
+  const nextPayoutId = useRef<string | null>(null)
 
   // Fetch fresh single transaction (includes payoutRequest details)
   const { data: detail, isLoading } = useQuery({
@@ -503,6 +509,15 @@ export function TransactionDetailDialog({
   const hasExistingReceipt = !!(row?.receiptDocumentId || row?.receiptExternalUrl)
   // Former partner history §2: an ADMIN-era row is read-only here too (no attach, no payout).
   const readOnly = !!row?.adminPeriod
+  // What the endpoint accepts: an ADMIN, and a payout request that is not paid yet.
+  const manualPayoutId =
+    user?.role === 'ADMIN' &&
+    !readOnly &&
+    !row?.deletedAt &&
+    row?.type === 'PAYOUT' &&
+    row.status === 'PENDING_PAYMENT'
+      ? row.payoutRequestId
+      : null
   // A read-only row without a receipt has nothing to show in the panel: no empty split view.
   const showReceiptPanel = row
     ? RECEIPT_ELIGIBLE_TYPES.has(row.type) && !(readOnly && !hasExistingReceipt)
@@ -533,7 +548,13 @@ export function TransactionDetailDialog({
   return (
     <>
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
-        <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
+        <CrmDialogContent
+          maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
+          onCloseAutoFocus={() => {
+            setPayoutId(nextPayoutId.current)
+            nextPayoutId.current = null
+          }}
+        >
           <CrmDialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
               {row && (
@@ -606,14 +627,15 @@ export function TransactionDetailDialog({
           </CrmDialogBody>
 
           {/* Footer: the quick payout shortcut, rendered only when the parent
-            signals eligibility (RBAC + status checks live there). A read-only
-            (ADMIN-period) row gets the footer with only an explicit close button. */}
-          {row && (readOnly || (canQuickPayout && onQuickPayout)) && (
+            signals eligibility (RBAC + status checks live there), and the ADMIN's
+            manual confirmation of an unpaid payout. A read-only (ADMIN-period) row
+            gets the footer with only an explicit close button. */}
+          {row && (readOnly || manualPayoutId || (canQuickPayout && onQuickPayout)) && (
             <CrmDialogFooter>
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
+                className="min-h-11 lg:min-h-8"
                 onClick={onClose}
                 data-testid="detail-close"
               >
@@ -622,12 +644,25 @@ export function TransactionDetailDialog({
               {!readOnly && canQuickPayout && onQuickPayout && (
                 <Button
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
+                  className="min-h-11 lg:min-h-8"
                   onClick={() => onQuickPayout(row)}
                   data-testid="detail-quick-payout"
                 >
                   <Wallet className="h-3.5 w-3.5 mr-1" />
                   {t`Виплатити`}
+                </Button>
+              )}
+              {manualPayoutId && (
+                <Button
+                  size="sm"
+                  className="min-h-11 lg:min-h-8"
+                  onClick={() => {
+                    nextPayoutId.current = manualPayoutId
+                    onClose()
+                  }}
+                  data-testid="detail-manual-confirm-payout"
+                >
+                  {t`Підтвердити вручну`}
                 </Button>
               )}
             </CrmDialogFooter>
@@ -639,6 +674,7 @@ export function TransactionDetailDialog({
           avoids stacking two Radix dialog roots which can fight over
           Escape/focus-trap). */}
       <AttachReceiptSheet tx={attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
+      <PayoutDetailDialog open={!!payoutId} onClose={() => setPayoutId(null)} payoutId={payoutId} />
     </>
   )
 }

@@ -59,8 +59,8 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
 
   it('footer buttons keep a 44px touch target on mobile', async () => {
     renderDetail(ROW)
-    expect(await screen.findByTestId('detail-quick-payout')).toHaveClass('min-h-11', 'sm:min-h-8')
-    expect(screen.getByTestId('detail-close')).toHaveClass('min-h-11', 'sm:min-h-8')
+    expect(await screen.findByTestId('detail-quick-payout')).toHaveClass('min-h-11', 'lg:min-h-8')
+    expect(screen.getByTestId('detail-close')).toHaveClass('min-h-11', 'lg:min-h-8')
   })
 
   it('the type pill leads the title as a one-line pill (it must not wrap at 320px)', async () => {
