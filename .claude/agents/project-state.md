@@ -111,6 +111,7 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   `PARTIAL` and can never show that a posting is gone (backlog 470).
 - **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
   first seen); 30 days when only sources that can never show a closure still list the vacancy.
+  For a record that several sources share, its owner decides which limit applies.
 - **Owner decisions 2026-11-21 (tasks in flight):**
   - HTML sources run **4 times a day** (task sources-15).
   - SmartRecruiters host budget **10 requests a minute** (task sources-15).
