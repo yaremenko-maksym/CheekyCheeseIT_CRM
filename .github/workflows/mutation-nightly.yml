@@ -22,9 +22,11 @@ name: Mutation (nightly full sweep)
 
 on:
   schedule:
-    # 02:17 UTC — off the hour, so it does not queue behind everyone else's
-    # midnight crons on the shared runner pool.
-    - cron: '17 2 * * *'
+    # GitHub starts a scheduled run hours late: with 02:17 UTC, the twelve runs from
+    # 17 to 28 December 2026 started at 07:58 to 09:53 UTC and held runners all working
+    # day. 18:17 starts in the evening without a delay, and before midnight UTC with the
+    # 4 hours the 18:11 crons of this repository are late. The legs end by about 04:00 UTC.
+    - cron: '17 18 * * *'
   workflow_dispatch:
     inputs:
       packages:
@@ -48,8 +50,37 @@ permissions:
   contents: read
 
 jobs:
+  # One slice for all parts, and for a re-run of a failed part: a leg that computed it
+  # itself after midnight would sweep a part of the next slice.
+  slice:
+    name: Rotation slice
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      value: ${{ steps.rotation.outputs.value }}
+    steps:
+      # k = (days since the Unix epoch, UTC, a day starting at noon) % 7 + 1, N = 7: consecutive
+      # nights take consecutive slices, also when a late start crosses midnight. The dispatch
+      # input overrides it; mutation-gate.mjs validates the k/N format and refuses a malformed
+      # value.
+      - name: Compute rotation slice
+        id: rotation
+        env:
+          ROTATION_INPUT: ${{ inputs.rotation }}
+        run: |
+          if [ "$ROTATION_INPUT" = "full" ]; then
+            value=""
+          elif [ -n "$ROTATION_INPUT" ]; then
+            value="$ROTATION_INPUT"
+          else
+            value="$(( ($(date -u +%s) - 43200) / 86400 % 7 + 1 ))/7"
+          fi
+          echo "value=$value" >> "$GITHUB_OUTPUT"
+          echo "rotation: '${value:-none}' (applies to rotate legs only)"
+
   sweep:
-    name: Sweep (${{ matrix.package.name }})
+    name: Sweep (${{ matrix.package.name }}${{ matrix.package.part && format(' {0}', matrix.package.part) || '' }})
+    needs: slice
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # Below GitHub's 6h hard kill AND above MUTATION_BUDGET_SECONDS, so the
     # script's own explicit "budget exhausted" message wins the race against a
@@ -61,9 +92,13 @@ jobs:
       matrix:
         package:
           # `rotate: true` (backlog 150): the leg mutates one slice of 7 of its files
-          # per night (MUTATION_ROTATION, see "Compute rotation slice" below), so a
+          # per night (MUTATION_ROTATION, see the `slice` job), so a
           # 7-night cycle covers the whole package. shared / inference fit
           # into one night whole.
+          # `part: k/3`: the slice is too long for one job, so three jobs share it
+          # (MUTATION_CHUNK). The tally gives a package a number only when every
+          # part has a report. `n` is the same in every row of a package and the
+          # rows are 1..n (test-mutation-gate-rotation.sh).
           - { name: '@crm/shared', slug: 'shared', rotate: false }
           # Added by backlog 461 (2026-11-19) together with the PR-gate leg in
           # ci.yml. The `--full` sweep of a package the gate never mutated before
@@ -71,8 +106,12 @@ jobs:
           # inventory is what `MUTATION_SURVIVOR_BUDGET` below is for, exactly as
           # it was for the three legs that came first.
           - { name: '@crm/inference', slug: 'inference', rotate: false }
-          - { name: '@crm/api', slug: 'api', rotate: true }
-          - { name: '@crm/web', slug: 'web', rotate: true }
+          - { name: '@crm/api', slug: 'api-1', rotate: true, part: '1/3' }
+          - { name: '@crm/api', slug: 'api-2', rotate: true, part: '2/3' }
+          - { name: '@crm/api', slug: 'api-3', rotate: true, part: '3/3' }
+          - { name: '@crm/web', slug: 'web-1', rotate: true, part: '1/3' }
+          - { name: '@crm/web', slug: 'web-2', rotate: true, part: '2/3' }
+          - { name: '@crm/web', slug: 'web-3', rotate: true, part: '3/3' }
     env:
       # The unit suites are DB-free (integration specs exclude themselves without
       # DATABASE_URL — see apps/api/vitest.config.mts); these only exist so the
@@ -139,7 +178,7 @@ jobs:
       # between a real test and one that cannot fail — which matters more than
       # any number the sweep below produces.
       - name: Gate self-check (catches the 2026-08-07 vacuum test)
-        if: matrix.package.slug == 'web'
+        if: matrix.package.slug == 'web-1' && (!inputs.packages || contains(inputs.packages, matrix.package.name))
         run: bash scripts/devops/mutation-gate-vacuum-proof.sh
 
       # 5h, under the 330-minute job timeout above. Survivors do NOT fail this
@@ -148,41 +187,26 @@ jobs:
       # from "the sweep could not run". Budget exhaustion and Stryker crashes
       # still exit non-zero, which is exactly the distinction wanted.
       #
-      # 18000s is a CEILING. Measured on nights of December 2026, one 1/7 slice:
-      # `apps/web` 216 to 311 minutes, `apps/api` 217 minutes in one night and
-      # stopped by this budget in two others. The full legs: `packages/shared`
-      # 48 to 60, `packages/inference` 19 to 30. Exhausting the budget gives a
-      # red that names the package and the elapsed time. If a slice does not
-      # fit, cut it into smaller slices; do not push the budget towards
-      # GitHub's 6h job ceiling.
-      # k = (days since the Unix epoch, UTC) % 7 + 1, N = 7: consecutive nights take
-      # consecutive slices. The dispatch input overrides it; mutation-gate.mjs
-      # validates the k/N format and refuses a malformed value.
-      - name: Compute rotation slice
-        id: rotation
-        env:
-          ROTATION_INPUT: ${{ inputs.rotation }}
-        run: |
-          if [ "$ROTATION_INPUT" = "full" ]; then
-            value=""
-          elif [ -n "$ROTATION_INPUT" ]; then
-            value="$ROTATION_INPUT"
-          else
-            value="$(( $(date -u +%s) / 86400 % 7 + 1 ))/7"
-          fi
-          echo "value=$value" >> "$GITHUB_OUTPUT"
-          echo "rotation: '${value:-none}' (applies to rotate legs only)"
+      # 18000s is a CEILING. In December 2026 one job per slice reached it on most
+      # nights, for `apps/api` and for `apps/web` (runbook, "Nightly rotation"), so
+      # three jobs share a slice. The full legs: `packages/shared` 48 to 60 minutes,
+      # `packages/inference` 19 to 30. Exhausting the budget gives a red that names
+      # the package, the part and the elapsed time. If a part does not fit, raise the
+      # number of parts; do not push the budget towards GitHub's 6h job ceiling.
 
+      # The `packages` input skips the legs it does not name.
       - name: Full mutation sweep
         id: sweep
+        if: ${{ !inputs.packages || contains(inputs.packages, matrix.package.name) }}
         env:
           MUTATION_BUDGET_SECONDS: '18000'
           # The initial run of a web slice takes 13 to over 20 minutes, and the default limit of 20
           # stopped whole nights. It counts inside the budget above.
           MUTATION_DRY_RUN_TIMEOUT_MINUTES: '40'
           MUTATION_SURVIVOR_BUDGET: '999999'
-          MUTATION_PACKAGES: ${{ inputs.packages || matrix.package.name }}
-          MUTATION_ROTATION: ${{ matrix.package.rotate && steps.rotation.outputs.value || '' }}
+          MUTATION_PACKAGES: ${{ matrix.package.name }}
+          MUTATION_CHUNK: ${{ matrix.package.part }}
+          MUTATION_ROTATION: ${{ matrix.package.rotate && needs.slice.outputs.value || '' }}
         run: node scripts/devops/mutation-gate.mjs --full
 
       # Only a leg that reached its sweep uploads: an earlier step's leftovers are not the
@@ -307,7 +331,7 @@ jobs:
   alert:
     name: Nightly Mutation Alert
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    needs: sweep
+    needs: [slice, sweep]
     if: always()
     timeout-minutes: 10
     permissions:
@@ -373,7 +397,8 @@ jobs:
       - name: Tally survivors
         id: tally
         env:
-          SWEEP_RESULT: ${{ needs.sweep.result }}
+          # A failed `slice` job skips the sweep, and `skipped` alone would read as "no night".
+          SWEEP_RESULT: ${{ needs.slice.result == 'failure' && 'failure' || needs.sweep.result }}
           FAILED_STEPS: ${{ steps.legs.outputs.failed_steps }}
         run: |
           node scripts/devops/check-mutation-tally.mjs downloaded-reports >> "$GITHUB_OUTPUT"
@@ -411,11 +436,21 @@ jobs:
             }
             process.exit(0)
           }
-          const rotated = rot.flatMap((r) => r.packages.map((p) => p.name))
-          const parts = rot.flatMap((r) => r.packages.map((p) => `${p.name}: ${p.filesChecked} of ${p.filesTotal} files`))
+          // The parts of one package add up to its slice.
+          const checked = new Map()
+          for (const p of rot.flatMap((r) => r.packages)) {
+            const sum = checked.get(p.name) ?? { files: 0, total: p.filesTotal }
+            checked.set(p.name, { ...sum, files: sum.files + p.filesChecked })
+          }
+          const rotated = [...checked.keys()]
+          const parts = [...checked].map(([name, c]) => `${name}: ${c.files} of ${c.total} files`)
           const full = files.map((f) => path.basename(f).match(/^-crm-(.+)\.report\.json$/)?.[1])
             .filter((slug) => slug && !rotated.includes(`@crm/${slug}`))
           const labels = [...new Set(rot.map((r) => r.rotation))].join(", ")
+          if (labels === "full" && !pkgs) {
+            console.log("label=full")
+            process.exit(0)
+          }
           const tail = full.length ? ` (${full.join(", ")}: full)` : ""
           console.log(`value=rotation ${labels} — ${parts.join("; ")}${tail}${pkgs ? ` (packages ${pkgs} only)` : ""}`)
           console.log(`label=${labels}`)

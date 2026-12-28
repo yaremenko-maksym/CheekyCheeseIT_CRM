@@ -19,7 +19,7 @@ name: Nightly pnpm audit
 
 on:
   schedule:
-    # Off the hour and off mutation-nightly's 02:17, to avoid the shared-pool rush.
+    # Off the hour, to avoid the shared-pool rush.
     - cron: '17 4 * * *'
   workflow_dispatch:
 

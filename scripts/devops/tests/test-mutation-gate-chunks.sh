@@ -139,8 +139,8 @@ for bad in 0/4 5/4 x 1; do
   assert_red "a malformed MUTATION_CHUNK='$bad' fails the gate" \
     --contains "MUTATION_CHUNK must be k/N" -- run_chunk "$bad" --changed
 done
-assert_red "MUTATION_CHUNK with --full fails the gate" \
-  --contains 'work with --changed only' -- run_chunk 1/4 --full
+assert_red "--full with --plan-only fails the gate" \
+  --contains 'works with --changed only' -- run_chunk 1/4 --full --plan-only
 
 # ── ci.yml wiring ─────────────────────────────────────────────────────────────
 

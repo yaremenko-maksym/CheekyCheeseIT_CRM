@@ -4,8 +4,7 @@
  * (task-mutation-gate, 2026-08-11).
  *
  * Called by the `alert` job of .github/workflows/mutation-nightly.yml after the
- * sweep legs have uploaded their StrykerJS JSON reports (three at the time this
- * was written, four since backlog 461 added `@crm/inference` — the count lives
+ * sweep legs have uploaded their StrykerJS JSON reports (the count lives
  * in `EXPECTED_REPORTS` below, not in this sentence). Writes
  * `result=` / `detail=` in GitHub-Actions output format on stdout; the workflow
  * appends that straight to $GITHUB_OUTPUT and hands it to
@@ -39,6 +38,10 @@
  * report it uploaded is not the package's (the gate self-check's fixture report
  * was counted as @crm/web survivors, PR #1769 CR-H-1). Its reports are not
  * counted.
+ *
+ * A package swept in parts (`part` in its `rotation.json`, one job per part) is
+ * verified only when every part has a readable report. The other parts' numbers
+ * are left out too: they are not the package's.
  *
  * A Survived mutant with `testsCompleted: 0` is a tool failure on the first
  * pass (backlog #122, shared rule in lib/mutation-classify.mjs). It is NOT
@@ -125,6 +128,8 @@ function packageState(stem) {
       // Every other first-pass mutant's status by identity key: a retry survivor
       // that is not a first-pass tool failure leaves this status (SO3-1).
       firstPassStatus: new Map(),
+      // Artifact folders with a readable report: one per part of a package swept in parts.
+      reportDirs: new Set(),
       retryKilled: new Set(),
       retrySurvived: new Set(),
       reports: 0,
@@ -133,6 +138,8 @@ function packageState(stem) {
   }
   return perPackage.get(stem)
 }
+// Package name → the parts of tonight's slice: `n`, and the artifact folder of each part seen.
+const partsOf = new Map()
 // First-pass zero-test mutants, and the retry's verdicts, by the gate's
 // identity key (mutation-gate.mjs `mutantKey`: file, full span, mutator,
 // replacement — Stryker's ids are per-run, so ids never match across runs).
@@ -155,6 +162,20 @@ function walk(dir) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walk(full)
+      continue
+    }
+    if (entry.name === 'rotation.json') {
+      try {
+        const { part, packages } = JSON.parse(readFileSync(full, 'utf8'))
+        if (!part) continue
+        const [k, n] = part.split('/').map(Number)
+        for (const { name } of packages) {
+          if (!partsOf.has(name)) partsOf.set(name, { n, dirs: new Map() })
+          partsOf.get(name).dirs.set(k, dir)
+        }
+      } catch {
+        /* the part stays without a folder; the other parts say it is missing */
+      }
       continue
     }
     if (entry.name.endsWith('.retry.json')) {
@@ -192,6 +213,7 @@ function walk(dir) {
       continue
     }
     state.reports++
+    state.reportDirs.add(dir)
     for (const [file, mutant] of mutants) {
       if (classifyMutant(mutant) === 'tool-failure') state.firstPass.push(mutantKey(file, mutant))
       else {
@@ -236,11 +258,12 @@ const failedSteps = (process.env.FAILED_STEPS || '')
 // not the package's: the self-check's fixture report was counted as @crm/web
 // survivors (PR #1769, CR-H-1).
 const SWEEP_STEP = 'Full mutation sweep'
+// A part's job is named `<package> k/n`.
 const failedBeforeSweep = new Set(
   failedSteps
     .map((line) => [line.slice(0, line.indexOf(': ')), line.slice(line.indexOf(': ') + 2)])
     .filter(([pkg, step]) => pkg && step !== SWEEP_STEP)
-    .map(([pkg]) => pkg),
+    .map(([pkg]) => pkg.replace(/ \d+\/\d+$/, '')),
 )
 
 const nameOf = (stem) => EXPECTED_REPORTS.get(`${stem}.report.json`) ?? stem
@@ -251,9 +274,28 @@ const nameOf = (stem) => EXPECTED_REPORTS.get(`${stem}.report.json`) ?? stem
 const unverifiedPackages = [...EXPECTED_REPORTS.entries()]
   .filter(([basename, name]) => {
     const state = perPackage.get(basename.slice(0, -'.report.json'.length))
-    return !state || state.reports + state.unreadable === 0 || failedBeforeSweep.has(name)
+    return (
+      !state ||
+      state.reports + state.unreadable === 0 ||
+      failedBeforeSweep.has(name) ||
+      missingParts(name, state).length > 0
+    )
   })
   .map(([, name]) => name)
+/** The parts of a package without a readable report, as `k/n`. */
+function missingParts(name, state) {
+  const { n, dirs } = partsOf.get(name) ?? { n: 0 }
+  return Array.from({ length: n }, (_, i) => i + 1)
+    .filter((k) => !state?.reportDirs.has(dirs.get(k)))
+    .map((k) => `${k}/${n}`)
+}
+const unverifiedList = unverifiedPackages
+  .map((name) => {
+    const state = [...perPackage].find(([stem]) => nameOf(stem) === name)?.[1]
+    const missing = missingParts(name, state)
+    return missing.length > 0 ? `${name} (no readable report for part ${missing.join(', ')})` : name
+  })
+  .join(', ')
 
 const counts = { ...ZERO_COUNTS }
 let reportFiles = 0
@@ -299,7 +341,7 @@ let detail
 // directly.
 let reason
 
-const unverifiedNote = unverifiedPackages.length > 0 ? ` for ${unverifiedPackages.join(', ')}` : ''
+const unverifiedNote = unverifiedList && ` for ${unverifiedList}`
 
 if (sweep === 'skipped') {
   result = 'cancelled'
@@ -371,7 +413,7 @@ console.log(`reason=${reason}`)
 // GITHUB_OUTPUT key and an explicitly empty one are NOT the same to a
 // workflow `env:` expression) when every expected package reported, which is
 // the common case and must not print a stray "()" in the alert body.
-console.log(`missing_packages=${unverifiedPackages.join(', ')}`)
+console.log(`missing_packages=${unverifiedList}`)
 // Numbers for the night summary, so no step parses `detail` prose (PR #1769, SO-1).
 console.log(`survivors=${counts.Survived}`)
 console.log(`not_verified=${counts.NotVerified}`)

@@ -61,9 +61,10 @@ jobs:
       # branch-off, including paths that no longer exist on the merge ref
       # (deleted/renamed on main) — prettier errors on missing files and the
       # check went red without any real hook bypass (PR #167, 2026-06-11).
+      # quotepath: by default git quotes a name that is not ASCII, and the file was not checked.
       - name: List PR-changed files
         run: |
-          git diff --name-only --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA" \
+          git -c core.quotepath=off diff --name-only --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA" \
             | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|md|yml|yaml)$' \
             | while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done \
             > /tmp/pr-files.txt || true

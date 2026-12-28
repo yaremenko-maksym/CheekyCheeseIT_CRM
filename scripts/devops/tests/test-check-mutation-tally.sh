@@ -381,4 +381,48 @@ assert_green "a non-object file entry beside a real one is skipped, not a crash"
   --not-contains "TypeError" \
   -- node "$GUARD" "$NON_OBJECT_BESIDE_REAL"
 
+# ── A package swept in parts: one job per part, and a number only from all of them ──
+
+# $1 = case name. Every package has a report; @crm/web comes in 3 parts with one survivor each.
+web_in_parts() {
+  local root src k
+  src="$(new_reports "$1" Killed)"
+  root="$src"
+  rm -rf "$root/mutation-report-web"
+  for k in 1 2 3; do
+    mkdir -p "$root/mutation-report-web-$k"
+    printf '{"rotation":"4/7","part":"%s/3","packages":[{"name":"@crm/web","filesChecked":1,"filesTotal":9}]}' "$k" \
+      >"$root/mutation-report-web-$k/rotation.json"
+    printf '{"files":{"src/w%s.ts":{"mutants":[{"id":"1","mutatorName":"BooleanLiteral","status":"Survived","testsCompleted":1,"replacement":"false","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":5}}}]}}}' "$k" \
+      >"$root/mutation-report-web-$k/-crm-web.report.json"
+  done
+  printf '%s' "$root"
+}
+PARTS="$(web_in_parts parts-all)"
+assert_red_signal "all three parts reported: the package's survivors are the sum of its parts" \
+  --contains "reason=survivors" --contains "survivors=3" --contains "missing_packages=" \
+  --not-contains "missing_packages=@" -- node "$GUARD" "$PARTS"
+
+PARTS_CUT="$(web_in_parts parts-cut)"
+rm "$PARTS_CUT/mutation-report-web-2/-crm-web.report.json"
+assert_red_signal "a part that was cut: no number for the package, the other parts' survivors are not counted" \
+  --contains "reason=incomplete" --contains "@crm/web (no readable report for part 2/3)" \
+  --contains "survivors=0" --not-contains "survivors=2" \
+  -- env SWEEP_RESULT=failure FAILED_STEPS='@crm/web 2/3: Full mutation sweep' node "$GUARD" "$PARTS_CUT"
+
+PARTS_GONE="$(web_in_parts parts-gone)"
+rm -r "$PARTS_GONE/mutation-report-web-3"
+assert_red_signal "a part whose job left nothing at all is missing too, also when the jobs are green" \
+  --contains "reason=incomplete" --contains "part 3/3" --contains "survivors=0" -- node "$GUARD" "$PARTS_GONE"
+
+PARTS_BROKEN="$(web_in_parts parts-broken)"
+printf '{' >"$PARTS_BROKEN/mutation-report-web-1/-crm-web.report.json"
+assert_red_signal "an unreadable part: no number for the package" \
+  --contains "reason=incomplete" --contains "part 1/3" --contains "survivors=0" -- node "$GUARD" "$PARTS_BROKEN"
+
+assert_red_signal "a part that died before its sweep step: the package is not verified, the step is named" \
+  --contains "reason=incomplete" --contains "missing_packages=@crm/web" \
+  --contains "@crm/web 2/3: Set up job" --contains "survivors=0" \
+  -- env SWEEP_RESULT=failure FAILED_STEPS='@crm/web 2/3: Set up job' node "$GUARD" "$PARTS"
+
 guard_test_summary "test-check-mutation-tally.sh"

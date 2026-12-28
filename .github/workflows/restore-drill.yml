@@ -14,7 +14,7 @@
 # on it, and both turn this run red. Nothing here is ever "skipped green".
 #
 # Time (A1 (F4)): 05:13 UTC on the 2nd. Clear of the 03:00 nightly backup, the
-# Sunday 03:00 deploy, the 02:17 / 02:41 / 04:17 nightlies, the hourly :00
+# Sunday 03:00 deploy, the 02:41 / 04:17 / 18:17 nightlies, the hourly :00
 # digest, the :07/:37 watch, :23 freshness and :11 Cloudflare checks.
 name: Restore drill (monthly)
 

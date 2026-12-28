@@ -785,15 +785,34 @@ clean sweep, and so does a selected package whose slice is empty (e.g.
 summary.
 
 - **Schedule.** `mutation-nightly.yml` rotates the `@crm/api` and `@crm/web`
-  legs (`rotate: true`): `k = (days since the Unix epoch, UTC) % 7 + 1`, `N = 7`,
-  so seven consecutive nights cover every file present for the whole week,
-  whatever else is added or removed meanwhile. `@crm/shared` and
+  legs (`rotate: true`): `k = (days since the Unix epoch) % 7 + 1`, `N = 7`, with
+  a day that starts at noon UTC, so seven consecutive nights cover every file
+  present for the whole week, whatever else is added or removed meanwhile. The
+  job `Rotation slice` computes `k` once for all legs. `@crm/shared` and
   `@crm/inference` fit into one night (about an hour and half an hour) and stay full.
 - **Manual run.** The `workflow_dispatch` input `rotation`: empty = tonight's
   computed slice, `full` = no rotation, `k/7` = that slice, e.g.
-  `gh workflow run mutation-nightly.yml --ref main -f rotation=3/7`.
+  `gh workflow run mutation-nightly.yml --ref main -f rotation=3/7`. With the input
+  `packages`, the legs of the other packages end without a sweep.
+- **Parts.** Three jobs share the slice of each rotating package
+  (`MUTATION_CHUNK=k/3`, matrix field `part`, artifact `mutation-report-web-2`):
+  the longest file first, each into the part with the fewest lines so far.
+  One job was too short: on `main`, with one job per slice and a limit of 300
+  minutes, five nights from 23 to 28 December 2026 got past the first test run,
+  and `@crm/api` was cut in three of them (runs 51550195259, 51923481763, 52270285101) and `@crm/web` in three (runs 51550195259, 52084443626,
+  52270285101). The worst was web slice 4/7 in run 52084443626: 5,169 of 5,841
+  mutants, and none of its 494 static ones. By lines, the largest part held 36 to
+  43% of the cost of four measured slices and 49% of a fifth; two parts of slice
+  4/7 would come close to the limit again.
+  A package has a number only when every part has a readable report. If one is
+  missing, the alert says `@crm/web (no readable report for part 2/3)` and leaves
+  the survivors of the other parts out.
+- **Time.** The cron is 18:17 UTC. GitHub starts scheduled runs hours late: with
+  the old 02:17 they started between 07:58 and 09:53 UTC. Up to ten jobs run at
+  the same time (eight sweep legs, the perf guard, and the slice job for a few
+  seconds), and an open-source account has 20.
 - **Evidence.** Each rotating leg writes `reports/mutation/rotation.json`
-  (`{"rotation":"k/N","packages":[{"name","filesChecked","filesTotal"}]}`)
+  (`{"rotation":"k/N","part":"k/3","packages":[{"name","filesChecked","filesTotal"}]}`)
   before Stryker starts, so it is in the `mutation-report-*` artifact even if
   the sweep dies. The alert job turns those files into one
   `Coverage tonight: rotation 3/7 — @crm/api: X of Y files; ...` line in the

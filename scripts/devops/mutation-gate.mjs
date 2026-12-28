@@ -309,11 +309,12 @@
  *                              --changed; a malformed value fails the gate; a
  *                              selected package whose slice is empty fails it
  *                              too (exit 2), never a quiet skip.
- *   MUTATION_CHUNK             `k/N`, --changed only: mutate only chunk k of the
- *                              changed files (see chunkFiles). Every chunk is its
+ *   MUTATION_CHUNK             `k/N`: mutate only chunk k of the changed files
+ *                              (see chunkFiles), or with --full only part k of the
+ *                              rotation slice (see sliceParts). Every chunk is its
  *                              own run with its own dry run and its own budget. A
- *                              malformed value, or --full, fails the gate; an
- *                              empty chunk says so and passes.
+ *                              malformed value fails the gate; an empty chunk says
+ *                              so and passes with --changed, and fails with --full.
  *   MUTATION_NO_COVERAGE_IS_RED  1 → NoCoverage mutants fail the build too
  *   MUTATION_SURVIVOR_BUDGET   allowed survivors before going red (default 0;
  *                              the nightly workflow sets this deliberately)
@@ -992,13 +993,30 @@ function rotationSlice(files, k, n, prefix = '') {
 }
 
 /**
+ * Cuts a slice (`{ rel, lines }`) into n parts of about equal length for n jobs of one night:
+ * longest file first, each into the shortest part so far. Every file is in exactly one part.
+ * On five measured sweeps the slowest of three parts took 36 to 49% of the time (runbook,
+ * "Nightly rotation"); by file count or path hash it took up to 51%.
+ */
+function sliceParts(files, n) {
+  const parts = Array.from({ length: n }, () => ({ lines: 0, files: [] }))
+  for (const f of [...files].sort((a, b) => b.lines - a.lines || (a.rel < b.rel ? -1 : 1))) {
+    const part = parts.reduce((min, p) => (p.lines < min.lines ? p : min))
+    part.files.push(f.rel)
+    part.lines += f.lines
+  }
+  return parts.map((p) => p.files.sort())
+}
+
+/**
  * Whole-package plan for the nightly run. With `rotation` ({k, n}, from
  * MUTATION_ROTATION) each package mutates only its k-th slice of n of the
- * tracked, eligible files, so a 7-night cycle sweeps every file once. An empty
+ * tracked, eligible files, so a 7-night cycle sweeps every file once. With
+ * `chunk` ({k, n}, from MUTATION_CHUNK) only part k of that slice. An empty
  * slice stays in the plan (`files: 0`); main() fails on it after the
  * MUTATION_PACKAGES filter.
  */
-function planFull(rotation = null) {
+function planFull(rotation = null, chunk = null) {
   if (!rotation) {
     return {
       plan: PACKAGES.map((pkg) => ({
@@ -1026,7 +1044,15 @@ function planFull(rotation = null) {
         `enumerated 0 files for ${pkg.name} — git ls-files saw nothing; refusing to report a clean sweep`,
       )
     }
-    const slice = rotationSlice(eligible, rotation.k, rotation.n, pkg.dir + '/')
+    let slice = rotationSlice(eligible, rotation.k, rotation.n, pkg.dir + '/')
+    if (chunk) {
+      const lines = (rel) =>
+        readFileSync(path.join(REPO_ROOT, pkg.dir, rel), 'utf8').split('\n').length
+      slice = sliceParts(
+        slice.map((rel) => ({ rel, lines: lines(rel) })),
+        chunk.n,
+      )[chunk.k - 1]
+    }
     plan.push({ pkg, patterns: slice, files: slice.length, filesTotal: eligible.length, lines: -1 })
   }
   return { plan, skipped }
@@ -1905,9 +1931,9 @@ async function main() {
   const chunkRaw = (process.env.MUTATION_CHUNK || '').trim()
   const chunk = chunkRaw ? parseKofN('MUTATION_CHUNK', chunkRaw) : null
   const planOnly = args.includes('--plan-only')
-  if (mode === 'full' && (chunk || planOnly)) {
-    fail('MUTATION_CHUNK and --plan-only work with --changed only')
-  }
+  if (mode === 'full' && planOnly) fail('--plan-only works with --changed only')
+  // A part of the whole package: slice 1 of 1.
+  if (mode === 'full' && chunk && !rotation) rotation = { k: 1, n: 1 }
 
   const budgetSeconds = Number(process.env.MUTATION_BUDGET_SECONDS || defaultBudgetSeconds(mode))
   if (!Number.isFinite(budgetSeconds) || budgetSeconds <= 0) {
@@ -1949,14 +1975,14 @@ async function main() {
     console.log(`mutation-gate: diff base ${baseInfo.sha.slice(0, 12)} (${baseInfo.how})`)
     planned = planChanged(baseInfo.sha)
   } else {
-    planned = planFull(rotation)
+    planned = planFull(rotation, chunk)
   }
 
   let { plan } = planned
   const { skipped } = planned
   if (only.length > 0) plan = plan.filter((p) => only.includes(p.pkg.name))
 
-  if (chunk) {
+  if (chunk && mode === 'changed') {
     plan = plan.flatMap(({ pkg, byFile }) => {
       const chunks = chunkFiles(byFile, chunk.n)
       const mine = chunks[chunk.k - 1]
@@ -1970,10 +1996,11 @@ async function main() {
 
   if (rotation) {
     // Written before Stryker starts, so the "checked X of Y" note survives a dead sweep.
-    const label = `${rotation.k}/${rotation.n}`
+    const label = rotation.n === 1 ? 'full' : `${rotation.k}/${rotation.n}`
+    const partOf = chunk ? `, part ${chunkRaw}` : ''
     const lines = plan.map(
       (p) =>
-        `mutation-gate: rotation ${label} — ${p.pkg.name}: ${p.files} of ${p.filesTotal} file(s)`,
+        `mutation-gate: rotation ${label}${partOf} — ${p.pkg.name}: ${p.files} of ${p.filesTotal} file(s)`,
     )
     for (const l of lines) console.log(l)
     summary(['### Mutation rotation', '', ...lines.map((l) => `- ${l}`), ''])
@@ -1982,16 +2009,19 @@ async function main() {
     if (empty.length > 0) {
       const names = empty.map((p) => `${p.pkg.name} (0 of ${p.filesTotal})`).join(', ')
       summary([
-        `**Empty rotation slice ${label}:** ${names} — nothing to mutate, gate refused.`,
+        `**Empty rotation slice ${label}${partOf}:** ${names} — nothing to mutate, gate refused.`,
         '',
       ])
-      fail(`rotation ${label} selects 0 files in ${names}; refusing to report a clean sweep`)
+      fail(
+        `rotation ${label}${partOf} selects 0 files in ${names}; refusing to report a clean sweep`,
+      )
     }
     writeFileSync(
       path.join(REPORT_DIR, 'rotation.json'),
       JSON.stringify(
         {
           rotation: label,
+          ...(chunk && { part: chunkRaw }),
           packages: plan.map((p) => ({
             name: p.pkg.name,
             filesChecked: p.files,
@@ -2073,7 +2103,7 @@ async function main() {
       mode === 'changed'
         ? `${chunk ? `chunk ${chunkRaw}: ` : ''}${files} file(s), ${lines} changed line(s)`
         : rotation
-          ? `rotation ${rotation.k}/${rotation.n}: ${files} of ${filesTotal} files`
+          ? `rotation ${rotation.k}/${rotation.n}${chunk ? `, part ${chunkRaw}` : ''}: ${files} of ${filesTotal} files`
           : 'whole package'
     console.log(`\n=== mutation-gate: ${pkg.name} — ${scope} ===`)
     if (mode === 'changed') for (const p of patterns) console.log(`    mutate ${p}`)
@@ -2557,6 +2587,7 @@ export {
   fnv1a32,
   planFull,
   rotationSlice,
+  sliceParts,
   chunkFiles,
   groupSuppressions,
   looksIntegrationOnly,

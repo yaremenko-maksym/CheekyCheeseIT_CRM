@@ -18,7 +18,7 @@
 # wrong database) is red, never green.
 #
 # Time (A1 (H2)): 04:47 UTC daily. Clear of the 03:00 nightly backup, the Sunday
-# 03:00 deploy, the 02:17 / 02:41 / 04:17 nightlies, the 05:13 monthly drill,
+# 03:00 deploy, the 02:41 / 04:17 / 18:17 nightlies, the 05:13 monthly drill,
 # 05:43 canary, the hourly :00 digest, the :07/:37 watch, :23 freshness and :11
 # Cloudflare checks.
 name: Finance invariants (nightly)
