@@ -46,7 +46,7 @@ export class EmployeeContractsService {
     private readonly db: DatabaseService,
     private readonly contractTemplatesService: ContractTemplatesService,
     // task-notification-types-producers (position 6). Produces the "awaiting decision:
-    // a document to sign" notification.
+    // an employee contract to sign" notification.
     private readonly notifications: NotificationsService,
   ) {}
 

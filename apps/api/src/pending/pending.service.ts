@@ -399,7 +399,7 @@ export class PendingService {
         waitingFor: waitingForNames,
         // No "withdraw a project draft" endpoint exists in main today —
         // task file §What to do item 2: "for a project — if main has no
-        // withdrawal, only 'Open'". `senior-share/cancel` (#648) exists for
+        // cancel, only 'Open'". `senior-share/cancel` (#648) exists for
         // both `*_SENIOR_SHARE` subject types.
         actionsForApprovalKinds:
           representative.subjectType === PROJECT_APPROVAL_SUBJECT_TYPE

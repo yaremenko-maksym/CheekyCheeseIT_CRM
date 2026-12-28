@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE, SITE_ORIGIN } from './prerender-constants.mjs'
 import { localizedUrl, computeAlternateHrefs } from './prerender-sitemap.mjs'
 
 // ---------------------------------------------------------------------------
-// 2. JSON-LD structural validation (task §2 "валидируй структуру против
+// 2. JSON-LD structural validation (task §2 "validate the structure against
 //    schema.org") — a belt-and-suspenders runtime check on top of the unit
 //    tests in app/__tests__/seo.spec.ts: parse the *actual* captured HTML's
 //    <script type="application/ld+json"> and assert the required fields are
@@ -100,7 +100,7 @@ function assertJsonLd(html, route) {
   }
 
   if (route.requireJsonLd === 'job-posting-breadcrumb') {
-    // 3, not 2 — task-vacancy-i18n-jobposting C6 / round-4 "дорезка" added a
+    // 3, not 2 — task-vacancy-i18n-jobposting C6 / round-4 follow-up added a
     // THIRD entry (FAQPage) to VacancyDetailContent's `useDocumentHead`
     // `jsonLd` array (see components/marketing/pages/vacancy-detail-page-
     // content.tsx). This assertion originally shipped BEFORE that change and
@@ -311,7 +311,7 @@ function assertNoHomeJsonLdLeak(html, route) {
 //     (nginx/conf.d/landing.conf, `@locale_fallback`'s `try_files ... =404`
 //     + `error_page 404 /404.html`) — these two functions are the two
 //     independent, build-time-checkable HALVES of that contract (AC4:
-//     "проверять обе половины по отдельности"), re-derived from the
+//     "check both halves separately"), re-derived from the
 //     ACTUALLY WRITTEN dist/ output (not from `buildRoutes()`'s in-memory
 //     route list) so a future change that lets generation drift from the
 //     written artifacts still gets caught.
@@ -367,13 +367,13 @@ function assertNotFoundDoesNotImpersonateHome(notFoundHtml, homeHtml) {
 /**
  * AC3/AC4 half — every URL sitemap.xml advertises must (a) have a REAL
  * backing file under `dist/` (a `<loc>` with no file behind it is exactly
- * the "мёртвый адрес в карте" AC4 tests for — a crawler following it would
- * 404, same as the "запрещено тегом noindex" mechanism this task fixes,
+ * the "dead address in the sitemap" AC4 tests for — a crawler following it would
+ * 404, same as the "Excluded by 'noindex' tag" mechanism this task fixes,
  * just discovered via the sitemap instead of a stray external link), and
  * (b) that file's ALREADY-CAPTURED (fully hydrated, see this script's
  * module doc) content is indexable (`assertRobotsMeta`, `expectNoindex:
- * false`) and self-canonical. Runs over the WHOLE sitemap (AC3: "по всей
- * карте, а не по образцу") because it iterates every `<loc>` the just-
+ * false`) and self-canonical. Runs over the WHOLE sitemap (AC3: "over the
+ * whole sitemap, not over a sample") because it iterates every `<loc>` the just-
  * written sitemap.xml string actually contains, not a hardcoded sample.
  *
  * Deliberately independent of `buildRoutes()`/`captureRoute()`'s OWN
@@ -471,7 +471,7 @@ function assertEveryIndexableRouteInSitemap(routes, sitemapXml) {
 
 // ---------------------------------------------------------------------------
 // 4. task-sitemap-hreflang-clusters.md (backlog #39, Search Console
-//    "обнаружена — не проиндексирована", 2026-08-08) — every address
+//    "Discovered - currently not indexed", 2026-08-08) — every address
 //    sitemap.xml advertises must belong to a REAL, reciprocal hreflang
 //    cluster: it must declare itself, every locale it points at as an
 //    alternate must itself be a <loc> IN this sitemap whose OWN cluster
@@ -481,8 +481,8 @@ function assertEveryIndexableRouteInSitemap(routes, sitemapXml) {
 //    DIFFERENT thing — that every ADVERTISED address is reachable/indexable
 //    — never that the hreflang graph it advertises is internally
 //    consistent; a dangling or one-directional hreflang link passes INDEX-4
-//    outright (see this task's own instructions: "по устройству не
-//    поймает"). This is the gate that closes that gap.
+//    outright (see this task's own instructions: "by its design it will not
+//    catch this"). This is the gate that closes that gap.
 // ---------------------------------------------------------------------------
 
 /**
@@ -527,7 +527,7 @@ function parseSitemapClusters(sitemapXml) {
  *   3. Be RECIPROCAL — every alternate href it declares must itself be a
  *      `<loc>` present in this same sitemap, and THAT `<loc>`'s own cluster
  *      must declare an alternate pointing straight back at this block's
- *      `<loc>` (A ссылается на B ⇒ B ссылается на A, plan §1). Trivially
+ *      `<loc>` (A links to B ⇒ B links to A, plan §1). Trivially
  *      true for a singleton (its one alternate IS itself).
  *
  * @param {string} sitemapXml

@@ -113,8 +113,8 @@ export class ContractTemplatesController {
    *      none either), so the preview matches what a signed contract will contain.
    *   3. Rendered in UNSIGNED/preview mode — empty `contractNumber` (shows '—'),
    *      empty `signedTypedName` (signature block shows "participant signature required",
-   *      or "Awaiting signature" in a bilingual body), `signedAt = now` (metadata only),
-   *      and empty `verifyUrl` (no QR / no verify footer). Same letterhead /
+   *      or "Awaiting signature" in a bilingual body), `signedAt = now` (deterministic
+   *      metadata only), and empty `verifyUrl` (no QR / no verify footer). Same letterhead /
    *      legal / layout as a real contract so the preview is faithful. The letterhead
    *      prints the stored company details.
    *

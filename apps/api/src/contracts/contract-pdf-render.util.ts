@@ -124,7 +124,7 @@ export function parseInlineBold(line: string): Run[] {
  * If a single row is taller than the full page, splits line-by-line across
  * pages.
  *
- * Header row (first row, typically "| Ukrainian | English |"): bold.
+ * Header row (first row, typically the Ukrainian and English column titles): bold.
  * Separator rows (all cells matching /^:?-{3,}:?$/): skipped entirely.
  * Non-2-column rows: graceful fallback — rendered as single-column text.
  *

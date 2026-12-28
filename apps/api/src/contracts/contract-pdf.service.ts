@@ -422,7 +422,7 @@ export class ContractPdfService {
 
     if (bilingual) {
       // ── Style A: clean electronic signature; brand mark on the company side ──
-      // role label · name on a signature rule · "✓ Signed electronically" + date.
+      // role label · name on a signature rule · the ✓ signed-electronically mark + date.
       const colWidth = contentWidth / 2 - 30
       const blockTopY = cursor.y
 

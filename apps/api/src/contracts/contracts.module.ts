@@ -23,7 +23,7 @@ import { ContractPdfService } from './contract-pdf.service'
  */
 @Module({
   // task-notification-types-producers (position 6): EmployeeContractsService produces
-  // the "awaiting decision: a document to sign" notification.
+  // the "awaiting decision: an employee contract to sign" notification.
   // UsersModule exports AuditLogService, which CompanyDetailsService writes its audit row through.
   imports: [DatabaseModule, PdfModule, NotificationsModule, UsersModule],
   controllers: [
