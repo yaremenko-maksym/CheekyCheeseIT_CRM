@@ -3,10 +3,6 @@
 # 2 with the decision JSON on stdout = block; anything else is a crash, which the hook allows.
 import functools, json, os, re, shlex, sys
 
-# The refusal text is not ASCII. Without this line a locale that is not UTF-8 (the default on
-# Windows) crashes the print, and the hook allows the wait.
-sys.stdout.reconfigure(encoding="utf-8")
-
 try:
     payload = json.loads(os.environ.get("HOOK_INPUT", ""))
     cmd = payload.get("tool_input", {}).get("command", "")
@@ -718,5 +714,7 @@ How to wait correctly:
 
 Rule: .claude/rules/common/light-track.md (Zombie prevention)""" % "\n".join(lines)
 
-print(json.dumps({"decision": "block", "reason": msg}, ensure_ascii=False))
+# Plain ASCII JSON: the text holds words of the command, and a character that stdout cannot
+# encode would crash the print, so the hook would allow the wait.
+print(json.dumps({"decision": "block", "reason": msg}))
 sys.exit(2)

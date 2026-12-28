@@ -410,6 +410,15 @@ assert_red "the analyzer prints its refusal when stdout starts as latin-1" \
   --contains '"decision": "block"' --contains 'exit 2' --not-contains 'UnicodeEncodeError' \
   -- latin1_analyzer 'until [ -f /tmp/x ]; do sleep 1; done'
 
+# The refusal quotes the loop, so it holds what no encoding can print.
+raw_payload() { printf "{\"tool_input\":{\"command\":\"until grep $1 a; do sleep 5; done\"}}" | bash "$HOOK"; }
+assert_red "a byte that is not UTF-8 inside the loop still refuses" \
+  --contains '"decision": "block"' --not-contains 'analyzer crashed' \
+  -- raw_payload '\377'
+assert_red "a lone surrogate inside the loop still refuses" \
+  --contains '"decision": "block"' --not-contains 'analyzer crashed' \
+  -- raw_payload '\\ud83d'
+
 assert_green "syntax error in the wrapper -> exit 0 + logged, NOT a refusal" \
   --contains 'wrapper failed' --not-contains '"decision": "block"' \
   -- run_hook_file "$WS/syntax.sh" 'until [ -f /tmp/x ]; do sleep 1; done'
