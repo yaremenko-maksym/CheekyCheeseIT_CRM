@@ -20,6 +20,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import type { ProjectsService } from './projects.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectMembers } from '../database/schema'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
@@ -181,8 +182,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
       },
     }))
 
-    const db = { db: { query: { teamMembers: { findMany } }, insert } } as never
-    return { db, findManyArgs, seatedUserIds }
+    const tx = { query: { teamMembers: { findMany } }, insert } as never
+    const db = { db: tx } as never
+    return { db, tx, findManyArgs, seatedUserIds }
   }
 
   const interview = {
@@ -214,12 +216,12 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
   }
 
   it('seats the active teammate and skips the archived one', async () => {
-    const { db, seatedUserIds } = makeInterviewDb([
+    const { db, tx, seatedUserIds } = makeInterviewDb([
       teammate(ACTIVE_HR, null),
       teammate(ARCHIVED_HR, new Date('2026-01-31T00:00:00.000Z')),
     ])
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     expect(seatedUserIds).toEqual([ACTIVE_HR])
   })
@@ -231,9 +233,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
     // filters on `role` and inserts `id`. So the WHOLE projection is pinned,
     // not just the column this task added: each of the three is a silent
     // failure of a different kind if it goes missing.
-    const { db, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
+    const { db, tx, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     const teammateQuery = findManyArgs[1] as
       { with?: { user?: { columns?: Record<string, boolean> } } } | undefined
@@ -247,9 +249,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
   it('asks the DB only for OPEN memberships (`left_at is null`)', async () => {
     // The other half of the fix, and the one an outcome assertion cannot see:
     // a closed membership is filtered in SQL, so it never reaches the loop.
-    const { db, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
+    const { db, tx, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     const teammateQuery = findManyArgs[1] as { where?: unknown } | undefined
     expect(compileWhere(teammateQuery?.where).sql).toContain('"left_at" is null')

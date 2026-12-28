@@ -216,6 +216,9 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - DnD via dnd-kit with `closestCenter` (mandatory for a cross-column drag).
 - `position` — an integer, renormalized on each move.
 - Stages: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`.
+  The first move to HIRED must carry the project with a rate above 0, for every role that may move the card
+  (`INTERVIEW_HIRE_PROJECT_REQUIRED`; owner 2026-12-27). No project is created for an archived SENIOR,
+  whoever creates it.
   `SUBMITTED` is the first column (same order as the Postgres `interview_stage` enum): an HR submit from
   the vacancy queue lands there as the senior's interview card (#1431).
 - SENIOR has **no** access to the vacancy queue; the senior sees HR queue results only as Interviews cards.

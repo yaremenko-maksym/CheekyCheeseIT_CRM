@@ -219,9 +219,7 @@ function listedProject(id: string, managerId: string | null) {
   }
 }
 
-function buildProjects(
-  opts: { list?: unknown[]; lockedDrop?: Record<string, unknown>; manager?: boolean } = {},
-) {
+function buildProjects(opts: { list?: unknown[]; lockedDrop?: Record<string, unknown> } = {}) {
   let capturedValues: Record<string, unknown> | undefined
   const lockedReads: unknown[] = []
   let capturedMirror: Record<string, unknown> | undefined
@@ -245,15 +243,13 @@ function buildProjects(
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn(
           (txHandle = {
-            // Round 5 (item 8): the drop row `lockActiveDrop` reads FOR UPDATE inside the create.
+            // The user rows a create locks and re-checks: the senior, live, then the drop.
             select: (fields: unknown) => ({
               from: () => ({
                 where: () => ({
                   for: async (mode: unknown) => {
                     lockedReads.push([fields, mode])
-                    // Round 7 (SO-R6-E2): a MANAGER's create locks the senior row first, live.
-                    if (opts.manager && lockedReads.length === 1)
-                      return [{ role: 'SENIOR', archivedAt: null }]
+                    if (lockedReads.length === 1) return [{ role: 'SENIOR', archivedAt: null }]
                     return opts.lockedDrop ? [opts.lockedDrop] : []
                   },
                 }),
@@ -407,7 +403,7 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
   it('a MANAGER: the staffing check runs on the senior, managerId = me, no team lookup', async () => {
     vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
     vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(OTHER_MGR)
-    const h = buildProjects({ manager: true })
+    const h = buildProjects()
     const { service, values } = h
     await service.create(DTO, session('MANAGER', MGR))
     // Round 6 (SO-R5-E2): once before the transaction, once on it under the senior's row lock.
@@ -529,7 +525,7 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
 
   it('owner OQ-3: a MANAGER sets the senior and drop share at create, as the ADMIN does', async () => {
     vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
-    const { service, values, mirror } = buildProjects({ manager: true })
+    const { service, values, mirror } = buildProjects()
     await service.create(
       { ...DTO, seniorSharePercentOverride: 35, dropSharePercentOverride: 7 },
       session('MANAGER', MGR),
@@ -579,6 +575,7 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
         h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1')),
       ).rejects.toMatchObject({ status: 400, response: { code } })
       expect(h.lockedReads).toEqual([
+        [{ role: expect.anything(), archivedAt: expect.anything() }, 'no key update'],
         [{ role: expect.anything(), archivedAt: expect.anything() }, 'update'],
       ])
       expect(h.values()).toBeUndefined()
@@ -591,7 +588,7 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
     usersInOrder(h)
     await h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1'))
-    expect(h.lockedReads).toHaveLength(1)
+    expect(h.lockedReads).toHaveLength(2)
     expect(h.values()).toMatchObject({ dropId: DROP_ID })
     expect(h.approvals.proposeInTx).toHaveBeenCalledWith(
       expect.anything(),
@@ -630,7 +627,7 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     'a MANAGER whose %s stops being exclusively his under the lock → 403, no project, no approval',
     async (_l, dropId, lostId, locks) => {
       vi.mocked(resolveTeamManagerId).mockReset()
-      const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null }, manager: true })
+      const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
       vi.mocked(isExclusivelyMine)
         .mockReset()
         .mockImplementation(async (handle, _mgr, id) => handle.db !== h.tx() || id !== lostId)

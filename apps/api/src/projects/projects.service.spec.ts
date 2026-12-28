@@ -848,7 +848,7 @@ function buildHrScopingHarness({
                         if (!fields) return [{ ...projectRow }]
                         const row: Record<string, unknown> = {
                           ...projectRow,
-                          role: lastUserLookupId === 'junior-1' ? 'JUNIOR' : 'DROP',
+                          role: (await usersQueryFindFirst({ where: undefined })).role,
                           archivedAt: null,
                         }
                         return [Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]))]

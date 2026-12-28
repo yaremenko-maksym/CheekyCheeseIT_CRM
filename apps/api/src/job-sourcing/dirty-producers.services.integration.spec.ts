@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
@@ -285,12 +286,14 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
     const owned = async () =>
       (await q(`SELECT id FROM projects WHERE senior_id = $1`, [s])).rows.map((r) => String(r.id))
     await rolledBack(() =>
-      dbSvc.db.transaction((tx) => projects.createFromInterview(interview, admin, tx)),
+      dbSvc.db.transaction((tx) =>
+        projects.createFromInterview(interview, admin, tx, HIRED_PROJECT),
+      ),
     )
     expect(await owned()).toEqual([])
 
     const created = await dbSvc.db.transaction((tx) =>
-      projects.createFromInterview(interview, admin, tx),
+      projects.createFromInterview(interview, admin, tx, HIRED_PROJECT),
     )
     projectIds.push(created!.id)
     expect(await owned()).toEqual([created!.id])
