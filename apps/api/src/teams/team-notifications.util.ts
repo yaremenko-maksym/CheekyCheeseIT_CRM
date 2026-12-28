@@ -9,7 +9,7 @@ import { teamMemberNameFor, type TeamWithMembers } from './team-mapping.util'
  *
  * The disclosure rule here is about identity, not money, and it is already
  * fixed in `mapTeam` (team-mapping.util): a SENIOR sees no juniors at all (nor
- * does a DROP), and a JUNIOR sees only himself among the juniors. The
+ * does a DROP), and a JUNIOR sees no junior but themselves. The
  * notification must obey the same perimeter; otherwise the bell would tell what
  * the screen hides, and that would be a bypass of the masking, not a case of it.
  *

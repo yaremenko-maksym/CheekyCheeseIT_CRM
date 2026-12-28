@@ -586,9 +586,9 @@ export class FinanceSummaryController {
     return this.svc.getSummary(user)
   }
 
-  // task-drop-share-override-and-receiver (D3). ADMIN declares USDT project income
-  // on a USDT-payment project. POST /api/finance/usdt-income — ADMIN ONLY (Q4).
-  // The @Roles('ADMIN') gate runs BEFORE the handler
+  // task-drop-share-override-and-receiver (D3). ADMIN or MANAGER declares USDT project
+  // income on a USDT-payment project. POST /api/finance/usdt-income (Q4: ADMIN; PR 7b: MANAGER).
+  // The @Roles('ADMIN', 'MANAGER') gate runs BEFORE the handler
   // (RolesGuard via class-level @UseGuards) — 403 for SENIOR/DROP/HR/JUNIOR
   // at the guard layer — in ADDITION to the service-side role check.
   // Body validated via createUsdtIncomeSchema (receiverId = an ADMIN uuid). The

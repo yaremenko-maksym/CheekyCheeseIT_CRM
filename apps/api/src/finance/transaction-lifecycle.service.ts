@@ -216,13 +216,13 @@ export class TransactionLifecycleService {
   }
 
   /**
-   * task-notification-types-producers (position 6). The ONLY point that every user
-   * path of creating a transaction calls, and the salary cron too: exactly the seam
-   * that already existed for the audit. Spec §10 warns directly: "Notification
-   * producers are quietly large… Five modules, and in each one must not break the
-   * existing". Adding the call at every creation site would mean taking exactly that
-   * risk: "update everywhere" loses one place. So there is one call here, and the
-   * creation sites only got a new name to call.
+   * task-notification-types-producers (position 6). The one point that the user paths of
+   * creating a transaction call, and the salary cron too: exactly the seam that already existed
+   * for the audit. `declareUsdtProjectIncome` does NOT call it. Spec §10 warns directly:
+   * "Notification producers are quietly large… Five modules, and in each one must not break the
+   * existing". Adding the call at every creation site would mean taking exactly that risk:
+   * "update everywhere" loses one place. So there is one call here, and the creation sites only
+   * got a new name to call.
    *
    * AFTER THE COMMIT and not inside the DB transaction. This is deliberate, and it is
    * the half of the rule the task allows ("or after its commit with an explicit

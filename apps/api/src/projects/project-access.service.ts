@@ -199,7 +199,7 @@ export class ProjectAccessService {
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {
     // task-project-draft-status, item 4 ("the narrow path to the draft") + decision
-    // decision D1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
+    // D1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
     // ADMIN and the invited approvers (senior + drop, per the `approvals`
     // rows this.approvals.propose created in the SAME transaction as the
     // insert — see `create()`). A drop replaced while the project was a DRAFT was asked once and is

@@ -33,7 +33,7 @@ describe('AuditLogService.diff', () => {
     })
   })
 
-  // ── PII redaction (п.1) ──────────────────────────────────────────────────
+  // ── PII redaction (point 1) ──────────────────────────────────────────────────
 
   describe('PII redaction', () => {
     it('redacts legalFullName — key present but values replaced with token', () => {
