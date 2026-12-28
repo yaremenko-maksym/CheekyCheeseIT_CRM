@@ -522,7 +522,15 @@ describe('UsersService.adminUpdateUser — email change checks', () => {
   it('no email in the body: no email probes', async () => {
     const h = makeHarness()
     await edit(h, { displayName: 'N' }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'row-read', 'update', 'row-read', 'tx-end'])
+    expect(ops(h.log)).toEqual([
+      'select',
+      'tx-begin',
+      'lock',
+      'row-read',
+      'update',
+      'row-read',
+      'tx-end',
+    ])
   })
 
   it('409 USER_EMAIL_EXISTS when findByEmail returns ANOTHER user; nothing after the probe', async () => {
@@ -610,6 +618,7 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
     expect(h.log.slice(idx)).toEqual([
       { op: 'tx-begin' },
       expect.objectContaining({ op: 'lock', on: 'tx', table: 'users', strength: 'update' }),
+      expect.objectContaining({ op: 'row-read' }),
       expect.objectContaining({ op: 'update', on: 'tx', table: 'users' }),
       {
         op: 'findFirst',
@@ -626,6 +635,7 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
         where: '"user_emails"."id" = $1',
         params: ['we-1'],
       },
+      expect.objectContaining({ op: 'row-read' }),
       { op: 'tx-end' },
     ])
   })
@@ -680,10 +690,12 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
     expect(seq).toEqual([
       'lock:users',
       'lock:users',
+      'row-read:users',
       'update:users',
       'findFirst:user_emails',
       'insert:user_emails',
       'reconcile:',
+      'row-read:users',
     ])
   })
 })
@@ -1056,7 +1068,16 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
       shareResult: { pendingSeniorSharePercent: 31 },
     })
     const out = await edit(h, { seniorSharePercent: 31 }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'row-read', 'update', 'propose', 'row-read', 'tx-end'])
+    expect(ops(h.log)).toEqual([
+      'select',
+      'tx-begin',
+      'lock',
+      'row-read',
+      'update',
+      'propose',
+      'row-read',
+      'tx-end',
+    ])
     // The UPDATE ... RETURNING row (99), not the findById row read before the lock (26).
     expect(h.proposeSeniorShareChangeInTx).toHaveBeenCalledWith(
       h.tx,
@@ -1260,7 +1281,16 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     it('one: allowed; the count runs under the row lock and skips DROP teams, not archived ones', async () => {
       const h = makeHarness({ ...hr, regularTeams: ['t-1'] })
       await promote(h)
-      expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'count', 'row-read', 'update', 'row-read', 'tx-end'])
+      expect(ops(h.log)).toEqual([
+        'select',
+        'tx-begin',
+        'lock',
+        'count',
+        'row-read',
+        'update',
+        'row-read',
+        'tx-end',
+      ])
       expect(h.log[2]).toMatchObject({
         on: 'tx',
         table: 'users',
@@ -1317,7 +1347,14 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
         const h = makeHarness({ ...senior(), updated: [makeUser({ role })] })
         await edit(h, { role }, 'admin-1')
         const locked = ['lock', 'row-read', 'cancel-share']
-        expect(ops(h.log)).toEqual(['select', 'tx-begin', ...locked, 'update', 'row-read', 'tx-end'])
+        expect(ops(h.log)).toEqual([
+          'select',
+          'tx-begin',
+          ...locked,
+          'update',
+          'row-read',
+          'tx-end',
+        ])
         expect(h.cancelShareProposalsInTx.mock.calls).toEqual([
           [h.tx, 'target-1', 'test-admin-actor'],
         ])
@@ -1523,14 +1560,14 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
       'update',
       'select',
     ])
-    expect(steps[2]).toMatchObject({
+    expect(steps[3]).toMatchObject({
       on: 'tx',
       table: 'users',
       fields: ['role', 'walletUsdtErc20'],
       params: ['target-1'],
     })
-    expect(steps[3]).toEqual({ op: 'lock', on: 'tx', table: 'users', mode: 'no key update' })
-    expect(steps[5]).toMatchObject({
+    expect(steps[4]).toEqual({ op: 'lock', on: 'tx', table: 'users', mode: 'no key update' })
+    expect(steps[6]).toMatchObject({
       on: 'tx',
       table: 'payout_requests',
       where: '"payout_requests"."status" = $1',
@@ -1569,7 +1606,14 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
   it('an edit that does not touch the wallet: no wallet lock, no PENDING probe', async () => {
     const h = lockedHarness(true)
     await expect(edit(h, { displayName: 'New' }, 'target-1')).resolves.toBeDefined()
-    expect(fromTx(h.log).map((e) => e.op)).toEqual(['tx-begin', 'lock', 'row-read', 'update', 'row-read', 'tx-end'])
+    expect(fromTx(h.log).map((e) => e.op)).toEqual([
+      'tx-begin',
+      'lock',
+      'row-read',
+      'update',
+      'row-read',
+      'tx-end',
+    ])
   })
 })
 
@@ -1586,7 +1630,7 @@ describe('UsersService.adminUpdateUser — the write records itself', () => {
     const steps = h.log
       .filter((e) => e.on === 'tx' && (e.fields === 'all' || e.op === 'update'))
       .map((e) => `${String(e.op)} ${String(e.table)}`)
-    expect(steps).toEqual(['select users', 'update users', 'select users'])
+    expect(steps).toEqual(['row-read users', 'update users', 'row-read users'])
     expect(h.audit.record).toHaveBeenCalledWith(
       { actorId: 'test-admin-actor', targetId: 'target-1', action: 'profile_edit', changes },
       h.tx,

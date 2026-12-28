@@ -438,7 +438,13 @@ describe('UserArchiveService.archive cascade', () => {
     await svc.archive('u1', 'a1', IMPERSONATING)
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', IMPERSONATING, 'real-1') // SO-R5-4
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith(
+      't9',
+      tx,
+      'u1',
+      IMPERSONATING,
+      'real-1',
+    ) // SO-R5-4
     // SPEC-R8-L-1: the drop's dirty mark after the drop-team cascade (team row, then advisory lock).
     expect(lastDirtyOrder()).toBeGreaterThan(
       teamsService.archiveDropTeam.mock.invocationCallOrder[0]!,
@@ -492,7 +498,13 @@ describe('UserArchiveService.archive cascade', () => {
     ])
     await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', IMPERSONATING, 'real-1') // SO-R5-4
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith(
+      't9',
+      tx,
+      'u1',
+      IMPERSONATING,
+      'real-1',
+    ) // SO-R5-4
   })
 })
 

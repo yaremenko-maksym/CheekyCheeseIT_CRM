@@ -29,6 +29,11 @@ vi.mock('../common/manager-assign', async (original) => ({
   assertAssignableManager: vi.fn(),
 }))
 vi.mock('../job-sourcing/dirty-producers')
+// The HRs' ties are locked by their own spec (archive-scope-lock.util.spec.ts).
+vi.mock('./archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('./archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 vi.mock('./manager-create.util', async (original) => ({
   ...(await original<typeof import('./manager-create.util')>()),
   assertManagerMayCreate: vi.fn(),

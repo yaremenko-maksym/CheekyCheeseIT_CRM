@@ -507,10 +507,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
           newUser({ ...newSenior, hrIds: [HR_ID], actorId: MANAGER_ID, actorRole: 'MANAGER' }),
         ),
       createDrop: () =>
-        dropService().createDrop(
-          { email: NEW_EMAIL, displayName: 'New', hrIds: [HR_ID] },
-          MANAGER,
-        ),
+        dropService().createDrop({ email: NEW_EMAIL, displayName: 'New', hrIds: [HR_ID] }, MANAGER),
     }
 
     const insertHrInTeam = () =>

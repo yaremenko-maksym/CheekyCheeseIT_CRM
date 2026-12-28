@@ -2391,9 +2391,13 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
 
   it('an unchanged resubmit of the roles passes, in any order', async () => {
     const db = self('SENIOR', ['BACKEND_ENGINEER', 'QA_ENGINEER'])
-    await makeUsersService(db).updateProfile('user-1', {
-      technicalRoles: ['QA_ENGINEER', 'BACKEND_ENGINEER'],
-    }, SELF)
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      {
+        technicalRoles: ['QA_ENGINEER', 'BACKEND_ENGINEER'],
+      },
+      SELF,
+    )
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
@@ -2459,9 +2463,13 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
 
   it('a SENIOR sets their own roles', async () => {
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', {
-      technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
-    }, SELF)
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      {
+        technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
+      },
+      SELF,
+    )
     expect(setOf(db)).toHaveBeenCalledWith(
       expect.objectContaining({ technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'] }),
     )
@@ -2534,11 +2542,15 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       set: () => ({ where: () => ({ returning: async () => [] }) }),
     })
     await expect(
-      makeUsersService(db).updateProfile('user-1', {
-        technicalRoles: ['BACKEND_ENGINEER'],
-        displayName: 'New Name',
-        techStack: ['React', 'Go', 'AWS', 'Docker'],
-      }, SELF),
+      makeUsersService(db).updateProfile(
+        'user-1',
+        {
+          technicalRoles: ['BACKEND_ENGINEER'],
+          displayName: 'New Name',
+          techStack: ['React', 'Go', 'AWS', 'Docker'],
+        },
+        SELF,
+      ),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
     })
@@ -2550,7 +2562,11 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a SENIOR self-edit of technicalRoles alone runs in a transaction and marks senior.roles dirty', async () => {
     vi.mocked(markSeniorDirty).mockClear()
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF)
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      { technicalRoles: ['BACKEND_ENGINEER'] },
+      SELF,
+    )
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledWith(
@@ -2569,9 +2585,13 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
         technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
       }),
     })
-    await makeUsersService(db).updateProfile('user-1', {
-      technicalRoles: ['DATA_ENGINEER', 'BACKEND_ENGINEER'],
-    }, SELF)
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      {
+        technicalRoles: ['DATA_ENGINEER', 'BACKEND_ENGINEER'],
+      },
+      SELF,
+    )
     expect(db.db.update).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
@@ -2599,11 +2619,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     const existingUser = makeUser({ id: 'user-1', role: 'SENIOR' })
     const db = makeDb({ existingUser, createdUser: null as never })
     await expect(
-      makeUsersService(db).updateProfile(
-        'user-1',
-        { technicalRoles: ['BACKEND_ENGINEER'] },
-        SELF,
-      ),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })

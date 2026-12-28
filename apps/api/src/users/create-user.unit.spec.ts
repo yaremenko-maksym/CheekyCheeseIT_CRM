@@ -464,7 +464,14 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
 
   it('audit records the persisted row values (not the input) and the ADMIN behind an impersonation', async () => {
     const h = makeHarness({ created: { ...CREATED, displayName: 'DB Name', role: 'HR' } })
-    await h.service.createUser(baseInput({ role: 'HR', actorId: 'admin-7', actorRole: 'ADMIN', impersonatorId: 'admin-real' }))
+    await h.service.createUser(
+      baseInput({
+        role: 'HR',
+        actorId: 'admin-7',
+        actorRole: 'ADMIN',
+        impersonatorId: 'admin-real',
+      }),
+    )
     expect(h.auditRecord).toHaveBeenCalledTimes(1)
     expect(h.auditRecord.mock.calls[0]).toEqual([
       {

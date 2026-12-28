@@ -204,6 +204,9 @@ describe.skipIf(!hasDatabaseUrl())(
     let jwt: JwtService
     let db: DatabaseService['db']
     let usersService: UsersService
+    /** A SENIOR editing the own profile. */
+    const editOwn = (id: string, data: Parameters<UsersService['updateProfile']>[1]) =>
+      usersService.updateProfile(id, data, { id, role: 'SENIOR' })
 
     const tokenFor = (p: Persona) => jwt.sign({ id: p.id, email: p.email, role: p.role })
     const call = async (
@@ -431,7 +434,7 @@ describe.skipIf(!hasDatabaseUrl())(
         })
         try {
           await expect(
-            usersService.updateProfile(racer.id, { technicalRoles: ['ML_ENGINEER'] }),
+            editOwn(racer.id, { technicalRoles: ['ML_ENGINEER'] }),
           ).rejects.toMatchObject({
             response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY' }),
           })
@@ -478,9 +481,9 @@ describe.skipIf(!hasDatabaseUrl())(
       // Senior roles PR 4 Task 4.3: a roles-only self-edit is no longer the plain UPDATE.
       it('a roles-only self-edit commits with one senior.roles dirty row; a resubmit adds none', async () => {
         const id = await selfEditor('b1', false)
-        await usersService.updateProfile(id, { technicalRoles: ['DATA_ENGINEER'] })
+        await editOwn(id, { technicalRoles: ['DATA_ENGINEER'] })
         expect(await dirtyReasons(id)).toEqual(['senior.roles'])
-        await usersService.updateProfile(id, { technicalRoles: ['DATA_ENGINEER'] })
+        await editOwn(id, { technicalRoles: ['DATA_ENGINEER'] })
         expect(await dirtyReasons(id)).toEqual(['senior.roles'])
       })
 
@@ -492,7 +495,7 @@ describe.skipIf(!hasDatabaseUrl())(
         )
         try {
           await expect(
-            usersService.updateProfile(id, {
+            editOwn(id, {
               displayName: 'SRR renamed',
               technicalRoles: ['ML_ENGINEER'],
             }),
@@ -523,7 +526,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const spy = raceAfterRead((uid) => db.delete(users).where(eq(users.id, uid)))
         try {
           await expect(
-            usersService.updateProfile(id, { technicalRoles: ['ML_ENGINEER'] }),
+            editOwn(id, { technicalRoles: ['ML_ENGINEER'] }),
           ).rejects.toMatchObject({
             response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
           })

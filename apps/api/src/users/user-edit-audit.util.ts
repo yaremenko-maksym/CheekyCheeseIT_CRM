@@ -7,11 +7,7 @@ import type { AuditLogService } from './audit-log.service'
 import type { WriteActor } from './manager-user-writes'
 
 export type UserEditAction =
-  | 'profile_edit'
-  | 'role_change'
-  | 'requisites_edit'
-  | 'note_set'
-  | 'salary_change'
+  'profile_edit' | 'role_change' | 'requisites_edit' | 'note_set' | 'salary_change'
 
 /** The person's row as this transaction sees it: call it under the row lock. */
 export async function readUserRow(tx: DrizzleTx, id: string): Promise<User> {
