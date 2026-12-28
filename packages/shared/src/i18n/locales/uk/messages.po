@@ -10916,10 +10916,6 @@ msgstr "Не вдалося завантажити список платникі
 msgid "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 msgstr "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Зарплати в активних проєктах джуніора різні, тому під час нарахування взято місячну зарплату з профілю"
-msgstr "Зарплати в активних проєктах джуніора різні, тому під час нарахування взято місячну зарплату з профілю"
-
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
 msgstr "Мітка гаманця (необов’язково)"
@@ -12978,10 +12974,6 @@ msgstr "Неприпустимий формат"
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Пароль проєкту"
 msgstr "Пароль проєкту"
-
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Різні зарплати в проєктах"
-msgstr "Різні зарплати в проєктах"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Ще не обрано"

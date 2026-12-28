@@ -10916,10 +10916,6 @@ msgstr "Could not load the list of payers."
 msgid "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 msgstr "The interview moved to “Hired”, but no project was created. Create it on the “Projects” page."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Зарплати в активних проєктах джуніора різні, тому під час нарахування взято місячну зарплату з профілю"
-msgstr "The junior's active projects have different salaries, so the monthly salary from the profile was used when it was accrued"
-
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
 msgstr "Wallet label (optional)"
@@ -12978,10 +12974,6 @@ msgstr "Invalid format"
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Пароль проєкту"
 msgstr "Project password"
-
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Різні зарплати в проєктах"
-msgstr "Project salaries differ"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Ще не обрано"
