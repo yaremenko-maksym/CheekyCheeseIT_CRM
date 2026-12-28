@@ -14,6 +14,7 @@ import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 import { payoutName } from '../utils/late-answer'
+import { refreshPayoutQueries } from '../utils/refresh-payout'
 
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
@@ -139,14 +140,6 @@ export function usePayoutPaymentForm(
     return [lateName(sent), getApiErrorMessage(err)].filter(Boolean).join(': ')
   }
 
-  function invalidatePayoutQueries(sent: Sent) {
-    void qc.invalidateQueries({ queryKey: ['transactions'] })
-    void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-    void qc.invalidateQueries({ queryKey: ['payout-request', sent.payoutId] })
-    void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-    void qc.invalidateQueries({ queryKey: ['notifications'] })
-  }
-
   const payRequest = useMutation({
     mutationFn: () => {
       const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
@@ -168,7 +161,7 @@ export function usePayoutPaymentForm(
       return sentNow()
     },
     onSuccess: (_payout, _variables, sent) => {
-      invalidatePayoutQueries(sent)
+      refreshPayoutQueries(qc)
       toast.success(t`Оплату підтверджено`, {
         description:
           lateName(sent) ?? t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
@@ -181,6 +174,7 @@ export function usePayoutPaymentForm(
     },
     // `sent!`: it is missing only when `onMutate` throws, which it cannot.
     onError: (err, _variables, sent) => {
+      refreshPayoutQueries(qc)
       if (sent!.opening === openingRef.current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
         description: errorDescription(err, sent!),
@@ -203,13 +197,14 @@ export function usePayoutPaymentForm(
     },
     onMutate: sentNow,
     onSuccess: (_payout, _variables, sent) => {
-      invalidatePayoutQueries(sent)
+      refreshPayoutQueries(qc)
       toast.success(t`Виплату підтверджено вручну`, {
         description: lateName(sent) ?? t`Виплату переведено в статус «Оплачено».`,
       })
       if (sent.opening === openingRef.current) onAutoCloseRef.current?.()
     },
     onError: (err, _variables, sent) => {
+      refreshPayoutQueries(qc)
       toast.error(t`Не вдалося підтвердити вручну`, {
         description: errorDescription(err, sent!),
       })

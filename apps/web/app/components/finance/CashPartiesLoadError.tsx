@@ -4,8 +4,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 
 /**
- * Manager finance parity (MQA-2): the failed `/finance/cash-parties` load under a party picker —
- * a destructive alert with a retry button, so a failed list never passes for "only me".
+ * A list that failed to load, with a retry button, so it never passes for an empty or complete one:
+ * the `/finance/cash-parties` options under a party picker ("only me") and the transactions of a
+ * profile.
  * Purely presentational: the caller owns the query and passes its `refetch`.
  */
 export function CashPartiesLoadError({
@@ -21,7 +22,13 @@ export function CashPartiesLoadError({
     <Alert variant="destructive" data-testid={testId}>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         {message}
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="max-lg:min-h-11"
+          onClick={onRetry}
+        >
           <Trans>Спробувати ще раз</Trans>
         </Button>
       </AlertDescription>
