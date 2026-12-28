@@ -71,7 +71,8 @@ export class AdminIncomeService {
   }
 
   /** OD-HASH (owner decision 2026-12-17): EVERY admin income spends the on-chain transfer its
-   * receipt cites, so one transfer can never back an income AND a payout (or two incomes). Runs
+   * receipt cites, so one transfer can never back an income AND a payout. A second income on it is
+   * accepted under the first one's claim (owner decision 2026-12-27, `consumeTxHash`). Runs
    * on the insert's own transaction right after the insert: the partial unique index on the
    * active claims, not the fast-fail pre-check, is what decides a race. A null hash (no
    * receipt link, or a link that is not a transfer) claims nothing. Returns what the caller
@@ -105,7 +106,8 @@ export class AdminIncomeService {
     txHash: string | null,
     currentUser: SessionUser,
   ): Promise<void> {
-    if (txHash && (await findConsumedTxHash(this.db.db, txHash))) {
+    const holder = txHash && (await findConsumedTxHash(this.db.db, txHash))
+    if (holder && holder.purpose !== 'ADMIN_INCOME') {
       throw await this.onChainClaim.consumedRefusal(txHash, currentUser)
     }
   }
@@ -238,7 +240,7 @@ export class AdminIncomeService {
     const currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
 
     // OD-HASH (owner decision 2026-12-17): both writers RECORD the hash on the row and CLAIM it
-    // in the registry, personal income included — a transfer backs exactly one record.
+    // in the registry, personal income included — a payout or a salary can never reuse the transfer.
     const onChainTxHash = txHashOrRefuse(data.receiptExternalUrl)
 
     // SR-809-H-1 / owner decision D-2: ONE server-side policy decides whether
@@ -268,15 +270,7 @@ export class AdminIncomeService {
       })
     const replay = await findReplay()
     if (replay) return { id: replay.id }
-    try {
-      await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
-    } catch (err) {
-      // A concurrent request with this key may have committed (and claimed) since the lookup
-      // above: it is a replay, not a spent transfer.
-      const winner = await findReplay()
-      if (winner) return { id: winner.id }
-      throw err
-    }
+    await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
 
     let tx: typeof transactions.$inferSelect
     let reclaimed: ReclaimRecord | null = null
@@ -541,7 +535,8 @@ export class AdminIncomeService {
     })
 
     // OD-HASH: the explorer link is the on-chain evidence for this income — record the hash
-    // it points at on the row (MED-1) AND claim it, so the transfer backs exactly one record.
+    // it points at on the row (MED-1) AND claim it, so no payout, salary or
+    // deposit can use the transfer too. Another income may: they share the one claim.
     const onChainTxHash = txHashOrRefuse(data.receiptExternalUrl)
     // Audit H (F2): the same share rule as the drop payout path, before any write. A replay of a
     // row that already committed under this key still answers with that row.
@@ -552,15 +547,7 @@ export class AdminIncomeService {
       if (committed) return { id: committed.id }
       throw err
     }
-    try {
-      await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
-    } catch (err) {
-      // A concurrent submit with this key may have committed (and claimed) since the early
-      // replay lookup: answer it as the replay, not as a spent transfer.
-      const committed = await findReplay()
-      if (committed) return { id: committed.id }
-      throw err
-    }
+    await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
 
     let txId: string
     let reclaimed: ReclaimRecord | null = null
@@ -690,7 +677,7 @@ export class AdminIncomeService {
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
         // index in this transaction — `uq_consumed_tx_hashes_active_tx_hash`, i.e. the
         // receipt link points at a transfer already spent elsewhere (a payout, a
-        // deposit or another income). Clean 400, never a 500.
+        // salary or a deposit). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
       if (isLockedRefusal(err)) {

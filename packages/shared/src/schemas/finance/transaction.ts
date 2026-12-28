@@ -218,6 +218,14 @@ export const transactionSchema = z.object({
    * locked" and the server guard stays authoritative.
    */
   isDateLocked: z.boolean().optional(),
+  /**
+   * Another live record, of any kind, names the same on-chain transfer. Four cases are normal and
+   * carry no flag (owner decision 2026-12-27, #1721): the admin's and the manager's share of one
+   * project's income, an income with its own payout, owed shares paid together, and expenses with
+   * nothing but expenses. The rows are accepted; the flag is the warning. Set for an ADMIN viewer
+   * only, absent for everybody else.
+   */
+  isTransferShared: z.boolean().optional(),
   // Drop role - phase 2. Optional, nullable explicit recipient pointer for
   // transactions whose intended payee is NOT the senior on the row (e.g.
   // PAYOUT_DROP whose receiverId is the DROP user). Existing types
