@@ -1035,7 +1035,7 @@ done
 for c in 'ls a{2,5}.sh' 'ls *' 'grep -rn "a({[^}]*: {}" src --include=*.ts' 'cat /tmp/x/*' 'find . -name "*.ttf" -not -path "*/x/*"' 'head -5 *'; do
   assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
 done
-for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'find . -exe* sh \;' 'X=-exec; find . $X sh \;' \
+for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'find . -exe* sh \;' 'find . *exec sh \;' 'find . [-]okdir sh \;' 'find . -exe[^x] sh \;' 'find . -exe[[:alpha:]] sh \;' 'X=-exec; find . $X sh \;' \
          'find . `echo -exec` sh \;' 'find . $(echo -exec) sh \;' 'docker exec -i c b*' 'xargs b*' \
          '"$L" *' 'env ls* *'; do
   assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"

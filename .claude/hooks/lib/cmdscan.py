@@ -621,6 +621,7 @@ def _names_shell(word, shells, command=True):
 
 # Commands that start none of their operands: the `*` of `ls *` is a file, whatever its name.
 FILE_READERS = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep"}
+FIND_EXEC = ("-exec", "-execdir", "-ok", "-okdir")
 
 
 def stdin_program(seg):
@@ -653,7 +654,8 @@ def stdin_program(seg):
     if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
         cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
     elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
-        if cname in FILE_READERS or (cname == "find" and not any(re.search(r"^-(exec|ok|\S*[*?\[(])|[$`{]", w) for w in argv)):
+        if cname in FILE_READERS or (cname == "find" and not any(
+                re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)):
             return False, []
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
