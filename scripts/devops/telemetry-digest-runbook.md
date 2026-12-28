@@ -135,7 +135,8 @@ frames)` (see `apps/api/src/telemetry/fingerprint.ts`).
 - **Dedupe: two independent layers.**
   1. **API side:** the digest endpoint marks the errors it returned as `NOTIFIED`
      (idempotent through `since`), so an unchanged error does not come back in the next
-     hourly run.
+     hourly run. The weekly jobs call the same endpoint with `errors=0`: it then returns
+     no errors and marks none.
   2. **Workflow side:** the fingerprint prefix is looked up in the titles of the OPEN
      issues of the private repo (`gh issue list`): a second guard against duplicates (for example, a
      repeated manual `workflow_dispatch` within the same hour).
@@ -146,10 +147,11 @@ frames)` (see `apps/api/src/telemetry/fingerprint.ts`).
   (the usual fix flow: RESOLVED = closed by hand or automatically), it is not in the list
   of open issues, and a NEW issue is created for the regression. That is
   expected: the old issue is finished work, the new one is a new incident.
-- **A failed `gh` call:** the API does not return the error again, so the step goes on with
+- **A failed `gh` call** (or one that hangs for a minute): the API does not return the error again, so the step goes on with
   the other errors and tries the failed ones once more after a minute. If one is still not
   recorded, the run is red and its log names the fingerprints: open those issues by hand
-  from the `telemetry_errors` rows.
+  from the `telemetry_errors` rows. A run that is cut (its 30-minute limit, a lost runner)
+  can still lose the errors it has not reached: find them the same way.
 
 ---
 

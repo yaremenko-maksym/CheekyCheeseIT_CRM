@@ -2,6 +2,7 @@
 # The digest API returns each error once, so the errors-digest step in telemetry-digest.yml must
 # record every one of them: a failed `gh` call is retried and never stops the rest, and an error
 # that is still not recorded turns the run red. Runs the real step body with a fake `gh`.
+# The other jobs must not take errors from it: they ask the API for none.
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
@@ -21,8 +22,13 @@ awk -v name="      - name: $STEP" '
 
 guard_test_shim "$WS" sleep '#!/usr/bin/env bash
 exit 0'
+# A `gh` call without `timeout` could hang until the job limit: the fake one fails it.
+guard_test_shim "$WS" timeout '#!/usr/bin/env bash
+shift
+GH_BOUNDED=1 exec "$@"'
 # GH_FAIL: "<text> <times>" fails that many create/comment calls that carry the text.
 guard_test_shim "$WS" gh '#!/usr/bin/env bash
+[ -n "${GH_BOUNDED:-}" ] || exit 1
 case "$1 $2" in
 "label create") exit 0 ;;
 "issue list")
@@ -87,5 +93,12 @@ assert_green "an error with an unexpected shape does not stop the others" \
 assert_green "no errors -> no calls" \
   --contains "recorded: " \
   -- run_step '{"errors":[]}'
+
+fetches_that_take_errors() {
+  echo "taking errors: $(grep -E '^ +"\$\{DIGEST_URL\}\?since=' "$WORKFLOW" | grep -vc 'errors=0') of $(grep -cE '^ +"\$\{DIGEST_URL\}\?since=' "$WORKFLOW")"
+}
+assert_green "only errors-digest takes the errors" \
+  --contains "taking errors: 1 of 3" \
+  -- fetches_that_take_errors
 
 guard_test_summary "test-telemetry-digest-errors.sh"

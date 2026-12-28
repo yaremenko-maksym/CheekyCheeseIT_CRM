@@ -8,6 +8,8 @@ import { TelemetryDigestService } from './telemetry-digest.service'
 /**
  * `since` — ISO-8601 datetime, required (contract: `?since=<iso>`).
  * `ux`    — `0` (default) | `1`, opts into the 7-day UX-aggregates block.
+ * `errors` — `1` (default) | `0`, for a caller that does not read the errors:
+ *           they stay `NEW` for the one that does.
  * Server-only shape — never sent to a browser client, so this stays local
  * rather than exported from `@crm/shared` (unlike `reportErrorSchema` /
  * `telemetryEventSchema`, which the web SDK also needs).
@@ -15,6 +17,7 @@ import { TelemetryDigestService } from './telemetry-digest.service'
 const digestQuerySchema = z.object({
   since: z.string().datetime(),
   ux: z.enum(['0', '1']).optional().default('0'),
+  errors: z.enum(['0', '1']).optional().default('1'),
 })
 
 /**
@@ -46,11 +49,12 @@ export class TelemetryDigestController {
     if (!parsed.success) {
       throw new BadRequestException('Invalid query: `since` must be an ISO-8601 datetime')
     }
-    const { since, ux } = parsed.data
+    const { since, ux, errors } = parsed.data
 
     return this.digestService.getDigest({
       since: new Date(since),
       includeUx: ux === '1',
+      includeErrors: errors === '1',
     })
   }
 }

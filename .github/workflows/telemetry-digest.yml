@@ -147,8 +147,9 @@ jobs:
       #      same hour). A match → comment (regression note) instead of a
       #      new issue.
       # Because of layer 1 an error this step does not record is never returned
-      # again. So one failed `gh` call does not stop the loop: that error gets a
-      # second pass a minute later, and a run that still misses one ends red.
+      # again. So one failed or hung `gh` call does not stop the loop: that error
+      # gets a second pass a minute later, and a run that still misses one ends red.
+      # The other jobs send `errors=0`, so they do not take errors from this one.
       # Title format (fixed contract, see runbook): `[<fingerprint:12>] <message ≤80 chars>`.
       - name: Create / update GitHub issues for new & regressed errors
         if: steps.pat-check.outputs.skip != 'true'
@@ -198,7 +199,7 @@ jobs:
 
             if [ -n "$EXISTING" ]; then
               echo "==> Regression on existing issue #${EXISTING} (fingerprint ${SHORT_FP}) — commenting"
-              gh issue comment "$EXISTING" --repo "$PRIVATE_REPO" \
+              timeout 60 gh issue comment "$EXISTING" --repo "$PRIVATE_REPO" \
                 --body "Regression: the error is seen again. count=${COUNT_N}, last_seen=${LAST_SEEN}."
               return
             fi
@@ -222,7 +223,7 @@ jobs:
             # shellcheck disable=SC2016
             BODY=$(printf '**Message:** %s\n**Source:** %s\n**Route:** %s\n**Role:** %s\n**Count:** %s\n**First seen:** %s\n**Last seen:** %s\n\n<details>\n<summary>Stack trace (sanitized)</summary>\n\n``````````\n%s\n``````````\n\n</details>\n\n## Fix checklist\n\n- [ ] Repro\n- [ ] Fix\n- [ ] Test\n- [ ] Deploy\n- [ ] RESOLVED\n' \
               "$MESSAGE" "$SOURCE" "$ROUTE" "$USER_ROLE" "$COUNT_N" "$FIRST_SEEN" "$LAST_SEEN" "$STACK")
-            gh issue create --repo "$PRIVATE_REPO" \
+            timeout 60 gh issue create --repo "$PRIVATE_REPO" \
               --title "$TITLE" \
               --label "prod-error" \
               --label "severity:auto" \
@@ -237,13 +238,13 @@ jobs:
             # severity:auto does not exist yet in the private repo (unlike
             # prod-error, already created by the owner) — create-if-missing,
             # idempotent (label create is a no-op if it already exists).
-            gh label create "severity:auto" --repo "$PRIVATE_REPO" \
+            timeout 60 gh label create "severity:auto" --repo "$PRIVATE_REPO" \
               --color "ededed" --description "Auto-created by telemetry-digest.yml" \
               2>/dev/null || true
             # One list for the whole pass: a search per error hits the limit of
             # 30 searches a minute. Without the list a duplicate issue is
             # possible, which is better than a lost error.
-            gh issue list --repo "$PRIVATE_REPO" --state open --limit 10000 --json number,title > /tmp/open.json \
+            timeout 60 gh issue list --repo "$PRIVATE_REPO" --state open --limit 10000 --json number,title > /tmp/open.json \
               || { echo "::warning::could not list the open issues, duplicates are possible"; echo '[]' > /tmp/open.json; }
 
             while IFS= read -r ERR; do
@@ -289,10 +290,10 @@ jobs:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
         run: |
           SINCE=$(date -u -d '-7 days' '+%Y-%m-%dT%H:%M:%SZ')
-          echo "==> fetching ${DIGEST_URL}?since=${SINCE}&ux=1"
+          echo "==> fetching ${DIGEST_URL}?since=${SINCE}&ux=1&errors=0"
           HTTP_CODE=$(curl -sS --max-time 20 -o /tmp/ux-digest.json -w '%{http_code}' \
             -H "X-Telemetry-Token: ${TOKEN}" \
-            "${DIGEST_URL}?since=${SINCE}&ux=1" || echo "000")
+            "${DIGEST_URL}?since=${SINCE}&ux=1&errors=0" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
@@ -398,10 +399,10 @@ jobs:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
         run: |
           SINCE=$(date -u -d '-7 days' '+%Y-%m-%dT%H:%M:%SZ')
-          echo "==> fetching ${DIGEST_URL}?since=${SINCE}"
+          echo "==> fetching ${DIGEST_URL}?since=${SINCE}&errors=0"
           HTTP_CODE=$(curl -sS --max-time 20 -o /tmp/csp-digest.json -w '%{http_code}' \
             -H "X-Telemetry-Token: ${TOKEN}" \
-            "${DIGEST_URL}?since=${SINCE}" || echo "000")
+            "${DIGEST_URL}?since=${SINCE}&errors=0" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
