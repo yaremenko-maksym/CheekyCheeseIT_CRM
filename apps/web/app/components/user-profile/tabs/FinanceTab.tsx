@@ -233,7 +233,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             </div>
           </div>
           <span
-            className="text-2xl font-bold tabular-nums whitespace-nowrap"
+            className="text-2xl font-bold tabular-nums min-w-0 break-words"
             data-testid="total-earned-amount"
           >
             {formatAmount(totalEarned.totalEarned, totalEarned.currency)}
