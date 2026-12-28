@@ -910,4 +910,12 @@ for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"' \
   assert_green "its text behind v=$v" -- h "v=$v && echo \"never pnpm dev\""
 done
 
+for c in 'bash -n a.sh && ./a.sh' 'ls *; timeout 60 ./a.sh' 'ls *; docker exec -i c /run < a.sh' 'bash -n a.sh; node run.js --script=a.sh'; do
+  assert_red "a script written, checked and started in one command: $c" \
+    -- h $'cat > a.sh <<\'E\'\npnpm dev\nE\n'"chmod +x a.sh && $c"
+done
+for w in 'cat > "$F"' 'install -m 755 /dev/stdin a.sh'; do
+  assert_red "a script written by $w and started in one command" -- h "$w "$'<<\'E\'\npnpm dev\nE\nbash -n a.sh && ./a.sh'
+done
+
 guard_test_summary "test-pre-bash-devserver-ttl-gate.sh"
