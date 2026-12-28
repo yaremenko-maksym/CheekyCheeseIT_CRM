@@ -45,8 +45,8 @@ export function isStorableExchangeRate(rate: number): boolean {
  * closeable like any other. `transactionAmountError` rejects `value <= 0`
  * unconditionally — correct for a CLIENT-TYPED amount, where 0 always means
  * "field left empty", but reusing it verbatim for THIS server-derived figure
- * permanently strands every zero-amount drop obligation in "Ожидает
- * выплаты" (security-review PR #521 round 3, MED-A). This keeps every OTHER
+ * permanently strands every zero-amount drop obligation in "Awaiting
+ * payout" (security-review PR #521 round 3, MED-A). This keeps every OTHER
  * guard `transactionAmountError` enforces for a payout figure (finite,
  * ceiling) — it only widens the floor from "> 0" to ">= 0". Not reused for
  * the SENIOR path (unaffected — `paidAmount` there is never computed, the
@@ -60,7 +60,7 @@ export function isStorableExchangeRate(rate: number): boolean {
  * call sites (`pending-settlement.service.ts`) route it through `apiError()`
  * via `throwSettledAmountError` below. `.toLocaleString('ru-RU')` formatting
  * of the ceiling is dropped: money discipline for this task (task file
- * "Уточнения оркестратора" §4) keeps amount formatting on the client, not
+ * "Orchestrator clarifications" §4) keeps amount formatting on the client, not
  * baked into a server string.
  */
 export type SettledAmountErrorResult =

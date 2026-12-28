@@ -394,12 +394,12 @@ export class SummaryService {
         eq(transactions.status, 'PAID'),
         eq(transactions.receiverId, selfId),
         // task-soft-delete-and-money-audit (AC4): a deleted income row must
-        // not inflate the senior's own «Статистика заработка» KPIs.
+        // not inflate the senior's own "Earnings statistics" KPIs.
         isNull(transactions.deletedAt),
       ),
     })
 
-    // task-senior-stats-block: derive the «Статистика заработка» figures from the
+    // task-senior-stats-block: derive the "Earnings statistics" figures from the
     // SAME `paidIncomeRows` (no extra query, no duplicated gate). One pass tallies:
     //   - incomeTotal / incomeThisMonth (existing KPI),
     //   - incomeLastMonth (previous calendar month),
@@ -433,7 +433,7 @@ export class SummaryService {
       }
     }
 
-    // ── 2a. «Статистика заработка» — sparkline history + arrival progress ───────
+    // ── 2a. "Earnings statistics" — sparkline history + arrival progress ───────
     // monthlyHistory: a contiguous run of the LAST `HISTORY_MONTHS` calendar
     // months (oldest → newest), each carrying its summed share (0 when no income
     // that month) so the sparkline keeps a fixed length and gap-free x-axis.
@@ -480,7 +480,7 @@ export class SummaryService {
         count: pendingRows.length,
         amount: pendingAmount,
       },
-      // task-senior-stats-block — «Статистика заработка». No money "expected"
+      // task-senior-stats-block — "Earnings statistics". No money "expected"
       // figure (USER): only the per-company arrival PROGRESS for this month.
       earningsStats: {
         lastMonthIncome: incomeLastMonth,
@@ -494,7 +494,7 @@ export class SummaryService {
   }
 
   /**
-   * Income compliance overview — «Контроль приходов». ADMIN only;
+   * Income compliance overview — "Income tracking". ADMIN only;
    * logic and full contract live in `income-compliance.util.ts`.
    */
   async getIncomeComplianceOverview(

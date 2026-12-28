@@ -239,7 +239,7 @@ export const transactions = pgTable(
     /**
      * task-settled-amount-snapshot (Task 1 of the paid-transaction-edit-cascade
      * decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
-     * AC3 "Где хранится «сколько уже выплачено»"). Three columns, written together
+     * AC3 'Where "how much is already paid out" is stored'). Three columns, written together
      * by `PendingSettlementService.settleByAdmin` at the SAME PENDING_PAYMENT →
      * PAID flip that nulls `seniorSharePercent`/`dropSharePercent` above.
      *
@@ -261,7 +261,7 @@ export const transactions = pgTable(
      *   settled_amount        — MONOTONIC accumulator: the sum of every actual
      *                            payout this ROW has ever settled. Increments on
      *                            every settle, NEVER decreases, NEVER gets
-     *                            overwritten. "К доплате" (amount still owed) is
+     *                            overwritten. The top-up (amount still owed) is
      *                            deliberately NOT stored — it is the derived
      *                            `amount − settled_amount`, computed by a reader.
      *                            Storing the difference instead would go stale

@@ -43,10 +43,10 @@ export interface MakeTransactionsServiceOverrides {
   nbuCurrencyService?: NbuCurrencyService
   etherscanService?: EtherscanService
   /**
-   * task-notification-types-producers (позиция 6). По умолчанию — заглушка,
-   * которая ничего не делает: подавляющее большинство спек про деньги, а не про
-   * уведомления, и им не должно быть дела до нового шва. Спеки, которые
-   * проверяют производителя, передают свой шпион.
+   * task-notification-types-producers (position 6). The default is a stub that does
+   * nothing: most of the specs are about money, not about notifications, and the new
+   * seam must be none of their business. The specs that check the producer pass their
+   * own spy.
    */
   notificationsService?: NotificationsService
   /** T-L6: db-only salary collaborator. Defaults to a real one over the same `db`. */

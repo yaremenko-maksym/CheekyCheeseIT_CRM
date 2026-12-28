@@ -41,7 +41,7 @@ export class EditCascadeService {
   //
   // task-cascade-resolver-preview (task 2 of the paid-transaction-edit-cascade
   // decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
-  // AC4 "один резолвер, две обёртки"). `loadCascadeSnapshot` is the ONE query
+  // AC4 "one resolver, two wrappers"). `loadCascadeSnapshot` is the ONE query
   // shape both `getEditCascadePreview` below (this task) and the future
   // `PATCH` (task 3, re-reading the SAME rows under `SELECT … FOR UPDATE`)
   // are required to call — the arithmetic itself lives in `@crm/shared`
@@ -151,8 +151,8 @@ export class EditCascadeService {
   ): Promise<CascadeSnapshot | null> {
     // task-cascade-apply (task 3, AC3 / addendum §1.9) — the WRITE entry point
     // reads the same shape as the preview, but under locks. The read itself is
-    // byte-identical below; only this preamble differs, so "предпросмотр ==
-    // факт" cannot drift into two query shapes (ADR AC4).
+    // byte-identical below; only this preamble differs, so "preview ==
+    // the fact" cannot drift into two query shapes (ADR AC4).
     //
     // ORDER IS THE WHOLE POINT: `settleByAdmin` takes
     // `pending_obligations` (its conditional claim) → `transactions` (its
@@ -524,7 +524,7 @@ export class EditCascadeService {
     // RBAC + soft-delete semantics this endpoint needs for the 404/400 split
     // (`transaction-visibility.util.ts`); `loadCascadeSnapshot` is required
     // to stay a SINGLE, self-contained query shape re-usable VERBATIM by
-    // task 3 under `SELECT … FOR UPDATE` (AC4 "один резолвер, две обёртки")
+    // task 3 under `SELECT … FOR UPDATE` (AC4 "one resolver, two wrappers")
     // — threading a pre-fetched row into it would fork that shape into a
     // preview-only variant and reintroduce the exact "two descriptions of
     // one read" problem AC4 exists to prevent. One extra indexed

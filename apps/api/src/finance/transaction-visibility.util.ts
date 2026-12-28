@@ -76,7 +76,7 @@
  * Drizzle predicate ANDed into any `where`/join condition that returns more
  * than one row (a single missing `AND` here is exactly how HIGH-1 leaked a
  * deleted transaction's amount/counterparty through `GET /api/invoices` and
- * the documents "Требует подписи" badge).
+ * the documents "Signature required" badge).
  */
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { eq, isNull } from 'drizzle-orm'
