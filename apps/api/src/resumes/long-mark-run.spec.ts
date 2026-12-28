@@ -4,6 +4,10 @@ import { sentencesOf } from '../job-sourcing/funnel/layer1.text'
 import { computeContentHash, type HashableFields } from '../job-sourcing/normalize/content-hash'
 import { canonicalNativeId } from '../job-sourcing/normalize/identity-key'
 import { listingItemSchema } from '../job-sourcing/providers/html/html-listing-item'
+import {
+  expectScaling,
+  SCALING_TEST_TIMEOUT_MS,
+} from '../job-sourcing/structuring/__test-helpers__/scaling'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { headerFromUpload, NO_EXTRACTED_CONTACTS } from './resume-header-extraction'
 import { redactContacts, scanContacts, type ContactContext } from './verification/contact-scan'
@@ -51,13 +55,14 @@ describe('a long run of combining marks', () => {
     ['stackTokens', LARGEST, stackTokens],
     ['canonicalNativeId', LARGEST, canonicalNativeId],
     ['listingItemSchema', LARGEST, (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
-  ])('%s is not quadratic on %i characters', { timeout: 180_000 }, (_, length, read) => {
-    const text = `a${run(length)}`
-    // CPU time: on a loaded machine the wall clock grows with no change to the code.
-    const start = process.cpuUsage()
-    read(text)
-    const { user, system } = process.cpuUsage(start)
-    expect((user + system) / 1000).toBeLessThan(3000)
+  ])('%s is not quadratic on %i characters', SCALING_TEST_TIMEOUT_MS, (_, length, read) => {
+    const small = `a${run(length / 4)}`
+    const big = `a${run(length)}`
+    expectScaling(
+      () => read(small),
+      () => read(big),
+      8,
+    )
   })
 
   it.each([
