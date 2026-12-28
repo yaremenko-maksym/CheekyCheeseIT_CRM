@@ -1407,6 +1407,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-25_finance_read_indexes.sql",
     "2026-12-27_onchain_claim_backfill.sql",
     "2026-12-27_onchain_claim_backfill_tron.sql",
+    "2026-12-28_drop_salary_override_columns.sql",
 }
 
 

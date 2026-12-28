@@ -118,6 +118,13 @@ const SMALL_DOC_XML = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.
 const service = new ResumeTextExtractionService()
 
 /**
+ * Room for a loaded machine, not a limit under test: a full run beside other jobs
+ * has pushed one parse of the expensive fixture past 120 s.
+ */
+const LOADED_PARSE_MS = 300_000
+const LOADED_TEST_MS = 900_000
+
+/**
  * ==========================================================================
  * THE EXPENSIVE-DOCUMENT FIXTURE, AND WHY ITS COST IS MEASURED AT RUN TIME
  * ==========================================================================
@@ -166,7 +173,7 @@ interface ExpensiveDocxCalibration {
 
 async function timedExtract(document: Buffer): Promise<number> {
   const start = performance.now()
-  await service.extract(document, RESUME_DOCX_MIME, { timeoutMs: 120_000 })
+  await service.extract(document, RESUME_DOCX_MIME, { timeoutMs: LOADED_PARSE_MS })
   return performance.now() - start
 }
 
@@ -822,7 +829,7 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
       expect(outcome).toMatch(/RESUME_FILE_TOO_COMPLEX/)
       expect(outcome).not.toMatch(/UNREADABLE/)
     },
-    180_000,
+    LOADED_TEST_MS,
   )
 
   /**
@@ -911,7 +918,7 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
         killed = await service
           .extract(bomb, RESUME_DOCX_MIME, {
             cpuSeconds: EXTRACTION_CPU_SECONDS_FOR_SEAM,
-            timeoutMs: 150_000,
+            timeoutMs: LOADED_PARSE_MS,
           })
           .then(() => 'resolved')
           .catch((e: unknown) => (e as Error).message)
@@ -938,7 +945,7 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
       // real upload.
       expect(killed).not.toMatch(/UNREADABLE|params/)
     },
-    180_000,
+    LOADED_TEST_MS,
   )
 
   /**
