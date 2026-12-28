@@ -111,7 +111,7 @@ export class InvoiceCreationService {
    *     case" and pointed at PHASE 8 smart-contracts, which were cancelled
    *     2026-06-17 (see `resolvePayoutAggregateAmount`'s own doc comment
    *     below for the current, load-bearing rule).
-   *   - Description = «Услуги исполнителя согласно контракту № <N>» where
+   *   - Description = "Contractor's services under contract № <N>" where
    *     `<N>` is the placeholder formula `CHK-<userId-prefix>-<year>` per
    *     spec AC3 Variant B (no migration).
    *   - Counterparty = receiver of the PAYOUT cascade. In senior-projects
@@ -377,7 +377,7 @@ export class InvoiceCreationService {
     }
 
     // Resolve project name for SENIOR_INCOME so the PDF body can render
-    // "Доля по проекту ...". Skipped for SALARY (project is irrelevant).
+    // "Share for project ...". Skipped for SALARY (project is irrelevant).
     let projectName: string | null = null
     if (tx.type === 'SENIOR_INCOME' && tx.projectId) {
       const project = await this.db.db.query.projects.findFirst({

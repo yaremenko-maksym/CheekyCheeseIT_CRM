@@ -45,8 +45,8 @@ export class EmployeeContractsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly contractTemplatesService: ContractTemplatesService,
-    // task-notification-types-producers (позиция 6). Производитель «ждёт
-    // решения: документ на подпись».
+    // task-notification-types-producers (position 6). Produces the "awaiting decision:
+    // a document to sign" notification.
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -166,20 +166,19 @@ export class EmployeeContractsService {
 
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-    // task-notification-types-producers (позиция 6): DRAFT → READY_TO_SIGN —
-    // ровно тот момент, когда от сотрудника начинают ждать подписи, и
-    // единственный переход, о котором ему нужно узнать. Переход и уведомление
-    // — одна транзакция: договора, ждущего подписи без просьбы подписать (и
-    // просьбы без договора), не существует.
-    // CR-M-2 (код-ревью круг 1): ключ идемпотентности считается из строки,
-    // прочитанной ДО перехода. Раньше он строился на `row.updatedAt` — то
-    // есть на значении, которое пишет ТА ЖЕ операция, которую он должен
-    // дедуплицировать: два одновременных вызова получали два разных ключа, и
-    // частичный индекс дубль не ловил.
+    // task-notification-types-producers (position 6): DRAFT → READY_TO_SIGN is exactly
+    // the moment when the employee's signature starts to be awaited, and the only
+    // transition the employee needs to know about. The transition and the notification
+    // are one transaction: a contract that awaits a signature without a request to sign
+    // it (or a request without a contract) does not exist.
+    // CR-M-2 (code review round 1): the idempotency key is computed from the row read
+    // BEFORE the transition. It used to be built on `row.updatedAt`, that is, on a value
+    // written by THE SAME operation it has to deduplicate: two concurrent calls got two
+    // different keys, and the partial index did not catch the duplicate.
     //
-    // Версия в ключе сохранена намеренно: возврат договора в черновик и
-    // повторная подготовка — НОВАЯ просьба подписать, и она обязана доехать.
-    // Без версии её погасил бы индекс, пока живо старое уведомление.
+    // The version stays in the key on purpose: returning the contract to draft and
+    // preparing it again is a NEW request to sign, and it must arrive. Without the
+    // version the index would suppress it while the old notification is still live.
     const markReadyInTx = async (tx: DrizzleTx) => {
       // Security r3 LOW / SR-M-1: the completeness check and the DRAFT → READY transition read
       // the same row, locked `FOR UPDATE` (the pattern `sign` uses). The lock alone does not
@@ -206,21 +205,21 @@ export class EmployeeContractsService {
         .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
         .returning()
 
-      // SR-L-5 (security-review круг 2): проигравший гонку получает 409, а не
-      // 500. Исход гонки — «договор уже не черновик», то есть РОВНО то, что
-      // сообщает guard выше по методу; отвечать на одну и ту же ситуацию то
-      // отказом клиента, то отказом сервера значит показывать легитимную
-      // одновременность как поломку — в том числе в телеметрии ошибок.
+      // SR-L-5 (security-review round 2): the loser of the race gets 409, not 500. The
+      // outcome of the race is "the contract is no longer a draft", which is EXACTLY what
+      // the guard above in this method reports. Answering the same situation sometimes with
+      // a client error and sometimes with a server error would show legitimate concurrency
+      // as a breakage — in the error telemetry too.
       if (!row) {
         throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
       }
 
-      // SR-H-2 (круг 2): путь производителя — во вложенной транзакции.
-      // Переход в READY_TO_SIGN уже случился; уронить его из-за того, что
-      // просьба подписать не собралась, — та самая цена, которую круг 2
-      // запретил платить. Savepoint оставляет инвариант «нет договора, ждущего
-      // подписи, без просьбы» там, где он держится (откат события уносит и
-      // запись), и снимает обратное вето.
+      // SR-H-2 (round 2): the producer runs in a nested transaction. The transition to
+      // READY_TO_SIGN has already happened, and failing it because the request to sign
+      // could not be built is the very price that round 2 forbade paying. The savepoint
+      // keeps the invariant "no contract awaits a signature without a request" where it
+      // holds (rolling back the event also removes the notification row) and lifts the
+      // reverse veto.
       await this.notifications.emitInTx(tx, async (sp) => {
         await this.notifications.createInTx(sp, {
           userId,
@@ -228,13 +227,13 @@ export class EmployeeContractsService {
           title: NOTIFICATION_TITLES.DOCUMENT_SIGN_REQUIRED,
           subjectType: 'EMPLOYEE_CONTRACT',
           subjectId: row.id,
-          // COPY-M-5 (copy-review круг 1, #664): один документ под тремя
-          // именами («документ» / «договор» / «контракт») на пути в один
-          // переход, и «Договор с сотрудником» написан с точки зрения
-          // кадровика — читает же его сам сотрудник, про свой контракт.
+          // COPY-M-5 (copy-review round 1, #664): one document had three names
+          // ("document" / "agreement" / "contract") on the way to one transition, and
+          // "Agreement with the employee" is written from the HR officer's point of view,
+          // while the reader is the employee, reading about their own contract.
           //
-          // i18n server-text PR2: сервер больше не кладёт русскую строку —
-          // только код вида документа; слова принадлежат клиенту.
+          // i18n server-text PR2: the server no longer stores a Russian string here, only
+          // the code of the document kind; the words belong to the client.
           data: { documentKind: 'EMPLOYEE_CONTRACT' },
           dedupeKey,
         })

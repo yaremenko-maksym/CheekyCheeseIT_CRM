@@ -66,12 +66,12 @@ export class SignedContractsService {
     ip: string | null
     userAgent: string | null
     /**
-     * Бэклог 212. Set from `SessionUser.impersonatorId` at the controller —
-     * an ADMIN under «войти как» must not be able to sign the impersonated
+     * Backlog 212. Set from `SessionUser.impersonatorId` at the controller —
+     * an ADMIN under "log in as" must not be able to sign the impersonated
      * employee's contract for them, mirroring the identical guard already
-     * closed for the share-change decision (`UsersService
+     * closed for the share-change decision (`SeniorShareChangeService
      * .approveSeniorShareChange`/`rejectSeniorShareChange`) and the project
-     * approve/reject decision (`ProjectsService`, SR-H-5). Checked FIRST,
+     * approve/reject decision (`ProjectDraftService`, SR-H-5). Checked FIRST,
      * before `getReadyForSigning` or any contract write, so an impersonated
      * signing attempt leaves nothing in `signed_contracts`; the refusal itself
      * is one `user_audit_log` row (backlog 215).
