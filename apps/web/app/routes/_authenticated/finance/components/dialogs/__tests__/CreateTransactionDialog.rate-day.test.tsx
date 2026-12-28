@@ -14,9 +14,20 @@ vi.mock('@/context/auth', () => ({
 
 /** Answers of the rate endpoint by requested day (YYYYMMDD); any other request gets 99.00. */
 let ratesByDay: Record<string, object> = {}
+const USDT_PROJECT = {
+  id: 'proj-usdt',
+  name: 'USDT Project',
+  seniorId: 'senior-1',
+  seniorName: 'Senior Person',
+  dropId: 'drop-1',
+  dropName: 'Dropper One',
+  paymentType: 'USDT',
+  status: 'ACTIVE',
+}
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockImplementation((url: string) => {
+      if (url.startsWith('/projects')) return Promise.resolve({ data: [USDT_PROJECT] })
       if (!url.startsWith('/finance/exchange-rate')) return Promise.resolve({ data: [] })
       const day = url.split('date=')[1] ?? ''
       return Promise.resolve({
@@ -39,6 +50,7 @@ vi.mock('@/components/ui/date-picker', () => ({
   ),
 }))
 
+import { api } from '@/lib/axios'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
 const RATE = { usdUah: '40.00', usdtUah: '40.00', eurUah: '44.00', date: '' }
@@ -46,7 +58,7 @@ const inDays = (days: number) =>
   new Date(Date.parse(kyivToday()) + days * 86_400_000).toISOString().slice(0, 10)
 const compact = (day: string) => day.replaceAll('-', '')
 
-async function openSalary(day: string) {
+async function openForm(type: 'salary' | 'admin_income', day: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <I18nTestProvider>
@@ -55,7 +67,7 @@ async function openSalary(day: string) {
       </QueryClientProvider>
     </I18nTestProvider>,
   )
-  fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+  fireEvent.click(await screen.findByTestId(`create-transaction-type-${type}`))
   fireEvent.change(screen.getByTestId('tx-date'), { target: { value: day } })
   fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '500' } })
 }
@@ -64,6 +76,15 @@ async function pickCurrency(code: string) {
   fireEvent.click(screen.getByRole('combobox', { name: 'Валюта' }))
   fireEvent.click(await screen.findByRole('option', { name: code }))
 }
+
+async function pickUsdtProject() {
+  fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
+  fireEvent.click(await screen.findByText('USDT Project'))
+  await waitFor(() => expect(screen.queryByText(/1 USD =/)).toBeNull())
+}
+
+const askedForRateOf = (day: string) =>
+  vi.mocked(api.get).mock.calls.some(([url]) => url.endsWith(`date=${compact(day)}`))
 
 const note = () => screen.queryByTestId('create-transaction-rate-date-note')
 
@@ -76,7 +97,7 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
   it('shows the rate of that day in the hint, without a note', async () => {
     const day = inDays(-3)
     ratesByDay = { [compact(day)]: { ...RATE, rateDate: compact(day) } }
-    await openSalary(day)
+    await openForm('salary', day)
     await pickCurrency('UAH')
 
     expect(await screen.findByText('1 USD = 40.00 UAH')).toBeInTheDocument()
@@ -86,7 +107,7 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
   it('says that a planned day has only an approximate rate', async () => {
     const day = inDays(5)
     ratesByDay = { [compact(day)]: { ...RATE, stale: true } }
-    await openSalary(day)
+    await openForm('salary', day)
     await pickCurrency('UAH')
 
     await waitFor(() => expect(note()).toHaveTextContent('застосовано приблизний курс'))
@@ -100,5 +121,29 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
     await pickCurrency('USDT')
     expect(screen.queryByText(/1 USD =/)).toBeNull()
     expect(note()).toBeNull()
+  })
+
+  it('drops the note when a USDT project is chosen after the currency', async () => {
+    const day = inDays(5)
+    ratesByDay = { [compact(day)]: { ...RATE, stale: true } }
+    await openForm('admin_income', day)
+    await pickCurrency('EUR')
+    await waitFor(() => expect(note()).toBeInTheDocument())
+
+    await pickUsdtProject()
+
+    expect(note()).toBeNull()
+  })
+
+  it('asks for no rate once a USDT project is chosen', async () => {
+    await openForm('admin_income', inDays(-3))
+    await pickCurrency('UAH')
+    await screen.findByText('1 USD = 99.00 UAH')
+    await pickUsdtProject()
+
+    fireEvent.change(screen.getByTestId('tx-date'), { target: { value: inDays(-7) } })
+
+    expect(askedForRateOf(inDays(-3))).toBe(true)
+    expect(askedForRateOf(inDays(-7))).toBe(false)
   })
 })

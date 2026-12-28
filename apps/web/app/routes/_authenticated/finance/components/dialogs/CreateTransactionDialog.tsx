@@ -341,7 +341,7 @@ export function CreateTransactionDialog({
     type === 'MANAGER_PAYOUT'
 
   // Fetch NBU rates when non-USD/USDT currency selected, keyed by date
-  const needsRate = needsConversion(currency)
+  const needsRate = needsConversion(effectiveCurrency)
   const rateDateParam = txDate.replace(/-/g, '') // YYYY-MM-DD → YYYYMMDD
   const { data: exchangeRate, isFetching: _rateFetching } = useQuery<ExchangeRate>({
     queryKey: ['exchange-rate', rateDateParam],
