@@ -341,7 +341,7 @@ pass that sends it, in-app beyond). FAILING alerts from the 2nd consecutive fail
 emits nothing, so notifications are suppressed by construction. Thresholds: `HEALTH_THRESHOLDS`
 (`health/detectors.ts`) — volume drop 0.3 over 7 days of history, silence 4× the cadence, 2 empty runs, 10 % invalid
 records, slowdown and payload growth 3×, near cap 75 %, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
-pause. Model health flags: `job_model_health_flags`. Weekly report: Monday 09:00 Kyiv.
+pause. Weekly report: Monday 09:00 Kyiv.
 
 **Plan v1 alerts not built:** missing heartbeat, unreconciled costly requests, growing backlog, exhausted budget,
 isolation errors, parse-validity collapse beyond `SCHEMA_DRIFT`, a rising 403/429 **share** (MP-11). Thresholds are a

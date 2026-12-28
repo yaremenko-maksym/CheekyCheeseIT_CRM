@@ -32,6 +32,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { ProjectsService } from './projects.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import { projects } from '../database/schema'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
@@ -92,23 +93,23 @@ function makeService() {
   const service = buildProjectsService(db as never, {
     approvals: approvals as never,
   })
-  return { service, insertedProjectValues, proposeInTx, teamMembersFindMany }
+  return { service, tx: db.db as never, insertedProjectValues, proposeInTx, teamMembersFindMany }
 }
 
 describe('ProjectsService.createFromInterview — draft status + approval proposal (SR-H-6)', () => {
   it('mints the project as DRAFT, not the column DEFAULT (ACTIVE)', async () => {
-    const { service, insertedProjectValues } = makeService()
+    const { service, tx, insertedProjectValues } = makeService()
 
-    await service.createFromInterview(interview, ADMIN)
+    await service.createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     expect(insertedProjectValues).toHaveLength(1)
     expect(insertedProjectValues[0]?.['status']).toBe('DRAFT')
   })
 
   it('opens an approval proposal with the interview senior as the sole invited approver', async () => {
-    const { service, proposeInTx } = makeService()
+    const { service, tx, proposeInTx } = makeService()
 
-    await service.createFromInterview(interview, ADMIN)
+    await service.createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     expect(proposeInTx).toHaveBeenCalledWith(expect.anything(), {
       subjectType: 'PROJECT',
@@ -120,14 +121,15 @@ describe('ProjectsService.createFromInterview — draft status + approval propos
 
   // Backlog 177 (3): the author is the real operator, as the author filter reads it.
   it('impersonated ADMIN -> author = impersonator', async () => {
-    const { service, proposeInTx } = makeService()
+    const { service, tx, proposeInTx } = makeService()
     const IMPERSONATED = '33333333-0000-4000-aa00-000000000099'
 
-    await service.createFromInterview(interview, {
-      ...ADMIN,
-      id: IMPERSONATED,
-      impersonatorId: ADMIN.id,
-    })
+    await service.createFromInterview(
+      interview,
+      { ...ADMIN, id: IMPERSONATED, impersonatorId: ADMIN.id },
+      tx,
+      HIRED_PROJECT,
+    )
 
     expect(proposeInTx).toHaveBeenCalledWith(
       expect.anything(),
@@ -139,9 +141,9 @@ describe('ProjectsService.createFromInterview — draft status + approval propos
     // Proves the assertions above are attributable to the fix, not to some
     // side effect of the (unrelated) teammate-seeding loop happening to run
     // twice or not at all.
-    const { service, proposeInTx, insertedProjectValues, teamMembersFindMany } = makeService()
+    const { service, tx, proposeInTx, insertedProjectValues, teamMembersFindMany } = makeService()
 
-    const result = await service.createFromInterview(interview, ADMIN)
+    const result = await service.createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     expect(result?.id).toBe(NEW_PROJECT_ID)
     expect(insertedProjectValues).toHaveLength(1)

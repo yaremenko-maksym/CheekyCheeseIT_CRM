@@ -80,7 +80,7 @@ export function QuotaBar({
       </p>
       <div
         role="img"
-        aria-label={t`Використано ${usedText}, зарезервовано ${reservedText}, невизначено ${uncertainText} з ${totalText}`}
+        aria-label={t`Використано ${usedText}, зарезервовано ${reservedText}, не підтверджено ${uncertainText} з ${totalText}`}
         className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
       >
         <div
@@ -121,7 +121,7 @@ export function QuotaBar({
             className="size-2 rounded-sm bg-[repeating-linear-gradient(135deg,var(--color-muted-foreground)_0_2px,transparent_2px_4px)]"
           />
           <Trans>
-            Невизначено <span className={FIGURE}>{uncertainText}</span>
+            Не підтверджено <span className={FIGURE}>{uncertainText}</span>
           </Trans>
         </li>
       </ul>

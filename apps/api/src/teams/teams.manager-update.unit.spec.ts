@@ -40,7 +40,8 @@ function harness(team: {
     }),
   }))
   const limit = vi.fn(async () => [{ role: 'MANAGER', archivedAt: null }])
-  const lock = makeJoinLock({ [NEW_MGR]: 'MANAGER', [MGR]: 'MANAGER', 'admin-1': 'ADMIN' })
+  const admins = { 'admin-1': 'ADMIN', 'owner-1': 'ADMIN' }
+  const lock = makeJoinLock({ [NEW_MGR]: 'MANAGER', [MGR]: 'MANAGER', ...admins })
   /** The locks held at each read of the team: none at the access check, then the users and the team. */
   const heldAtRead: number[][] = []
   const findFirst = vi.fn(async () => {
@@ -285,7 +286,7 @@ describe('TeamsService.update — the locked session user decides', () => {
     const h = harness({ managerId: MGR })
     h.lock.archivedAt = new Date()
     await expect(h.svc.update('t1', 'X', undefined, who('admin-1', 'ADMIN'))).rejects.toMatchObject(
-      plain,
+      { status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } },
     )
     expect(h.lock.teamLocks).toEqual([])
     expect(h.set).not.toHaveBeenCalled()

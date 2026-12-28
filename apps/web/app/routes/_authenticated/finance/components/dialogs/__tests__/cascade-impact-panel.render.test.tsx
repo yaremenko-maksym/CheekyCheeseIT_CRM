@@ -638,6 +638,7 @@ describe('CascadeImpactPanel — the states that are not a plan', () => {
 
   it('PR-19. a network failure is named, and retrying calls back', () => {
     const { onRetry } = renderPanel({ errorMessage: NETWORK_TEXT, preview: undefined })
+    expect(screen.getByTestId('cascade-preview-retry')).toHaveTextContent('Спробувати ще раз')
 
     expect(screen.getByTestId('cascade-preview-error').textContent).toContain('перевірте з’єднання')
     fireEvent.click(screen.getByTestId('cascade-preview-retry'))

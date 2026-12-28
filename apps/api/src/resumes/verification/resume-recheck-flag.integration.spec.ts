@@ -27,10 +27,10 @@ import { ResumeVerificationService } from './resume-verification.service'
 import { loadOwnerContacts } from './verification-runner'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
 const OWNER_ID = 'b4420000-0000-4000-8000-000000000001'
 const ADMIN_ID = 'b4420000-0000-4000-8000-000000000002'
+const ADMIN_ACTOR = { id: ADMIN_ID, role: 'ADMIN' } as const
 const IDS = [OWNER_ID, ADMIN_ID]
 const OWNER = {
   displayName: 'Olena Koval',
@@ -42,6 +42,9 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
   let pool: Pool
   let dbSvc: DatabaseService
   let usersService: UsersService
+  /** A SENIOR editing the own profile. */
+  const editOwn = (id: string, data: Parameters<UsersService['updateProfile']>[1]) =>
+    usersService.updateProfile(id, data, { id, role: 'SENIOR' })
 
   const resumeRow = async () => {
     const [row] = await dbSvc.db
@@ -115,14 +118,14 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
 
   it('a rename of a VERIFIED senior sets the flag (self profile update)', async () => {
     const before = Date.now()
-    await usersService.updateProfile(OWNER_ID, { displayName: 'Olena Moroz' })
+    await editOwn(OWNER_ID, { displayName: 'Olena Moroz' })
     const flag = await flagOf()
     expect(flag).toBeInstanceOf(Date)
     expect(flag!.getTime()).toBeGreaterThanOrEqual(before - 1_000)
   })
 
   it('the same name again does not set it', async () => {
-    await usersService.updateProfile(OWNER_ID, {
+    await editOwn(OWNER_ID, {
       displayName: OWNER.displayName,
       telegram: OWNER.telegram,
     })
@@ -132,13 +135,13 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
   it('a non-VERIFIED resume is not flagged', async () => {
     for (const status of ['DRAFT', 'AWAITING_CONFIRM', 'FAILED'] as const) {
       await setResume({ verificationStatus: status, recheckNeededAt: null })
-      await usersService.updateProfile(OWNER_ID, { displayName: `Renamed ${status}` })
+      await editOwn(OWNER_ID, { displayName: `Renamed ${status}` })
       expect(await flagOf()).toBeNull()
     }
   })
 
   it('a Telegram change sets it (self profile update)', async () => {
-    await usersService.updateProfile(OWNER_ID, { telegram: '@olena_new' })
+    await editOwn(OWNER_ID, { telegram: '@olena_new' })
     expect(await flagOf()).toBeInstanceOf(Date)
   })
 
@@ -185,7 +188,7 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
   })
 
   it('backlog Verify: the flag reaches the resume read, and the contact scan with the new name finds it in the facts', async () => {
-    await usersService.updateProfile(OWNER_ID, { displayName: 'Olena Moroz' })
+    await editOwn(OWNER_ID, { displayName: 'Olena Moroz' })
     const verification = new ResumeVerificationService(dbSvc, {} as never, {} as never)
     const dto = await verification.toDtoFields(await resumeRow())
     expect(dto.recheckNeededAt).toEqual((await flagOf())!.toISOString())

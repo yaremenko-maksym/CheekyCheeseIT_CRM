@@ -27,29 +27,10 @@ const controllerFor = (run: JobCollectionRunDto) =>
     collectAllAsActor: () => Promise.resolve(run),
   } as unknown as JobSourcingService)
 
-/** ADR 2026-11-03 §H.8: the ADMIN manual run (`POST /job-sourcing/collect`). */
-describe('JobSourcingController.collect — the AI-limits notice', () => {
-  it('nothing succeeded AND the model stage stopped on limits: 503 with the new code', async () => {
-    const run: JobCollectionRunDto = {
-      results: [],
-      failures: [failure],
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-    }
-    const err = await captureRejection(() => controllerFor(run).collect(ADMIN))
-    expect(err).toBeInstanceOf(HttpException)
-    const http = err as HttpException
-    expect(http.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE)
-    expect(http.getResponse()).toEqual({
-      statusCode: 503,
-      code: 'JOB_SOURCING_AI_LIMITS_EXHAUSTED',
-      params: undefined,
-      message:
-        'Vacancy search is temporarily unavailable: AI model limits are used up. Try again later.',
-    })
-  })
-
-  it('nothing succeeded without limits: 503 with JOB_SOURCING_COLLECTION_FAILED', async () => {
-    const run: JobCollectionRunDto = { results: [], failures: [failure], sourcingNotice: null }
+/** The ADMIN manual run (`POST /job-sourcing/collect`). */
+describe('JobSourcingController.collect', () => {
+  it('nothing succeeded: 503 with JOB_SOURCING_COLLECTION_FAILED', async () => {
+    const run: JobCollectionRunDto = { results: [], failures: [failure] }
     const err = await captureRejection(() => controllerFor(run).collect(ADMIN))
     expect(err).toBeInstanceOf(HttpException)
     const http = err as HttpException
@@ -62,23 +43,13 @@ describe('JobSourcingController.collect — the AI-limits notice', () => {
     })
   })
 
-  it('a partial run with limits is a 200 that carries the notice', async () => {
-    const run: JobCollectionRunDto = {
-      results: [result],
-      failures: [failure],
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-    }
-    await expect(controllerFor(run).collect(ADMIN)).resolves.toMatchObject({
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-    })
+  it('a partial run is a 200 that carries its failures', async () => {
+    const run: JobCollectionRunDto = { results: [result], failures: [failure] }
+    await expect(controllerFor(run).collect(ADMIN)).resolves.toEqual(run)
   })
 
-  it('an empty run with no failures and limits is a 200, not a 503 (nothing failed)', async () => {
-    const run: JobCollectionRunDto = {
-      results: [],
-      failures: [],
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-    }
+  it('an empty run with no failures is a 200, not a 503 (nothing failed)', async () => {
+    const run: JobCollectionRunDto = { results: [], failures: [] }
     await expect(controllerFor(run).collect(ADMIN)).resolves.toEqual(run)
   })
 })

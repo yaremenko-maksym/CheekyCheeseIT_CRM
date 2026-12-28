@@ -140,6 +140,8 @@ const DIALOGS = [
             onClose={onClose}
             seniorName="Sen One"
             companyName="Acme"
+            domain={null}
+            canAddMembers
             // QA-M-40: the hire carries the values; a refused move answers null, as the board does.
             onHire={(project) =>
               send('/interviews/int-1/move', project).then(
@@ -329,6 +331,18 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
       expect(date).toHaveAccessibleDescription('Виберіть дату')
       expect(send).not.toHaveBeenCalled()
     })
+})
+
+describe('create dialog — start date', () => {
+  it('starts on the Kyiv day, also while it is still the day before in UTC', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-30T22:30:00Z') })
+    try {
+      await DIALOGS[1]!.open()
+      expect(screen.getByLabelText('Дата початку')).toHaveValue('2026-07-01')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('hired dialog — members', () => {

@@ -475,6 +475,7 @@ function FinancePage() {
                   setPreselectedPayoutTxId(undefined)
                   setPayoutDialogOpen(true)
                 }}
+                className="max-lg:min-h-11"
                 data-testid="finance-initiate-payout-button"
               >
                 <Wallet className="h-4 w-4 mr-1" />

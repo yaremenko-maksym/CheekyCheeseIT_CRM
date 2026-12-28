@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  HTML_MODEL_CALLS_PER_CYCLE,
-  InMemoryModelBudget,
-  type Reservation,
-} from './model-budget.port'
+import { InMemoryModelBudget, type Reservation } from './model-budget.port'
 
 function reserveOrFail(budget: InMemoryModelBudget): Reservation {
   const reservation = budget.reserve()
@@ -12,9 +8,8 @@ function reserveOrFail(budget: InMemoryModelBudget): Reservation {
 }
 
 describe('InMemoryModelBudget', () => {
-  it('the shared default is 20 calls per collection cycle', () => {
-    expect(HTML_MODEL_CALLS_PER_CYCLE).toBe(20)
-    const budget = new InMemoryModelBudget()
+  it('the limit is the number of calls it grants', () => {
+    const budget = new InMemoryModelBudget(20)
     for (let i = 0; i < 20; i += 1) budget.commit(reserveOrFail(budget))
     expect(budget.reserve()).toBeNull()
     expect(budget.snapshot()).toEqual({ committed: 20, reserved: 0, totalTokens: 0 })

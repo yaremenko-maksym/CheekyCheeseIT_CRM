@@ -15,11 +15,18 @@ import { CREATED, baseInput, code, inserts, makeHarness } from '../test/create-u
 import { assertAssignableManager } from '../common/manager-assign'
 import { joinJuniorProject } from './junior-project.util'
 import { assertManagerMayCreate } from './manager-create.util'
+import { lockTiesOf } from './archive-scope-lock.util'
 import { UsersController } from './users.controller'
 import type { UsersService } from './users.service'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('./junior-project.util')
+vi.mock('./archive-scope-lock.util')
 vi.mock('../common/manager-assign', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-assign')>()),
   assertAssignableManager: vi.fn(),
@@ -154,10 +161,18 @@ describe('UserCreationService.createUser — MANAGER', () => {
     const h = makeHarness()
     const input = { actorRole: 'MANAGER' as const, actorId: MGR, projectId: 'p-1' }
     await create(h, input)
-    expect(mayCreate).toHaveBeenCalledTimes(1)
-    expect(mayCreate.mock.calls[0]![1]).toBe(MGR)
-    expect(mayCreate.mock.calls[0]![2]).toMatchObject({ role: 'JUNIOR', projectId: 'p-1' })
+    // before the transaction, then in it on the locked rows
+    const asked = expect.objectContaining({ role: 'JUNIOR', projectId: 'p-1' })
+    expect(mayCreate.mock.calls).toEqual([
+      [{ db: h.db }, MGR, asked],
+      [{ db: h.tx }, MGR, asked],
+    ])
     expect(inserts(h.log, 'users')[0]!.values).toMatchObject({ createdById: MGR })
+    // The HRs' teams and projects are held before the second check reads them.
+    expect(vi.mocked(lockTiesOf)).toHaveBeenCalledWith(h.tx, [])
+    expect(vi.mocked(lockTiesOf).mock.invocationCallOrder[0]).toBeLessThan(
+      mayCreate.mock.invocationCallOrder[1] ?? 0,
+    )
     // asked again under the project lock, as the same actor
     const actor = { id: MGR, role: 'MANAGER' }
     expect(vi.mocked(joinJuniorProject)).toHaveBeenCalledWith(h.tx, CREATED.id, 'p-1', actor)
@@ -216,10 +231,50 @@ describe('UserCreationService.createUser — HR picks the manager of the new tea
   it('an assignable manager: checked, and the new team is his', async () => {
     assignable.mockReset().mockResolvedValue(undefined)
     const h = harness()
-    await hrSenior(h, MGR)
+    h.joinLock.roles[MGR] = 'MANAGER'
+    await hrSenior(h, MGR.toUpperCase())
     expect(assignable).toHaveBeenCalledTimes(1)
-    expect(assignable.mock.calls[0]![1]).toBe(MGR)
+    expect(assignable.mock.calls[0]![1]).toBe(MGR.toUpperCase())
+    // The manager and the HRs in one id order; `lockJoiningUsers` then finds its HR locked.
+    expect(h.joinLock.locks).toEqual([
+      ['share', MGR],
+      ['share', 'hr-1'],
+      ['share', 'hr-1'],
+    ])
+    expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: MGR.toUpperCase() })
+  })
+
+  it('no manager any more under his row lock: 400, nothing is written', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = harness()
+    h.joinLock.roles[MGR] = 'HR'
+    await expect(hrSenior(h, MGR)).rejects.toMatchObject(code('MANAGER_ASSIGN_NOT_A_MANAGER', 400))
+    expect(h.log.filter((e) => e.op === 'insert')).toEqual([])
+  })
+
+  it('the manager is checked, not the HR whose id comes first', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = makeHarness({ created: { ...CREATED, role: 'SENIOR' }, staffRoles: { 'a-hr': 'HR' } })
+    h.joinLock.roles[MGR] = 'MANAGER'
+    await create(h, { role: 'SENIOR', actorRole: 'HR', actorId: 'a-hr', teamManagerId: MGR })
+    expect(h.joinLock.locks.slice(0, 2)).toEqual([
+      ['share', 'a-hr'],
+      ['share', MGR],
+    ])
     expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: MGR })
+  })
+
+  it('a senior who joins a drop team gets no new team: the manager is not locked', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = harness()
+    await create(h, {
+      role: 'SENIOR',
+      actorRole: 'ADMIN',
+      teamMode: 'JOIN_DROP_TEAM',
+      dropTeamId: 'dt-1',
+      teamManagerId: MGR,
+    })
+    expect(h.joinLock.locks).toEqual([])
   })
 
   it('a refused manager: nothing is written', async () => {
