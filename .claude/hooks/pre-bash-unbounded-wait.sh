@@ -183,7 +183,7 @@ printf '%s' "$INPUT" \
 # body nested inside a command substitution (a real syntax error, found while
 # writing this hook).
 read -r -d '' ANALYZER <<'PY'
-import json, os, re, shlex, sys
+import functools, json, os, re, shlex, sys
 
 try:
     payload = json.loads(os.environ.get("HOOK_INPUT", ""))
@@ -208,9 +208,9 @@ REDIR = {"<<<", "<<-", "<<", ">>", ">&", "<&", "&>>", "&>", ">|", "<>", "<", ">"
 INPUT_REDIR = {"<<<", "<<-", "<<", "<&", "<>", "<"}
 
 
-def skip_single(s, i):
+def skip_single(s, i, ansi_c=False):
     # $'…' knows a backslash escape, '…' does not
-    body = r"(?:[^'\\]|\\.)*'" if s[i - 1:i] == "$" else r"[^']*'"
+    body = r"(?:[^'\\]|\\.)*'" if ansi_c else r"[^']*'"
     m = re.compile(body, re.S).match(s, i + 1)
     if not m:
         raise ParseError("unterminated '")
@@ -255,8 +255,22 @@ PATTERN_OP = re.compile(r"\{!?(?:\w+|[@*?$!-])(?:\[[^]]*\])?[%#/^,]")
 
 def skip_expansion(s, i, in_double=False):
     if s[i + 1] == "(":
-        return skip_balanced(s, i + 1, "(", ")")
+        return skip_commands(s, i + 1)
     return skip_balanced(s, i + 1, "{", "}", in_double)
+
+
+def skip_commands(s, i):
+    # `$(…)`, `arr=(…)`: a # comment and a heredoc body in it are no quotes. `$((1<<2))` has neither.
+    end = 0 if s.startswith("((", i) else command_end(s, i + 1, PATTERN_QUOTES)
+    return end or skip_balanced(s, i, "(", ")")
+
+
+@functools.lru_cache(maxsize=None)
+def command_end(s, i, _pattern_quotes):
+    try:
+        return lex(s, i, True)
+    except ParseError:
+        return 0
 
 
 def skip_balanced(s, i, op, cl, in_double=False):
@@ -267,6 +281,12 @@ def skip_balanced(s, i, op, cl, in_double=False):
         c = s[j]
         if c == "\\":
             j += 2
+            continue
+        if s.startswith("$$", j):  # the process id: no `$` is left for a quote behind it
+            j += 2
+            continue
+        if single and s.startswith("$'", j):
+            j = skip_single(s, j + 1, True)
             continue
         if c == "'" and single:
             j = skip_single(s, j)
@@ -299,11 +319,17 @@ def read_word(s, i):
         if c == "(":
             # `arr=(a b)` — the parenthesised list belongs to the assignment
             if j > i and s[j - 1] == "=":
-                j = skip_balanced(s, j, "(", ")")
+                j = skip_commands(s, j)
                 continue
             break
         if c == "\\":
             j += 2
+            continue
+        if s.startswith("$$", j):
+            j += 2
+            continue
+        if s.startswith("$'", j):
+            j = skip_single(s, j + 1, True)
             continue
         if c == "'":
             j = skip_single(s, j)
@@ -329,11 +355,13 @@ def unquote(word):
     return parts[0] if len(parts) == 1 else word
 
 
-def lex(s):
+def lex(s, i=0, nested=False):
+    """The tokens of s; nested: the place behind the `)` that closes what was open at i."""
+    depth = 0
     toks = []  # (kind, text, start, end)
     pending_heredocs = []  # (delimiter, strip_tabs)
     expect_delim = None
-    i, n = 0, len(s)
+    n = len(s)
     while i < n:
         c = s[i]
         if c in " \t\r":
@@ -362,6 +390,9 @@ def lex(s):
         op = next((o for o in OPS if s.startswith(o, i)), None)
         if op:
             toks.append(("op", op, i, i + len(op)))
+            depth += {"(": 1, ")": -1}.get(op, 0)
+            if nested and depth < 0:
+                return i + 1
             if op in ("<<", "<<-"):
                 expect_delim = op == "<<-"
             i += len(op)
@@ -375,6 +406,8 @@ def lex(s):
             pending_heredocs.append((unquote(word), expect_delim))
             expect_delim = None
         i = j
+    if nested:
+        raise ParseError("unbalanced (")
     return toks
 
 

@@ -109,7 +109,19 @@ echo "${v%'}"
 echo "${v:-don't}"
 echo ${v#{}
 x=$'it\'s'
+echo \$'a\'
+echo $$'a\'
+echo $((1<<2)) $$$'it\'s'
+arr=(a "it's" b)
 ROWS
+
+for before in $'git commit -m "$(cat <<\'EOF\'\nI don\'t.\nEOF\n)" && git push' $'x=$(cat <<EOF\nit\'s\nEOF\n)' \
+  $'x=$(ls # don\'t\n)' $'x="$(ls\n# don\'t\n)"' $'x=$(cat <<-EOF\n\tit\'s "\n\tEOF\n)' $'x=$(cat <<EOF\nit\'s a ) here\nEOF\n)' \
+  $'x=$(echo $(cat <<EOF\nit\'s\nEOF\n))' $'x=$(ls a#b\'s\')' $'arr=(a # don\'t\n b)' $'x=$(cat <<EOF\nplain\nEOF)'; do
+  assert_red "a loop behind text that no shell reads: $before -> BLOCK" --contains 'UNBOUNDED-LOOP' -- run_hook "$before; $LOOP"
+done
+assert_green "a loop as text of a heredoc in a substitution -> passes" \
+  -- run_hook $'git commit -m "$(cat <<\'EOF\'\nI don\'t.\n'"$LOOP"$'\nEOF\n)" && git push'
 
 while IFS= read -r text; do
   assert_green "loop text inside quotes: $text -> passes" -- run_hook "$text"

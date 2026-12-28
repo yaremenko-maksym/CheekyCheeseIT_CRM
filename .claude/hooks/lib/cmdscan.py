@@ -624,6 +624,26 @@ FILE_READERS = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep"}
 FIND_EXEC = ("-exec", "-execdir", "-ok", "-okdir")
 
 
+def _only_reads(seg):
+    """`ls *`, `find . -name '*.sh'`, `bash -n <literal file>`: starts none of its operands."""
+    cname, argv = _command_name(seg.name), list(seg.argv)
+    if cname == "find":
+        return not any(re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)
+    argv = _strip_redirects(argv)[0]
+    return cname in FILE_READERS or (
+        cname in INTERPRETERS and len(argv) == 2 and argv[0] == "-n" and bool(re.fullmatch(r"[\w./][\w./-]*", argv[1])))
+
+
+def _starts_written(segs, inners):
+    """May one of these segments start a file that another one writes (`bash -n a.sh && ./a.sh`,
+    `docker cp a.sh c:/ && docker exec c /a.sh`)? Then its text is code, whoever else only reads it."""
+    written = {_command_name(f) for g in segs for f in write_targets(list(g.payload or ()) + list(g.argv))
+               + (g.argv if _command_name(g.name) == "tee" else [])} - {""}
+    return any(f in inner.lower() for f in written for inner in inners) or any(
+        _names_shell(w, written, command=False) for g in segs if not _only_reads(g)
+        for w in _strip_redirects([g.name or ""] + list(g.payload or ()) + list(g.argv))[0] + list(g.env.values()))
+
+
 def stdin_program(seg):
     """(reads, here_strings): does `seg` run code it reads on stdin, and the here-strings it is fed.
 
@@ -638,6 +658,8 @@ def stdin_program(seg):
     scan() feeds every body of a command to such a segment, not only its own: a body on
     another line may be the file the shell reads (accepted false refusal, safety header).
     """
+    if seg.text_is_data and _only_reads(seg):
+        return False, []
     name, argv = seg.name, list(seg.argv)
     # `sudo -s <<EOF` / `sudo -s <<<'…'`: the name came from a redirect word (as its basename)
     word = [w for w in seg.payload or () if name and STDIN_REDIRECT_RE.match(w)
@@ -654,9 +676,6 @@ def stdin_program(seg):
     if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
         cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
     elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
-        if cname in FILE_READERS or (cname == "find" and not any(
-                re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)):
-            return False, []
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
         if any(_names_shell(w, STDIN_SHELLS - {"rc", "es"}, command=False) for w in argv):
@@ -664,8 +683,6 @@ def stdin_program(seg):
         return False, []
     argv, strings = _strip_redirects(argv)
     if cname not in ("source", "."):
-        if cname in INTERPRETERS and len(argv) == 2 and argv[0] == "-n" and re.fullmatch(r"[\w./][\w./-]*", argv[1]):
-            return False, []  # `bash -n <literal file>` checks the syntax and runs nothing
         program, _, flags = shell_program(argv)[:3]
         if program is None and any(f in ("--version", "--help") for f in flags):
             return False, []
@@ -918,7 +935,7 @@ def glob_names(word, names):
 class Segment:
     __slots__ = (
         "name", "argv", "payload", "wrappers", "dynamic", "raw", "depth",
-        "env", "confident", "why", "heredocs", "opened", "piped",
+        "env", "confident", "why", "heredocs", "opened", "piped", "text_is_data",
     )
 
     def __init__(self, name, argv, payload, wrappers, dynamic, raw, depth,
@@ -938,6 +955,7 @@ class Segment:
         # how many heredoc openers this segment holds (set by scan from _split_segments)
         self.opened = 0
         self.piped = False  # stdin is the previous segment of a `|` pipeline
+        self.text_is_data = False  # set by scan: no command of the line may start a file it writes
 
     def positionals(self, value_flags=()):
         """argv minus flags and the values consumed by `value_flags`."""
@@ -3039,7 +3057,10 @@ def scan(command_line, depth=0, env=None):
     # segment of its line whoever opened it (`bash <<EOF; echo x` gives the body to echo,
     # `cat <<EOF | sh` to sh). A body no shell reads stays data (`cat > f <<'EOF'`).
     fed = {}  # body -> the environment of the first shell that reads it
+    # Not inside a substitution: what stands around it is not visible here.
+    text_is_data = depth == 0 and not _starts_written(segments, inners)
     for seg in level:
+        seg.text_is_data = text_is_data
         if stdin_program(seg)[0]:
             # Every here-string and heredoc on the line: a pipe can carry one to the
             # shell from another segment (`cat <<<'…' | sh`).

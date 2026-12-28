@@ -910,4 +910,9 @@ for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"' \
   assert_green "its text behind v=$v" -- h "v=$v && echo \"never pnpm dev\""
 done
 
+for c in 'bash -n a.sh && ./a.sh' 'ls *; timeout 60 ./a.sh'; do
+  assert_red "a script written, checked and started in one command: $c" \
+    -- h $'cat > a.sh <<\'E\'\npnpm dev\nE\n'"chmod +x a.sh && $c"
+done
+
 guard_test_summary "test-pre-bash-devserver-ttl-gate.sh"

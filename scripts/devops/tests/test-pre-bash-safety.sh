@@ -1040,6 +1040,18 @@ for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'fi
          '"$L" *' 'env ls* *'; do
   assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
 done
+# The file of the heredoc is started by another command of the same line: its body is code again.
+for c in 'chmod +x a.sh && bash -n a.sh && ./a.sh' 'bash -n a.sh && timeout 60 ./a.sh' 'bash -n a.sh; nohup ./a.sh &' \
+         'bash -n a.sh && docker cp a.sh c:/a.sh && docker exec c /a.sh' 'chmod +x a.sh; ls *; ./a.sh' 'grep -c rm *; ./a.sh' \
+         'find . -name "*.sh"; ls *; ./a.sh' 'bash -n a.sh; x=$(./a.sh)' 'bash -n a.sh; "$PWD"/a.sh' 'bash -n a.sh; ./A.sh' \
+         'bash -n a.sh && find . -name a.sh -exec {} \;' 'bash -n a.sh && S=./a.sh && docker exec c $S'; do
+  assert_red "a checked or listed script that the command starts: $c" --contains "rm -rf on root" -- h "cat > a.sh $body$c"
+  assert_red "the same, written by tee: $c" --contains "rm -rf on root" -- h "tee ./a.sh $body$c"
+done
+assert_red "a checked script in a variable that the command starts" -- h "cat > \$F ${body}bash -n a.sh; docker exec c \$F"
+assert_red "a script written, checked and started inside a substitution" -- h "x=\$(cat > a.sh ${body}bash -n a.sh && ./a.sh)"
+assert_red "a script written and checked inside a substitution, started outside" -- h "x=\$(cat > a.sh ${body}bash -n a.sh); ./a.sh"
+assert_green "a script that is written and checked only" -- h "cat > a.sh ${body}bash -n a.sh && cat a.sh"
 assert_red "a heredoc on the input of a syntax check that may be undone" -- h "bash -n \"\$f\" $body"
 assert_red "a syntax check whose redirection runs a command" -- h 'bash -n "$f" 2>$(rm -rf /etc)'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
