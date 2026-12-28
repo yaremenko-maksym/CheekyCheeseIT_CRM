@@ -23,6 +23,7 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { api } from '@/lib/axios'
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
 
@@ -446,4 +447,20 @@ describe.each([
       receiptExternalUrl: null,
     })
   })
+})
+
+it('senior resubmit: the rate line uses the day of the row, and an untouched save sends nothing', async () => {
+  const get = vi.mocked(api.get)
+  get.mockClear()
+  get.mockImplementation((url: string) =>
+    Promise.resolve({
+      data: url.endsWith('/exchange-rate?date=20261020')
+        ? { usdUah: '41.50', usdtUah: '41.50', eurUah: '45.00', date: '20261020' }
+        : [],
+    }),
+  )
+  open(EditSeniorIncomeDialog, { ...ROW, currency: 'UAH' })
+  expect(await screen.findByText('1 USD = 41.50 UAH')).toBeInTheDocument()
+  expect(get.mock.calls.map(([url]) => url)).not.toContain('/finance/exchange-rate')
+  expect(await seniorSaved()).toStrictEqual({})
 })

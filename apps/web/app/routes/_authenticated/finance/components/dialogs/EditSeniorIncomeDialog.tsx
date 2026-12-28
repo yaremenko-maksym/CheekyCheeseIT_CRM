@@ -27,6 +27,7 @@ import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-curre
 import { financeApi } from '../../api'
 import { lateNote } from '../../utils/late-answer'
 import { changedAmountAndNotes } from './changed-amount-and-notes'
+import { storedTxDate } from './changed-tx-date'
 import { useOpenedRow } from './use-opened-row'
 import {
   editedReceiptError,
@@ -158,6 +159,7 @@ export function EditSeniorIncomeDialog({
             onCurrencyChange={setCurrency}
             error={amountCheck.error ?? undefined}
             inputClassName="max-lg:min-h-11"
+            rateDay={storedTxDate(tx)}
           />
 
           <ReceiptInput

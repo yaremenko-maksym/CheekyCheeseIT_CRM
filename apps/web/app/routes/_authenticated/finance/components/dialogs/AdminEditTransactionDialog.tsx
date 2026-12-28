@@ -297,6 +297,7 @@ export function AdminEditTransactionDialog({
                 disableAmount={amountLockReason !== null}
                 error={amountCheck.error ?? undefined}
                 inputClassName="max-lg:min-h-11"
+                rateDay={txDate}
               />
               {amountLockReason !== null && (
                 <p

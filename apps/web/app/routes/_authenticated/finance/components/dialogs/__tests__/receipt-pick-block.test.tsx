@@ -20,10 +20,12 @@ const post = vi.fn()
 vi.mock('@/lib/axios', () => ({
   api: {
     get: (url: string) => {
-      if (url.startsWith('/finance/exchange-rate'))
+      if (url.startsWith('/finance/exchange-rate')) {
+        const usdUah = url.endsWith('date=20260805') ? '40.00' : '41.50'
         return Promise.resolve({
-          data: { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260801' },
+          data: { usdUah, usdtUah: usdUah, eurUah: '44.80', date: '20260801' },
         })
+      }
       if (url.startsWith('/documents'))
         return Promise.resolve({ data: { url: 'https://cdn.example.com/receipt.png' } })
       return Promise.resolve({ data: [] })
@@ -52,6 +54,21 @@ vi.mock('../../../api', () => {
     },
   }
 })
+
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: (props: {
+    value: string
+    onChange: (value: string) => void
+    'data-testid'?: string
+  }) => (
+    <input
+      type="date"
+      value={props.value}
+      data-testid={props['data-testid']}
+      onChange={(event) => props.onChange(event.target.value)}
+    />
+  ),
+}))
 
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 import { AttachReceiptSheet } from '../AttachReceiptSheet'
@@ -98,6 +115,15 @@ async function openCreate() {
   })
 }
 
+async function openSalary() {
+  open(<PaySalaryDialog tx={{ ...ROW, type: 'SALARY' }} onClose={close} />)
+  fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
+  // USDT takes a link only; any other currency takes a file.
+  const amount = within(screen.getByTestId('pay-salary-amount-field'))
+  fireEvent.keyDown(amount.getByRole('combobox'), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
+}
+
 const FORMS = [
   { form: 'create', button: 'create-transaction-submit', openForm: openCreate },
   {
@@ -113,14 +139,7 @@ const FORMS = [
   {
     form: 'pay salary',
     button: 'pay-salary-submit',
-    openForm: async () => {
-      open(<PaySalaryDialog tx={{ ...ROW, type: 'SALARY' }} onClose={close} />)
-      fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
-      // USDT takes a link only; any other currency takes a file.
-      const amount = within(screen.getByTestId('pay-salary-amount-field'))
-      fireEvent.keyDown(amount.getByRole('combobox'), { key: 'Enter' })
-      fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
-    },
+    openForm: openSalary,
   },
   {
     form: 'settle',
@@ -341,4 +360,33 @@ it('create: a switch to salary and back keeps a file that is already stored', as
   fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
   fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
   expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+})
+
+it('pay salary: a payout day changed while a new file is on its way re-prices the amount, and both are sent', async () => {
+  await openSalary()
+  await attachFirst()
+  const amount = () => screen.getByTestId('amount-currency-amount-input')
+  await waitFor(() => expect(amount()).toHaveValue('20750.00'))
+  post.mockReset().mockResolvedValue(stored('doc-b'))
+  pick('b.jpg')
+
+  fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: '2026-08-05' } })
+  await waitFor(() => expect(amount()).toHaveValue('20000.00'))
+  fireEvent.change(screen.getByTestId('pay-salary-backdate-reason'), {
+    target: { value: 'late bank statement' },
+  })
+  fireEvent.click(screen.getByTestId('pay-salary-submit'))
+  expect(send).not.toHaveBeenCalled()
+  expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Файл ще завантажується')
+
+  await finishPreview()
+  await waitFor(() => expect(fileInput()).toBeEnabled())
+  fireEvent.click(screen.getByTestId('pay-salary-submit'))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(send.mock.calls[0]?.at(-1)).toMatchObject({
+    paidAmount: 20000,
+    currency: 'UAH',
+    txDate: '2026-08-05',
+    receiptDocumentId: 'doc-b',
+  })
 })
