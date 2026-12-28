@@ -162,7 +162,7 @@ describe('FinanceTab — a failed list is not an empty list', () => {
     fireEvent.click(retry)
     await waitFor(() => expect(rowProps).toHaveBeenCalled())
     expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
-    // The type filter, the first control of the card.
+    // The type filter, the first button of the card.
     await waitFor(() => expect(screen.getAllByRole('combobox')[0]).toHaveFocus())
   })
 

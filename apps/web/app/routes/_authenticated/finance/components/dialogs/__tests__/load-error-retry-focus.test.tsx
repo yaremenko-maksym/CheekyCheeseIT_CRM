@@ -187,7 +187,7 @@ const PLACES: Place[] = [
     target: 'salary-gap-month',
   },
   {
-    // On a page, not in a dialog. An empty list has no control either: the first filter of its card.
+    // On a page, not in a dialog. An empty list has no control either: the first button of its card.
     place: 'transactions of a profile',
     user: ADMIN,
     ui: (
