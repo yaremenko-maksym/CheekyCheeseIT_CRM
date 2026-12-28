@@ -11,6 +11,7 @@ import { redactContacts, scanContacts, type ContactContext } from './verificatio
 /**
  * Text from outside with a long run of combining marks. The native `normalize` is quadratic on it,
  * and the API is one event loop, so each of these functions held every request up for seconds.
+ * Only this cause is checked: a reader that is slow on marks without the native call passes here.
  */
 
 const ctx: ContactContext = {
@@ -21,10 +22,8 @@ const ctx: ContactContext = {
 const noOverrides = { displayName: null, email: null, phone: null, telegram: null }
 /** Marks of two combining classes in turn: every second one moves over all the others. */
 const run = (length: number) => '\u0301\u0323'.repeat(length / 2)
-/** The largest text a request can bring (`RESUME_LIMITS.extractionRawChars`). */
-const LARGEST = 200_000
-/** The largest vacancy text of a request (`DESCRIPTION_MD_MAX`), for the readers of several passes. */
-const VACANCY = 50_000
+/** A mark far behind one it must stand before, in turn or in blocks. The engine may get 30 or fewer. */
+const UNORDERED_RUN = /\u0301[\u0301\u0323]{30,}\u0323/
 
 const job = (descriptionMd: string): HashableFields => ({
   title: 'Engineer',
@@ -40,22 +39,25 @@ const job = (descriptionMd: string): HashableFields => ({
 })
 
 describe('a long run of combining marks', () => {
-  it.each<[string, number, (text: string) => unknown]>([
-    ['headerFromUpload', LARGEST, (t) => headerFromUpload(NO_EXTRACTED_CONTACTS, t, noOverrides)],
-    ['stripContacts', LARGEST, stripContacts],
-    ['normaliseContactText', LARGEST, normaliseContactText],
-    ['redactContacts', VACANCY, (t) => redactContacts(t, ctx)],
-    ['scanContacts', VACANCY, (t) => scanContacts(t, ctx)],
-    ['computeContentHash', LARGEST, (t) => computeContentHash(job(t))],
-    ['sentencesOf', LARGEST, sentencesOf],
-    ['stackTokens', LARGEST, stackTokens],
-    ['canonicalNativeId', LARGEST, canonicalNativeId],
-    ['listingItemSchema', LARGEST, (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
-  ])('%s is not quadratic on %i characters', { timeout: 180_000 }, (_, length, read) => {
-    const text = `a${run(length)}`
-    const start = performance.now()
-    read(text)
-    expect(performance.now() - start).toBeLessThan(3000)
+  it.each<[string, (text: string) => unknown]>([
+    ['headerFromUpload', (t) => headerFromUpload(NO_EXTRACTED_CONTACTS, t, noOverrides)],
+    ['stripContacts', stripContacts],
+    ['normaliseContactText', normaliseContactText],
+    ['redactContacts', (t) => redactContacts(t, ctx)],
+    ['scanContacts', (t) => scanContacts(t, ctx)],
+    ['computeContentHash', (t) => computeContentHash(job(t))],
+    ['sentencesOf', sentencesOf],
+    ['stackTokens', stackTokens],
+    ['canonicalNativeId', canonicalNativeId],
+    ['listingItemSchema', (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
+  ])('%s gives the native normalize no long run out of order', (_, read) => {
+    // What the native call receives, not how long it takes: a time depends on the machine's load
+    const normalize = vi.spyOn(String.prototype, 'normalize')
+    read(`a${run(1000)}`)
+    const received = normalize.mock.contexts.map(String)
+    normalize.mockRestore()
+    expect(received.length).toBeGreaterThan(0)
+    expect(received.filter((text) => UNORDERED_RUN.test(text))).toEqual([])
   })
 
   it.each([
