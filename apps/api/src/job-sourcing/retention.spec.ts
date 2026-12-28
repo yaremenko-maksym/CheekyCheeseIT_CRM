@@ -2,14 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOSED_TICK_CYCLE_PURGE_SQL,
   TICK_CYCLE_RETENTION_DAYS,
+  FINISHED_WORK_PURGE_BATCH,
+  FINISHED_WORK_PURGE_SQL,
   UNCLAIMED_AVAILABILITY_PURGE_BATCH,
   UNCLAIMED_AVAILABILITY_PURGE_SQL,
   UNCLAIMED_AVAILABILITY_RETENTION_DAYS,
   purgeClosedTickCycles,
+  purgeFinishedWork,
   purgeUnclaimedAvailabilityWork,
   NEW_STORE_CLEANUP_DISABLED,
   NEW_STORE_CLEANUP_ENABLED,
   type ObservationContext,
+  UNPROVEN_VACANCY_RETENTION_DAYS,
   VACANCY_RETENTION_DAYS,
   isPastRetention,
   shouldKeepPosting,
@@ -206,6 +210,14 @@ describe('isPastRetention — the 60-day limit by publication date (owner 2026-1
 
   it('the limit is 60 days', () => expect(VACANCY_RETENTION_DAYS).toBe(60))
 
+  it('a source without closure proof has 30 days (owner 2026-12-27)', () => {
+    expect(UNPROVEN_VACANCY_RETENTION_DAYS).toBe(30)
+    const past = (iso: string) =>
+      isPastRetention(new Date(iso), now, UNPROVEN_VACANCY_RETENTION_DAYS)
+    expect(past('2026-10-26T12:00:00.000Z')).toBe(false)
+    expect(past('2026-10-26T11:59:59.999Z')).toBe(true)
+  })
+
   it('a posting published 61 days ago is past it', () =>
     expect(isPastRetention(new Date('2026-09-25T12:00:00.000Z'), now)).toBe(true))
 
@@ -263,21 +275,24 @@ describe('housekeeping retention (owner 2026-12-15)', () => {
   it('pins the horizons: tick cycles 30 days, unclaimed availability work 14 days', () => {
     expect(TICK_CYCLE_RETENTION_DAYS).toBe(30)
     expect(UNCLAIMED_AVAILABILITY_RETENTION_DAYS).toBe(14)
-    expect(CLOSED_TICK_CYCLE_PURGE_SQL).toContain("closed_at < now() - interval '30 days'")
+    expect(CLOSED_TICK_CYCLE_PURGE_SQL).toContain(
+      "coalesce(c.closed_at, c.started_at) < now() - interval '30 days'",
+    )
     expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toContain("created_at < now() - interval '14 days'")
   })
 
-  it('tick purge: only CLOSED SCHEDULED `tick:` cycles, and none still referenced (FK-safe)', () => {
+  it('tick purge: only SCHEDULED `tick:` cycles, closed or left open, and none still referenced (FK-safe)', () => {
     const q = oneLine(CLOSED_TICK_CYCLE_PURGE_SQL)
     for (const part of [
       "c.trigger = 'SCHEDULED'",
       "starts_with(c.trigger_key, 'tick:')",
-      "c.status = 'CLOSED'",
       'NOT EXISTS (SELECT 1 FROM job_collection_runs r WHERE r.cycle_id = c.id)',
       'NOT EXISTS (SELECT 1 FROM job_account_meter_reservations m WHERE m.cycle_id = c.id)',
       'NOT EXISTS (SELECT 1 FROM job_dirty_work d WHERE d.cycle_id = c.id)',
     ])
       expect(q).toContain(part)
+    // a crash can leave a cycle OPEN for ever: its age decides, not its status
+    expect(q).not.toContain('c.status')
   })
 
   it('availability purge: PENDING, unclaimed, AVAILABILITY:* rows of record/opportunity kinds only', () => {
@@ -315,5 +330,29 @@ describe('housekeeping retention (owner 2026-12-15)', () => {
     await expect(purgeUnclaimedAvailabilityWork({ execute }, false)).resolves.toBe(1002)
     expect(execute).toHaveBeenCalledTimes(2)
     expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toContain('LIMIT 1000')
+  })
+
+  it('purgeFinishedWork: batches of 1000 until a short one, 30 days (470)', async () => {
+    const full = { rows: Array.from({ length: FINISHED_WORK_PURGE_BATCH }, () => ({})) }
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce({ rows: [{}, {}] })
+    await expect(purgeFinishedWork({ execute })).resolves.toBe(1002)
+    expect(execute.mock.calls.map((c) => rawText(c[0]))).toEqual([
+      FINISHED_WORK_PURGE_SQL,
+      FINISHED_WORK_PURGE_SQL,
+    ])
+    expect(FINISHED_WORK_PURGE_SQL).toContain('LIMIT 1000')
+    expect(FINISHED_WORK_PURGE_SQL).toContain("completed_at < now() - interval '30 days'")
+  })
+
+  it('a purge stops after 50 full batches; the next night goes on (470)', async () => {
+    const full = { rows: Array.from({ length: FINISHED_WORK_PURGE_BATCH }, () => ({})) }
+    // The rows run out only after batch 60, so a purge without the cap returns 60 000.
+    let batches = 0
+    const execute = vi.fn(async () => ((batches += 1) <= 60 ? full : { rows: [] }))
+    await expect(purgeFinishedWork({ execute })).resolves.toBe(50_000)
+    expect(execute).toHaveBeenCalledTimes(50)
   })
 })

@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
 import { addCalendarMonths, currencySchema, kyivDayOf, roundShareAmount } from '@crm/shared'
-import { typeLabelMessage } from '../../../constants'
+import { typeLabelMessage, type ExchangeRates } from '../../../constants'
 
 // UI-level transaction kind for THIS dialog.
 //
@@ -75,7 +75,7 @@ export function expenseScopeFields(
   return { expenseScope: 'GENERAL' }
 }
 export type UserOption = { id: string; displayName: string; role: string }
-export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }
+export type ExchangeRate = ExchangeRates
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 export type SalaryPrefill = {

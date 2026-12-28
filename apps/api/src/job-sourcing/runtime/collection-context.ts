@@ -75,7 +75,8 @@ import { type HostBan, banTargetOf } from '../scheduling/host-state'
  * LATE BANS (CR-M-6 / SR-L-3). The worker `drain`s the context before it reads `state`, so a ban
  * write still retrying is finished first. A refusal that arrives after the drain (a request still on
  * the wire when the run ended) is nobody's to read any more: its failed write is logged and retried
- * once more after `LATE_BAN_RETRY_MS`, then said to remain unrecorded.
+ * once more after `LATE_BAN_RETRY_MS`, then said to remain unrecorded. Every ban is in
+ * `ContextDeps.lateBans` from its first attempt until its last write ended, so a shutdown can wait.
  */
 
 export type ClosedReason = 'BANNED' | 'FENCED' | 'DEADLINE' | 'CANCELLED'
@@ -101,6 +102,9 @@ const CLOSED_CODE: Readonly<Record<ClosedReason, CollectionErrorCode>> = {
 /** The bounded retry of a ban write (SR-M-21): this many attempts, then the run is flagged. */
 export const BAN_WRITE_ATTEMPTS = 3
 
+/** The wait after the first failed attempt; the second waits twice as long. */
+export const BAN_WRITE_BACKOFF_MS = 500
+
 /** How long after a late ban write failed the context tries it once more (CR-M-6 / SR-L-3). */
 export const LATE_BAN_RETRY_MS = 30_000
 
@@ -124,7 +128,7 @@ export interface ContextDeps {
   readonly savePage: (
     h: RunHandle,
     page: SavedPage,
-    options: { readonly timeoutMs: number },
+    options: { readonly timeoutMs: number; readonly onHeldBack: () => void },
   ) => Promise<void>
   /** Monotonic milliseconds. Production: `performance.now`. */
   readonly monotonicNow?: (() => number) | undefined
@@ -132,6 +136,11 @@ export interface ContextDeps {
   readonly now?: (() => Date) | undefined
   /** Where an unrecorded ban is said. Only our own sentences reach it, never exception text. */
   readonly logger?: { error(message: string): void } | undefined
+  /**
+   * The ban writes not ended yet. A call skips the wait before the late retry and resolves when the
+   * ban is written or given up; the owner calls them at shutdown, before the pool closes.
+   */
+  readonly lateBans?: Set<() => Promise<void>> | undefined
   /** Sources-12: the read-only held-records lookup `ctx.heldIdentityKeys` answers from. */
   readonly heldIdentityKeys?:
     ((keys: readonly string[]) => Promise<ReadonlySet<string>>) | undefined
@@ -161,6 +170,8 @@ export interface ContextInput {
   readonly deadline: Date
   /** `L`: the lease a successful heartbeat renews. */
   readonly leaseMs: number
+  /** The monotonic clock just BEFORE the claim was sent: the first lease runs from there. */
+  readonly claimedAt?: number | undefined
   /** `H`: a page write's budget. */
   readonly pageWriteTimeoutMs: number
   /**
@@ -255,7 +266,7 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
   let permits = 0
   let pagesSaved = 0
   let pageCapped = false
-  let leaseDeadline = mono() + input.leaseMs
+  let leaseDeadline = (input.claimedAt ?? mono()) + input.leaseMs
   // U2 run metrics: every request handed to the transport, the bodies it returned, the status of
   // the last answered one, whether any carried a validator, and the first envelope fingerprint.
   let requestCount = 0
@@ -268,6 +279,8 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
   // a 304 to page 1 of a paged run would otherwise end it with pages 2..N unread.
   const storedValidators = run.validators ?? null
   let nextValidators: StoredValidators | null = storedValidators
+  // A posting was left out that the next run may take: a 304 then would hide it.
+  let heldBack = false
   let answeredFirst: { shown: StoredValidators | null } | null = null
   let envelopeFingerprint: string | null = null
   // sources-10: the largest decoded page body of the run, for a per-page (not per-run) near-cap read.
@@ -348,23 +361,39 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       retryAfter: error.retryAfter,
       floorHours: input.floorHours,
     }
+    let hurried = false
+    let endWait = () => {}
     writing.add(ban)
-    const failed = await recordWithRetry(ban).finally(() => writing.delete(ban))
-    if (failed === null) return
-    if (!drained) {
-      unrecordedBan = failed
-      return
-    }
-    // Late: the worker has read `state` already, so nobody else will retry this ban.
-    setTimeout(() => {
-      void recordWithRetry(ban).then((still) => {
-        if (still !== null) {
+    const first = recordWithRetry(ban).finally(() => writing.delete(ban))
+    const ended = first
+      .then(async (failed) => {
+        if (failed === null) return
+        if (!drained) unrecordedBan = failed
+        // Late, or the process stops: nobody else will retry this ban.
+        if (!drained && !hurried) return
+        if (!hurried) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, LATE_BAN_RETRY_MS).unref()
+            endWait = () => {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+        }
+        if ((await recordWithRetry(ban)) !== null) {
           logger?.error(
             `host ${ban.hostKey}: ban ${ban.reason} for run ${run.runId} remains unrecorded after its late retry`,
           )
         }
       })
-    }, LATE_BAN_RETRY_MS).unref()
+      .finally(() => deps.lateBans?.delete(finish))
+    const finish = () => {
+      hurried = true
+      endWait()
+      return ended
+    }
+    deps.lateBans?.add(finish)
+    await first
   }
 
   /** The ban, or null once written; after the last failed attempt the ban itself, logged. */
@@ -375,6 +404,9 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
         return null
       } catch {
         // retried; the exception text is not logged (it may carry connection details)
+      }
+      if (attempt < BAN_WRITE_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * BAN_WRITE_BACKOFF_MS))
       }
     }
     logger?.error(
@@ -524,7 +556,7 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       maxPageBytes = Math.max(maxPageBytes, bytes)
     },
     observeSinglePage() {
-      if (answeredFirst !== null) nextValidators = answeredFirst.shown
+      if (answeredFirst !== null && !heldBack) nextValidators = answeredFirst.shown
     },
     async fetchText(request): Promise<FetchedText> {
       const answer = await send(request, transport, (body) => Buffer.byteLength(body))
@@ -571,7 +603,12 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
         return parsed.success ? parsed.data : null
       },
       async savePage(page) {
-        await deps.savePage(handle, page, { timeoutMs: input.pageWriteTimeoutMs })
+        await deps.savePage(handle, page, {
+          timeoutMs: input.pageWriteTimeoutMs,
+          onHeldBack: () => {
+            heldBack = true
+          },
+        })
         pagesSaved += 1
       },
     },
