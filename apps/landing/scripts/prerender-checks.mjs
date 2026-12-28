@@ -123,7 +123,7 @@ function assertJsonLd(html, route) {
     if (!faq) throw new Error(`prerender: missing FAQPage JSON-LD on ${route.url}`)
     if (!Array.isArray(faq.mainEntity) || faq.mainEntity.length < 3) {
       throw new Error(
-        `prerender: FAQPage on ${route.url} must have at least 3 questions (plan §4 C6 "3-5 вопросов")`,
+        `prerender: FAQPage on ${route.url} must have at least 3 questions (plan §4 C6 "3-5 questions")`,
       )
     }
     for (const entry of faq.mainEntity) {
@@ -413,8 +413,8 @@ function assertSitemapMatchesDist(sitemapXml, readFileFn) {
     if (html === null) {
       throw new Error(
         `prerender: sitemap.xml advertises ${loc} but dist/${file} does not exist — a dead ` +
-          'sitemap entry a crawler would 404 on (task-soft-404-and-noindex.md AC4, "мёртвый адрес ' +
-          'в карте").',
+          'sitemap entry a crawler would 404 on (task-soft-404-and-noindex.md AC4, "a dead address ' +
+          'in the sitemap").',
       )
     }
     assertRobotsMeta(html, false, loc)
@@ -573,7 +573,7 @@ function assertSitemapHreflangClusters(sitemapXml) {
         throw new Error(
           `prerender: sitemap ${loc} declares ${alt.href} as an alternate, but ${alt.href}'s own ` +
             `cluster does not declare ${loc} back — hreflang clusters must be reciprocal ` +
-            '(task-sitemap-hreflang-clusters.md AC2, plan-landing-i18n-seo.md §1 "взаимность").',
+            '(task-sitemap-hreflang-clusters.md AC2, plan-landing-i18n-seo.md §1 "reciprocity").',
         )
       }
     }

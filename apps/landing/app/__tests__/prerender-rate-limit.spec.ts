@@ -176,7 +176,7 @@ describe('apiReachabilityVerdict', () => {
   it('падает, когда не ответила НИ ОДНА локаль — это API лёг, а не «нет вакансий»', () => {
     const v = apiReachabilityVerdict(perLocale([null, null, null, null, null]), opts)
     expect(v.fatal).toBe(true)
-    expect(v.message).toMatch(/БЕЗ SEO-разметки/)
+    expect(v.message).toMatch(/WITHOUT the careers SEO markup/)
     expect(v.message).toMatch(/PRERENDER_ALLOW_NO_API=1/)
   })
 
@@ -186,6 +186,6 @@ describe('apiReachabilityVerdict', () => {
       allowNoApi: true,
     })
     expect(v.fatal).toBe(false)
-    expect(v.message).toMatch(/осознанный выбор/)
+    expect(v.message).toMatch(/a deliberate choice/)
   })
 })

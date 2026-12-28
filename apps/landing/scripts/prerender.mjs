@@ -295,22 +295,22 @@ function apiReachabilityVerdict(perLocale, { locales, allowNoApi, apiOrigin }) {
   if (failed.length !== locales.length) return { fatal: false, message: null }
 
   const detail =
-    `не удалось получить вакансии НИ ДЛЯ ОДНОЙ из ${locales.length} локалей ` +
-    `(${apiOrigin}/api/public/vacancies) — признак недоступного API, а не отсутствия вакансий`
+    `could not fetch the vacancies for ANY of the ${locales.length} locales ` +
+    `(${apiOrigin}/api/public/vacancies) — a sign that the API is unreachable, not that there are no vacancies`
 
   if (allowNoApi) {
     return {
       fatal: false,
-      message: `${detail}; PRERENDER_ALLOW_NO_API=1 — продолжаю БЕЗ SEO-разметки careers, это осознанный выбор.`,
+      message: `${detail}; PRERENDER_ALLOW_NO_API=1 — continuing WITHOUT the careers SEO markup, a deliberate choice.`,
     }
   }
   return {
     fatal: true,
     message:
-      `prerender: ${detail}. Лендинг уехал бы в прод БЕЗ SEO-разметки careers и без ` +
-      `страниц вакансий. Почини API и пересобери. Если деплой нужен именно сейчас ` +
-      `(например, он и содержит фикс API) — PRERENDER_ALLOW_NO_API=1, тогда ` +
-      `деградация станет осознанным решением, а не тихим побочным эффектом.`,
+      `prerender: ${detail}. The landing would ship to prod WITHOUT the careers SEO markup and without ` +
+      `the vacancy pages. Fix the API and rebuild. If the deploy is needed right now ` +
+      `(for example, it contains the API fix itself), set PRERENDER_ALLOW_NO_API=1: then ` +
+      `the degradation is a deliberate decision, not a silent side effect.`,
   }
 }
 
