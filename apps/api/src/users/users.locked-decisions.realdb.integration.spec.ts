@@ -500,7 +500,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     })
   })
 
-  describe('a creation by a MANAGER reads the ties of the HRs under their locks', () => {
+  describe('a creation by a MANAGER reads the ties of the HRs under locks', () => {
     const creations = {
       createUser: () =>
         creationService().createUser(
@@ -513,11 +513,70 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
         ),
     }
 
-    it.each(Object.entries(creations))('%s', async (_door, create) => {
-      await svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: HR_ID })
-      const answer = await answerAfter(HAND_OVER_TEAM, [TEAM_ID, MANAGER2_ID], create)
-      expect(answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
-      expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+    const insertHrInTeam = () =>
+      svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: HR_ID })
+
+    const ties: Record<string, () => Promise<[statement: string, params: string[]]>> = {
+      'a team that changes its manager': async () => {
+        await insertHrInTeam()
+        return [HAND_OVER_TEAM, [TEAM_ID, MANAGER2_ID]]
+      },
+      'a project that changes its manager': async () => {
+        await addProject()
+        await svc.db.insert(projectMembers).values({ projectId: PROJECT_ID, userId: HR_ID })
+        return [HAND_OVER_PROJECT, [PROJECT_ID, MANAGER2_ID]]
+      },
+      'an archived team that is restored': async () => {
+        await insertHrInTeam()
+        await svc.db
+          .update(teams)
+          .set({ managerId: MANAGER2_ID, archivedAt: new Date('2027-02-02') })
+          .where(eq(teams.id, TEAM_ID))
+        return [`UPDATE teams SET archived_at = NULL WHERE id = $1`, [TEAM_ID]]
+      },
+    }
+
+    describe.each(Object.entries(creations))('%s', (_door, create) => {
+      it.each(Object.entries(ties))('waits for %s', async (_tie, arrange) => {
+        const [statement, params] = await arrange()
+        const answer = await answerAfter(statement, params, create)
+        expect(answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+        expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+      })
+    })
+  })
+
+  describe('a failed audit record leaves the write undone', () => {
+    const failing = {
+      record: async () => {
+        throw new Error('audit down')
+      },
+    }
+
+    it('a user edit', async () => {
+      const audit = new AuditLogService(svc)
+      const service = new AdminUserUpdateService(svc, {
+        ...noProposals,
+        findById: (id: string) => userRow(id),
+        diff: audit.diff.bind(audit),
+        recordAudit: failing.record,
+      } as never)
+      await expect(service.setAdminNote(HR_ID, 'Noted', ADMIN)).rejects.toThrow('audit down')
+      expect((await userRow(HR_ID)).adminNote).toBeNull()
+    })
+
+    it('a change of the personal email', async () => {
+      const service = new PersonalEmailInviteService(svc, {
+        ...failing,
+        diff: () => ({}),
+      } as never)
+      await expect(service.changePersonalEmail(HR_ID, PERSONAL_EMAIL, ADMIN)).rejects.toThrow(
+        'audit down',
+      )
+      expect(await byEmail(PERSONAL_EMAIL)).toBeUndefined()
+      expect(
+        await svc.db.select().from(userEmails).where(eq(userEmails.email, PERSONAL_EMAIL)),
+      ).toEqual([])
     })
   })
 
