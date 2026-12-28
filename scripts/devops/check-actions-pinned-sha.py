@@ -22,6 +22,12 @@ without the comment, a `docker://` image by tag, a value on the next line, an ex
 Escape hatch: a line ending in `# pin-exempt: <reason>` with a non-empty reason passes and
 is printed on every run, so an exemption is enumerable and challengeable, never silent.
 
+THE GIT STALL LIMIT. Now and then GitHub accepts the fetch of actions/checkout and then sends
+nothing, so the job sits there until its time limit. A workflow that runs actions/checkout must
+set `GIT_HTTP_LOW_SPEED_LIMIT` (bytes per second) and `GIT_HTTP_LOW_SPEED_TIME` (seconds) in its
+top-level `env:`. Git then ends such a fetch by itself, and actions/checkout, which hands the
+environment to git, tries up to three times.
+
 DISCOVERY FAILS CLOSED. A scan that found zero `uses:` lines exits 2: an instrument that
 read nothing must not report a pass (`.claude/rules/common/verification-integrity.md`).
 
@@ -90,6 +96,23 @@ def child(node, key):
     return None
 
 
+def checkout_jobs(root):
+    """[(name, job)] of the jobs that run actions/checkout."""
+    jobs = child(root, "jobs")
+    return [(name.value, job) for name, job in (jobs.value if isinstance(jobs, yaml.MappingNode) else [])
+            if any(scalars(m).get("uses", "").lower().startswith("actions/checkout@") for m in mappings(child(job, "steps")))]
+
+
+def checkout_without_stall_limit(rel, root):
+    """The limits a workflow with actions/checkout does not set. 0 switches a limit off."""
+    if not checkout_jobs(root):
+        return []
+    env = scalars(child(root, "env"))
+    return ["{}: `{}` is missing or not a positive number".format(rel, key)
+            for key in ("GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME")
+            if not re.fullmatch(r"[1-9][0-9]*", env.get(key, ""))]
+
+
 def checkout_without_contents(rel, root):
     """Jobs that run actions/checkout under a `permissions:` block that does not grant contents.
 
@@ -98,15 +121,12 @@ def checkout_without_contents(rel, root):
     public-repo fallback here.
     """
     found = []
-    jobs = child(root, "jobs")
-    for name, job in jobs.value if isinstance(jobs, yaml.MappingNode) else []:
-        if not any(scalars(m).get("uses", "").lower().startswith("actions/checkout@") for m in mappings(child(job, "steps"))):
-            continue
+    for name, job in checkout_jobs(root):
         perms = child(job, "permissions") or child(root, "permissions")  # no block: the repository default applies
         if perms is None or perms.value in ("read-all", "write-all"):
             continue
         if scalars(perms).get("contents") not in ("read", "write"):
-            found.append("{}: job `{}` runs actions/checkout, but its permissions block grants no `contents:`".format(rel, name.value))
+            found.append("{}: job `{}` runs actions/checkout, but its permissions block grants no `contents:`".format(rel, name))
     return found
 
 
@@ -114,11 +134,12 @@ def main():
     files = yaml_files(REPO_ROOT)
     scanned = {os.path.relpath(path, REPO_ROOT) for path in files}
 
-    total, violations, exemptions, perm_gaps = 0, [], [], []
+    total, violations, exemptions, perm_gaps, stall_gaps = 0, [], [], [], []
     for path in files:
         rel = os.path.relpath(path, REPO_ROOT)
         root, lines, comments = compose(path)
         perm_gaps += checkout_without_contents(rel, root)
+        stall_gaps += checkout_without_stall_limit(rel, root)
         for key, node in (pair for m in mappings(root) for pair in m.value):
             if key.value != "uses":
                 continue
@@ -137,6 +158,7 @@ def main():
     print("  Exempt (pin-exempt, listed):  {}".format(len(exemptions)))
     print("  Violations found:             {}".format(len(violations)))
     print("  Checkout jobs without contents: {}".format(len(perm_gaps)))
+    print("  Git stall limits missing:     {}".format(len(stall_gaps)))
     for e in exemptions:
         print("    exempt: " + e)
 
@@ -153,6 +175,13 @@ def main():
             print("  " + g)
         print("Fix: add `contents: read` to that block (a block sets every scope it does not list to none).")
 
+    if stall_gaps:
+        print()
+        print("FAIL: a workflow runs actions/checkout without a limit for a hanging git fetch:")
+        for g in stall_gaps:
+            print("  " + g)
+        print("Fix: copy both lines from the top-level `env:` of .github/workflows/ci.yml.")
+
     if violations:
         print()
         print("FAIL: action refs not pinned to an immutable commit SHA:")
@@ -163,7 +192,7 @@ def main():
         print("and write `uses: <owner>/<repo>@<40-hex sha> # <tag>`; or, with a reason, end the line")
         print("with `# pin-exempt: <reason>`.")
         return 1
-    if perm_gaps:
+    if perm_gaps or stall_gaps:
         return 1
 
     print()

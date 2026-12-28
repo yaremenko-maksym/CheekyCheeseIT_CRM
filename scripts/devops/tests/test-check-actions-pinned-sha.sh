@@ -4,7 +4,8 @@
 # pin-exempt reason), GREEN on a SHA + tag comment, a local path and a reasoned
 # exemption, exits 2 on a scan that found nothing, and passes on the real repository.
 # It also goes RED on a job that runs actions/checkout under a `permissions:` block (job
-# or workflow level) that lists no `contents:` (task-audit-hardening §F follow-up).
+# or workflow level) that lists no `contents:` (task-audit-hardening §F follow-up), and on a
+# workflow that runs actions/checkout without the two limits for a hanging git fetch.
 #
 # Why by running: a tag ref works exactly like a SHA ref until the day the tag moves.
 # The guard is the only signal, so it must be seen going red on the broken input.
@@ -47,13 +48,15 @@ run_guard_status() {
   return "$rc"
 }
 
-HEAD='name: CI
+STALL='env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 }
+'
+HEAD="name: CI
 on: [push]
-jobs:
+${STALL}jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-'
+"
 
 echo "== test-check-actions-pinned-sha.sh =="
 echo
@@ -75,13 +78,13 @@ assert_green "local action path passes" \
 ")"
 
 assert_green "pin-exempt with a reason passes and is listed" \
-  --contains "Exempt (pin-exempt, listed):  1" --contains "exempt: .github/workflows/ci.yml:7 — vendor publishes no tags" \
+  --contains "Exempt (pin-exempt, listed):  1" --contains "exempt: .github/workflows/ci.yml:8 — vendor publishes no tags" \
   -- run_guard "$(make_case exempt-ok "${HEAD}      - uses: some/action@main # pin-exempt: vendor publishes no tags
 ")"
 
 # ── negative ───────────────────────────────────────────────────────────────────
 assert_red "tag ref -> red" \
-  --contains "ci.yml:7 — not pinned to a 40-hex commit SHA" \
+  --contains "ci.yml:8 — not pinned to a 40-hex commit SHA" \
   -- run_guard "$(make_case tag "${HEAD}      - uses: actions/checkout@v4
 ")"
 
@@ -142,10 +145,10 @@ assert_red "broken YAML -> red" \
 # ── checkout under a permissions block without contents (audit F follow-up) ────
 CO="      - uses: actions/checkout@$SHA # v7.0.1
 "
-JOB='jobs:
+JOB="${STALL}jobs:
   alert:
     runs-on: ubuntu-latest
-'
+"
 assert_red "job-level permissions without contents + checkout -> red, names the job" \
   --contains "Checkout jobs without contents: 1" --contains "job \`alert\` runs actions/checkout" \
   -- run_guard "$(make_case perm-job "name: A
@@ -335,6 +338,31 @@ assert_red "a file that is not UTF-8 -> red with the file named" \
   --contains "ci.yml is not YAML this guard can read" \
   -- run_guard "$utf16"
 
+# ── the limits for a hanging git fetch ──────────────────────────────────────────
+assert_red "checkout without the two limits -> red, names both" \
+  --contains "Git stall limits missing:     2" \
+  --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_LIMIT\` is missing" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
+  -- run_guard "$(make_case stall-none "${HEAD/"$STALL"/}${CO}")"
+
+assert_red "a limit of 0 is switched off -> red" \
+  --contains "Git stall limits missing:     1" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
+  -- run_guard "$(make_case stall-zero "${HEAD/SPEED_TIME: 60/SPEED_TIME: 0}${CO}")"
+
+assert_red "the limits on one job do not cover the workflow -> red" \
+  --contains "Git stall limits missing:     2" \
+  -- run_guard "$(make_case stall-job "name: A
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    ${STALL}    steps:
+${CO}")"
+
+assert_green "no checkout, no limits needed -> green" \
+  --contains "Git stall limits missing:     0" \
+  -- run_guard "$(make_case stall-no-co "${HEAD/"$STALL"/}      - uses: ./.github/actions/setup
+")"
+
 # ── a scan that reads nothing ──────────────────────────────────────────────────
 assert_red "empty workflows dir -> exit 2 (reading nothing is not a pass)" \
   --contains "EXIT=2" --contains "found 0 \`uses:\` lines" \
@@ -343,6 +371,7 @@ assert_red "empty workflows dir -> exit 2 (reading nothing is not a pass)" \
 # ── the real repository ────────────────────────────────────────────────────────
 assert_green "the real repository passes" \
   --contains "Violations found:             0" --contains "Checkout jobs without contents: 0" \
+  --contains "Git stall limits missing:     0" \
   -- python3 "$SELF_DIR/../$GUARD"
 
 guard_test_summary "test-check-actions-pinned-sha.sh"
