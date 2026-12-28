@@ -98,10 +98,8 @@ export function useShownParties() {
 
         case 'DIVIDEND_TO_ADMIN':
           return { from: alias(tx.senderLabel ?? companyLabel), to }
-
-        default:
-          return null
       }
+      return null
     },
     [t],
   )
@@ -129,9 +127,9 @@ export function useShownPartyNames(role: string) {
   const { user } = useAuth()
   const shownParties = useShownParties()
   return useCallback(
-    (tx: TransactionDto): (string | null)[] => {
+    (tx: TransactionDto): (string | null | undefined)[] => {
       const parties = shownParties(withOwnPayoutName(tx, role, user))
-      return parties ? [parties.from, parties.to].map((p) => p.name ?? p.label) : []
+      return [parties?.from, parties?.to].map((p) => p?.name ?? p?.label)
     },
     [shownParties, role, user],
   )

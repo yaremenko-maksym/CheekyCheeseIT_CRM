@@ -256,6 +256,12 @@ describe('TransactionsTable', () => {
     expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
   })
 
+  it('finds a row that shows no parties by its project', async () => {
+    renderTable([a, tx({ id: 'tax', type: 'DIVIDEND_TAX', projectName: 'Omega' })])
+    await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'omega')
+    expect(rowOrder()).toEqual(['tax'])
+  })
+
   it('finds a row without a sender label by the company name it shows, not by a hidden payer', async () => {
     renderTable([
       a,
