@@ -4,16 +4,17 @@ import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import type { User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import type { AuditLogService } from './audit-log.service'
 import { updateUserRow } from './user-write.util'
-import {
-  assertActorMayWriteUser,
-  lockAndAssertActorMayWriteUser,
-  type WriteActor,
-} from './manager-user-writes'
+import { readUserRow, recordUserEdit } from './user-edit-audit.util'
+import { assertRoleUnchangedUnderLock } from './admin-user-update.service'
+import { assertActorMayWriteUser, lockWriteActor, type WriteActor } from './manager-user-writes'
 
 /** Helpers owned by the `UsersService` facade / sibling collaborators, passed in as bound callbacks. */
 export interface SalaryHelpers {
   findById(id: string): Promise<User | undefined>
+  diff: AuditLogService['diff']
+  recordAudit: AuditLogService['record']
   proposeSeniorShareChangeInTx(
     tx: DrizzleTx,
     existing: Pick<User, 'id' | 'archivedAt' | 'seniorSharePercent'>,
@@ -24,8 +25,8 @@ export interface SalaryHelpers {
 
 /**
  * `changeSalary`, extracted verbatim from `UsersService` (behavior-preserving leaf move).
- * `@Roles('ADMIN')` + `@AuditLog('salary_change')` stay on the controller handler. Every `users`
- * write goes through the shared `updateUserRow` choke point (no direct write here).
+ * `@Roles` stays on the controller handler; the `salary_change` record is written here, in the
+ * write's transaction. Every `users` write goes through the shared `updateUserRow` choke point.
  */
 export class SalaryService {
   constructor(
@@ -58,10 +59,8 @@ export class SalaryService {
     // proposal+confirmation (this endpoint had no role check at all, unlike
     // that one — closing it here, not widening it). See
     // `proposeSeniorShareChangeInTx`'s doc for the full reasoning.
-    // task-archived-user-completeness (AC2): this method wrote blind (no read
-    // of the target at all), so it could not have known the user was archived.
-    // The read is what `updateUserRow` compares against — without it every
-    // resubmit of an unchanged salary would look like a change and 400.
+    // Before the transaction: a missing user and a share with no requester are refused without a
+    // lock. The role read here decides if a share is asked for; the write decides on the locked row.
     const existing = await this.helpers.findById(id)
     if (!existing) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     // task-648-fix-round-4 (SR-L-5): the same role gate `adminUpdateUser`
@@ -81,32 +80,36 @@ export class SalaryService {
     // is closing.
     const requestedSeniorSharePercent: number | undefined =
       existing.role === 'SENIOR' ? data.seniorSharePercent : undefined
-    // No share change requested — byte-for-byte the pre-existing single
-    // statement, no transaction wrapper added (keeps this the SAME shape
-    // every OTHER caller of this method already relies on). A MANAGER's write
-    // takes the transaction below for its locked scope re-check (SR-L-1).
-    if (requestedSeniorSharePercent === undefined && actor.role !== 'MANAGER') {
-      return updateUserRow(this.db.db, id, existing, set)
-    }
     if (requestedSeniorSharePercent !== undefined && !actorId) {
       throw apiError('SHARE_CHANGE_REQUESTER_REQUIRED', HttpStatus.BAD_REQUEST)
     }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-        await lockAndAssertActorMayWriteUser(tx, actor, id)
-        const updated = await updateUserRow(tx, id, existing, set)
-        if (requestedSeniorSharePercent === undefined || !actorId) return updated
-        const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
-          tx,
-          existing,
-          requestedSeniorSharePercent,
-          actorId,
-        )
-        // Same stale-response fix as adminUpdateUser — see proposeSeniorShareChangeInTx's own doc.
-        // task-648-fix-round-1 (SR-H-1): non-null for BOTH propose/cancel now.
-        if (shareChangeResult)
-          updated.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
+        await lockWriteActor(tx, actor, [[id, 'no key update']])
+        await assertActorMayWriteUser({ db: tx }, actor, id)
+        const before = await readUserRow(tx, id)
+        // A share is asked for or not by the role read before the lock.
+        if (data.seniorSharePercent !== undefined) {
+          assertRoleUnchangedUnderLock(before.role, existing.role)
+        }
+        // `updateUserRow` compares against this row: archived, and what really changes.
+        const updated = await updateUserRow(tx, id, before, set)
+        // A role that moved since the first read is refused (409) by the propose itself.
+        if (requestedSeniorSharePercent !== undefined && actorId) {
+          const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
+            tx,
+            before,
+            requestedSeniorSharePercent,
+            actorId,
+          )
+          // Same stale-response fix as adminUpdateUser — see proposeSeniorShareChangeInTx's own doc.
+          // task-648-fix-round-1 (SR-H-1): non-null for BOTH propose/cancel now.
+          if (shareChangeResult)
+            updated.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
+        }
+        const audit = { diff: this.helpers.diff, record: this.helpers.recordAudit }
+        await recordUserEdit(tx, audit, 'salary_change', actor, before, updated)
         return updated
       }),
     )

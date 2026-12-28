@@ -12,6 +12,11 @@ import {
   usersInsertValues,
 } from '../test/create-user-harness'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 vi.mock('../job-sourcing/dirty-producers')
 
 describe('UsersService.createUser — a MANAGER carries a share of net profit', () => {
@@ -76,16 +81,19 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
     await h.service.createUser(
       baseInput({ role: 'MANAGER', monthlySalary: null, managerSharePercent: 40 }),
     )
-    expect(h.auditRecord).toHaveBeenCalledWith({
-      actorId: null,
-      targetId: CREATED.id,
-      action: 'profile_created',
-      changes: {
-        displayName: { before: null, after: CREATED.displayName },
-        role: { before: null, after: 'MANAGER' },
-        managerSharePercent: { before: null, after: 40 },
+    expect(h.auditRecord).toHaveBeenCalledWith(
+      {
+        actorId: 'admin-1',
+        targetId: CREATED.id,
+        action: 'profile_created',
+        changes: {
+          displayName: { before: null, after: CREATED.displayName },
+          role: { before: null, after: 'MANAGER' },
+          managerSharePercent: { before: null, after: 40 },
+        },
       },
-    })
+      h.tx,
+    )
   })
 
   it('keeps the share out of the profile_created audit entry of any other role', async () => {
@@ -99,6 +107,7 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
           role: { before: null, after: 'JUNIOR' },
         },
       }),
+      h.tx,
     )
   })
 })
