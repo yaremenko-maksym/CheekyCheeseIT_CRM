@@ -1,8 +1,10 @@
 import { HttpException } from '@nestjs/common'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MEETING_RECORDER_TEST_EVENT_TYPE,
+  MEETING_RECORDER_UNMATCHED_LIMIT,
   MEETING_RECORDER_UPDATED_EVENT_TYPE,
   type MeetingRecorderSnapshotEvent,
   type MeetingRecorderWebhookEvent,
@@ -75,10 +77,13 @@ type SnapshotIngestor = {
 function snapshotTx(
   existingRows: unknown[],
   writtenRows: unknown[] = [{ id: 'recording-row-id' }],
+  rowsOfOtherConnections: Array<{ purgedAt: Date | null }> = [],
 ) {
   const limit = vi.fn().mockResolvedValue(existingRows)
   const forUpdate = vi.fn().mockReturnValue({ limit })
-  const selectWhere = vi.fn().mockReturnValue({ for: forUpdate })
+  const forShare = vi.fn().mockResolvedValue(rowsOfOtherConnections)
+  const orderBy = vi.fn().mockReturnValue({ for: forShare })
+  const selectWhere = vi.fn().mockReturnValue({ for: forUpdate, orderBy })
   const from = vi.fn().mockReturnValue({ where: selectWhere })
   const select = vi.fn().mockReturnValue({ from })
 
@@ -87,13 +92,19 @@ function snapshotTx(
   const insertValues = vi.fn().mockReturnValue({ onConflictDoUpdate })
   const insert = vi.fn().mockReturnValue({ values: insertValues })
 
-  const updateWhere = vi.fn().mockResolvedValue([])
+  const updateReturning = vi.fn().mockResolvedValue([])
+  const updateWhere = vi.fn(() =>
+    Object.assign(Promise.resolve([]), { returning: updateReturning }),
+  )
   const updateSet = vi.fn().mockReturnValue({ where: updateWhere })
   const update = vi.fn().mockReturnValue({ set: updateSet })
 
   return {
     tx: { select, insert, update } as unknown as DrizzleTx,
+    select,
     forUpdate,
+    forShare,
+    selectWhere,
     insert,
     insertValues,
     onConflictDoUpdate,
@@ -411,6 +422,22 @@ describe('MeetingRecorderService webhook idempotency', () => {
   })
 })
 
+describe('MeetingRecorderService unmatched recordings', () => {
+  it('reads one row more than the screen shows, so the screen can say that more exist', async () => {
+    const limit = vi.fn().mockResolvedValue([])
+    const chain = { from: () => chain, where: () => chain, orderBy: () => chain, limit }
+    const service = new MeetingRecorderService(
+      { db: { select: () => chain } } as unknown as DatabaseService,
+      {} as MeetingRecorderSecretCryptoService,
+      {} as MeetingRecorderMatcher,
+      {} as InterviewAccessPolicyService,
+    )
+
+    await expect(service.listUnmatchedRecordings()).resolves.toEqual([])
+    expect(limit).toHaveBeenCalledExactlyOnceWith(MEETING_RECORDER_UNMATCHED_LIMIT + 1)
+  })
+})
+
 describe('MeetingRecorderService manual linking lock order', () => {
   const targetInterviewId = '22222222-2222-4222-8222-222222222222'
   const recordingId = '33333333-3333-4333-8333-333333333333'
@@ -675,6 +702,70 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
       expect(value).not.toHaveProperty('snapshot')
       expect(value).not.toHaveProperty('title')
     }
+  })
+
+  it('SR-L-5: writes no row for a recording purged under another connection', async () => {
+    const matcher = { findExactMatch: vi.fn() } as unknown as MeetingRecorderMatcher
+    const service = new MeetingRecorderService(
+      {} as DatabaseService,
+      {} as MeetingRecorderSecretCryptoService,
+      matcher,
+      {} as InterviewAccessPolicyService,
+    )
+    const ctx = snapshotTx([], undefined, [
+      { purgedAt: null },
+      { purgedAt: new Date('2026-10-08T10:00:00.000Z') },
+    ])
+
+    await (service as unknown as SnapshotIngestor).ingestSnapshot(
+      ctx.tx,
+      CONNECTION_ID,
+      updatedEvent(2),
+      RECEIVED_AT,
+    )
+
+    expect(ctx.select).toHaveBeenNthCalledWith(2, { purgedAt: interviewRecordings.purgedAt })
+    const lookup = new PgDialect().sqlToQuery(ctx.selectWhere.mock.calls[1]![0] as SQL)
+    expect(lookup.sql).toBe(
+      '("interview_recordings"."source" = $1 and "interview_recordings"."external_recording_id" = $2)',
+    )
+    expect(lookup.params).toEqual([
+      'urn:meeting-recorder:destination:producer_test',
+      'recording-external-1',
+    ])
+    expect(ctx.forShare).toHaveBeenCalledWith('share')
+    expect(matcher.findExactMatch).not.toHaveBeenCalled()
+    expect(ctx.insert).not.toHaveBeenCalled()
+    // Media uploaded before this first webhook goes too.
+    expect(ctx.updateSet.mock.calls).toEqual([
+      [{ status: 'purging', filename: '', requestFingerprint: '' }],
+      [{ lastEventAt: new Date('2026-10-07T19:02:00.000Z'), updatedAt: expect.any(Date) }],
+    ])
+    const [media, target] = ctx.updateWhere.mock.calls.map((call: unknown[]) =>
+      new PgDialect().sqlToQuery(call[0] as SQL),
+    )
+    expect(media!.params).toEqual([CONNECTION_ID, 'recording-external-1', 'purged'])
+    expect(target!.sql).toBe('"meeting_recorder_connections"."id" = $1')
+    expect(target!.params).toEqual([CONNECTION_ID])
+  })
+
+  it('SR-L-5: accepts a recording that is live under another connection', async () => {
+    const service = new MeetingRecorderService(
+      {} as DatabaseService,
+      {} as MeetingRecorderSecretCryptoService,
+      { findExactMatch: vi.fn().mockResolvedValue(null) } as unknown as MeetingRecorderMatcher,
+      {} as InterviewAccessPolicyService,
+    )
+    const ctx = snapshotTx([], undefined, [{ purgedAt: null }])
+
+    await (service as unknown as SnapshotIngestor).ingestSnapshot(
+      ctx.tx,
+      CONNECTION_ID,
+      updatedEvent(2),
+      RECEIVED_AT,
+    )
+
+    expect(ctx.insertValues).toHaveBeenCalledWith(expect.objectContaining({ title: 'Revision 2' }))
   })
 
   it('matches a new recording and persists its source metadata', async () => {

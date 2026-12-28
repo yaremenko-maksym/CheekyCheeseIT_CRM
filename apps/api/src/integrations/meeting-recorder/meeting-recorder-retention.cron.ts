@@ -4,8 +4,16 @@ import { dbErrorLogSuffix, safeErrorStack } from '../../database/pg-errors'
 import { and, asc, gt, isNull, lt } from 'drizzle-orm'
 
 import { DatabaseService } from '../../database/database.service'
-import { interviewRecordings, meetingRecorderWebhookReceipts } from '../../database/schema'
-import { purgeRecordingsInTx } from './media/recording-media-purge.service'
+import {
+  interviewRecordings,
+  meetingRecorderWebhookReceipts,
+  recordingMediaArtifacts,
+} from '../../database/schema'
+import {
+  expiredOrphanMedia,
+  purgeOrphanMediaInTx,
+  purgeRecordingsInTx,
+} from './media/recording-media-purge.service'
 
 export const MEETING_RECORDER_WEBHOOK_RECEIPT_RETENTION_DAYS = 30
 const RETENTION_MS = MEETING_RECORDER_WEBHOOK_RECEIPT_RETENTION_DAYS * 24 * 60 * 60 * 1000
@@ -16,9 +24,9 @@ export function meetingRecorderReceiptRetentionCutoff(now: Date): Date {
 
 /**
  * How long a recording snapshot (transcript, notes, analysis: candidate personal
- * data) is kept, counted from when the recording first arrived (`created_at`).
- * Owner decision on backlog 280: 12 months. LEGAL MUST CONFIRM this period before
- * it is relied on; change it only here.
+ * data) is kept, counted from the day it reached us (`created_at`, our clock). The recorder's
+ * `started_at` never decides a deletion: a wrong clock there would purge a fresh recording.
+ * Owner decision on backlog 280, confirmed 2026-12-27: 12 months. Change it only here.
  */
 export const MEETING_RECORDER_RECORDING_RETENTION_MONTHS = 12
 
@@ -90,15 +98,27 @@ export class MeetingRecorderRetentionCronService {
         safeErrorStack(error),
       )
     }
+    try {
+      const { purged, failedBatches } = await this.purgeExpiredOrphanMedia()
+      this.logger.log(
+        `Meeting Recorder media retention: expired ${purged} file(s) without a recording, ${failedBatches} failed batch(es)`,
+      )
+    } catch (error: unknown) {
+      this.logger.error(
+        `Meeting Recorder media retention cron failed; will retry next cycle${dbErrorLogSuffix(error)}`,
+        safeErrorStack(error),
+      )
+    }
   }
 
   /**
    * Tombstones every unpurged recording (matched or unmatched) older than the
    * retention period, in keyset batches on the primary key (`id > cursor`, never
    * OFFSET), one transaction per batch. A batch that fails is retried one recording at a
-   * time, so a single bad row cannot keep the other 499 past their period every night; the
-   * ids that still fail are logged and left for the next run. Media objects are removed
-   * afterwards by `RecordingMediaPurgeService.retryPendingPurges`.
+   * time, so a single bad row cannot keep the other 499 past their period every night; a row
+   * that still fails is left for the next run. The log carries counts, never a recording id
+   * (owner decision, 2026-12-27): the rows left over are the unpurged ones past the cutoff.
+   * Media objects are removed afterwards by `RecordingMediaPurgeService.retryPendingPurges`.
    */
   async purgeExpiredRecordings(now: Date = new Date()): Promise<RecordingRetentionResult> {
     const result: RecordingRetentionResult = {
@@ -145,7 +165,7 @@ export class MeetingRecorderRetentionCronService {
           } catch (rowError: unknown) {
             result.failedRecordings++
             this.logger.error(
-              `Meeting Recorder recording retention: recording ${id} failed; will retry next cycle${dbErrorLogSuffix(rowError)}`,
+              `Meeting Recorder recording retention: 1 recording failed; will retry next cycle${dbErrorLogSuffix(rowError)}`,
               safeErrorStack(rowError),
             )
           }
@@ -154,6 +174,58 @@ export class MeetingRecorderRetentionCronService {
 
       if (batch.length < MEETING_RECORDER_RECORDING_PURGE_BATCH) break
       cursor = ids.at(-1)!
+    }
+    return result
+  }
+
+  /**
+   * Expires media that has no recording row, by the same period from its upload. Without this it
+   * would stay for good: a recording purge reaches media only through the recording. Keyset
+   * batches as above. A failed batch waits for the next night, not for a one-by-one retry: the
+   * UPDATE writes constants, so no single row can fail it.
+   */
+  async purgeExpiredOrphanMedia(
+    now: Date = new Date(),
+  ): Promise<{ purged: number; failedBatches: number }> {
+    const result = { purged: 0, failedBatches: 0 }
+    const cutoff = meetingRecorderRecordingRetentionCutoff(now)
+    if (cutoff === null) {
+      this.logger.error('Meeting Recorder media retention: no valid cutoff; expired nothing')
+      return result
+    }
+
+    let cursor: string | null = null
+    for (;;) {
+      const batch: Array<{ id: string; connectionId: string }> = await this.db.db
+        .select({
+          id: recordingMediaArtifacts.id,
+          connectionId: recordingMediaArtifacts.connectionId,
+        })
+        .from(recordingMediaArtifacts)
+        .where(
+          and(
+            expiredOrphanMedia(cutoff),
+            cursor === null ? undefined : gt(recordingMediaArtifacts.id, cursor),
+          ),
+        )
+        .orderBy(asc(recordingMediaArtifacts.id))
+        .limit(MEETING_RECORDER_RECORDING_PURGE_BATCH)
+      if (batch.length === 0) break
+
+      try {
+        result.purged += await this.db.db.transaction((tx) =>
+          purgeOrphanMediaInTx(tx, batch, cutoff),
+        )
+      } catch (error: unknown) {
+        result.failedBatches++
+        this.logger.error(
+          `Meeting Recorder media retention: batch of ${batch.length} failed; will retry next cycle${dbErrorLogSuffix(error)}`,
+          safeErrorStack(error),
+        )
+      }
+
+      if (batch.length < MEETING_RECORDER_RECORDING_PURGE_BATCH) break
+      cursor = batch.at(-1)!.id
     }
     return result
   }

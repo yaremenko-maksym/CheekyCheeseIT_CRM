@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import {
   MEETING_RECORDER_TEST_EVENT_TYPE,
+  MEETING_RECORDER_UNMATCHED_LIMIT,
   meetingRecorderConnectionSchema,
   meetingRecorderRecordingDetailSchema,
   meetingRecorderRecordingSummarySchema,
@@ -32,6 +33,10 @@ import {
 } from '../../database/schema'
 import type { DrizzleTx } from '../../database/types'
 import { InterviewAccessPolicyService } from '../../interviews/interview-access-policy.service'
+import {
+  isPurgedInAnotherConnection,
+  markMediaPurging,
+} from './media/recording-media-purge.service'
 import { meetingRecorderWebhookError } from './meeting-recorder-errors'
 import { meetingRecorderAutoMatchEnabled, MeetingRecorderMatcher } from './meeting-recorder-matcher'
 import { MeetingRecorderSecretCryptoService } from './meeting-recorder-secret-crypto.service'
@@ -366,7 +371,8 @@ export class MeetingRecorderService {
       .select(recordingSummaryColumns)
       .from(interviewRecordings)
       .where(and(isNull(interviewRecordings.interviewId), isNull(interviewRecordings.purgedAt)))
-      .orderBy(desc(interviewRecordings.createdAt))
+      .orderBy(desc(interviewRecordings.createdAt), desc(interviewRecordings.id))
+      .limit(MEETING_RECORDER_UNMATCHED_LIMIT + 1)
     return rows.map((row) => meetingRecorderUnmatchedRecordingSchema.parse(this.mapSummary(row)))
   }
 
@@ -484,6 +490,17 @@ export class MeetingRecorderService {
       await tx
         .update(meetingRecorderConnections)
         .set({ lastEventAt: eventTime, updatedAt: now })
+        .where(eq(meetingRecorderConnections.id, connectionId))
+      return
+    }
+
+    // No row is written here, so every later revision asks again and gets the same answer.
+    if (!existing && (await isPurgedInAnotherConnection(tx, event.source, recording.id))) {
+      // Media can come before the first webhook, when the connection has no source to compare yet.
+      await markMediaPurging(tx, [{ connectionId, externalRecordingId: recording.id }])
+      await tx
+        .update(meetingRecorderConnections)
+        .set({ lastEventAt: new Date(event.time), updatedAt: new Date() })
         .where(eq(meetingRecorderConnections.id, connectionId))
       return
     }

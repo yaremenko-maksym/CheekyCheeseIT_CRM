@@ -430,10 +430,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
       expect.objectContaining({
         action: 'interview-call-changed',
         interviewId: 'int-1',
-        metadata: {
-          before: { callUrl: OLD_URL, scheduledAt: null },
-          after: { callUrl: NEW_URL, scheduledAt: null },
-        },
+        // OLD_URL was under the lock; the stale copy had none, which would say 'set'.
+        metadata: { callUrl: 'changed', scheduledAt: { before: null, after: null } },
       }),
     ])
   })
@@ -466,7 +464,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
     expect(audits).toEqual([])
   })
 
-  it('only the time changes: the audit "after" keeps the locked URL and carries the new time', async () => {
+  it('only the time changes: the audit says the link is unchanged and carries the new time', async () => {
     const { svc, writes, audits } = updateService(BOARD, {
       callUrl: OLD_URL,
       scheduledAt: AT_OLD,
@@ -476,8 +474,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
     ).rejects.toBe(STOP)
     expect(writes[0]).toMatchObject({ matchKeyChangedAt: sql`now()` })
     expect(audits[0]?.['metadata']).toEqual({
-      before: { callUrl: OLD_URL, scheduledAt: AT_OLD.toISOString() },
-      after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
+      callUrl: 'unchanged',
+      scheduledAt: { before: AT_OLD.toISOString(), after: AT_NEW.toISOString() },
     })
   })
 
@@ -498,8 +496,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
     ).rejects.toBe(STOP)
     expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: sql`now()` })
     expect(audits[0]?.['metadata']).toEqual({
-      before: { callUrl: OLD_URL, scheduledAt: locked === null ? null : locked.toISOString() },
-      after: { callUrl: OLD_URL, scheduledAt: next === null ? null : next.toISOString() },
+      callUrl: 'unchanged',
+      scheduledAt: { before: locked?.toISOString() ?? null, after: next?.toISOString() ?? null },
     })
   })
 })

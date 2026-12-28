@@ -5,7 +5,11 @@ import { z } from 'zod'
 import { CloudAlert, IdCard, Mic, Plus, RefreshCw, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { InterviewDto, InterviewStage } from '@crm/shared'
+import {
+  MEETING_RECORDER_UNMATCHED_LIMIT,
+  type InterviewDto,
+  type InterviewStage,
+} from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
@@ -377,7 +381,11 @@ function InterviewsPage() {
       <Mic aria-hidden="true" className="size-4" />
       <Trans>Неприв’язані записи</Trans>
       {unmatchedCount > 0 && (
-        <span className="tabular-nums text-muted-foreground">{unmatchedCount}</span>
+        <span className="tabular-nums text-muted-foreground">
+          {unmatchedCount > MEETING_RECORDER_UNMATCHED_LIMIT
+            ? `${MEETING_RECORDER_UNMATCHED_LIMIT}+`
+            : unmatchedCount}
+        </span>
       )}
     </Link>
   )

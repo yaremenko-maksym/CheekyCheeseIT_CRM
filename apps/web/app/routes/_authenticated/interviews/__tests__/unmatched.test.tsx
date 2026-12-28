@@ -8,7 +8,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { MeetingRecorderUnmatchedRecordingDto } from '@crm/shared'
+import {
+  MEETING_RECORDER_UNMATCHED_LIMIT,
+  type MeetingRecorderUnmatchedRecordingDto,
+} from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@tanstack/react-router', async (orig) => {
@@ -127,6 +130,23 @@ describe('unmatched recordings page', () => {
       await screen.findByRole('heading', { level: 1, name: 'Неприв’язані записи' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Співбесіди' })).toHaveAttribute('href', '/interviews')
+  })
+
+  it.each([
+    [0, false],
+    [1, true],
+  ])('%i row(s) past the limit: says that older recordings exist = %s', async (extra, note) => {
+    // catches: a cut list that looks complete, or the extra row shown as a recording
+    const data = Array.from({ length: MEETING_RECORDER_UNMATCHED_LIMIT + extra }, (_, index) =>
+      recording({ id: `11111111-1111-4111-8111-${String(index).padStart(12, '0')}` }),
+    )
+    vi.mocked(api.get).mockResolvedValue({ data })
+    renderPage()
+    // One title per row; `getAllByRole` over 500 rows is slow.
+    expect(await screen.findAllByText('Northwind Pay, технічна співбесіда')).toHaveLength(
+      MEETING_RECORDER_UNMATCHED_LIMIT,
+    )
+    expect(screen.queryAllByText(/Показано найновіші записи \(500\)/)).toHaveLength(note ? 1 : 0)
   })
 
   it('renders one list item per recording with title, date and both states', async () => {
