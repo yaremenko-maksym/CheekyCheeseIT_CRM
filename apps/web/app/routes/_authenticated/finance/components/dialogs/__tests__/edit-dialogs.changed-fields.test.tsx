@@ -346,3 +346,74 @@ describe('admin edit of a paid row: the preview and the save describe one change
     expect(getEditCascadePreview).not.toHaveBeenCalled()
   })
 })
+
+describe.each([
+  {
+    name: 'admin edit',
+    Dialog: AdminEditTransactionDialog,
+    send: adminUpdateTransaction,
+    button: 'admin-edit-save',
+  },
+  {
+    name: 'senior resubmit',
+    Dialog: EditSeniorIncomeDialog,
+    send: updateSeniorIncome,
+    button: 'edit-senior-income-resubmit',
+  },
+])('$name requires a receipt where the row has one', ({ Dialog, send, button }) => {
+  const REQUIRED = 'Чек обов’язковий — додайте файл або посилання'
+  const WITH_FILE = { ...ROW, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
+  const tab = (mode: 'file' | 'url') =>
+    fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
+  const fileButton = () => screen.getByRole('button', { name: /Натисніть, щоб вибрати файл/ })
+
+  async function expectRefusedAt(field: () => HTMLElement) {
+    fireEvent.click(screen.getByTestId(button))
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(REQUIRED)
+    await waitFor(() => expect(field()).toHaveFocus())
+    expect(send).not.toHaveBeenCalled()
+  }
+
+  it('the amount and its currency are 44 px high on a phone', () => {
+    open(Dialog, ROW)
+    expect(amountField()).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(screen.getAllByRole('combobox')[0]).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+  })
+
+  it('File without a file', async () => {
+    open(Dialog, ROW)
+    tab('file')
+    await expectRefusedAt(fileButton)
+    // The refusal belongs to that choice alone.
+    tab('url')
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+  })
+
+  it('Link without a link', async () => {
+    open(Dialog, WITH_FILE)
+    tab('url')
+    await expectRefusedAt(linkField)
+  })
+
+  it('an emptied link', async () => {
+    open(Dialog, ROW)
+    type(linkField(), '')
+    await expectRefusedAt(linkField)
+  })
+
+  it.each(['file', 'url'] as const)('not where the row has none (%s)', async (mode) => {
+    open(Dialog, { ...ROW, receiptExternalUrl: null })
+    tab('url')
+    tab(mode)
+    expect(await saved(send, button)).toStrictEqual({})
+  })
+
+  it('not after the stored file was taken off with its own button', async () => {
+    open(Dialog, WITH_FILE)
+    fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
+    expect(await saved(send, button)).toStrictEqual({
+      receiptDocumentId: null,
+      receiptExternalUrl: null,
+    })
+  })
+})

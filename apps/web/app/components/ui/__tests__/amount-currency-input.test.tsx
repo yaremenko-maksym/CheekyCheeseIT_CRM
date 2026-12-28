@@ -388,6 +388,23 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
   })
 
+  it('sizes the amount and the currency alike', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AmountCurrencyInput
+          amount=""
+          currency="USDT"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+          inputClassName="min-h-[44px]"
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('amount-currency-amount-input')).toHaveClass('min-h-[44px]')
+    expect(screen.getByRole('combobox')).toHaveClass('min-h-[44px]')
+  })
+
   it('is announced when it appears', () => {
     renderWithError('Enter an amount')
     expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount')

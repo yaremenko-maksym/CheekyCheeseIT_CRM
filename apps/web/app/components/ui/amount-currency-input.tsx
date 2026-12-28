@@ -66,6 +66,7 @@ export function AmountCurrencyInput({
   label?: string
   currencyLabel?: string
   placeholder?: string
+  /** For both controls: the amount and the currency. */
   inputClassName?: string
   /** Disables BOTH the amount input and the currency selector. */
   disabled?: boolean
@@ -203,7 +204,7 @@ export function AmountCurrencyInput({
             onValueChange={(v) => onCurrencyChange(v as Currency)}
             disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
-            <SelectTrigger id={currencyId} className="h-9 text-sm">
+            <SelectTrigger id={currencyId} className={inputClassName}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

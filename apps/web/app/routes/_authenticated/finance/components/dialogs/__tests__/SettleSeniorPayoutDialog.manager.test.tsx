@@ -224,7 +224,8 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     })
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent('Server said no')
-    expect(screen.getByTestId('settle-senior-error')).toHaveAttribute('role', 'alert')
+    // The toast announces the same text; a second alert would read it twice.
+    expect(screen.getByTestId('settle-senior-error')).not.toHaveAttribute('role')
     return view
   }
 

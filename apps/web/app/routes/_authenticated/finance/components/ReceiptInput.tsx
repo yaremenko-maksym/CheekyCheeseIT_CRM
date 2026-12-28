@@ -21,9 +21,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -53,6 +54,8 @@ export interface ReceiptState {
   fileName: string
   previewUrl: string | null
   mimeType: string
+  /** The document taken off with its own button, as opposed to a mode switch. */
+  clearedDocumentId?: string | null
 }
 
 export function emptyReceiptState(): ReceiptState {
@@ -90,6 +93,24 @@ export function receiptStateFromDocument(documentId: string | null): ReceiptStat
     previewUrl: null,
     mimeType: '',
   }
+}
+
+/**
+ * What the edit dialogs refuse: a link the API does not take, and no receipt at all where the row
+ * has one or a picked file is not uploaded yet. The stored link is not judged: the API keeps it as
+ * it is.
+ */
+export function editedReceiptError(
+  receipt: ReceiptState,
+  tx: Pick<TransactionDto, 'receiptDocumentId' | 'receiptExternalUrl'> | null,
+): string | null {
+  if (receipt.externalUrl) {
+    return receipt.externalUrl === tx?.receiptExternalUrl ? null : txLinkError(receipt.externalUrl)
+  }
+  if (receipt.documentId) return null
+  const stored = tx?.receiptDocumentId ?? tx?.receiptExternalUrl
+  const required = receipt.fileName || (stored && stored !== receipt.clearedDocumentId)
+  return required ? (translateZodMessage('zod.RECEIPT_REQUIRED') ?? null) : null
 }
 
 interface ReceiptInputProps {
@@ -358,7 +379,7 @@ export function ReceiptInput({
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange(emptyReceiptState())
+    onChange({ ...emptyReceiptState(), clearedDocumentId: state.documentId })
   }
 
   // Busy covers the preview decode too, so a second pick cannot race the first.
@@ -383,7 +404,10 @@ export function ReceiptInput({
           single remaining tab in a 2-way toggle reads as broken, so the
           whole toggle disappears and only the url-input below renders. */}
       {!urlOnly && (
-        <div className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden">
+        <div
+          className="relative flex rounded-md border border-border bg-muted/20 text-xs sm:h-8 p-0.5 overflow-hidden"
+          data-testid="receipt-input-modes"
+        >
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
           <m.div
             className="absolute top-0.5 bottom-0.5 w-[calc(50%-1px)] rounded-[5px] bg-primary/15 border border-primary/30 pointer-events-none"
@@ -403,7 +427,7 @@ export function ReceiptInput({
               disabled={uploading}
               data-testid={`receipt-input-mode-${mode}`}
               className={cn(
-                'relative flex-1 flex items-center justify-center gap-1.5 z-10 transition-colors duration-150',
+                'relative flex-1 flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 z-10 transition-colors duration-150',
                 state.mode === mode
                   ? 'text-primary font-medium'
                   : 'text-muted-foreground hover:text-foreground',
@@ -560,8 +584,7 @@ export function ReceiptInput({
             aria-describedby={shownError ? errorId : undefined}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
             className={cn(
-              // Stryker disable next-line StringLiteral: size classes only; happy-dom computes no layout.
-              'h-9 text-sm',
+              'min-h-[44px] sm:min-h-0 text-sm',
               shownError && 'border-destructive ring-1 ring-destructive/40',
             )}
             data-testid="receipt-input-url-field"

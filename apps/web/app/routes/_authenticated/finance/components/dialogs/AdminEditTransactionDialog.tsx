@@ -9,7 +9,7 @@ import { amountFieldText, cn } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
-import { txLinkError, useCheckedError } from '@/lib/tx-hash'
+import { useCheckedError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -48,6 +48,7 @@ import { useOpenedRow } from './use-opened-row'
 import { TxDateField, isReasonRequiredError } from './TxDateField'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
 import {
+  editedReceiptError,
   ReceiptInput,
   receiptStateFromDocument,
   receiptStateFromExternalUrl,
@@ -74,10 +75,7 @@ export function AdminEditTransactionDialog({
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [notes, setNotes] = useState('')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
-  // A changed link only: the API keeps a stored one that is sent back as it was.
-  const link = useCheckedError(receipt.externalUrl, (value) =>
-    value === tx?.receiptExternalUrl ? null : txLinkError(value),
-  )
+  const receiptCheck = useCheckedError(receipt, (value) => editedReceiptError(value, tx))
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
   // Only a change is checked: an expense stored without a category stays editable.
@@ -296,7 +294,7 @@ export function AdminEditTransactionDialog({
                 disableCurrency={isPaidRow}
                 disableAmount={amountLockReason !== null}
                 error={amountCheck.error ?? undefined}
-                inputClassName="min-h-[44px] sm:min-h-0 sm:h-9"
+                inputClassName="min-h-[44px] sm:min-h-0"
               />
               {amountLockReason !== null && (
                 <p
@@ -527,7 +525,7 @@ export function AdminEditTransactionDialog({
                   state={receipt}
                   onChange={setReceipt}
                   storedUrl={tx.receiptExternalUrl}
-                  error={link.error ?? undefined}
+                  error={receiptCheck.error ?? undefined}
                 />
               )}
 
@@ -593,7 +591,7 @@ export function AdminEditTransactionDialog({
           </p>
         )}
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" size="sm" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>
@@ -604,7 +602,7 @@ export function AdminEditTransactionDialog({
                 // A wrong amount comes first: its field is the first invalid one of the dialog.
                 const wrongAmount = amountCheck.check()
                 const wrongCategory = categoryCheck.check()
-                if (wrongAmount || wrongCategory || link.check()) {
+                if (wrongAmount || wrongCategory || receiptCheck.check()) {
                   focusFirstInvalidInDialog()
                   return
                 }

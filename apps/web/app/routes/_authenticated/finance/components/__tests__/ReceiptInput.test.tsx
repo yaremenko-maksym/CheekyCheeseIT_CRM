@@ -26,6 +26,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // `useLingui()`, which needs an `I18nProvider` in the tree.
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { spyOnScroll } from '@/test/scroll-spy'
+import { txLinkError } from '@/lib/tx-hash'
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -47,7 +48,12 @@ vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: authRole ? { id: 'u-1', role: authRole } : null }),
 }))
 
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import {
+  ReceiptInput,
+  editedReceiptError,
+  emptyReceiptState,
+  type ReceiptState,
+} from '../ReceiptInput'
 
 function Harness({ initialExplorerOnly = false }: { initialExplorerOnly?: boolean }) {
   const [state, setState] = useState<ReceiptState>(emptyReceiptState())
@@ -482,5 +488,93 @@ describe('ReceiptInput — the error under the field', () => {
     expect(button).not.toHaveAttribute('aria-describedby')
     expect(button).toHaveClass('border-border')
     expect(button).not.toHaveClass('border-destructive')
+  })
+})
+
+describe('ReceiptInput — what an edit dialog needs from it', () => {
+  const REQUIRED = 'Чек обов’язковий — додайте файл або посилання'
+  const BAD_LINK = 'https://etherscan.io/tx/short'
+  const NONE = { receiptDocumentId: null, receiptExternalUrl: null }
+  const FILE = { ...NONE, receiptDocumentId: 'doc-1' }
+  const LINK = { ...NONE, receiptExternalUrl: BAD_LINK }
+  const EMPTY = emptyReceiptState()
+
+  it.each([
+    { name: 'nothing on a row with a file', state: EMPTY, row: FILE, error: REQUIRED },
+    { name: 'nothing on a row with a link', state: EMPTY, row: LINK, error: REQUIRED },
+    { name: 'nothing on a row without a receipt', state: EMPTY, row: NONE, error: null },
+    { name: 'nothing without a row', state: EMPTY, row: null, error: null },
+    {
+      name: 'a picked file that is not uploaded yet',
+      state: { ...EMPTY, fileName: 'a.pdf' },
+      row: NONE,
+      error: REQUIRED,
+    },
+    {
+      name: 'an uploaded file',
+      state: { ...EMPTY, documentId: 'doc-2', fileName: 'a.pdf' },
+      row: FILE,
+      error: null,
+    },
+    {
+      name: 'the stored file taken off',
+      state: { ...EMPTY, clearedDocumentId: 'doc-1' },
+      row: FILE,
+      error: null,
+    },
+    {
+      name: 'a newly added file taken off again',
+      state: { ...EMPTY, clearedDocumentId: 'doc-2' },
+      row: FILE,
+      error: REQUIRED,
+    },
+    {
+      name: 'the stored link as it was',
+      state: { ...EMPTY, mode: 'url' as const, externalUrl: BAD_LINK },
+      row: LINK,
+      error: null,
+    },
+  ])('$name', ({ state, row, error }) => {
+    expect(editedReceiptError(state, row)).toBe(error)
+  })
+
+  it.each([NONE, FILE, null])('a new link without a whole hash', (row) => {
+    const error = editedReceiptError({ ...EMPTY, mode: 'url', externalUrl: BAD_LINK }, row)
+    expect(error).toBe(txLinkError(BAD_LINK))
+    expect(error).toEqual(expect.any(String))
+  })
+
+  it('says which file its own button took off', () => {
+    const onChange = vi.fn()
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <ReceiptInput
+            state={{
+              ...EMPTY,
+              documentId: 'doc-1',
+              fileName: 'a.pdf',
+              mimeType: 'application/pdf',
+            }}
+            onChange={onChange}
+          />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    fireEvent.click(screen.getByLabelText('Видалити файл'))
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY, clearedDocumentId: 'doc-1' })
+  })
+
+  it('the File / Link buttons and the link field are 44 px high on a phone', () => {
+    renderHarness()
+    expect(screen.getByTestId('receipt-input-modes')).toHaveClass('flex', 'sm:h-8')
+    expect(screen.getByTestId('receipt-input-mode-file')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(screen.getByTestId('receipt-input-mode-url')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveClass(
+      'min-h-[44px]',
+      'sm:min-h-0',
+      'text-sm',
+    )
   })
 })

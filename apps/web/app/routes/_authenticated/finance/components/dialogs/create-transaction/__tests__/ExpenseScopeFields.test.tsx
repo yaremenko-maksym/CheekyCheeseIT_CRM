@@ -259,3 +259,15 @@ describe('ExpenseScopeFields — payer picker fallbacks', () => {
     expect(payer).toHaveTextContent('Я (Kostya)')
   })
 })
+
+it('every select is 44 px high on a phone', () => {
+  renderFields({ isManager: true, expenseScope: 'MANAGER_SETTLEMENT', payerId: 'mgr-1' })
+  for (const field of ['scope', 'payer', 'kind']) {
+    expect(screen.getByTestId(`create-transaction-expense-${field}-trigger`)).toHaveClass(
+      'min-h-[44px]',
+      'sm:min-h-0',
+      'h-9',
+      'text-sm',
+    )
+  }
+})

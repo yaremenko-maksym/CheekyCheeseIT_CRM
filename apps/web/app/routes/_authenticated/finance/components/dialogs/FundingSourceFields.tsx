@@ -177,7 +177,10 @@ export function FundingSourceFields({
             value={currency ?? 'USDT'}
             onValueChange={(v) => onSelectCurrency?.(v as Currency)}
           >
-            <SelectTrigger className="h-9 text-sm" data-testid={`${testIdPrefix}-currency-trigger`}>
+            <SelectTrigger
+              className="min-h-[44px] sm:min-h-0"
+              data-testid={`${testIdPrefix}-currency-trigger`}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -445,6 +445,7 @@ export function PaySalaryDialog({
               label={t`Сума виплати`}
               error={amountError ?? undefined}
               errorTestId="pay-salary-amount-error"
+              inputClassName="min-h-[44px] sm:min-h-0"
             />
           </div>
 
@@ -552,7 +553,7 @@ export function PaySalaryDialog({
         {/* Beside the button it blocks, not in the scrolling body. */}
         {tooEarly && <div className="shrink-0 px-6 pt-3">{earliestDayHint}</div>}
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>

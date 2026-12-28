@@ -9,7 +9,7 @@ import { api } from '@/lib/axios'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
-import { txLinkError, useCheckedError } from '@/lib/tx-hash'
+import { useCheckedError } from '@/lib/tx-hash'
 import { amountFieldText } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +29,7 @@ import { lateNote } from '../../utils/late-answer'
 import { changedAmountAndNotes } from './changed-amount-and-notes'
 import { useOpenedRow } from './use-opened-row'
 import {
+  editedReceiptError,
   ReceiptInput,
   receiptStateFromDocument,
   receiptStateFromExternalUrl,
@@ -53,10 +54,7 @@ export function EditSeniorIncomeDialog({
   const amountCheck = useCheckedError(amount, transactionAmountTextError)
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
-  // A changed link only: the API keeps a stored one that is sent back as it was.
-  const link = useCheckedError(receipt.externalUrl, (value) =>
-    value === tx?.receiptExternalUrl ? null : txLinkError(value),
-  )
+  const receiptCheck = useCheckedError(receipt, (value) => editedReceiptError(value, tx))
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
@@ -159,13 +157,14 @@ export function EditSeniorIncomeDialog({
             onAmountChange={setAmount}
             onCurrencyChange={setCurrency}
             error={amountCheck.error ?? undefined}
+            inputClassName="min-h-[44px] sm:min-h-0"
           />
 
           <ReceiptInput
             state={receipt}
             onChange={setReceipt}
             storedUrl={tx.receiptExternalUrl}
-            error={link.error ?? undefined}
+            error={receiptCheck.error ?? undefined}
           />
 
           <div className="space-y-1">
@@ -186,14 +185,14 @@ export function EditSeniorIncomeDialog({
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={onClose} data-testid="edit-senior-income-cancel">
             {t`Скасувати`}
           </Button>
           <Button
             onClick={() => {
               // A wrong amount comes first: its field is the first invalid one of the dialog.
-              if (amountCheck.check() || link.check()) focusFirstInvalidInDialog()
+              if (amountCheck.check() || receiptCheck.check()) focusFirstInvalidInDialog()
               else mutation.mutate()
             }}
             disabled={mutation.isPending}

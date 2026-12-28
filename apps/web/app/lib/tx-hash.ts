@@ -35,11 +35,11 @@ export function txLinkError(value: string | null): string | null {
  * The error of a typed value, shown only for the value that was checked (on blur or on submit):
  * typing further, or a reset of the field, hides it.
  */
-export function useCheckedError(
-  value: string,
-  errorOf: (value: string) => string | null,
+export function useCheckedError<T>(
+  value: T,
+  errorOf: (value: T) => string | null,
 ): { error: string | null; check: () => string | null } {
-  const [checked, setChecked] = useState<string | null>(null)
+  const [checked, setChecked] = useState<T | null>(null)
   return {
     error: checked === value ? errorOf(value) : null,
     check: () => {
