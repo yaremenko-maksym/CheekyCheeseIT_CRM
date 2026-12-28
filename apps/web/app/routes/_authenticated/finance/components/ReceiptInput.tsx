@@ -503,8 +503,12 @@ export function ReceiptInput({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
+              // A button must not carry `aria-invalid`: this mark is for `focusFirstInvalid`.
+              data-invalid-field={!!shownError || undefined}
+              aria-describedby={shownError ? errorId : undefined}
               className={cn(
                 'w-full rounded-lg border border-dashed border-border px-4 py-5 flex flex-col items-center gap-2 text-muted-foreground hover:border-primary/40 hover:bg-primary/3 transition-colors',
+                shownError && 'border-destructive ring-1 ring-destructive/40',
                 uploading && 'opacity-50 cursor-not-allowed',
               )}
             >
@@ -577,7 +581,7 @@ export function ReceiptInput({
           id={errorId}
           data-receipt-error
           role="alert"
-          className="text-[11px] text-destructive"
+          className="scroll-my-3 text-[11px] text-destructive"
           data-testid={errorTestId}
         >
           {shownError}

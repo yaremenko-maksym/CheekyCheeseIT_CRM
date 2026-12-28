@@ -418,22 +418,24 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
     expect(attachReceiptMock).not.toHaveBeenCalled()
   })
 
-  it('every press on the button brings the error into view', async () => {
+  it('every press on the button moves the focus to the link', async () => {
     const scrolled = spyOnScroll()
     renderSheet(USDT_TX)
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xabc' },
     })
     expect(await scrolled()).toEqual([])
+    const submit = screen.getByTestId('attach-receipt-sheet-submit')
+    const link = screen.getByTestId('receipt-input-url-field')
     for (const _press of [1, 2]) {
-      fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
-      expect(await scrolled()).toEqual([
-        [screen.getByTestId('attach-receipt-sheet-error'), { block: 'nearest' }],
-      ])
+      submit.focus()
+      fireEvent.click(submit)
+      expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+      expect(link).toHaveFocus()
     }
   })
 
-  it('refused by the server is scrolled to as well', async () => {
+  it('refused by the server gets the focus as well', async () => {
     attachReceiptMock.mockRejectedValueOnce(new Error('refused'))
     const scrolled = spyOnScroll()
     renderSheet(USDT_TX)
@@ -441,8 +443,10 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
       target: { value: `https://etherscan.io/tx/0x${'ab'.repeat(32)}` },
     })
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
-    const error = await screen.findByTestId('attach-receipt-sheet-error')
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+    await screen.findByTestId('attach-receipt-sheet-error')
+    const link = screen.getByTestId('receipt-input-url-field')
+    expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+    expect(link).toHaveFocus()
   })
 
   it('is refused before the replace confirmation opens', () => {

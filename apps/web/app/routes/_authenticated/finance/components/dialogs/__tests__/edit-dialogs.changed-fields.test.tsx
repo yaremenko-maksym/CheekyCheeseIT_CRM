@@ -240,10 +240,18 @@ describe('admin edit: fields only this dialog has', () => {
     type(category(), typed)
     expect(category()).not.toHaveAttribute('aria-invalid')
     expect(category()).not.toHaveAttribute('aria-describedby')
+    expect(category()).not.toHaveClass('border-destructive')
     fireEvent.click(screen.getByTestId('admin-edit-save'))
     expect(screen.getByRole('alert')).toHaveTextContent(/^Вкажіть категорію витрати$/)
     expect(category()).toHaveAttribute('aria-invalid', 'true')
     expect(category()).toHaveAccessibleDescription('Вкажіть категорію витрати')
+    expect(category()).toHaveClass(
+      'min-h-[44px]',
+      'sm:min-h-0',
+      'sm:h-9',
+      'text-sm',
+      'border-destructive',
+    )
     await waitFor(() => expect(category()).toHaveFocus())
     expect(adminUpdateTransaction).not.toHaveBeenCalled()
 

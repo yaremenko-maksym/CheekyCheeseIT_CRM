@@ -459,6 +459,28 @@ describe('ReceiptInput — the error under the field', () => {
   it('the error of the form is shown in the file mode too', () => {
     renderField({ state: emptyReceiptState(), error: 'Додайте чек' })
     expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
-    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Додайте чек')
+    const error = screen.getByTestId('receipt-input-error')
+    expect(error).toHaveTextContent('Додайте чек')
+    // The gap between the error and the footer of the dialog after a scroll.
+    expect(error).toHaveClass('scroll-my-3')
+  })
+
+  it('a wrong file button is marked, described by the error, and keeps its visible name', () => {
+    renderField({ state: emptyReceiptState(), error: 'Додайте чек' })
+    const button = screen.getByRole('button', { name: /^Натисніть, щоб вибрати файл/ })
+    expect(button).toHaveAttribute('data-invalid-field', 'true')
+    expect(button).not.toHaveAttribute('aria-invalid')
+    expect(button).toHaveAccessibleDescription('Додайте чек')
+    expect(button).toHaveClass('border-destructive', 'ring-1', 'ring-destructive/40')
+    expect(button).not.toHaveClass('border-border')
+  })
+
+  it('without an error the file button is plain', () => {
+    renderField({ state: emptyReceiptState() })
+    const button = screen.getByRole('button', { name: /^Натисніть, щоб вибрати файл/ })
+    expect(button).not.toHaveAttribute('data-invalid-field')
+    expect(button).not.toHaveAttribute('aria-describedby')
+    expect(button).toHaveClass('border-border')
+    expect(button).not.toHaveClass('border-destructive')
   })
 })

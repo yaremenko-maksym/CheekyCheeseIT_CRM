@@ -159,7 +159,7 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
   })
 
-  it('every press brings the receipt error into view, once no other field is wrong', async () => {
+  it('every press moves the focus to the file button, once no field above it is wrong', async () => {
     const scrolled = spyOnScroll()
     renderDialog()
     clickTypeCard('create-transaction-type-expense')
@@ -171,13 +171,28 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     const category = screen.getByTestId('create-transaction-expense-category-input')
     expect(await scrolled()).toEqual([[category, { block: 'center' }]])
 
+    expect(category).toHaveFocus()
+
     fireEvent.change(category, { target: { value: 'Хостинг' } })
+    const submit = screen.getByTestId('create-transaction-submit')
+    const file = screen.getByRole('button', { name: /^Натисніть, щоб вибрати файл/ })
     for (const _press of [1, 2]) {
-      fireEvent.click(screen.getByTestId('create-transaction-submit'))
-      expect(await scrolled()).toEqual([
-        [screen.getByTestId('create-transaction-error-receipt'), { block: 'nearest' }],
-      ])
+      submit.focus()
+      fireEvent.click(submit)
+      expect(await scrolled()).toEqual([[file, { block: 'center' }]])
+      expect(file).toHaveFocus()
     }
+  })
+
+  it('moves the focus to the amount when the amount and the receipt are both wrong', async () => {
+    renderDialog()
+    clickTypeCard('create-transaction-type-expense')
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(screen.getByPlaceholderText('0.00')).toHaveFocus())
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
   })
 
   it('moves the focus to an empty link, once no other field is wrong', async () => {

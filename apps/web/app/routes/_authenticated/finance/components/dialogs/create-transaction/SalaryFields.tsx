@@ -111,6 +111,7 @@ export function SalaryFields({
       {fieldErrors.receiver && (
         <p
           id="create-transaction-receiver-error"
+          role="alert"
           className="text-[11px] text-destructive"
           data-testid="create-transaction-error-receiver"
         >

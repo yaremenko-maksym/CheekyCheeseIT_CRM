@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spyOnScroll } from '@/test/scroll-spy'
-import { focusFirstInvalid, scrollToReceiptError } from '../focus-first-invalid'
+import { focusFirstInvalid, focusFirstInvalidInDialog } from '../focus-first-invalid'
 
 function mount(html: string): HTMLElement {
   const root = document.createElement('div')
@@ -55,27 +55,69 @@ describe('focusFirstInvalid', () => {
     expect(document.activeElement).toBe(root.querySelector('#b'))
   })
 
+  it('takes a button marked as a wrong field, in document order with the inputs', () => {
+    const root = mount(
+      '<button id="ok">x</button><button id="file" data-invalid-field="true">x</button><input id="a" aria-invalid="true" />',
+    )
+    expect(focusFirstInvalid(root)).toBe(true)
+    expect(document.activeElement).toBe(root.querySelector('#file'))
+    expect(focusFirstInvalid(root, '#a')).toBe(true)
+    expect(document.activeElement).toBe(root.querySelector('#a'))
+  })
+
   it('is a no-op without a root', () => {
     expect(focusFirstInvalid(null)).toBe(false)
   })
 })
 
-describe('scrollToReceiptError', () => {
-  it('brings into view an error that is rendered after the call, on every call', async () => {
-    const scrolled = spyOnScroll()
-    scrollToReceiptError()
-    const error = mount('<p role="alert">other</p><p data-receipt-error="">receipt</p>').lastChild
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+describe('focusFirstInvalidInDialog', () => {
+  const RECEIPT_ERROR = '<p role="alert">other</p><p data-receipt-error="">receipt</p>'
 
-    scrollToReceiptError()
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+  it('focuses a field that is marked after the call, and leaves the receipt error alone', async () => {
+    const scrolled = spyOnScroll()
+    focusFirstInvalidInDialog()
+    const dialog = mount(
+      `<div role="dialog"><input id="a" aria-invalid="true" />${RECEIPT_ERROR}</div>`,
+    )
+    const field = dialog.querySelector('#a')
+    expect(await scrolled()).toEqual([[field, { block: 'center' }]])
+    expect(document.activeElement).toBe(field)
   })
 
-  it('does nothing when no receipt error is on screen', async () => {
+  it('finds the field in a sheet that stands over a dialog', async () => {
+    const scrolled = spyOnScroll()
+    const root = mount(
+      '<div role="dialog"><input /></div><div role="dialog"><input id="a" aria-invalid="true" /></div>',
+    )
+    focusFirstInvalidInDialog()
+    expect(await scrolled()).toEqual([[root.querySelector('#a'), { block: 'center' }]])
+  })
+
+  it('looks only at the listed fields, and not outside a dialog', async () => {
+    const scrolled = spyOnScroll()
+    mount(
+      '<input id="a" aria-invalid="true" /><div role="dialog"><input id="b" aria-invalid="true" /></div>',
+    )
+    focusFirstInvalidInDialog('#a')
+    expect(await scrolled()).toEqual([])
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('with no wrong field, brings the receipt error into view on every call', async () => {
+    const scrolled = spyOnScroll()
+    const root = mount(`<div role="dialog"><input />${RECEIPT_ERROR}</div>`)
+    const error = root.querySelector('[data-receipt-error]')
+    for (const _press of [1, 2]) {
+      focusFirstInvalidInDialog()
+      expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+    }
+  })
+
+  it('does nothing when nothing is wrong', async () => {
     const scrolled = spyOnScroll()
     const uncaught = vi.fn()
     window.addEventListener('error', uncaught)
-    scrollToReceiptError()
+    focusFirstInvalidInDialog()
     expect(await scrolled()).toEqual([])
     window.removeEventListener('error', uncaught)
     expect(uncaught).not.toHaveBeenCalled()

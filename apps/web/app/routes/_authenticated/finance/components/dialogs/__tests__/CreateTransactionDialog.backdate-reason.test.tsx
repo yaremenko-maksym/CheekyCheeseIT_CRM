@@ -128,7 +128,7 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     pickDay(daysAgo(40))
     fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(await screen.findByText('Too old')).toBeInTheDocument()
+    expect(await screen.findByText('Too old')).toHaveAttribute('role', 'alert')
     pickDay(daysAgo(3))
     await waitFor(() => expect(screen.queryByText('Too old')).not.toBeInTheDocument())
   })

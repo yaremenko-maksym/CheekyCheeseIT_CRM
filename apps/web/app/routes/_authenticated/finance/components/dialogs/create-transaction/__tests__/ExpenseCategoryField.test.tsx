@@ -36,9 +36,9 @@ describe('ExpenseCategoryField', () => {
     expect(screen.queryByTestId('create-transaction-error-category')).not.toBeInTheDocument()
   })
 
-  it('overrides the base text-base size with text-sm', () => {
+  it('is 44 px high on a phone, and overrides the base text-base size with text-sm', () => {
     const input = renderField()
-    expect(input).toHaveClass('h-9', 'text-sm')
+    expect(input).toHaveClass('min-h-[44px]', 'sm:min-h-0', 'sm:h-9', 'text-sm')
     expect(input).not.toHaveClass('text-base')
   })
 

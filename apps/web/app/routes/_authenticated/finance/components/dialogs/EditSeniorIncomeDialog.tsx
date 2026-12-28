@@ -8,7 +8,7 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { amountFieldText } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -179,7 +179,11 @@ export function EditSeniorIncomeDialog({
             />
           </div>
 
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </CrmDialogBody>
 
         <CrmDialogFooter onMouseDown={keepFieldFocus}>
@@ -189,11 +193,7 @@ export function EditSeniorIncomeDialog({
           <Button
             onClick={() => {
               // A wrong amount comes first: its field is the first invalid one of the dialog.
-              if (amountCheck.check()) {
-                requestAnimationFrame(() =>
-                  focusFirstInvalid(document.querySelector('[role="dialog"]')),
-                )
-              } else if (link.check()) scrollToReceiptError()
+              if (amountCheck.check() || link.check()) focusFirstInvalidInDialog()
               else mutation.mutate()
             }}
             disabled={mutation.isPending}

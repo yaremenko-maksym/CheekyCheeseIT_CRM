@@ -8,7 +8,7 @@ import { useRowMutation } from '@/hooks/use-row-mutation'
 import { amountFieldText, cn } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
-import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
@@ -451,7 +451,10 @@ export function AdminEditTransactionDialog({
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     placeholder={t`Категорія витрати`}
-                    className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+                    className={cn(
+                      'min-h-[44px] sm:min-h-0 sm:h-9 text-sm',
+                      categoryCheck.error && 'border-destructive',
+                    )}
                     aria-invalid={!!categoryCheck.error || undefined}
                     aria-describedby={
                       categoryCheck.error ? 'admin-edit-expense-category-error' : undefined
@@ -601,14 +604,8 @@ export function AdminEditTransactionDialog({
                 // A wrong amount comes first: its field is the first invalid one of the dialog.
                 const wrongAmount = amountCheck.check()
                 const wrongCategory = categoryCheck.check()
-                if (wrongAmount || wrongCategory) {
-                  requestAnimationFrame(() =>
-                    focusFirstInvalid(document.querySelector('[role="dialog"]')),
-                  )
-                  return
-                }
-                if (link.check()) {
-                  scrollToReceiptError()
+                if (wrongAmount || wrongCategory || link.check()) {
+                  focusFirstInvalidInDialog()
                   return
                 }
                 mutation.mutate()

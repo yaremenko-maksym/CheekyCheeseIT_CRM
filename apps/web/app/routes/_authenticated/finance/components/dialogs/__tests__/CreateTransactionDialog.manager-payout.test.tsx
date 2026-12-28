@@ -169,6 +169,7 @@ describe('CreateTransactionDialog — MANAGER_PAYOUT (PR 9b)', () => {
   it('submitting without a manager flags the receiver', () => {
     openManagerPayout()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receiver')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть менеджера',
     )

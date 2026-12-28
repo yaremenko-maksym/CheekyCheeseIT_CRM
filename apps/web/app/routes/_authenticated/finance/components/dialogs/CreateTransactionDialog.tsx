@@ -8,11 +8,7 @@ import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import {
-  focusFirstInvalidInDialog,
-  keepFieldFocus,
-  scrollToReceiptError,
-} from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -388,10 +384,7 @@ export function CreateTransactionDialog({
   function handleSubmit() {
     const errors = validate()
     setFieldErrors(errors)
-    const wrongFields = Object.keys(errors)
-    // The receipt stands below every other field. With no receipt error this does nothing.
-    if (wrongFields.length === 1) scrollToReceiptError()
-    if (wrongFields.length > 0) {
+    if (Object.keys(errors).length > 0) {
       focusFirstInvalidInDialog()
       return
     }
@@ -720,7 +713,10 @@ export function CreateTransactionDialog({
         )}
 
         {error && (
-          <div className="flex items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
+          <div
+            role="alert"
+            className="flex items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-2.5 text-xs text-destructive"
+          >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             {error}
           </div>

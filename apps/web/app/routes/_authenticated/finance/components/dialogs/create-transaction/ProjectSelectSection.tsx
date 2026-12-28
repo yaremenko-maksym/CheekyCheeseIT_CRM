@@ -88,6 +88,7 @@ export function ProjectSelectSection({
           {fieldErrors.project && (
             <p
               id="create-transaction-project-error"
+              role="alert"
               className="text-[11px] text-destructive"
               data-testid="create-transaction-error-project"
             >

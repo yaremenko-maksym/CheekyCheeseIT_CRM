@@ -20,11 +20,7 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
-import {
-  focusFirstInvalidInDialog,
-  keepFieldFocus,
-  scrollToReceiptError,
-} from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -275,15 +271,11 @@ export function PaySalaryDialog({
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    if (lacksReason) {
-      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
-      focusFirstInvalidInDialog()
-    }
-    if (!account || !hasAmountInput || liveAmountError || lacksReason) return
-    if (receiptErr) {
-      scrollToReceiptError()
-      return
-    }
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    const wrongBelowPayer = !hasAmountInput || !!liveAmountError || !!receiptErr
+    // The payer stands between the reason and the amount, and has no field to focus.
+    if (lacksReason || (account && wrongBelowPayer)) focusFirstInvalidInDialog()
+    if (lacksReason || !account || wrongBelowPayer) return
     mutation.mutate()
   }
 
@@ -416,7 +408,11 @@ export function PaySalaryDialog({
             selfPayer={selfPayer}
           />
           {accountError && !account && (
-            <p className="text-[11px] text-destructive" data-testid="pay-salary-account-error">
+            <p
+              role="alert"
+              className="text-[11px] text-destructive"
+              data-testid="pay-salary-account-error"
+            >
               {accountError}
             </p>
           )}

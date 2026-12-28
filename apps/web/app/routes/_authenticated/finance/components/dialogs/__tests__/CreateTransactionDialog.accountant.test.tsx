@@ -185,6 +185,7 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
   it('ADMIN_INCOME with no project → "Виберіть проєкт" on the project field', () => {
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-project')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('create-transaction-error-project')).toHaveTextContent(
       'Виберіть проєкт',
     )
@@ -193,6 +194,7 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
   it('ADMIN_INCOME with no receiver → "Виберіть отримувача" on the receiver field', () => {
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('admin-income-error-receiver')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('admin-income-error-receiver')).toHaveTextContent(
       'Виберіть отримувача',
     )
@@ -203,6 +205,7 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receiver')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть співробітника',
     )
