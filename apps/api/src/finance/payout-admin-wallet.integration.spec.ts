@@ -19,7 +19,7 @@ import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { EtherscanService, type DepositVerification } from './etherscan.service'
 import { creditsHolding, debitsHolding } from './holding'
 import type { NbuCurrencyService } from './nbu-currency.service'
-import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Company-account removal S2 (leaf L-A) over a REAL PostgreSQL scratch DB (never crm_db): every
@@ -145,6 +145,7 @@ interface Seeded {
   requestId: string
   payoutTxId: string
   payable: number
+  periodMonth: string | null
 }
 
 describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (real DB)', () => {
@@ -204,7 +205,12 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
     const payout = await dbSvc.db.query.transactions.findFirst({
       where: and(eq(transactions.payoutRequestId, pr.id), eq(transactions.type, 'PAYOUT')),
     })
-    return { requestId: pr.id, payoutTxId: payout!.id, payable: parseFloat(pr.payableAmount) }
+    return {
+      requestId: pr.id,
+      payoutTxId: payout!.id,
+      payable: parseFloat(pr.payableAmount),
+      periodMonth: income!.periodMonth,
+    }
   }
 
   /** HOLDING per test user, in USDT (every row here is USDT): the shared received/paid sets. */
@@ -537,7 +543,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
         managerSharePercentSource: payout.managerSharePercentSource,
         txDate: payout.txDate,
       })
-      expect(payout.periodMonth).toBe(kyivPeriodMonth(payout.txDate))
+      expect(payout.periodMonth).toBe(s.periodMonth)
       expect(payout.managerId).toBe(MANAGER.id)
       expect(payout.projectId).toBe(PROJECT_ID)
       expect((await requestOf(s)).status).toBe('PAID')
