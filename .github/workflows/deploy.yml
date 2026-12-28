@@ -743,6 +743,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql \
             apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql \
             apps/api/drizzle/manual/2026-12-06_expense_attribution.sql \
+            apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql \
             apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
             apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql \
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
@@ -1564,6 +1565,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql
             apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
             apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
+            apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql
             apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
             apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
