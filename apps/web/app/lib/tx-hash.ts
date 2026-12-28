@@ -28,9 +28,13 @@ export function txHashError(value: string): string | null {
 /**
  * A receipt link: refused only when it was meant to carry a transaction hash and does not, or
  * carries one outside an https link (a bare hash), which the API does not store as a link. Any
- * other value the API refuses as a link gets the API's own text here.
+ * other value the API refuses as a link gets the API's own text here. `explorerOnly` (USDT): a link
+ * to another site is named as that first.
  */
-export function txLinkError(value: string | null): string | null {
+export function txLinkError(value: string | null, explorerOnly = false): string | null {
+  if (explorerOnly && /^https:\/\/./i.test(String(value)) && !isExplorerUrl(String(value))) {
+    return translateZodMessage('zod.RECEIPT_USDT_LINK_REQUIRED')!
+  }
   if (namesTwoTransfers(value)) return twoTransfersText()
   const refused =
     looksLikeMalformedTxHash(value) ||

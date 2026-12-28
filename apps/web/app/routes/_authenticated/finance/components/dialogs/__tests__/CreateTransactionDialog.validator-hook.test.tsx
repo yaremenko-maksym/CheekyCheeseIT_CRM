@@ -223,6 +223,10 @@ describe('receiver', () => {
       expect(validate({ effectiveCurrency: c, receipt: malformed }).receipt).toMatch(
         /Вкажіть повне посилання на транзакцію/,
       )
+      const bare = { ...malformed, externalUrl: `0x${'ab'.repeat(32)}` }
+      expect(validate({ effectiveCurrency: c, receipt: bare }).receipt).toMatch(
+        /Вкажіть повне посилання на транзакцію/,
+      )
       const stale = { ...malformed, mode: 'file' as const, documentId: 'doc-1' }
       expect(validate({ effectiveCurrency: 'EUR', receipt: stale }).receipt).toBeUndefined()
     },
