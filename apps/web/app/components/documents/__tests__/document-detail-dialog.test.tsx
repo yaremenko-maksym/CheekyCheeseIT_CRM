@@ -188,6 +188,11 @@ describe('DocumentDetailDialog — metadata rows', () => {
     expect(screen.getByTitle('image/webp')).toHaveTextContent('Зображення WebP')
   })
 
+  it('shows an image that is not archived in the preview', async () => {
+    renderDialog(makeDoc({ mimeType: 'image/png' }))
+    expect(await screen.findByTestId('image-stub')).toBeInTheDocument()
+  })
+
   it('Format row: an unknown MIME never leaks as text', async () => {
     renderDialog(makeDoc({ mimeType: DOCX }))
     const text = await dialogText()
@@ -441,14 +446,14 @@ describe('DocumentDetailDialog — virtual contract name (PR2)', () => {
   it('uk: title is the catalog name by nameKind, not the server marker', async () => {
     renderDialog(contractDoc())
     const text = await dialogText()
-    expect(text).toContain('Трудовий договір CHK-11-2025')
+    expect(text).toContain('Контракт співробітника CHK-11-2025')
     expect(text).not.toContain('employee-contract')
   })
 
   it('en: title is the English catalog name', async () => {
     await loadCatalog('en')
     renderDialog(contractDoc({ nameKind: 'CONTRACT_TO_SIGN', contractNumber: null }))
-    expect(await dialogText()).toContain('Employment contract (awaiting signature)')
+    expect(await dialogText()).toContain('Employee contract (awaiting signature)')
   })
 
   it('the title wraps on a phone, where there is no hover to read a cut name from', async () => {
@@ -465,7 +470,7 @@ describe('DocumentDetailDialog — virtual contract name (PR2)', () => {
     await dialogText()
     expect(screen.getByTestId('document-detail-title')).toHaveAttribute(
       'title',
-      'Employment contract (awaiting signature)',
+      'Employee contract (awaiting signature)',
     )
   })
 

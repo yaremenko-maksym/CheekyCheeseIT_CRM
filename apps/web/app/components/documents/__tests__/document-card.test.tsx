@@ -352,7 +352,7 @@ describe('DocumentCard — virtual contract name (PR2)', () => {
   it('uk: renders the catalog name by nameKind, not the server marker', async () => {
     renderCard(contractDoc())
     const card = await screen.findByTestId('document-card')
-    expect(card).toHaveTextContent('Трудовий договір CHK-11-2025')
+    expect(card).toHaveTextContent('Контракт співробітника CHK-11-2025')
     expect(card.textContent).not.toContain('employee-contract')
   })
 
@@ -360,7 +360,7 @@ describe('DocumentCard — virtual contract name (PR2)', () => {
     await loadCatalog('en')
     renderCard(contractDoc({ nameKind: 'CONTRACT_TO_SIGN', contractNumber: null }))
     expect(await screen.findByTestId('document-card')).toHaveTextContent(
-      'Employment contract (awaiting signature)',
+      'Employee contract (awaiting signature)',
     )
   })
 

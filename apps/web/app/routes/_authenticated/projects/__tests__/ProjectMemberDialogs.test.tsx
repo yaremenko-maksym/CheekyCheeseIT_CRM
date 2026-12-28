@@ -4,7 +4,7 @@
  * are hand-written literals (labels, URLs, payloads), not derived from the code.
  */
 import { useState } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest'
@@ -251,6 +251,32 @@ describe('ProjectMemberDialogs — add picker', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Додаємо…' })).toBeNull())
+  })
+
+  it('a double click sends one request, and a person added right after it is still sent', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    setup({ addMemberOpen: true })
+    const [first, second] = screen.getAllByRole('button', { name: 'Додати' })
+    // one act: both clicks land before React renders the pending state
+    act(() => {
+      first!.click()
+      first!.click()
+      second!.click()
+    })
+    await screen.findAllByRole('button', { name: 'Додаємо…' })
+    expect(vi.mocked(api.post).mock.calls.map(([, body]) => body)).toEqual([
+      { userId: 'c1' },
+      { userId: 'c2' },
+    ])
+  })
+
+  it('after a refusal the same person can be added again', async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('boom'))
+    setup({ addMemberOpen: true })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
   })
 
   it('clears the pending state when the add fails and does not report an add', async () => {
