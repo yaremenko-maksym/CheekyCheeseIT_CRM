@@ -618,6 +618,15 @@ describe('reconcile — the branches a unit double can see', () => {
     )
   })
 
+  it('another meter error inside the meter lock propagates under its own code', async () => {
+    const { db } = fakeMeterDb({
+      clockRejection: new AccountMeterError('INVALID_AMOUNT', 'not a missing meter'),
+    })
+    await expect(createAccountMeter(db, valid()).reconcile(claimOf(), 'USED')).rejects.toThrow(
+      'not a missing meter',
+    )
+  })
+
   it('a plain failure inside the meter lock propagates, it does not become FOREIGN_RESERVATION', async () => {
     const { db } = fakeMeterDb({ clockRejection: new Error('deadlock detected') })
     await expect(createAccountMeter(db, valid()).reconcile(claimOf(), 'USED')).rejects.toThrow(

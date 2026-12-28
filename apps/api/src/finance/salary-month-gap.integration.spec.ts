@@ -20,7 +20,6 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { TransactionsService } from './transactions.service'
 import { NbuCurrencyService } from './nbu-currency.service'
 import {
-  projectFinanceSettings,
   projectMembers,
   projects,
   salaryMonthInitializations,
@@ -462,13 +461,6 @@ describe.skipIf(!hasDatabaseUrl())(
         changes: { archivedAt: { before: '2099-05-10T10:00:00.000Z', after: null } },
         createdAt: new Date('2099-12-10T10:00:00.000Z'),
       })
-      // Owner decision 2026-12-27: the pay is the profile's, so a stored project amount never shows.
-      await db.insert(projectFinanceSettings).values(
-        [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B, PROJ_DRAFT].map((projectId) => ({
-          projectId,
-          juniorSalaryOverride: '1234',
-        })),
-      )
       await db.insert(projectMembers).values([
         { projectId: PROJ_JUNIOR, userId: JUNIOR_MISSING.id, leftAt: null },
         {

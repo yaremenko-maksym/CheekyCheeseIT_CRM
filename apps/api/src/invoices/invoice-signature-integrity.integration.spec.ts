@@ -165,6 +165,7 @@ const sessionOf = (row: {
   displayName: row.displayName,
   email: `${row.id}@x.test`,
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 26,
   legalFullName: null,
 })
@@ -516,10 +517,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Execute the REAL migration file end-to-end (idempotent DDL +
       // backfill) against this real Postgres connection.
       const migrationSql = readFileSync(
-        join(
-          import.meta.dirname,
-          '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql',
-        ),
+        join(__dirname, '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql'),
         'utf-8',
       )
       await pool.query(migrationSql)
@@ -655,10 +653,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // not actually assert anything useful beyond that. A plain `await`
       // makes an unexpected rejection fail this test loudly instead.
       const migrationSql = readFileSync(
-        join(
-          import.meta.dirname,
-          '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql',
-        ),
+        join(__dirname, '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql'),
         'utf-8',
       )
       await pool.query(migrationSql)
