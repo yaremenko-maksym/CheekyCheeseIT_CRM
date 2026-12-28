@@ -579,8 +579,15 @@ describe('UsersService.changeSalary — the locked row decides', () => {
     expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(locked)
   })
 
-  it('a person who is no SENIOR at the lock gets no share proposal', async () => {
-    const h = makeHarness({ existing: makeUser({ role: 'SENIOR' }), locked: makeUser() })
+  it('a person who stopped being SENIOR before the lock still goes to the propose, which refuses', async () => {
+    const locked = makeUser()
+    const h = makeHarness({ existing: makeUser({ role: 'SENIOR' }), locked })
+    await run(h, { seniorSharePercent: 80 }, 'admin-1')
+    expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(locked)
+  })
+
+  it('a person who became SENIOR only after the first read gets no share proposal', async () => {
+    const h = makeHarness({ existing: makeUser(), locked: makeUser({ role: 'SENIOR' }) })
     await run(h, { seniorSharePercent: 80 }, 'admin-1')
     expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
   })

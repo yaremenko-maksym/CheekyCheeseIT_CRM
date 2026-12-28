@@ -59,7 +59,7 @@ export class SalaryService {
     // that one — closing it here, not widening it). See
     // `proposeSeniorShareChangeInTx`'s doc for the full reasoning.
     // Before the transaction: a missing user and a share with no requester are refused without a
-    // lock. Every decision of the write is taken again on the locked row.
+    // lock. The role read here decides if a share is asked for; the write decides on the locked row.
     const existing = await this.helpers.findById(id)
     if (!existing) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     // task-648-fix-round-4 (SR-L-5): the same role gate `adminUpdateUser`
@@ -91,11 +91,12 @@ export class SalaryService {
         if (!before) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
         // `updateUserRow` compares against this row: archived, and what really changes.
         const updated = await updateUserRow(tx, id, before, set)
-        if (before.role === 'SENIOR' && data.seniorSharePercent !== undefined && actorId) {
+        // A role that moved since the first read is refused (409) by the propose itself.
+        if (requestedSeniorSharePercent !== undefined && actorId) {
           const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
             tx,
             before,
-            data.seniorSharePercent,
+            requestedSeniorSharePercent,
             actorId,
           )
           // Same stale-response fix as adminUpdateUser — see proposeSeniorShareChangeInTx's own doc.
