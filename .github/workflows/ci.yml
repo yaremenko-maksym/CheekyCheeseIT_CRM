@@ -3079,6 +3079,7 @@ jobs:
             # `webkit-iphone` leg installs. Every spec in a legacy shard list is
             # a `chromium`-project spec, so this pin is behaviour-preserving for
             # all of them.
+            # shellcheck disable=SC2086 # the file list is split into args on purpose
             pnpm --filter @crm/e2e exec playwright test $SHARD_FILES --project=chromium
           fi
 
