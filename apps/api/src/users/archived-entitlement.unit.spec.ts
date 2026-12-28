@@ -251,7 +251,14 @@ describe('archived-entitlement — layer 1: the in-JS pre-check', () => {
     // This is the assertion the real-DB suite cannot make: there, layer 2
     // produces an identical rejection, so removing layer 1 stays green. Here
     // the evidence is the absence of the write itself.
-    const { db, update } = makeDb({ selects: [[{ ...archived, id: 'u1' }]] })
+    // findById, the row lock, the locked before-row.
+    const { db, update } = makeDb({
+      selects: [
+        [{ ...archived, id: 'u1' }],
+        [{ role: archived.role }],
+        [{ ...archived, id: 'u1' }],
+      ],
+    })
     const svc = makeService(db)
 
     await expect(svc.changeRole('u1', 'HR', 'admin-1', ADMIN_ACTOR)).rejects.toMatchObject({
@@ -298,6 +305,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
       selects: [
         [{ ...active, id: 'u1' }], // findById — looks active
         [{ role: active.role }], // the role read under the row lock
+        [{ ...active, id: 'u1' }], // the locked before-row
         [{ archivedAt: ARCHIVED_AT }], // re-read after 0 rows — actually archived
       ],
       updateReturns: [], // the predicate matched nothing
@@ -318,7 +326,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
       selects: [
         [{ ...active, id: 'u1' }], // findById
         [], // the row lock: the row is gone
-        [], // re-read: still gone
+        [], // the locked before-row: nothing
       ],
       updateReturns: [],
     })
@@ -335,8 +343,13 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
 
   it('the re-read asks for `archivedAt` — an empty projection could only ever answer "not archived"', async () => {
     const { db, select } = makeDb({
-      // findById, the role read under the row lock, the re-read.
-      selects: [[{ ...active, id: 'u1' }], [{ role: active.role }], [{ archivedAt: ARCHIVED_AT }]],
+      // findById, the role read under the row lock, the locked before-row, the re-read.
+      selects: [
+        [{ ...active, id: 'u1' }],
+        [{ role: active.role }],
+        [{ ...active, id: 'u1' }],
+        [{ archivedAt: ARCHIVED_AT }],
+      ],
       updateReturns: [],
     })
     const svc = makeService(db)
@@ -460,9 +473,9 @@ describe('archived-entitlement — the two writers that legitimately bypass the 
         bankUahRnokpp: '1234567890',
       },
     ]) {
-      // Reads: the two row locks, the wallet owner, then the before-row of the audit record.
+      // Reads: the row lock, the wallet owner, then the before-row of the audit record.
       const { db, setFn } = makeDb({
-        selects: [[], [], [], [{ ...active, id: 'u1' }]],
+        selects: [[], [], [{ ...active, id: 'u1' }]],
         updateReturns: [{ id: 'u1' }],
       })
       const svc = makeService(db)
