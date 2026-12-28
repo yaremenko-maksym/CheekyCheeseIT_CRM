@@ -222,15 +222,8 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
   })
 
   // Owner decision 2026-12-27: "the junior gets only the salary set in their profile".
-  it('maps an active junior; an amount stored on the project is not read', async () => {
-    const { svc } = makeService({
-      members: [
-        {
-          user: junior(),
-          project: project({ financeSettings: { juniorSalaryOverride: '450.00' } }),
-        },
-      ],
-    })
+  it('maps an active junior with the salary of the profile', async () => {
+    const { svc } = makeService({ members: [{ user: junior(), project: project() }] })
     expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([
       {
         id: 'jr-1',
@@ -511,11 +504,11 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
     archivedAt: null,
     monthlySalary: null,
   }
-  const activeProject = (id: string, stored: string | null = null) => ({
+  const activeProject = (id: string) => ({
     id,
     name: `Name ${id}`,
     status: 'ACTIVE',
-    financeSettings: { juniorSalaryOverride: stored },
+    financeSettings: null,
   })
   const missingSalaryEntry = {
     userId: 'jr-9',
@@ -527,25 +520,19 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
     reason: 'MISSING_MONTHLY_SALARY',
   }
 
-  it.each([
-    ['nothing stored on the projects', null],
-    ['an amount stored on every project', '800.00'],
-  ])(
-    'no monthlySalary and %s -> listed with reason MISSING_MONTHLY_SALARY, never accrued',
-    async (_case, stored) => {
-      const { svc } = makeService({
-        members: [
-          { user: jrNoSalary, project: activeProject('p-a', stored) },
-          { user: jrNoSalary, project: activeProject('p-b', stored) },
-        ],
-      })
-      expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
-      expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
-        month: '2026-12',
-        missing: [missingSalaryEntry],
-      })
-    },
-  )
+  it('no monthlySalary -> listed with reason MISSING_MONTHLY_SALARY, never accrued', async () => {
+    const { svc } = makeService({
+      members: [
+        { user: jrNoSalary, project: activeProject('p-a') },
+        { user: jrNoSalary, project: activeProject('p-b') },
+      ],
+    })
+    expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
+      month: '2026-12',
+      missing: [missingSalaryEntry],
+    })
+  })
 
   it('a salary-less junior with a marker (a manual part this month) is not missing', async () => {
     const { svc } = makeService({

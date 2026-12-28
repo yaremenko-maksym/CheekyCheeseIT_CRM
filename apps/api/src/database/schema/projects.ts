@@ -5,7 +5,6 @@ import { and, eq, isNull, relations } from 'drizzle-orm'
 import {
   index,
   integer,
-  numeric,
   pgTable,
   pgView,
   text,
@@ -221,8 +220,6 @@ export const projectFinanceSettings = pgTable('project_finance_settings', {
   // override); null = use users.dropSharePercent (→ 5). The service writes the
   // canonical value to projects.dropSharePercentOverride.
   dropSharePercentOverride: integer('drop_share_percent_override'),
-  // Nothing reads or writes it: a junior gets only users.monthlySalary (owner decision 2026-12-27).
-  juniorSalaryOverride: numeric('junior_salary_override', { precision: 10, scale: 2 }),
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })
