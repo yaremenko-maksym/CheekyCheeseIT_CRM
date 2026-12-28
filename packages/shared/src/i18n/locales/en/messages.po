@@ -2172,6 +2172,7 @@ msgid "Змінити факти"
 msgstr "Change the facts"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Підтвердити вручну"
 msgstr "Confirm manually"
 
@@ -5036,6 +5037,10 @@ msgstr "Edit account"
 msgid "Не вдалося зберегти — недостатньо прав"
 msgstr "Could not save — insufficient permissions"
 
+#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+msgid "Не вдалося завантажити транзакції."
+msgstr "Could not load the transactions."
+
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Команду оновлено"
@@ -5519,10 +5524,6 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Повторити"
 msgstr "Retry"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
-msgstr "Check the hash and try again, or use manual confirmation."
 
 #. placeholder {0}: formatDate(connection.mediaTokenUpdatedAt)
 #. placeholder {0}: formatDate(connection.signingSecretUpdatedAt)
@@ -6111,6 +6112,7 @@ msgid "Перевірено"
 msgstr "Verified"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "USDT"
 msgstr "USDT"
@@ -9171,10 +9173,6 @@ msgstr "+{moreKeywords}"
 msgid "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 msgstr "Contract templates for each role. Click “Edit” to change the text."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Або скористайтеся ручним підтвердженням."
-msgstr "Or use manual confirmation."
-
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Попросіть адміністратора створити шаблон договору для цієї ролі"
 msgstr "Ask an administrator to create a contract template for this role"
@@ -10397,10 +10395,6 @@ msgstr "Could not load the list of payers."
 msgid "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 msgstr "The interview moved to “Hired”, but no project was created. Create it on the “Projects” page."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Зарплати в активних проєктах джуніора різні, тому під час нарахування взято місячну зарплату з профілю"
-msgstr "The junior's active projects have different salaries, so the monthly salary from the profile was used when it was accrued"
-
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
 msgstr "Wallet label (optional)"
@@ -10796,6 +10790,10 @@ msgstr "Standard"
 #: apps/web/app/hooks/use-documents.ts
 msgid "Документ відновлено"
 msgstr "Document restored"
+
+#: apps/web/app/components/documents/document-labels.ts
+msgid "Документ в архіві. Файл можна переглянути після відновлення"
+msgstr "This document is archived. You can view the file once it is restored"
 
 #. placeholder {0}: extra.profitMargin.toFixed(1)
 #: apps/web/app/routes/_authenticated/stats.tsx
@@ -11455,10 +11453,6 @@ msgstr "Vacancies where your team has submitted seniors will show up here."
 msgid "Мінімум на місяць"
 msgstr "Minimum per month"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "USDT партнера"
-msgstr "Partner's USDT"
-
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення"
 msgstr "Once saved, the current address stops working for sign-in right away — even if the employee confirmed it. We’ll send an invitation to the new address"
@@ -11511,6 +11505,10 @@ msgstr "Template variables"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "немає у фактах"
 msgstr "not in the facts"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Поточного менеджера немає серед активних. Виберіть іншого."
+msgstr "The current manager is not among the active ones. Choose another."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід дропа з проєкту"
@@ -11803,10 +11801,6 @@ msgstr "Clear query"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
 msgstr "No vacancy found in this text. Fill in the fields by hand."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-msgid "Поточний менеджер і його відсоток тут не показані. Збереження замінить їх."
-msgstr "The current manager and their percentage are not shown here. Saving replaces them."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Мова, рядок {position}"
@@ -12306,10 +12300,6 @@ msgstr "Media token copied"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Неприпустимий формат"
 msgstr "Invalid format"
-
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Різні зарплати в проєктах"
-msgstr "Project salaries differ"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Сеньйор: {names}"
@@ -14678,6 +14668,7 @@ msgstr "team name"
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-row.tsx
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
@@ -15496,6 +15487,10 @@ msgstr "Hidden"
 msgid "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
 msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure storage."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Підтверджуйте лише виплату, яку ви вже отримали: переказ у мережі не перевіряється. Виплата стане оплаченою вибраною датою, а спосіб, примітка й хеш збережуться."
+msgstr "Confirm only a payout you have already received: the transfer is not checked on-chain. The payout becomes paid on the date you pick, and the method, note and hash are saved."
+
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "To CRM"
@@ -16073,7 +16068,6 @@ msgstr "Replace token"
 msgid "Прибрати {0}"
 msgstr "Remove {0}"
 
-#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"

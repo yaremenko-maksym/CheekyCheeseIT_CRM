@@ -628,7 +628,7 @@ export class FinanceSummaryController {
 
   // task-salary-month-gap-and-status (E-5). Company-wide visibility into who
   // the monthly SALARY cron was SUPPOSED to accrue for `month` and didn't
-  // (HR with `monthlySalary` set, JUNIOR on an active project) —
+  // (every HR and JUNIOR employed in that month) —
   // making a missed/failed cron run OBSERVABLE instead of silently losing a
   // month. GET /api/finance/salary-month-gap?month=YYYY-MM — ADMIN
   // ONLY (same gate as income-compliance: company-wide aggregate, not

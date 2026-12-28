@@ -10,7 +10,6 @@
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 GUARD="$GUARD_DIR/check-script-swallowed-failure.py"
 WS="$(guard_test_workspace)"

@@ -752,7 +752,7 @@ query; it keeps the fail-before-swap property that a single end-of-script check 
    `CRM_COLLECTOR_DB_PASSWORD` (GUC `crm_roles.collector_verifier`) follows the same way later.
    There is no owner secret: rotating `crm_user` is a deliberate manual owner step, not part of the
    deploy (roles file header, "WHY `crm_user`'s OWN PASSWORD IS NOT SET HERE").
-2. On the runner, in the deploy job: a sparse `actions/checkout@v4` of
+2. On the runner, in the deploy job: a sparse `actions/checkout@v7` of
    `apps/api/src/database/privileges/scram-verifier.cli.mjs` (`persist-credentials: false`), then one
    step with the password in its own `env:` runs `printf %s "$CRM_APP_DB_PASSWORD" | node <cli>.mjs`
    (stdin, so no argv), masks the result with `::add-mask::`, and writes `CRM_APP_DB_VERIFIER` to
@@ -1011,11 +1011,14 @@ is active only when `NODE_ENV=development`).
      the dispatch step fires; on a manual merge the push fires, dispatch does not participate.
    - Two deploys never run at the same time: `concurrency: deploy-production` with
      `cancel-in-progress: false` makes the next run wait (of several waiting runs only the newest
-     one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. A run
-     cancelled by hand can leave its script working on the server: the next run waits for
-     it up to 10 minutes before it replaces any file there (job `write-env`), then stops with
-     `an earlier deploy script is still running`. After a cancelled deploy start a new run, not
-     "Re-run failed jobs": that skips `write-env` and its wait.
+     one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. The
+     salary month shift (`salary-month-shift.yml`) takes the same lock, so it never runs beside a
+     deploy. A run cancelled by hand can leave its script working on the server: the next deploy
+     waits for it up to 10 minutes before it replaces any file there, then stops with
+     `an earlier deploy script or a salary month shift is still running on this server`.
+     The shift waits up to 5 minutes and stops with its own message. "Re-run failed jobs" waits
+     too. When another deploy ran since the failed one, start a new run instead: a re-run skips the jobs that
+     passed, so it would keep the files of the other deploy.
      An urgent rollback: start the rollback first, then cancel the running deploy by hand. In
      the other order the cancel starts the run that already waits and the rollback queues behind
      it. Hold merges until the rollback runs: a later merge replaces a waiting rollback.

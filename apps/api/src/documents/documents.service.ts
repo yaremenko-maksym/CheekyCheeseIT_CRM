@@ -52,7 +52,11 @@ import { HrAccessService } from '../common/hr-access.service'
 import { getHrSeniorIds, getTeammateIds } from './document-scope.util'
 import { buildListWhere } from './document-visibility.util'
 import { S3Service } from './s3.service'
-import { assertNotOwnedByTransaction, lockDocumentForDelete } from './document-delete-guard.util'
+import {
+  assertNotOwnedByTransaction,
+  findHeldByTransaction,
+  lockDocumentForDelete,
+} from './document-delete-guard.util'
 import {
   deleteS3Keys as deleteS3KeysUtil,
   executeHardDelete,
@@ -490,14 +494,19 @@ export class DocumentsService {
       .where(where)
       .orderBy(desc(documents.createdAt))
 
-    const fileEntries = rows.map((row) => {
+    const held = await findHeldByTransaction(
+      this.db.db,
+      rows.filter((row) => row.doc.deletedAt).map((row) => row.doc.id),
+    )
+
+    const fileEntries = rows.map((row): DocumentDto => {
       // Derive statusBadge from backend state (PR-2).
       const badge = deriveStatusBadge(
         row.doc.category as DocumentCategory,
         Boolean(row.invoiceSigned),
         row.receiptTxStatus,
       )
-      return mapDocument(
+      const doc = mapDocument(
         row.doc,
         row.uploaderName ?? null,
         row.invoiceTxId ?? null,
@@ -505,6 +514,7 @@ export class DocumentsService {
         'file',
         badge,
       )
+      return held.has(doc.id) ? { ...doc, heldByTransaction: true } : doc
     })
 
     // PR-2: append employee_contracts as virtual entries.

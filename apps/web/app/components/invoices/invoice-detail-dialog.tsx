@@ -39,6 +39,7 @@ import {
   FileSignature,
   Loader2,
   Lock,
+  RotateCcw,
   ShieldCheck,
 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -77,9 +78,13 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
-import { getApiErrorMessage, translateApiError } from '@/lib/axios-utils'
+import {
+  ARCHIVED_FILE_MESSAGE,
+  DOCUMENT_STATUS_MESSAGES,
+} from '@/components/documents/document-labels'
+import { getApiErrorCode, getApiErrorMessage, translateApiError } from '@/lib/axios-utils'
 import { useInvoice, useSignInvoice } from '@/hooks/use-invoices'
-import { useDocumentPreviewUrl } from '@/hooks/use-documents'
+import { useDocumentPreviewUrl, useRestoreDocument } from '@/hooks/use-documents'
 import { formatAmount } from '@/lib/format-amount'
 import { useInvoiceTypeLabel } from '@/lib/invoice-labels'
 
@@ -163,6 +168,9 @@ export interface InvoiceDetailDialogProps {
    */
   transactionId: string | undefined
   viewer: SessionUser
+  /** Set when the opener knows that the document of this invoice is archived. */
+  archivedDocumentId?: string | undefined
+  onRestored: () => void
 }
 
 export function InvoiceDetailDialog({
@@ -170,6 +178,8 @@ export function InvoiceDetailDialog({
   onOpenChange,
   transactionId,
   viewer,
+  archivedDocumentId,
+  onRestored,
 }: InvoiceDetailDialogProps) {
   const {
     data: invoice,
@@ -192,6 +202,8 @@ export function InvoiceDetailDialog({
             invoice={invoice}
             viewer={viewer}
             onClose={() => onOpenChange(false)}
+            archivedDocumentId={archivedDocumentId}
+            onRestored={onRestored}
           />
         )}
       </CrmDialogContent>
@@ -251,11 +263,13 @@ function InvoiceDetailContent({
   invoice,
   viewer,
   onClose,
+  archivedDocumentId,
+  onRestored,
 }: {
   invoice: InvoiceDto
   viewer: SessionUser
   onClose: () => void
-}) {
+} & Pick<InvoiceDetailDialogProps, 'archivedDocumentId' | 'onRestored'>) {
   const { t } = useLingui()
   const locale = useLocale()
   const typeLabel = useInvoiceTypeLabel(invoice.type)
@@ -268,6 +282,18 @@ function InvoiceDetailContent({
   const impersonating = Boolean(viewer.impersonating)
   const canSign = isCounterparty && !hasCounterpartySig && !impersonating
   const blockedByImpersonation = isCounterparty && !hasCounterpartySig && impersonating
+
+  const { documentId } = invoice
+  const openedAsArchived = documentId === archivedDocumentId
+  // Content-Disposition: inline, so the browser renders the PDF inside the iframe instead of
+  // triggering a Save dialog (which useDocumentDownloadUrl's attachment disposition would cause).
+  const preview = useDocumentPreviewUrl(documentId ?? undefined, {
+    enabled: !openedAsArchived,
+  })
+  // Opened by a link, the dialog learns it from the answer: the API hides the file of an archived document.
+  const isArchived =
+    openedAsArchived || (preview.isError && getApiErrorCode(preview.error) === 'DOCUMENT_NOT_FOUND')
+  const restore = useRestoreDocument()
 
   // Public verification URL — shown as a copyable link in the body. Same
   // origin as the SPA (TanStack Router root). When the SPA is served from
@@ -314,7 +340,7 @@ function InvoiceDetailContent({
             {typeLabel}
           </Badge>
         </div>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           <Badge
             variant="outline"
             className={cn('border', STATUS_CLASS[invoice.status])}
@@ -327,6 +353,15 @@ function InvoiceDetailContent({
             )}
             {i18n._(STATUS_LABEL_MESSAGES[invoice.status])}
           </Badge>
+          {isArchived ? (
+            <Badge
+              variant="secondary"
+              className="bg-muted-foreground/15"
+              data-testid="invoice-detail-archived"
+            >
+              {i18n._(DOCUMENT_STATUS_MESSAGES.ARCHIVED)}
+            </Badge>
+          ) : null}
         </div>
       </CrmDialogHeader>
 
@@ -405,8 +440,10 @@ function InvoiceDetailContent({
           {/* PDF preview — large right column */}
           <div className="min-w-0">
             <InvoicePdfPreview
-              documentId={invoice.documentId}
+              documentId={documentId}
               pdfAvailable={invoice.pdfAvailable}
+              isArchived={isArchived}
+              preview={preview}
             />
           </div>
         </div>
@@ -427,10 +464,28 @@ function InvoiceDetailContent({
         )}
       </CrmDialogBody>
 
-      <CrmDialogFooter>
+      <CrmDialogFooter className="max-lg:[&>button]:min-h-11" data-testid="invoice-detail-footer">
         <Button variant="outline" onClick={onClose} data-testid="invoice-detail-close">
           <Trans>Закрити</Trans>
         </Button>
+        {isArchived && documentId && viewer.role === 'ADMIN' ? (
+          <Button
+            variant="outline"
+            onClick={() =>
+              restore.mutate(documentId, {
+                onSuccess: () => {
+                  onRestored()
+                  void preview.refetch()
+                },
+              })
+            }
+            disabled={restore.isPending}
+            data-testid="invoice-detail-restore"
+          >
+            <RotateCcw className="mr-1.5 h-4 w-4" />
+            <Trans>Відновити</Trans>
+          </Button>
+        ) : null}
         {canSign ? (
           <SignButton invoice={invoice} typeLabel={typeLabel} onSuccess={onClose} />
         ) : blockedByImpersonation ? (
@@ -473,21 +528,16 @@ function InvoiceDetailContent({
 function InvoicePdfPreview({
   documentId,
   pdfAvailable,
+  isArchived,
+  preview,
 }: {
   documentId: string | null
   pdfAvailable: boolean
+  isArchived: boolean
+  preview: ReturnType<typeof useDocumentPreviewUrl>
 }) {
   const { t } = useLingui()
-  // documentId is nullable in the schema for the brief generation race window
-  // — fall back to a "Готується…" placeholder rather than a broken iframe.
-  // useDocumentPreviewUrl fetches a presigned URL with Content-Disposition:
-  // inline so the browser renders the PDF inside the iframe instead of
-  // triggering a Save dialog (which useDocumentDownloadUrl's attachment
-  // disposition would cause).
-  const { data, isLoading, isError, refetch, isRefetching } = useDocumentPreviewUrl(
-    documentId ?? undefined,
-    { enabled: Boolean(documentId) },
-  )
+  const { data, isLoading, isError, refetch, isRefetching } = preview
   // Track whether the iframe actually rendered. Chrome blocks cross-origin
   // PDF iframes in some configurations (the «This page has been blocked by
   // Chrome» error juzer saw on the screenshot), and the `sandbox` attribute
@@ -535,10 +585,22 @@ function InvoicePdfPreview({
       </div>
     )
   }
+  // documentId is nullable in the schema for the brief generation race window
+  // — fall back to a "Готується…" placeholder rather than a broken iframe.
   if (!documentId) {
     return (
       <div className="flex min-h-[500px] h-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 text-sm text-muted-foreground">
         <Trans>Готується PDF…</Trans>
+      </div>
+    )
+  }
+  if (isArchived) {
+    return (
+      <div
+        data-testid="invoice-pdf-archived"
+        className="flex min-h-[200px] md:min-h-[500px] h-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center text-sm text-muted-foreground"
+      >
+        {i18n._(ARCHIVED_FILE_MESSAGE)}
       </div>
     )
   }

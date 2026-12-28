@@ -167,9 +167,9 @@ export class OnChainClaimService {
       // agree). The evidence/hash divergence is what gets recorded, if the old link carried
       // the hash. A row with no recorded hash may still hold the claim of its link: the claim
       // backfill (#1688) and a restore from the trash write one.
-      const staleClaim =
-        linkHash !== null &&
-        (currentHash ? linkHash === currentHash : await this.holdsTransfer(tx.id, linkHash))
+      const staleClaim = currentHash
+        ? linkHash === currentHash
+        : await this.holdsTransfer(tx.id, linkHash)
       return { txHashPatch: {}, claimHash: null, staleClaim }
     }
 

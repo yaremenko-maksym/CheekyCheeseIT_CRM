@@ -13,7 +13,7 @@ import { withDeadlockRetry } from '../database/pg-errors'
 import { projectFinanceSettings, projects } from '../database/schema'
 
 /**
- * Project finance settings (senior-share / junior-salary overrides): role-gated
+ * Project finance settings (the senior-share override): role-gated
  * read and upsert. Moved verbatim out of TransactionsService; depends on the db
  * only (the upsert's read-back is this class's own getProjectFinanceSettings).
  * TransactionsService keeps controller-facing delegates.
@@ -40,6 +40,7 @@ export class ProjectFinanceSettingsService {
     // exemption — an admin configures finance settings before confirmation.
     const settings = await this.db.db.query.projectFinanceSettings.findFirst({
       where: eq(projectFinanceSettings.projectId, projectId),
+      columns: { juniorSalaryOverride: false },
     })
     return settings ?? null
   }
@@ -48,7 +49,6 @@ export class ProjectFinanceSettingsService {
     projectId: string,
     data: {
       seniorSharePercentOverride?: number | null | undefined
-      juniorSalaryOverride?: number | null | undefined
       expectedUpdatedAt?: string | null | undefined
     },
     currentUser: SessionUser,
@@ -94,17 +94,13 @@ export class ProjectFinanceSettingsService {
             ? project.seniorSharePercentOverride
             : data.seniorSharePercentOverride
         // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
-        // the stored value or leaves it out (saving the junior salary) still passes.
+        // the stored value or leaves it out still passes.
         if (share !== project.seniorSharePercentOverride) {
           assertSeniorShareSettable(project, currentUser)
         }
 
         const fsValues = {
           seniorSharePercentOverride: share,
-          ...(data.juniorSalaryOverride !== undefined && {
-            juniorSalaryOverride:
-              data.juniorSalaryOverride === null ? null : String(data.juniorSalaryOverride),
-          }),
           updatedBy: currentUser.id,
           updatedAt: new Date(),
         }
@@ -120,8 +116,6 @@ export class ProjectFinanceSettingsService {
 
         // Mirror seniorSharePercentOverride into projects so the resolver
         // (which reads projects.senior_share_percent_override) picks it up.
-        // juniorSalaryOverride lives ONLY in project_finance_settings (used by
-        // salary cron) and does NOT exist on the projects table — no mirror needed.
         if (data.seniorSharePercentOverride !== undefined) {
           await tx
             .update(projects)

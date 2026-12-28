@@ -90,19 +90,13 @@ export const transactionBusinessDateFields = {
  *   createExpenseSchema.amount, createSalarySchema.amount (the field named in
  *   the task — `createSalary(amount: 1e-7)` used to validate and land as
  *   `0.000000`), createAdminTransferSchema.amount,
- *   adminUpdateTransactionSchema.amount, and
- *   updateProjectFinanceSettingsSchema.juniorSalaryOverride (its OWN floor —
- *   `numeric(10,2)`, not `(18,6)`; feeds the `createMonthlySalaries` cron
- *   insert directly, bypassing `createSalarySchema` entirely).
+ *   adminUpdateTransactionSchema.amount.
  *
- * MED-1 (security-review): `juniorSalaryOverride` is only HALF of
- * `createMonthlySalaries`' `salaryAmount = juniorSalaryOverride ??
- * user.monthlySalary` expression — the OTHER operand, `users.monthly_salary`
- * (same `numeric(10,2)` scale), was reachable via THREE more unguarded write
- * paths outside this file (`createUserSchema`/`adminUpdateUserSchema` in
- * `users.ts`, `changeSalarySchema` in `admin-actions.ts`) and a SECOND direct
- * cron insert (`amount: emp.monthlySalary`, HR) that bypasses
- * `createSalarySchema` exactly like the JUNIOR one does. All four now run the
+ * MED-1 (security-review): `createMonthlySalaries` inserts `users.monthly_salary`
+ * (`numeric(10,2)`, not `(18,6)`) for HR and JUNIOR directly, bypassing
+ * `createSalarySchema`. Its three write paths are outside this file
+ * (`createUserSchema`/`adminUpdateUserSchema` in `users.ts`,
+ * `changeSalarySchema` in `admin-actions.ts`). All of them run the
  * SAME shared `withSalaryFloor`/`salaryAmountFloorError` in `./money` — see
  * that file's module comment for the full write-path map, AND for exactly
  * what that floor does and does not close (it rejects a value strictly
@@ -121,8 +115,7 @@ export const transactionBusinessDateFields = {
  * row whose WRITE side is already covered above:
  *   transactionSchema.{amount,originalAmount,exchangeRate},
  *   payoutRequestSchema.{incomeAmount,payableAmount},
- *   projectFinanceSettingsSchema.juniorSalaryOverride (read mirror of the
- *   now-floored write side), pendingObligationSchema.amount (booked as
+ *   pendingObligationSchema.amount (booked as
  *   `share% × income` by bookAdminObligations — see `settledAmountError`'s
  *   comment in exchange-rate.util.ts for the sibling rule that governs a
  *   computed figure), cryptoRecipientSchema.amount (Phase 4-B split math),

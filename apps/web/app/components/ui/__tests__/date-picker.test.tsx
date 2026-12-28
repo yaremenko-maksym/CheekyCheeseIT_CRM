@@ -49,7 +49,7 @@
  *     passed) and proves it stays green across several different frozen
  *     months, so we are not just relocating the same date-coupling bug.
  */
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -71,6 +71,13 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('DatePickerField — press', () => {
+  it('leaves the focus in the neighbour field, so an error line that moves the button cannot lose the click', () => {
+    renderPicker({ value: '2026-08-07', onChange: vi.fn(), 'data-testid': 'picker' })
+    expect(fireEvent.mouseDown(screen.getByTestId('picker'))).toBe(false)
+  })
 })
 
 describe('DatePickerField — minDate/maxDate bounds (owner addendum, 2026-08)', () => {

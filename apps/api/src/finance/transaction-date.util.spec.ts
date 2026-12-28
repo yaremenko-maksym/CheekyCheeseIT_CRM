@@ -1,6 +1,11 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
-import { MAX_TRANSACTION_BUSINESS_YEAR, MIN_TRANSACTION_BUSINESS_YEAR } from '@crm/shared'
+import {
+  kyivDayOf,
+  MAX_TRANSACTION_BUSINESS_YEAR,
+  MIN_TRANSACTION_BUSINESS_YEAR,
+} from '@crm/shared'
 import { describe, expect, it } from 'vitest'
+import { kyivPeriodMonth } from './period-month.util'
 import {
   formatTransactionBusinessDate,
   parseTransactionBusinessDate,
@@ -142,6 +147,66 @@ describe('resolveTransactionDate', () => {
     expect(() =>
       parseTransactionBusinessDate(`${MAX_TRANSACTION_BUSINESS_YEAR + 1}-01-01`),
     ).toThrow(HttpException)
+  })
+
+  // `txDate` has readers on both clocks: `period_month` takes its Kyiv month, reports and
+  // invoices its UTC one. After Kyiv midnight the UTC day is still yesterday, so `now` is
+  // yesterday for the second group only and must not be stored for a chosen yesterday.
+  it.each([
+    ['an ordinary night', '2026-07-14T21:30:00.000Z', '2026-07-14'],
+    ['the first minute after Kyiv midnight', '2026-07-14T21:00:00.000Z', '2026-07-14'],
+    ['the last minute before UTC midnight', '2026-07-14T23:59:59.999Z', '2026-07-14'],
+    ['a month end', '2026-07-31T22:30:00.000Z', '2026-07-31'],
+    ['a year end', '2026-12-31T22:30:00.000Z', '2026-12-31'],
+    ['the night before the clocks go forward', '2026-03-28T22:30:00.000Z', '2026-03-28'],
+    ['the night after the clocks go forward', '2026-03-29T21:30:00.000Z', '2026-03-29'],
+    ['the night before the clocks go back', '2026-10-24T21:30:00.000Z', '2026-10-24'],
+    ['the night after the clocks go back', '2026-10-25T22:30:00.000Z', '2026-10-25'],
+  ])('stores a chosen yesterday as that day on both clocks: %s', (_name, now, yesterday) => {
+    const stored = resolveTransactionDate(yesterday, new Date(now))
+    expect(stored.toISOString()).toBe(`${yesterday}T00:00:00.000Z`)
+    expect(kyivDayOf(stored)).toBe(yesterday)
+  })
+
+  it('files a chosen 31 December under December for both month readers', () => {
+    const txDate = resolveTransactionDate('2026-12-31', new Date('2026-12-31T22:30:00.000Z'))
+    expect(kyivPeriodMonth(txDate)).toBe('2026-12')
+    expect(transactionBusinessMonth({ id: 'tx-1', txDate })).toBe('2026-12')
+  })
+
+  it.each([
+    ['summer, the last minute before Kyiv midnight', '2026-07-14T20:59:59.999Z', '2026-07-14'],
+    ['summer, the first minute of the UTC day', '2026-07-15T00:00:00.000Z', '2026-07-15'],
+    ['winter, the last minute before Kyiv midnight', '2026-12-31T21:59:59.999Z', '2026-12-31'],
+    ['the evening the clocks went forward', '2026-03-29T20:59:59.999Z', '2026-03-29'],
+    ['the evening the clocks went back', '2026-10-25T21:59:59.999Z', '2026-10-25'],
+  ])('keeps the time of day of a same-day entry: %s', (_name, instant, today) => {
+    const now = new Date(instant)
+    expect(resolveTransactionDate(today, now)).toBe(now)
+    expect(resolveTransactionDate(undefined, now)).toBe(now)
+  })
+
+  it('gives every chosen day its own day on both clocks, at any hour around the edges', () => {
+    const HOUR = 3_600_000
+    const edges = ['2026-03-29', '2026-07-31', '2026-10-25', '2026-12-31']
+    const wrong: string[] = []
+    let checked = 0
+    for (const edge of edges) {
+      const start = Date.parse(`${edge}T00:00:00.000Z`)
+      for (let hour = -24; hour <= 48; hour += 0.5) {
+        const now = new Date(start + hour * HOUR)
+        for (const shift of [-24, 0, 24, 48]) {
+          const chosen = new Date(start + shift * HOUR).toISOString().slice(0, 10)
+          const stored = resolveTransactionDate(chosen, now)
+          checked += 1
+          if (stored.toISOString().slice(0, 10) !== chosen || kyivDayOf(stored) !== chosen) {
+            wrong.push(`${chosen} at ${now.toISOString()} -> ${stored.toISOString()}`)
+          }
+        }
+      }
+    }
+    expect(checked).toBe(2320)
+    expect(wrong).toEqual([])
   })
 
   it('keeps future-date policy outside the timestamp resolver', () => {

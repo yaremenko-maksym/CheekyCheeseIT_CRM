@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TransactionDto, TotalEarnedDto } from '@crm/shared'
 import { totalEarnedSchema } from '@crm/shared'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -83,7 +84,12 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     staleTime: 60_000,
   })
 
-  const { data: transactions = [], isLoading } = useQuery({
+  const {
+    data: transactions = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['profile-transactions', userId, role],
     // ADMIN: use the privileged /users/:id/transactions endpoint
     // which returns every tx the target was part of (MANAGER: the rows of his
@@ -92,10 +98,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     // public /transactions endpoint and client-filter by sender/receiver.
     queryFn: () =>
       readsUserList
-        ? api
-            .get<TransactionDto[]>(`/users/${userId}/transactions`)
-            .then((r) => r.data)
-            .catch(() => [])
+        ? api.get<TransactionDto[]>(`/users/${userId}/transactions`).then((r) => r.data)
         : financeApi
             .getTransactions()
             .then((list) => list.filter((t) => t.senderId === userId || t.receiverId === userId)),
@@ -341,6 +344,14 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 </tbody>
               </table>
             </div>
+          ) : isLoadingError ? (
+            <CardContent className="py-6">
+              <CashPartiesLoadError
+                testId="profile-transactions-error"
+                message={<Trans>Не вдалося завантажити транзакції.</Trans>}
+                onRetry={() => void refetch()}
+              />
+            </CardContent>
           ) : !isLoading && transactions.length === 0 ? (
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
               {managerViewsOther ? (

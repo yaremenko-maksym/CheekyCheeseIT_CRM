@@ -128,10 +128,11 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   transfer, a manager payout and a paid owed share never claim their transfer. Whatever the kinds, two live records
   on one transfer show the ADMIN a warning in the list and in the windows. Four cases are normal and show none: the
   incomes of the ADMIN and of the MANAGER of one project, exactly one share each; an income with its own payout;
-  owed shares that the ADMIN pays together; expenses with nothing but expenses. One ADMIN_INCOME holds the claim; a
-  release passes it to another live ADMIN_INCOME. A tronscan.org link counts too (`extractTransferHash`, 64 hex
-  without 0x): its transfer is claimed and marked, never verified on-chain. The typed hash of a payout or a
-  salary stays 0x-only.
+  owed shares that the ADMIN pays together, also after an edit reopened one; expenses with nothing but expenses.
+  `PAYOUT_CONFIRMED` and `PAYOUT_ADMIN` only repeat the transfer of their payout: they are not counted and carry no
+  warning, the payout does. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
+  A tronscan.org link counts too (`extractTransferHash`, 64 hex without 0x): its transfer is claimed and marked,
+  never verified on-chain. The typed hash of a payout or a salary stays 0x-only.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 
@@ -233,6 +234,8 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 ### 4.4. Finance
 
 - Workflow: SENIOR or DROP declares project income → ADMIN validates or rejects it (`PATCH /api/transactions/:id/validate`) → SENIOR or DROP creates a payout request and pays it (smart contracts were cancelled, see §1.1). The JUNIOR's salary is a separate fixed `SALARY` row. Of the profit left after the senior and drop shares, project expenses, junior salary and manager-settlement expenses, the MANAGER earns their snapshotted `managerSharePercent`; the rest of the profit is the ADMIN's.
+- Monthly salary (owner decision 2026-12-27): every JUNIOR who is not archived and has an amount gets one salary a month, the same rule as for HR. Projects play no part in who is paid: a junior on two projects gets one salary, and one on a DRAFT or REJECTED project or on none is paid too. The amount is always the junior's own `monthlySalary` (owner, 2026-12-27: "the junior gets only the salary set in their profile"); a project cannot set another one, and the columns `project_finance_settings.junior_salary_override` and `transactions.salary_override_conflict` are neither read nor written. A person who was invited and never signed in is paid too once an ADMIN set the amount. The row is booked on the ACTIVE, not archived project whose open membership covers the month (several: the earliest joined, then the lowest id); otherwise on no project. A project that was archived in an earlier month and restored in a later one does not count for the months between. The manager's charge follows `resolveJuniorSalaryAttribution`: also a project that ended during the month. A month at whose end an HR or JUNIOR was archived is not listed after their restore. A junior or HR without an amount is not paid and stands in the ADMIN's list of missing salaries.
+- A planned salary (its day is still ahead) that an ADMIN pays early gets the real payment day, not the planned one; the day may go back to the day the row was created (owner, 2026-12-27). A MANAGER pays only from the salary's own day.
 - Transaction statuses (`transactionStatusEnum`): `PENDING → VALIDATED → PENDING_PAYMENT → PAID`, or `PENDING → REJECTED`. No current writer sets `LOCKED` or `PENDING_CASH_CONFIRM` (`accepted-tx-status.ts`).
 - Invoice statuses (`invoiceStatusSchema`): `PENDING → SIGNED`.
 - Payout request statuses (`payoutRequestStatusEnum`): `PENDING → PAID`.

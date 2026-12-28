@@ -8,6 +8,7 @@
  *    same moment is seen; the transaction row is never waited for, so voiding an invoice (which locks
  *    the transaction first, the document second) cannot deadlock with a delete.
  * 4. The same for an earlier receipt that only the journal of the transaction still names.
+ * 5. The list marks a deleted document whose permanent delete would be refused, and no other.
  *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_test@127.0.0.1:55494/crm_test_x \
@@ -71,6 +72,10 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       [TX_ID, ADMIN_ID, transactionDeleted ? new Date() : null, linked ? DOC_ID : null],
     )
   }
+  const listedAsHeld = async () => {
+    const listed = await service.list(admin, { includeDeleted: true, ownerId: SENIOR_ID })
+    return listed.find((d) => d.id === DOC_ID)?.heldByTransaction
+  }
   const document = async () => {
     const { rows } = await raw.query<{ deleted: boolean }>(
       'SELECT deleted_at IS NOT NULL AS deleted FROM documents WHERE id = $1',
@@ -129,6 +134,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
     it('a live transaction points at an already deleted one: no permanent delete, a restore works', async () => {
       await seed(kind, { documentDeleted: true })
 
+      expect(await listedAsHeld()).toBe(true)
       await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
       expect(s3.deleteOrThrow).not.toHaveBeenCalled()
       expect(await linkOf(kind)).toBe(DOC_ID)
@@ -143,6 +149,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       await service.softDelete(owner, DOC_ID)
       expect(await document()).toBe('deleted')
 
+      expect(await listedAsHeld()).toBe(true)
       await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
       expect(s3.deleteOrThrow).not.toHaveBeenCalled()
       expect(await linkOf(kind)).toBe(DOC_ID)
@@ -154,6 +161,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       await service.softDelete(owner, DOC_ID)
       expect(await document()).toBe('deleted')
 
+      expect(await listedAsHeld()).toBeUndefined()
       await service.hardDelete(admin, DOC_ID)
       expect(await document()).toBe('gone')
       expect(s3.deleteOrThrow).toHaveBeenCalledTimes(1)
@@ -303,6 +311,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
 
       await service.softDelete(owner, DOC_ID)
       expect(await document()).toBe('deleted')
+      expect(await listedAsHeld()).toBe(true)
       await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
     })
   })

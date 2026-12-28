@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # owner-verdict-decide.sh — the go / no-go of owner-verdict-merge.yml, step Decide.
 # Proceeds only on `approved` (the owner's fresh verdict on this exact head), a PR head that still
-# equals HEAD_SHA, no .github/workflows/ file (GITHUB_TOKEN cannot merge those) and no
+# equals HEAD_SHA, `main` as the base branch, no .github/workflows/ file (GITHUB_TOKEN cannot merge those) and no
 # `do-not-merge` / `awaiting-pm-review` label. Fails CLOSED: any read that fails (pr.json /
 # files.json unreadable, the labels API erroring) is `go=false`, never a skipped check.
 # Env: STATUS (check-owner-approval.mjs .status), HEAD_SHA, D (owner-verdict-fetch.sh output dir),
@@ -24,6 +24,11 @@ decide() {
   fi
   if [ "$pr_head" != "$HEAD_SHA" ]; then
     echo "not merging: the PR head moved past $HEAD_SHA"
+    return 1
+  fi
+  # Also on the re-read before each attempt: the PR can be retargeted after the run started.
+  if [ "$(jq -r .baseRef "$D/pr.json")" != main ]; then
+    echo "not merging: the PR does not target main"
     return 1
   fi
   if ! wf=$(jq -e 'type == "array" and length > 0' "$D/files.json" >/dev/null &&

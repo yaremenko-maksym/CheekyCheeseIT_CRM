@@ -398,7 +398,10 @@ describe('releaseOnChainHash', () => {
     expect(h.events.slice(0, -1)).toEqual(['tx-begin', 'update', 'insert', 'insert', 'tx-end'])
     expect(h.events.at(-1)).toContain('The claim moved to income inc-2.')
     // Live incomes other than the one that lost the claim, oldest first.
-    const [args] = h.txFindMany.mock.calls[0] as unknown as [{ where: SQL; orderBy: unknown }]
+    const [args] = h.txFindMany.mock.calls[0] as unknown as [
+      { where: SQL; orderBy: unknown; columns: unknown },
+    ]
+    expect(args.columns).toEqual({ id: true, txHash: true, receiptExternalUrl: true })
     const { sql: text, params } = new PgDialect().sqlToQuery(args.where)
     expect(text).toContain('"deleted_at" is null')
     expect(text).toContain('"id" <> ')
