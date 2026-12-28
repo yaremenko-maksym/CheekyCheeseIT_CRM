@@ -76,6 +76,7 @@ function persona(role: SessionUser['role'], suffix: string): SessionUser {
     email: `prrg-${role.toLowerCase()}@test.spec`,
     displayName: `PRRG ${role}`,
     avatarUrl: null,
+    locale: 'uk',
     role,
     seniorSharePercent: 0,
     legalFullName: null,

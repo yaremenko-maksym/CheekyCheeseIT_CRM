@@ -31,6 +31,7 @@ const ADMIN_USER: SessionUser = {
   displayName: 'Admin',
   email: 'admin@test.spec',
   avatarUrl: null,
+  locale: 'uk',
   avatarDocumentId: null,
   seniorSharePercent: 26,
 }
@@ -42,6 +43,7 @@ const IMPERSONATED_ADMIN_USER: SessionUser = {
   displayName: 'Senior (impersonated)',
   email: 'senior@test.spec',
   avatarUrl: null,
+  locale: 'uk',
   avatarDocumentId: null,
   seniorSharePercent: 26,
   impersonatorId: REAL_ADMIN_ID,
@@ -53,6 +55,7 @@ const SENIOR_USER: SessionUser = {
   displayName: 'Senior',
   email: 'senior2@test.spec',
   avatarUrl: null,
+  locale: 'uk',
   avatarDocumentId: null,
   seniorSharePercent: 26,
 }

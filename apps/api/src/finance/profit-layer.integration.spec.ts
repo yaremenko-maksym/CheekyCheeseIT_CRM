@@ -288,7 +288,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
       const expected = classifyRow({
         type: r.type as TransactionType,
         expenseScope: r.expense_scope as ExpenseScope | null,
-        receiverRole: receiverId === null ? null : ROLE_OF[receiverId],
+        receiverRole: receiverId === null ? null : ROLE_OF[receiverId]!,
         managerId: r.manager_id as string | null,
         closesObligation: r.id === CLOSING_ROW || r.id === FLIPPED_IOU_ROW,
       })

@@ -60,6 +60,7 @@ function user(
     email: `${id}@x.com`,
     avatarUrl: null,
     avatarDocumentId: null,
+    locale: 'uk',
     seniorSharePercent: 26,
     ...extra,
   }
@@ -1015,11 +1016,11 @@ describe('manualConfirmPayout — hash handling and funding marker', () => {
     expect(h.labels()).toEqual(['base query payoutRequests'])
   })
 
-  it.each([undefined, null, '', '   '])(
+  it.each([{}, { txHash: null }, { txHash: '' }, { txHash: '   ' }])(
     'no usable hash (%j) → synthesized 0xMANUAL marker (0xMANUAL + 52 hex), registry untouched',
-    async (raw) => {
+    async (options) => {
       const h = build()
-      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: raw })
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, options)
       expect(h.one('update payout_requests').set!['txHash']).toMatch(/^0xMANUAL[0-9a-f]{52}$/)
       expect(h.labels()).not.toContain('insert consumed_tx_hashes')
       expect(h.labels()).not.toContain('base query consumedTxHashes')
@@ -1168,13 +1169,16 @@ describe('manualConfirmPayout — audit note', () => {
     )
   })
 
-  it.each([undefined, null, ''])('an empty note (%j) adds no suffix', async (note) => {
-    const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN, { note })
-    expect(h.find('update transactions')[1]!.set!['notes']).toBe(
-      `Manual payout confirmation by admin-1 at ${NOW.toISOString()} (method=CASH)`,
-    )
-  })
+  it.each([{}, { note: null }, { note: '' }])(
+    'an empty note (%j) adds no suffix',
+    async (options) => {
+      const h = build()
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN, options)
+      expect(h.find('update transactions')[1]!.set!['notes']).toBe(
+        `Manual payout confirmation by admin-1 at ${NOW.toISOString()} (method=CASH)`,
+      )
+    },
+  )
 })
 
 // ═══════════════════════════════════════════════════════════════════════════
