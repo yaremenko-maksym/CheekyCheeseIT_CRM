@@ -371,8 +371,8 @@ export function HomePageContent({
         <hr className="h-px border-0 bg-border" />
 
         {/* ── Contact ──────────────────────────────────────────────────────── */}
-        {/* task-landing-contact-and-hiring-strip.md Часть A — owner decision
-            §1 "Открывается форма прямо на странице": the two mailto CTAs are
+        {/* task-landing-contact-and-hiring-strip.md Part A — owner decision
+            §1 "The form opens right on the page": the two mailto CTAs are
             replaced with a real, inline `<ContactForm>` (its own bordered
             Card — no outer card wrapper here anymore, avoiding a card-in-card
             nest). This is the ONE section every "Start a project" CTA on the

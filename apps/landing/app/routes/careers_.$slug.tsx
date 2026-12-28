@@ -17,7 +17,7 @@ import { en } from '@/i18n/dictionaries/en'
  */
 export const Route = createFileRoute('/careers_/$slug')({
   loader: async ({ params }) => {
-    // `vacancies` (task-landing-contact-and-hiring-strip.md Часть B) — total
+    // `vacancies` (task-landing-contact-and-hiring-strip.md Part B) — total
     // PUBLISHED count for `<HiringStrip>`, same blocking-loader convention
     // as `hreflangExcludes` (not a client-only effect — see that prop's doc
     // on `VacancyDetailPageContent`).

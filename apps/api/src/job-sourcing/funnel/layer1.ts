@@ -258,7 +258,7 @@ const extractBasis: Extractor<BasisSignal> = (folded) => {
 const PERMANENT_WORD_RE = phraseRegex(['permanent'])
 
 /**
- * The vacancy card's «Форма співпраці» (Task 7.3b SPEC-M-1): the provider's own `employmentType`
+ * The vacancy card's "Contract type" (Task 7.3b SPEC-M-1): the provider's own `employmentType`
  * text alone, through the basis lexicon above. B2B wins over a contractor word ("B2B contract");
  * employment needs no contractor or B2B beside it. A schedule-only, contractor-only, mixed or
  * unknown value states no form, so the card shows none. A bare `permanent` (Lever `commitment`,

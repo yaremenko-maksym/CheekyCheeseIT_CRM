@@ -2,10 +2,10 @@
  * project-status.util — the fused fetch+check choke point for "does this
  * project accept transactions yet". task-project-draft-status, decision D2:
  *
- * "На уровне сервиса, слитой парой «выборка + проверка» в одном вызове» —
- * по образцу transaction-visibility.util.ts. Причина ровно та, что записана
- * в комментарии к запрету на transactions: разнесённые выборка и проверка
- * дают обход «удали только проверку», и на PR #456 его продемонстрировали."
+ * "At the service level, as one fused "fetch + check" pair in a single call,
+ * following transaction-visibility.util.ts. The reason is exactly the one in the
+ * comment to the transactions ban: a separate fetch and check allow the bypass
+ * "delete only the check", and it was demonstrated on PR #456."
  *
  * `assertProjectActive` takes the RESULT of a fetch (already awaited) and
  * returns the narrowed, non-null project — the caller writes

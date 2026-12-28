@@ -26,7 +26,10 @@ import { DEFAULT_LOCALE, NON_DEFAULT_LOCALES, type Locale } from '@/i18n/locale'
  */
 const publicVacancyListSchema = z.array(publicVacancySchema)
 
-/** `?locale=` query suffix — omitted for `en` (the API's own default), matches plan §3 "Публичные эндпоинты принимают `?locale=en|uk|ru|es|pt`". */
+/**
+ * `?locale=` query suffix — omitted for `en` (the API's own default), matches plan §3
+ * "The public endpoints accept `?locale=en|uk|ru|es|pt`".
+ */
 function localeQuery(locale: Locale): string {
   return locale === DEFAULT_LOCALE ? '' : `?locale=${locale}`
 }
@@ -95,8 +98,8 @@ export async function fetchVacancy(
 /**
  * Locales (of `NON_DEFAULT_LOCALES`) where THIS vacancy is a fallback
  * (untranslated — showing the original `en` copy) — task-landing-i18n.md
- * round-4 "final trim", plan §3/A10 "непереведённая — оригинал БЕЗ hreflang на
- * неё" (duplicate-content guard). The public API only ever reports
+ * round-4 "final trim", plan §3/A10 "untranslated — the original WITHOUT an hreflang
+ * to it" (duplicate-content guard). The public API only ever reports
  * `isFallback` for the ONE locale a request asked about (server-side
  * resolution, see this file's module doc) — there is no single endpoint that
  * returns "which locales are translated" for a slug, so this fetches the

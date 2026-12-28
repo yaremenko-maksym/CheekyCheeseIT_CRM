@@ -10,7 +10,7 @@ import type { Dictionary } from '@/i18n/dictionary'
  * Home "Careers" section body — up to 3 live PUBLISHED vacancies, or an
  * empty-CTA when there are none (task-landing-redesign.md AC2: the section
  * itself is NEVER hidden). Extracted from `routes/index.tsx` so it is
- * unit-testable with plain props (AC5 "тизер (данные/пусто)").
+ * unit-testable with plain props (AC5 "teaser (data/empty)").
  */
 export function CareersTeaser({
   vacancies,

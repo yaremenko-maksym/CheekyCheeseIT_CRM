@@ -198,7 +198,7 @@ export class ProjectAccessService {
   }
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {
-    // task-project-draft-status, item 4 ("узкий путь к черновику") + decision
+    // task-project-draft-status, item 4 ("the narrow path to the draft") + decision
     // decision D1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
     // ADMIN and the invited approvers (senior + drop, per the `approvals`
     // rows this.approvals.propose created in the SAME transaction as the

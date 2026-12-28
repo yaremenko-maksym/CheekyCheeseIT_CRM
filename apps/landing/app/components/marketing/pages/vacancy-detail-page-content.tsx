@@ -61,7 +61,7 @@ export function VacancyDetailPageContent({
   slug: string
   /**
    * Total PUBLISHED vacancy count for THIS locale — task-landing-contact-
-   * and-hiring-strip.md Часть B (`<HiringStrip>`). Fetched by the route
+   * and-hiring-strip.md Part B (`<HiringStrip>`). Fetched by the route
    * loader alongside `vacancy`/`hreflangExcludes` (see `routes/careers_.
    * $slug.tsx` — a SEPARATE `fetchVacancies(locale)` call, this detail route
    * otherwise never needs the full list). Defaults to `0` (strip hidden) so
@@ -291,7 +291,7 @@ function VacancyDetailContent({
           </div>
         </div>
 
-        {/* "Похожие вакансии" (task-vacancy-i18n-jobposting C8, round-4
+        {/* "Similar roles" (task-vacancy-i18n-jobposting C8, round-4
             "final trim") — up to 3 other PUBLISHED roles in the same domain,
             already resolved + locale-localized server-side
             (`VacanciesService.findRelated` + `mapPublic`, same `isFallback`/
