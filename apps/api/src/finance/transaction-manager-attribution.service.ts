@@ -71,8 +71,10 @@ export class TransactionManagerAttributionService {
     const actorId = actor.impersonatorId ?? actor.id
 
     return this.db.db.transaction(async (tx) => {
-      const [manager] =
-        managerId === null ? [] : await lockUserRowsFirst(tx, [[managerId, 'share']])
+      const [manager] = await lockUserRowsFirst(
+        tx,
+        managerId === null ? [] : [[managerId, 'share']],
+      )
       // Relational `query.*` cannot lock, so the lock is a core select (`lockAndReread` pattern).
       const locked = await tx
         .select({ id: transactions.id })

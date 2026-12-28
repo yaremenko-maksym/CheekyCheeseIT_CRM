@@ -18,7 +18,8 @@ describe('how long a loaded exchange rate is used again', () => {
     expect(todayRateStaleTime(query({ stale: true, rateDate: '20260901' }))).toBe(5 * MINUTE)
   })
 
-  it('is what every query of the shared rate key uses', () => {
+  // Reads the sources as text, and Stryker rewrites them.
+  it.skipIf('__stryker__' in globalThis)('is what every query of the shared rate key uses', () => {
     const sources = import.meta.glob<string>('/app/**/*.{ts,tsx}', {
       query: '?raw',
       import: 'default',

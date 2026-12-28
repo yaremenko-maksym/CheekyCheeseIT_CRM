@@ -223,14 +223,16 @@ export class SummaryService {
     //
     // CR-L-9: each figure keys on the row's sender or receiver, so one pass hands every drop only
     // its own rows instead of the whole ledger. The `Set` keeps a row that names a drop twice once.
-    const rowsByDrop = new Map<string, SummaryLedgerRow[]>(drops.map((drop) => [drop.id, []]))
+    const dropRows = drops.map((drop) => ({ drop, rows: new Set<SummaryLedgerRow>() }))
+    const rowsByDrop = new Map(dropRows.map(({ drop, rows }) => [drop.id, rows]))
     for (const tx of allTxs) {
-      for (const id of new Set(parties(dropIds, tx))) rowsByDrop.get(id)?.push(tx)
+      // Stryker disable next-line OptionalChaining: `parties` returns only ids of `drops`, and each of them has an entry
+      for (const id of parties(dropIds, tx)) rowsByDrop.get(id)?.add(tx)
     }
-    const dropBalances = drops.map((drop) => {
+    const dropBalances = dropRows.map(({ drop, rows }) => {
       const aggregate = computeDropAggregate(
         { id: drop.id, displayName: drop.displayName, dropSharePercent: drop.dropSharePercent },
-        rowsByDrop.get(drop.id) ?? [],
+        [...rows],
         rates,
         rowRates,
       )
