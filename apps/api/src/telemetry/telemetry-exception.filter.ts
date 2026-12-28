@@ -15,19 +15,19 @@ import { toPathname } from './route'
 import { TelemetryErrorsService } from './telemetry-errors.service'
 
 /**
- * TelemetryExceptionFilter — task-telemetry-api contract: "Глобальный
- * exception-catcher API-ошибок: Nest-фильтр/интерсептор на 5xx и unhandled
- * → прямой upsert (source=API, endpoint как route, userId из request если
- * есть). ЖЁСТКИЙ guard от рекурсии: ошибки внутри telemetry-модуля НЕ
- * трекаются (флаг/маркер пути); сбой записи никогда не влияет на ответ
- * клиенту."
+ * TelemetryExceptionFilter — task-telemetry-api contract: "Global
+ * exception catcher for API errors: a Nest filter/interceptor on 5xx and unhandled
+ * → a direct upsert (source=API, endpoint as route, userId from the request if
+ * present). HARD recursion guard: errors inside the telemetry module are NOT
+ * tracked (a flag/path marker); a failed write never affects the response to the
+ * client."
  *
  * Extends `BaseExceptionFilter` (Nest's own default filter) instead of
  * building a custom response shape — `super.catch()` reproduces the EXACT
  * SAME response body every OTHER exception in the app already gets
  * (HttpException status/message, or 500 for unknown errors). Only the SIDE
  * EFFECT (recording to `telemetry_errors`) is new; the HTTP contract for
- * every existing endpoint is untouched (AC4: "не ломает ответ").
+ * every existing endpoint is untouched (AC4: "does not break the response").
  *
  * Registration order matters (NestJS docs, "Catch everything": a catch-all
  * filter combined with a type-specific one must be registered FIRST so the

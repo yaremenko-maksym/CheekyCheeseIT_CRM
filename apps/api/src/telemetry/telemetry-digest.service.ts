@@ -12,7 +12,7 @@ import type {
 import { DatabaseService } from '../database/database.service'
 import { cspReports, telemetryErrors, telemetryEvents } from '../database/schema'
 
-/** Contract: "ux? {... — за 7 дней}" — fixed 7-day rolling window, independent of `since`. */
+/** Contract: "ux? {... — over 7 days}" — fixed 7-day rolling window, independent of `since`. */
 export const UX_WINDOW_DAYS = 7
 /** Caps the size of each UX aggregate array — a digest is a summary, not a full dump. */
 export const TOP_ROUTES_LIMIT = 20
@@ -29,8 +29,8 @@ export const FEATURE_CLICKS_LIMIT = 20
 export const CSP_VIOLATIONS_DIGEST_LIMIT = 200
 
 /**
- * task-telemetry-caps (security audit, MED — "выборка в дайджесте не
- * ограничена сверху"): same rationale as `CSP_VIOLATIONS_DIGEST_LIMIT`
+ * task-telemetry-caps (security audit, MED — "the selection in the digest has
+ * no upper bound"): same rationale as `CSP_VIOLATIONS_DIGEST_LIMIT`
  * above, for `telemetry_errors`. Before this cap, `fetchAndNotifyNewErrors`
  * selected EVERY `status='NEW'` row matching `since` with no `.limit()` —
  * this table is reachable by any authenticated employee (and every 5xx the
@@ -45,8 +45,8 @@ export const CSP_VIOLATIONS_DIGEST_LIMIT = 200
 export const TELEMETRY_ERRORS_DIGEST_LIMIT = 200
 
 /**
- * task-telemetry-caps item 2 ("явный .limit() на всех выборках") + item 3
- * ("проверить... telemetry_events"): `route`/`target` on `telemetry_events`
+ * task-telemetry-caps item 2 ("an explicit .limit() on every selection") + item 3
+ * ("check... telemetry_events"): `route`/`target` on `telemetry_events`
  * are free-text client input (see `telemetryEventSchema` — NOT an enum), so
  * a GROUP BY on either has no inherent upper bound either. `getTopRoutesByRole`
  * and `getFeatureClicks` already capped this (`TOP_ROUTES_LIMIT`/
@@ -83,7 +83,7 @@ export interface GetDigestParams {
  * UX aggregates (only computed when `includeUx` — the `ux=1` query flag):
  * ALWAYS a fixed trailing 7-day window, independent of `since`.
  *
- * cspViolations (task-csp-reports-and-flip §4 "Видимость"): every
+ * cspViolations (task-csp-reports-and-flip §4 "Visibility"): every
  * `csp_reports` row with `last_seen >= since`, capped at
  * `CSP_VIOLATIONS_DIGEST_LIMIT` (security round 1 HIGH-2 — this table can
  * be grown by an anonymous caller, see csp-reports.service.ts, so an
