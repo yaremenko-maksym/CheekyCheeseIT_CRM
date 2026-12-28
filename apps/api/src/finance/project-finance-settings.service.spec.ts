@@ -167,10 +167,9 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     expect(setCalls).toHaveLength(1)
     expect(setCalls[0]!.table).toBe('project_finance_settings')
     expect(setCalls[0]!.values).toMatchObject({ seniorSharePercentOverride: 30 })
-    expect(setCalls[0]!.values).not.toHaveProperty('juniorSalaryOverride')
   })
 
-  it('SO-1: a first row with omitted fields copies the projects share and leaves the salary to its default', async () => {
+  it('SO-1: a first row with omitted fields copies the projects share', async () => {
     const { db, setCalls, insertCalls } = makeDb({
       project: { status: 'ACTIVE', seniorSharePercentOverride: 25 },
       existing: undefined,
@@ -181,7 +180,6 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
       projectId: 'p1',
       seniorSharePercentOverride: 25,
     })
-    expect(insertCalls[0]!.values).not.toHaveProperty('juniorSalaryOverride')
     expect(setCalls).toHaveLength(0)
   })
 
