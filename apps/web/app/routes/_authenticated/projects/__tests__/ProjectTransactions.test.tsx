@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { todayRateStaleTime } from '@/routes/_authenticated/finance/constants'
 import { ProjectTransactions } from '../ProjectTransactions'
 
 const mocks = vi.hoisted(() => ({
@@ -141,10 +142,10 @@ describe('ProjectTransactions', () => {
     const staleTimeOf = (key: unknown[]) =>
       (
         qc.getQueryCache().find({ queryKey: key })?.observers[0]?.options as
-          { staleTime?: number } | undefined
+          { staleTime?: unknown } | undefined
       )?.staleTime
     expect(staleTimeOf(['transactions', { projectId: PROJECT_ID }])).toBe(30000)
-    expect(staleTimeOf(['exchange-rate', 'today'])).toBe(3600000)
+    expect(staleTimeOf(['exchange-rate', 'today'])).toBe(todayRateStaleTime)
   })
 
   it('falls back to the empty message when the transactions query failed (no data, not loading)', async () => {

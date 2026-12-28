@@ -220,10 +220,19 @@ export class SummaryService {
     // DTO is unchanged — `debtToCompany` (returned by the helper) is mapped
     // away here so `financeSummarySchema.dropBalances` and its existing unit
     // tests stay byte-for-byte identical.
-    const dropBalances = drops.map((drop) => {
+    //
+    // CR-L-9: each figure keys on the row's sender or receiver, so one pass hands every drop only
+    // its own rows instead of the whole ledger. The `Set` keeps a row that names a drop twice once.
+    const dropRows = drops.map((drop) => ({ drop, rows: new Set<SummaryLedgerRow>() }))
+    const rowsByDrop = new Map(dropRows.map(({ drop, rows }) => [drop.id, rows]))
+    for (const tx of allTxs) {
+      // Stryker disable next-line OptionalChaining: `parties` returns only ids of `drops`, and each of them has an entry
+      for (const id of parties(dropIds, tx)) rowsByDrop.get(id)?.add(tx)
+    }
+    const dropBalances = dropRows.map(({ drop, rows }) => {
       const aggregate = computeDropAggregate(
         { id: drop.id, displayName: drop.displayName, dropSharePercent: drop.dropSharePercent },
-        allTxs,
+        [...rows],
         rates,
         rowRates,
       )

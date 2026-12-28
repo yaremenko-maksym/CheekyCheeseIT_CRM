@@ -9,6 +9,7 @@ import {
   type Session,
 } from '../test/__test-helpers__/manager-deny-app'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
+import { waitUntilAllBlockedBy } from './__test-helpers__/real-locks'
 
 /**
  * Manager-role plan PR 5c over the real app and a real DB (scratch only, DATABASE_URL inline):
@@ -446,5 +447,34 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
         },
       },
     ])
+  })
+
+  it('row edit: waits for an archive of the new manager that is under way, then refuses him', async () => {
+    const [salary] = await q<{ id: string }>(
+      `SELECT id FROM transactions WHERE type = 'SALARY' AND receiver_id = $1 AND salary_month = $2`,
+      [JUNIOR_ID, MANUAL_MONTH],
+    )
+    const before = await snapshot(salary!.id)
+    const rival = await app.pool.connect()
+    try {
+      await rival.query('BEGIN')
+      await rival.query('UPDATE users SET archived_at = now() WHERE id = $1', [app.otherManager.id])
+      const edit = app.call(
+        app.admin,
+        'PATCH',
+        `/api/transactions/${salary!.id}/manager-attribution`,
+        { managerId: app.otherManager.id, managerSharePercent: 34 },
+      )
+      await waitUntilAllBlockedBy(app.pool, rival, [edit])
+      await rival.query('COMMIT')
+      const res = await edit
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(res.body).toMatchObject({ code: 'MANAGER_ASSIGN_NOT_A_MANAGER' })
+      expect(await snapshot(salary!.id)).toEqual(before)
+    } finally {
+      await rival.query('ROLLBACK')
+      rival.release()
+      await q('UPDATE users SET archived_at = NULL WHERE id = $1', [app.otherManager.id])
+    }
   })
 })

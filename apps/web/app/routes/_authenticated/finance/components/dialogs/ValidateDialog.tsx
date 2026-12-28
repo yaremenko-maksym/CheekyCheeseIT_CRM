@@ -39,6 +39,7 @@ import {
   fmtRate,
   fmtUsd,
   TYPE_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 
@@ -88,7 +89,7 @@ export function ValidateDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx && needsRate,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   /** Індекс поточної tx у черзі (або -1, якщо немає). */
