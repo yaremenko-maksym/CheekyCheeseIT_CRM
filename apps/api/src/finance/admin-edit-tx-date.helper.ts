@@ -23,8 +23,8 @@ export type AdminEditTxDate = {
 
 /**
  * The business date moves ONLY `tx_date` — no amount, rate, accumulator or
- * cascade. Change-based like the money guards: a client may send the stored day
- * back with a save, and a legacy row older than the backdating window must still
+ * cascade. Change-based like the money guards: the form re-sends the stored day
+ * on every save, and a legacy row older than the backdating window must still
  * accept a notes-only edit. Only a day that differs reaches the policy.
  */
 export function resolveAdminEditTxDate(

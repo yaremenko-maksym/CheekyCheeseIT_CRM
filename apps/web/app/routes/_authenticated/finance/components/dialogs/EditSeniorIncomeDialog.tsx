@@ -26,7 +26,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
 import { lateNote } from '../../utils/late-answer'
-import { changedMoneyFields } from './changed-money-fields'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -94,11 +93,13 @@ export function EditSeniorIncomeDialog({
         nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       return financeApi.updateSeniorIncome(tx!.id, {
-        ...changedMoneyFields(tx!, { amount: parseStrictAmount(amount), currency, notes }),
+        amount: parseStrictAmount(amount),
+        currency,
         ...(!receiptUnchanged && {
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
+        notes: notes || null,
       })
     },
     onSuccess: (_data, row) => {

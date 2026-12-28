@@ -383,10 +383,7 @@ export function ReceiptInput({
           single remaining tab in a 2-way toggle reads as broken, so the
           whole toggle disappears and only the url-input below renders. */}
       {!urlOnly && (
-        <div
-          data-receipt-modes
-          className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 pointer-coarse:h-11 p-0.5 overflow-hidden"
-        >
+        <div className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden">
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
           <m.div
             className="absolute top-0.5 bottom-0.5 w-[calc(50%-1px)] rounded-[5px] bg-primary/15 border border-primary/30 pointer-events-none"

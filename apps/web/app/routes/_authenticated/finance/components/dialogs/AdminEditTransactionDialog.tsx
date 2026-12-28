@@ -39,7 +39,6 @@ import {
 } from '../../constants'
 import { lateNote } from '../../utils/late-answer'
 import { CascadeImpactPanel } from './CascadeImpactPanel'
-import { changedMoneyFields } from './changed-money-fields'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
 import { useCascadePreviewState } from './use-cascade-preview-state'
@@ -77,12 +76,6 @@ export function AdminEditTransactionDialog({
   )
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
-  // The API knows no "no category": a stored one is not cleared, an old row without one still saves.
-  const categoryCheck = useCheckedError(category, (value) =>
-    tx?.type === 'EXPENSE' && tx.receiverLabel && !value.trim()
-      ? t`Вкажіть категорію витрати`
-      : null,
-  )
   const [salaryMonth, setSalaryMonth] = useState('')
   const [txDate, setTxDate] = useState('')
   // Stryker disable next-line StringLiteral: equivalent — the mount effect on [tx] calls setBackdateReason('') before any observer can read the initial value
@@ -152,7 +145,9 @@ export function AdminEditTransactionDialog({
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       const changedMonth = changedSalaryMonth(tx, salaryMonth)
       return financeApi.adminUpdateTransaction(tx!.id, {
-        ...changedMoneyFields(tx!, { amount: parseStrictAmount(amount), currency, notes }),
+        amount: parseStrictAmount(amount),
+        currency,
+        notes: notes || null,
         // The token of the plan the operator actually saw — and ONLY when the
         // figure being submitted is the figure that plan was built for
         // (SR-H-1). Without that second condition the token vouched for a
@@ -167,9 +162,7 @@ export function AdminEditTransactionDialog({
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        ...(tx?.type === 'EXPENSE' &&
-          category.trim() &&
-          category !== tx.receiverLabel && { category: category.trim() }),
+        ...(tx?.type === 'EXPENSE' && { category }),
         // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
         ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
         // Only a day that differs from the stored one — see changedTxDatePayload.
@@ -440,31 +433,16 @@ export function AdminEditTransactionDialog({
                   rewrites a value the operator has already typed. */}
               {tx?.type === 'EXPENSE' && (
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor="admin-edit-expense-category"
-                    className="text-xs text-muted-foreground"
-                  >
+                  <Label className="text-xs text-muted-foreground">
                     <Trans>Категорія</Trans>
                   </Label>
                   <Input
-                    id="admin-edit-expense-category"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     placeholder={t`Категорія витрати`}
                     className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
-                    aria-invalid={!!categoryCheck.error}
-                    aria-describedby="admin-edit-expense-category-error"
                     data-testid="admin-edit-expense-category-input"
                   />
-                  {categoryCheck.error && (
-                    <p
-                      id="admin-edit-expense-category-error"
-                      role="alert"
-                      className="text-[11px] text-destructive"
-                    >
-                      {categoryCheck.error}
-                    </p>
-                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {EXPENSE_CATEGORIES.map((c) => (
                       <button
@@ -596,9 +574,8 @@ export function AdminEditTransactionDialog({
             <Button
               size="sm"
               onClick={() => {
-                // Amount and category come before the link, as in the dialog; both show their error.
-                const amountError = amountCheck.check()
-                if (categoryCheck.check() || amountError) {
+                // A wrong amount comes first: its field is the first invalid one of the dialog.
+                if (amountCheck.check()) {
                   requestAnimationFrame(() =>
                     focusFirstInvalid(document.querySelector('[role="dialog"]')),
                   )

@@ -82,10 +82,6 @@ describe('ReceiptInput — explorerOnly rendering', () => {
     renderHarness(false)
     expect(screen.getByTestId('receipt-input-mode-file')).toHaveTextContent('Файл')
     expect(screen.getByTestId('receipt-input-mode-url')).toHaveTextContent('Посилання')
-    // 44 px under a finger.
-    // eslint-disable-next-line testing-library/no-node-access -- the tab bar has no role
-    const tabs = screen.getByTestId('receipt-input-mode-url').closest('[data-receipt-modes]')
-    expect(tabs).toHaveClass('pointer-coarse:h-11')
     expect(screen.queryByTestId('receipt-input-explorer-hint')).not.toBeInTheDocument()
     // task-i18n-stage3d-pr2 (mutation gate): the default `label` prop —
     // resolved via `label ?? t\`...\`` since a module-level default would
