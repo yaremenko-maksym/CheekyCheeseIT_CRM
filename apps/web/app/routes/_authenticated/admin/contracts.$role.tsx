@@ -550,7 +550,7 @@ function ContractEditorPage() {
 
           {/* PDF document preview (rendered server-side from the current editor markdown) */}
           <div
-            className="flex-1 overflow-hidden min-h-0 py-2"
+            className="flex-1 overflow-y-auto min-h-0 py-2"
             data-testid="preview-dialog-document"
           >
             <PdfPreview

@@ -381,9 +381,9 @@ test.describe('PDF preview: everything in the dialog can be reached', () => {
       // The wheel, not scrollIntoView: a script can also scroll what a person cannot.
       await body.hover({ position: { x: 5, y: 5 } })
       await expect(async () => {
-        await page.mouse.wheel(0, 40)
+        await page.mouse.wheel(0, 20)
         await expect(error).toBeInViewport({ ratio: 1, timeout: 200 })
-      }).toPass()
+      }).toPass({ intervals: [50] })
       await page.mouse.wheel(0, 2000)
       await expect
         .poll(async () => {
