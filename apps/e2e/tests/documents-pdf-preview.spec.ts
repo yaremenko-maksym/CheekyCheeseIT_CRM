@@ -359,7 +359,13 @@ test.describe('PDF preview: everything in the dialog can be reached', () => {
       await page.setViewportSize({ width, height })
       const url = 'http://s3-test.local:9000/crm-documents/resume-test.pdf?X-Amz-Signature=fake3'
       await setupDocumentsMocks(page, [makePdfDocument()], url)
-      await page.route(url, (route) => route.fulfill({ status: 500 }))
+      await page.route(url, (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/xml',
+          body: '<Error><Code>InternalError</Code></Error>',
+        }),
+      )
       await page.goto('/documents')
       await page.getByText('резюме-тест.pdf').first().click()
 

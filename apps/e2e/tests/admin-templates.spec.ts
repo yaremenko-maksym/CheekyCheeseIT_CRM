@@ -15,6 +15,8 @@
 
 import { test as base, expect, type Page, type Route } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
+import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -196,7 +198,12 @@ for (const { width, height, scrolls } of [
   }) => {
     await page.setViewportSize({ width, height })
     await page.route(`${API_GLOB}/contracts/templates/preview-pdf`, (r) =>
-      r.fulfill({ status: 500 }),
+      jsonValid(
+        r,
+        apiErrorEnvelopeSchema,
+        { statusCode: 500, code: 'GENERIC', message: 'Internal server error' },
+        500,
+      ),
     )
     await page.goto('/admin/contracts/senior')
     await page.getByTestId('preview-template-button').click()
