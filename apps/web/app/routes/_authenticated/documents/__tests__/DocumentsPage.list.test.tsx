@@ -27,18 +27,22 @@ vi.mock('@/components/invoices/invoice-detail-dialog', () => ({
     open: boolean
     transactionId?: string
     onOpenChange: (open: boolean) => void
-  }) =>
-    open ? (
-      <div data-testid="invoice-dialog">
-        {transactionId}
-        <button type="button" onClick={() => onOpenChange(true)}>
-          still open
-        </button>
-        <button type="button" onClick={() => onOpenChange(false)}>
-          close invoice
-        </button>
-      </div>
-    ) : null,
+  }) => (
+    <>
+      <i data-testid="invoice-drawn">{transactionId}</i>
+      {open ? (
+        <div data-testid="invoice-dialog">
+          {transactionId}
+          <button type="button" onClick={() => onOpenChange(true)}>
+            still open
+          </button>
+          <button type="button" onClick={() => onOpenChange(false)}>
+            close invoice
+          </button>
+        </div>
+      ) : null}
+    </>
+  ),
 }))
 
 import { DocumentsPage } from '../DocumentsPage'
@@ -372,6 +376,8 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     expect(seen.search.openTx).toBe('tx-1')
     fireEvent.click(screen.getByRole('button', { name: 'close invoice' }))
     expect(screen.queryByTestId('invoice-dialog')).toBeNull()
+    // It stays drawn while the dialog closes.
+    expect(screen.getByTestId('invoice-drawn')).toHaveTextContent('tx-1')
     expect(seen.search.openTx).toBeUndefined()
   })
 })

@@ -196,7 +196,20 @@ export function DocumentsPage({
   const [previewOpen, setPreviewOpen] = useState(false)
   // The last invoice stays drawn while its dialog closes.
   const [invoiceTx, setInvoiceTx] = useState(search.openTx)
-  if (search.openTx && search.openTx !== invoiceTx) setInvoiceTx(search.openTx)
+  // What the list knew about the invoice it opened. It holds for that one opening: a later link to
+  // the same invoice asks again.
+  const [archivedInvoice, setArchivedInvoice] = useState<string>()
+  // Set by a press in the list, taken when the address follows it.
+  const [fromArchive, setFromArchive] = useState<string>()
+  const [openTx, setOpenTx] = useState(search.openTx)
+  if (search.openTx !== openTx) {
+    setOpenTx(search.openTx)
+    if (search.openTx) {
+      setInvoiceTx(search.openTx)
+      setArchivedInvoice(fromArchive)
+      setFromArchive(undefined)
+    }
+  }
   // What is being added. The target is the one of the moment the file was picked: a filter changed
   // beside the open form must not change what the file is and whose. A new `session` per upload
   // gives the form empty fields.
@@ -217,6 +230,7 @@ export function DocumentsPage({
   const open = (doc: Document) => {
     // Only an invoice carries it.
     if (doc.invoiceTransactionId) {
+      setFromArchive(doc.deletedAt ? doc.id : undefined)
       openInvoice(doc.invoiceTransactionId)
       return
     }
@@ -589,6 +603,8 @@ export function DocumentsPage({
         }}
         transactionId={invoiceTx}
         viewer={viewer}
+        archivedDocumentId={archivedInvoice}
+        onRestored={() => setArchivedInvoice(undefined)}
       />
     </div>
   )

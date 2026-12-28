@@ -9,7 +9,7 @@ import { Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { notifications } from '../../database/schema'
+import { notifications, transactionAuditLog } from '../../database/schema'
 import { SalaryPaymentService } from '../salary-payment.service'
 
 export const dialect = new PgDialect()
@@ -61,6 +61,8 @@ export interface Harness {
   txFindFirst: ReturnType<typeof vi.fn>
   usersFindFirst: ReturnType<typeof vi.fn>
   transaction: ReturnType<typeof vi.fn>
+  /** The locks a pay by an ADMIN takes on the payer, and how many writes went before each. */
+  payerLocks: Array<{ strength: string; params: unknown[]; writesBefore: number }>
   freshSelectWheres: unknown[]
   selectArgs: unknown[]
   returningArgs: unknown[]
@@ -97,6 +99,8 @@ export function make(
     tx?: Record<string, unknown> | undefined | null
     payer?: Record<string, unknown> | undefined
     admin?: Record<string, unknown> | undefined
+    /** The payer as the transaction reads him under lock. Default: an active ADMIN. */
+    lockedPayer?: { role: string; archivedAt: Date | null }
     /** rows returned by the flip UPDATE ... RETURNING */
     flipRows?: Array<{ id: string }>
     /** status seen by the in-lock re-read (company path) */
@@ -127,6 +131,7 @@ export function make(
   const auditRows: Array<Record<string, unknown>> = []
   const inserts: Array<{ table: unknown; row: Record<string, unknown> }> = []
   const deletes: Array<{ table: unknown; where: unknown }> = []
+  const payerLocks: Harness['payerLocks'] = []
   const freshSelectWheres: unknown[] = []
   const sweepWheres: unknown[] = []
   const selectArgs: unknown[] = []
@@ -164,6 +169,19 @@ export function make(
   const automaticFindFirst = vi.fn(async (_arg?: unknown) => existingQueue.shift())
   const dbtx = {
     select: (arg: unknown) => {
+      // The payer's own row, locked before anything else of the pay.
+      if (typeof arg === 'object' && arg !== null && 'role' in arg) {
+        return {
+          from: () => ({
+            where: (w: unknown) => ({
+              for: async (strength: string) => {
+                payerLocks.push({ strength, params: paramsOf(w), writesBefore: setCalls.length })
+                return [opts.lockedPayer ?? { role: 'ADMIN', archivedAt: null }]
+              },
+            }),
+          }),
+        }
+      }
       selectArgs.push(arg)
       return {
         from: () => ({
@@ -184,6 +202,10 @@ export function make(
     update: updateChain,
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
+        if (table === transactionAuditLog) {
+          if (opts.auditError) throw opts.auditError
+          auditRows.push(row)
+        }
         inserts.push({ table, row })
         const isClaim = 'initializedBy' in row
         return {
@@ -210,7 +232,16 @@ export function make(
     }),
   }
 
-  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx))
+  // A failed transaction rolls its journal rows back.
+  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+    const before = auditRows.length
+    try {
+      return await cb(dbtx)
+    } catch (err) {
+      auditRows.length = before
+      throw err
+    }
+  })
   const txFindFirst = vi.fn(async (_arg?: unknown) =>
     opts.tx === null ? undefined : (opts.tx ?? pendingSalary()),
   )
@@ -294,6 +325,7 @@ export function make(
     txFindFirst,
     usersFindFirst,
     transaction,
+    payerLocks,
     freshSelectWheres,
     sweepWheres,
     selectArgs,

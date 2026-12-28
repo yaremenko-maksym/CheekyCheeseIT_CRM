@@ -22,7 +22,7 @@ export interface DocumentHandlers {
   isBusy: (doc: Document) => boolean
 }
 
-const ITEM = 'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base'
+const ITEM = 'min-h-9 px-3 max-lg:min-h-11 pointer-coarse:min-h-11 pointer-coarse:text-base'
 // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const DANGER_ITEM = cn(ITEM, 'text-destructive focus:text-destructive')
 

@@ -1285,7 +1285,7 @@ describe('archive', () => {
       await openArchive()
       await openRow('Скан.jpg')
       expect(screen.getByTestId('document-detail-preview')).toHaveTextContent(
-        /^Файл в архіві. Відновіть документ, щоб переглянути його.$/,
+        /^Документ в архіві. Файл можна переглянути після відновлення$/,
       )
       expect(screen.queryByRole('button', { name: 'Відкрити' })).toBeNull()
       expect(screen.queryByText(/^Видалити не можна/)).toBeNull()

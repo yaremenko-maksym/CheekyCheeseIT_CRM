@@ -547,16 +547,20 @@ export function buildPdfSharedContentStream(pages: number, operatorsPerStream: n
 export function repeatedBuffer(pattern: string, totalBytes: number): Buffer {
   return Buffer.alloc(totalBytes).fill(pattern)
 }
-export function buildPdfWithRawContentStream(body: string | Buffer): Buffer {
+/** `pages` pages read the same stream. */
+export function buildPdfWithRawContentStream(body: string | Buffer, pages = 1): Buffer {
   const compressed = deflateSync(typeof body === 'string' ? Buffer.from(body, 'latin1') : body)
+  const page = Buffer.from(
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R >>',
+    'latin1',
+  )
+  const numbers = Array.from({ length: pages }, (_, i) => 4 + i)
+  const kids = numbers.map((n) => `${n} 0 R`).join(' ')
   return assemblePdf({
+    ...Object.fromEntries(numbers.map((n) => [n, page])),
     1: Buffer.from('<< /Type /Catalog /Pages 2 0 R >>', 'latin1'),
-    2: Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>', 'latin1'),
-    3: Buffer.from(
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>',
-      'latin1',
-    ),
-    4: Buffer.concat([
+    2: Buffer.from(`<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`, 'latin1'),
+    3: Buffer.concat([
       Buffer.from(`<< /Length ${compressed.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
       compressed,
       Buffer.from('\nendstream', 'latin1'),

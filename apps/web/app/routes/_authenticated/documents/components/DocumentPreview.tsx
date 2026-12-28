@@ -16,6 +16,7 @@ import { formatDate, type Document, type ProjectDetailDto, type SessionUser } fr
 import { useContractBlob } from '@/components/documents/document-detail-dialog'
 import { getDocumentDisplayName } from '@/components/documents/document-display-name'
 import {
+  ARCHIVED_FILE_MESSAGE,
   CATEGORY_LABEL_MESSAGES,
   DELETE_UNAVAILABLE_MESSAGES,
 } from '@/components/documents/document-labels'
@@ -291,7 +292,7 @@ export function DocumentPreview({
           {archived ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-balance text-muted-foreground">
               <Archive aria-hidden className="h-8 w-8" />
-              <Trans>Файл в архіві. Відновіть документ, щоб переглянути його.</Trans>
+              {i18n._(ARCHIVED_FILE_MESSAGE)}
             </div>
           ) : file.failed || retrying ? (
             <div

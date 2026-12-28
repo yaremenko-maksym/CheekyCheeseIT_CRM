@@ -86,11 +86,17 @@ export function renderPage(
   search: DocumentsSearch = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const seen: { search: DocumentsSearch; changes: number } = { search, changes: 0 }
+  const seen = {
+    search,
+    changes: 0,
+    /** A link that somebody follows while the page is open. */
+    go: (_patch: Partial<DocumentsSearch>) => {},
+  }
   // The search params of the route, held here the way the router holds them.
   function Host() {
     const [current, setCurrent] = useState(search)
     seen.search = current
+    seen.go = (patch) => setCurrent((prev) => ({ ...prev, ...patch }))
     return (
       <Page
         viewer={viewer(role)}

@@ -85,6 +85,9 @@ export const DOCUMENT_STATUS_MESSAGES = {
   ARCHIVED: msg`В архіві`,
 } satisfies Record<DocumentStatusMessageKey, MessageDescriptor>
 
+/** In place of a preview: the API does not hand out the file of an archived document. */
+export const ARCHIVED_FILE_MESSAGE = msg`Документ в архіві. Файл можна переглянути після відновлення`
+
 // ---------------------------------------------------------------------------
 // Delete-confirmation canon (COPY-H-docs-1, COPY-M-docs-9)
 // ---------------------------------------------------------------------------

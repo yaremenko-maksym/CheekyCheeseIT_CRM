@@ -120,22 +120,23 @@ export class TransactionManagerAttributionService {
         managerSharePercent: row.managerSharePercent,
         managerSharePercentSource: source.success ? source.data : null,
       }
-      const unchanged =
+      // The same manager and percent is no choice of the ADMIN: the row keeps where its percent came from.
+      if (
         before.managerId === after.managerId &&
-        before.managerSharePercent === after.managerSharePercent &&
-        before.managerSharePercentSource === after.managerSharePercentSource
-      if (!unchanged) {
-        await tx
-          .update(transactions)
-          .set({ ...after, updatedAt: new Date() })
-          .where(eq(transactions.id, id))
-        await tx.insert(transactionAuditLog).values({
-          actorId,
-          targetId: id,
-          action: 'MANAGER_ATTRIBUTION_CHANGE',
-          metadata: { managerShare: { before, after } },
-        })
+        before.managerSharePercent === after.managerSharePercent
+      ) {
+        return { id, ...before }
       }
+      await tx
+        .update(transactions)
+        .set({ ...after, updatedAt: new Date() })
+        .where(eq(transactions.id, id))
+      await tx.insert(transactionAuditLog).values({
+        actorId,
+        targetId: id,
+        action: 'MANAGER_ATTRIBUTION_CHANGE',
+        metadata: { managerShare: { before, after } },
+      })
       return { id, ...after }
     })
   }

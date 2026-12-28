@@ -278,6 +278,9 @@ export const transactionSchema = z.object({
    * differing salary overrides, so the amount fell back to the monthly salary. ADMIN only.
    */
   salaryOverrideConflict: z.boolean().nullable().optional(),
+  /** The manager this row counts for and the percent, as stored now (backlog 587). ADMIN only. */
+  managerId: z.string().uuid().nullable().optional(),
+  managerSharePercent: z.number().int().nullable().optional(),
   // MANAGER only (fix round 6, SO-2): the server's per-row answer to "may this viewer attach a
   // receipt here"; absent for every other role, whose web gate stays the author rule.
   canAttachReceipt: z.boolean().nullable().optional(),

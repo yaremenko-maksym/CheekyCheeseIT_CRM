@@ -41,6 +41,14 @@ describe('CrmDialogContent — Close button aria-label (CR-M-4)', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 
+  it('a press leaves the focus in the field, so an error line that moves it cannot lose the click', async () => {
+    await loadCatalog('uk')
+    renderDialog()
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    screen.getByTestId('dialog-close').dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+  })
+
   it('never falls back to the pre-migration Russian literal', async () => {
     await loadCatalog('uk')
     renderDialog()
