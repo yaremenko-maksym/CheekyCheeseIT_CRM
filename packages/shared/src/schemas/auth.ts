@@ -193,8 +193,8 @@ export const jwtPayloadSchema = z.object({
    * 200 (revocation had no effect) with one.
    *
    * `JwtAuthGuard` re-checks this row too while the impersonation is active, together with the role
-   * and archive state of `impersonatorId`: the impersonated session ends when the ADMIN behind it
-   * could no longer sign in.
+   * and archive state of `impersonatorId`. A token without this field gets only the `impersonatorId`
+   * check.
    */
   impersonatorUserEmailId: z.string().uuid().optional(),
 })

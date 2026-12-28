@@ -411,7 +411,7 @@ describe('JwtAuthGuard — SR-H-6: per-row session revocation via userEmailId', 
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException)
   })
 
-  it('skips the check entirely when userEmailId is absent (impersonate / stop-impersonating — no user_emails lookup at all)', async () => {
+  it('skips the check entirely when the token names no address (no user_emails lookup at all)', async () => {
     const payload = {
       id: '00000000-0000-0000-0000-00000000000a',
       email: 'a@b.com',
@@ -679,10 +679,27 @@ describe('JwtAuthGuard: an impersonated session depends on the ADMIN behind it',
     ['archived', { ...ADMIN, archivedAt: new Date('2026-12-01T00:00:00Z') }],
     ['demoted', { ...ADMIN, role: 'SENIOR' }],
     ['deleted', undefined],
-  ])('is refused, from the cache too, once the ADMIN is %s', async (_case, admin) => {
+  ])('is refused on every request once the ADMIN is %s', async (_case, admin) => {
     const { activate } = setup(admin)
     await expect(activate()).rejects.toThrow(UnauthorizedException)
     await expect(activate()).rejects.toThrow(UnauthorizedException)
+  })
+
+  it('is refused once a demotion of the ADMIN is a full cache time old', async () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T00:00:00Z') })
+    try {
+      const { activate, findById } = setup(ADMIN)
+      await expect(activate()).resolves.toBe(true)
+      findById.mockImplementation((id) =>
+        Promise.resolve(id === TARGET.id ? TARGET : { ...ADMIN, role: 'SENIOR' }),
+      )
+      vi.advanceTimersByTime(59_999)
+      await expect(activate()).resolves.toBe(true)
+      vi.advanceTimersByTime(1)
+      await expect(activate()).rejects.toThrow(UnauthorizedException)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('looks up no address when the token names none', async () => {
