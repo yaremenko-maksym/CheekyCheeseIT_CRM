@@ -17,6 +17,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { outcomeOf, waitUntilBlockedBy } from '../finance/__test-helpers__/real-locks'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   applyDeployDdlFile,
@@ -188,6 +189,37 @@ describe.skipIf(!hasDatabaseUrl())(DROP_FILE, () => {
     }
   })
 
+  it('a reader of the view that arrives while the file waits for a lock does not deadlock', async () => {
+    const holder = await pool.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query('SELECT count(*) FROM transactions')
+      const drop = outcomeOf(pool.query(DROP_SQL))
+      await waitUntilBlockedBy(pool, holder)
+      const read = outcomeOf(pool.query('SELECT count(*) FROM non_deleted_transactions'))
+      await waitUntilBlockedBy(pool, holder, 2)
+      await holder.query('COMMIT')
+
+      expect(await Promise.all([drop, read])).toEqual([null, null])
+      expect(await overrideColumns()).toEqual([])
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined)
+      holder.release()
+    }
+  })
+
+  it('stops and changes nothing when the view is missing', async () => {
+    await pool.query('DROP VIEW non_deleted_transactions')
+    try {
+      await expect(pool.query(DROP_SQL)).rejects.toThrow(
+        'relation "non_deleted_transactions" does not exist',
+      )
+      expect(await overrideColumns()).toEqual(BOTH_COLUMNS.slice(1))
+    } finally {
+      await pool.query(`CREATE VIEW non_deleted_transactions AS ${VIEW_SQL}`)
+    }
+  })
+
   it.each([
     ['project_finance_settings', 'junior_salary_override', '700'],
     ['transactions', 'salary_override_conflict', 'true'],
@@ -207,7 +239,9 @@ describe.skipIf(!hasDatabaseUrl())(DROP_FILE, () => {
   })
 
   it('gives the view back its own options and grants, not the default ones', async () => {
+    // LOCK TABLE on a view needs the right to lock its table from the owner of the view.
     await pool.query(`
+      GRANT UPDATE ON transactions TO crm_retention_owner;
       ALTER VIEW non_deleted_transactions SET (security_barrier = true);
       REVOKE ALL ON non_deleted_transactions FROM crm_app;
       GRANT SELECT ON non_deleted_transactions TO crm_app WITH GRANT OPTION;
@@ -221,7 +255,9 @@ describe.skipIf(!hasDatabaseUrl())(DROP_FILE, () => {
       expect((await viewState()).access).toEqual(before.access)
       expect(await overrideColumns()).toEqual([])
     } finally {
-      await pool.query(`ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM crm_collector`)
+      await pool.query(`
+        ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM crm_collector;
+        REVOKE UPDATE ON transactions FROM crm_retention_owner`)
     }
   })
 

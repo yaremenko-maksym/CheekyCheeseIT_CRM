@@ -22,18 +22,27 @@
 --   A refusal rolls everything back.
 --
 -- LOCKS
---   ACCESS EXCLUSIVE on a table, only while its column exists: the first apply, and one after an
---   older copy of 2026-12-06_expense_attribution.sql added the flag again. DROP COLUMN does not
---   rewrite the table. A replay takes no such lock. `lock_timeout` (10s, transaction-local) bounds
---   the wait; on a timeout the deploy stops before the container swap. Retry the deploy.
+--   ACCESS EXCLUSIVE, each only while its column exists: project_finance_settings, then the view
+--   non_deleted_transactions, then transactions. A reader of the view locks the view before the
+--   table too, so it waits instead of deadlocking. Locking through the view needs an owner of the
+--   view who may lock the table; both belong to the deploy role, else the file stops. The columns exist on the first apply, and on one
+--   after an older copy of 2026-12-06_expense_attribution.sql added the flag again. DROP COLUMN does
+--   not rewrite the table. A replay takes no such lock. `lock_timeout` (10s, transaction-local)
+--   bounds each wait; on a timeout the deploy stops before the container swap. Retry the deploy.
 --
 -- ROLLBACK
---   Nothing to restore: the file runs only when both columns are empty. To run an older image, add
+--   Nothing to restore: the file runs only when both columns are empty.
+--   No image from before this file can be reached with the `image_tag` input of deploy.yml: its
+--   preflight wants every listed DDL file in the target commit. Use the "Emergency SSH path" of
+--   docs/runbooks/deployment.md, which applies no DDL. The image of `refactor(finance): stop
+--   declaring the two dead salary override columns` runs without the columns. For an older one add
 --   them back first:
 --     ALTER TABLE project_finance_settings ADD COLUMN junior_salary_override numeric(10, 2);
 --     ALTER TABLE transactions ADD COLUMN salary_override_conflict boolean;
 --     CREATE OR REPLACE VIEW non_deleted_transactions AS
 --       SELECT * FROM transactions WHERE deleted_at IS NULL;
+--   Then run no deploy (a merge to main and the Sunday rebuild are deploys too) before this file is
+--   reverted in main: it drops the columns again before the swap, while the older image is live.
 -- =============================================================================
 
 SET LOCAL lock_timeout = '10s';
@@ -73,7 +82,8 @@ BEGIN
     RETURN;
   END IF;
 
-  LOCK TABLE transactions IN ACCESS EXCLUSIVE MODE;
+  -- Locks the view, then its table: the order of every reader. The other order can deadlock with one.
+  LOCK TABLE non_deleted_transactions IN ACCESS EXCLUSIVE MODE;
   IF EXISTS (SELECT 1 FROM transactions WHERE salary_override_conflict IS NOT NULL) THEN
     RAISE EXCEPTION 'transactions.salary_override_conflict still holds values, nothing dropped';
   END IF;
