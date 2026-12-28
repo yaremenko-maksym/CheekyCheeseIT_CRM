@@ -269,6 +269,15 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.queryByText('Скасувати')).not.toBeInTheDocument()
     // The submit button (guarded by `!state.isPaid`) must be gone entirely.
     expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-dev-simulate')).not.toBeInTheDocument()
+  })
+
+  it('the copy button puts the wallet address on the clipboard', () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-copy-address'))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(PAYOUT.contractAddress)
+    writeText.mockRestore()
   })
 })
 

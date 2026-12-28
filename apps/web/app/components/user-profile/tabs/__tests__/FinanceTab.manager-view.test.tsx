@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -144,6 +144,19 @@ describe('FinanceTab — a failed list is not an empty list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     await waitFor(() => expect(rowProps).toHaveBeenCalled())
     expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
+  })
+
+  it('without a connection there is no answer yet, so no row is drawn', async () => {
+    serve(Promise.resolve({ data: [TX] }))
+    onlineManager.setOnline(false)
+    try {
+      renderTab()
+      expect(await screen.findByRole('searchbox')).toBeInTheDocument()
+      expect(getMock).not.toHaveBeenCalled()
+      expect(rowProps).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('keeps the loaded rows and reads the total again when the re-read of the list fails', async () => {

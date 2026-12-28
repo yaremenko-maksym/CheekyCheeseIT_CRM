@@ -226,7 +226,15 @@ describe('the hash of the payment', () => {
     type(field, '   ')
     fireEvent.blur(field)
     expectNoFieldError(field)
-    expect(screen.getByTestId('payout-detail-submit')).toBeDisabled()
+    const button = screen.getByTestId('payout-detail-submit')
+    expect(button).toBeDisabled()
+    expect(button).toHaveClass('opacity-50', 'cursor-not-allowed', 'min-h-11')
+
+    type(field, HASH)
+    expect(button).toBeEnabled()
+    expect(button).toHaveClass('min-h-11', 'lg:min-h-9')
+    expect(button).not.toHaveClass('opacity-50')
+    expect(button).not.toHaveClass('cursor-not-allowed')
   })
 
   it('a valid hash is sent, trimmed', async () => {
@@ -611,6 +619,11 @@ describe('a refusal belongs to its own payout', () => {
     const { onClose } = renderDialog()
     type(await hashField(), HASH)
     submit()
+    // Until then the payment cannot be sent a second time.
+    await waitFor(() => {
+      expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
+    })
+    expect(onClose).not.toHaveBeenCalled()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), { timeout: 4000 })
   })
 })
