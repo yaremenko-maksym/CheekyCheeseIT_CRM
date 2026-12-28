@@ -587,7 +587,7 @@ export function SettleSeniorPayoutDialog({
               // `selected <= max(kyivToday(), sourceDate)`, and matches what
               // the payout / pay-salary / confirm dialogs already do.
               maxDate={maxSettleDate}
-              className="min-h-[44px] sm:min-h-0"
+              className="max-lg:min-h-11"
               data-testid="settle-senior-txdate"
             />
             {isDropPayout && rateDateNote && (
@@ -621,7 +621,7 @@ export function SettleSeniorPayoutDialog({
                 label={t`Сума розрахунку`}
                 disableAmount
                 errorTestId="settle-senior-amount-error"
-                inputClassName="min-h-[44px] sm:min-h-0"
+                inputClassName="max-lg:min-h-11"
               />
             </div>
           )}
@@ -657,7 +657,7 @@ export function SettleSeniorPayoutDialog({
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="settle-senior-cancel">
             <Trans>Скасувати</Trans>
           </Button>

@@ -381,7 +381,7 @@ export function PaySalaryDialog({
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               maxDate={sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : todayKey}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
-              className="w-full h-9 text-sm max-sm:min-h-11"
+              className="w-full h-9 text-sm max-lg:min-h-11"
               data-testid="pay-salary-txdate"
             />
             {!tooEarly && earliestDayHint}
@@ -448,7 +448,7 @@ export function PaySalaryDialog({
               label={t`Сума виплати`}
               error={amountError ?? undefined}
               errorTestId="pay-salary-amount-error"
-              inputClassName="min-h-[44px] sm:min-h-0"
+              inputClassName="max-lg:min-h-11"
             />
           </div>
 
@@ -556,7 +556,7 @@ export function PaySalaryDialog({
         {/* Beside the button it blocks, not in the scrolling body. */}
         {tooEarly && <div className="shrink-0 px-6 pt-3">{earliestDayHint}</div>}
 
-        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>

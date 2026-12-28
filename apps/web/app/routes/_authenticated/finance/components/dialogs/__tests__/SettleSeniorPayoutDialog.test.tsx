@@ -582,15 +582,12 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
   // AC2 (recalculation happens): picking another currency for a UAH
   // obligation converts the shown figure, proving the field recomputes with
   // the currency context instead of a frozen value.
-  it('the date, the amount and its currency are 44 px high on a phone', async () => {
+  it('the date, the amount and its currency are 44 px high below 1024 px', async () => {
     renderDialog(DROP_TX)
     const amount = within(await screen.findByTestId('settle-senior-amount-field'))
-    expect(amount.getByTestId('amount-currency-amount-input')).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
-    )
-    expect(amount.getByRole('combobox')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
-    expect(screen.getByTestId('settle-senior-txdate')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(amount.getByTestId('amount-currency-amount-input')).toHaveClass('max-lg:min-h-11')
+    expect(amount.getByRole('combobox')).toHaveClass('max-lg:min-h-11')
+    expect(screen.getByTestId('settle-senior-txdate')).toHaveClass('max-lg:min-h-11')
   })
 
   it('AC2: switching currency recalculates the shown amount', async () => {

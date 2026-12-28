@@ -17,7 +17,7 @@
  *   - `receiptStateFromExternalUrl(url)` — for edit dialogs with an
  *     external-URL receipt.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
@@ -191,7 +191,7 @@ export function ReceiptInput({
   const [preparing, setPreparing] = useState(false)
   const pickRef = useRef(0)
   // The receipt this component expects from the parent, during a pick and after
-  // it settles: the state at the pick, each state it emitted, the state it settled
+  // it settles: each state it emitted, from the pick on, and the state it settled
   // on (the shown upload status belongs to it), then any later emit. A parent that
   // replaces it cancels. `null` = nothing owned since mount or the last cancel.
   const ownStateRef = useRef<ReceiptState | null>(null)
@@ -213,7 +213,9 @@ export function ReceiptInput({
   // close, while the content still animates out) cancels the pick: its late
   // preview or upload must not write into the next session of the dialog.
   // Replacing a settled receipt cancels too: the picker drops its status (#1391).
-  useEffect(() => {
+  // A layout effect: a passive one can run after the next pick took ownership and
+  // would cancel that pick because of the state from before it.
+  useLayoutEffect(() => {
     if (ownStateRef.current && state !== ownStateRef.current) cancelPick()
   }, [state])
 
@@ -293,9 +295,20 @@ export function ReceiptInput({
 
     progress.prepare()
     const pick = ++pickRef.current
-    ownStateRef.current = state
     setPreparing(true)
-    // Local objectURL for the preview while the upload is in flight. Images go
+    // The form learns of the pick at once: a save during the decode would send
+    // the receipt from before it.
+    const prior = state
+    const picked: ReceiptState = {
+      mode: 'file',
+      documentId: null,
+      externalUrl: '',
+      fileName: file.name,
+      previewUrl: null,
+      mimeType: file.type,
+    }
+    emit(picked)
+    // Local preview while the upload is in flight; a PDF has none. Images go
     // through a bounded-size copy: a full-resolution phone photo in the DOM
     // froze iPhone Safari (task-ios-file-input-freeze). An empty type (iOS
     // Files / iCloud) is a candidate image too: the worker fails fast on a
@@ -306,20 +319,13 @@ export function ReceiptInput({
       file.type === '' || file.type.startsWith('image/')
         ? // Stryker disable next-line ObjectLiteral,StringLiteral: equivalent — any fallback other than 'original' already resolves null
           await createImagePreviewUrl(file, RECEIPT_PREVIEW_MAX_EDGE, { fallback: 'none' })
-        : URL.createObjectURL(file)
+        : null
     if (pick !== pickRef.current) {
       revokeBlobUrl(localPreview)
       return
     }
     setPreparing(false)
-    emit({
-      mode: 'file',
-      documentId: null,
-      externalUrl: '',
-      fileName: file.name,
-      previewUrl: localPreview,
-      mimeType: file.type,
-    })
+    emit({ ...picked, previewUrl: localPreview })
 
     try {
       const doc = await uploadMutation.mutateAsync({
@@ -353,12 +359,12 @@ export function ReceiptInput({
       ownStateRef.current = uploaded
       onChange(uploaded)
     } catch (err) {
-      // useUploadDocument shows a toast; revert to empty so the user can
-      // retry (there's no file left to retry IN PLACE — the picker resets —
-      // so no `onRetry` is wired into the progress display; the 'error'
-      // phase itself stays visible in the (now-empty) picker button below
-      // until the user picks a new file, which calls `progress.prepare()`
-      // and clears it — matching AC3 without a dangling retry action).
+      // useUploadDocument shows a toast; the form gets back what it held before
+      // the pick, so a failed file does not block the save. There is no file left
+      // to retry IN PLACE, so no `onRetry` is wired into the progress display;
+      // the 'error' phase stays visible (in the empty picker, or under the file
+      // that is back) until the user picks a new file, which calls
+      // `progress.prepare()` and clears it.
       // COPY-H-fin-3: never the raw `.message` of an unknown error — the
       // same status-based resolver the rest of finance uses.
       if (pick !== pickRef.current) {
@@ -367,10 +373,8 @@ export function ReceiptInput({
       }
       progress.error(getApiErrorMessage(err, t`Не вдалося завантажити чек`))
       revokeBlobUrl(localPreview)
-      const empty = emptyReceiptState()
       // Settled, still owned: the error stays until the parent replaces this state.
-      ownStateRef.current = empty
-      onChange(empty)
+      emit({ ...prior })
     }
   }
 
@@ -405,7 +409,7 @@ export function ReceiptInput({
           whole toggle disappears and only the url-input below renders. */}
       {!urlOnly && (
         <div
-          className="relative flex rounded-md border border-border bg-muted/20 text-xs sm:h-8 p-0.5 overflow-hidden"
+          className="relative flex rounded-md border border-border bg-muted/20 text-xs lg:h-8 p-0.5 overflow-hidden"
           data-testid="receipt-input-modes"
         >
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
@@ -427,7 +431,7 @@ export function ReceiptInput({
               disabled={uploading}
               data-testid={`receipt-input-mode-${mode}`}
               className={cn(
-                'relative flex-1 flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 z-10 transition-colors duration-150',
+                'relative flex-1 flex max-lg:min-h-11 items-center justify-center gap-1.5 z-10 transition-colors duration-150',
                 state.mode === mode
                   ? 'text-primary font-medium'
                   : 'text-muted-foreground hover:text-foreground',
@@ -503,11 +507,11 @@ export function ReceiptInput({
                 </div>
               )}
               {!uploading && (
-                <>
+                <div className="max-lg:flex max-lg:justify-end max-lg:gap-2 max-lg:p-1.5">
                   <button
                     type="button"
                     onClick={clearFile}
-                    className="absolute top-1.5 right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                    className="max-lg:flex max-lg:size-11 max-lg:items-center max-lg:justify-center lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
                     aria-label={t`Видалити файл`}
                   >
                     <X className="h-3 w-3" />
@@ -515,11 +519,11 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="absolute bottom-1.5 right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="max-lg:min-h-11 max-lg:min-w-11 lg:absolute lg:bottom-1.5 lg:right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
                   >
                     {t`Замінити`}
                   </button>
-                </>
+                </div>
               )}
             </div>
           ) : (
@@ -558,6 +562,14 @@ export function ReceiptInput({
               )}
             </button>
           )}
+          {hasFile && progress.state.phase === 'error' && (
+            <UploadProgress
+              state={progress.state}
+              size="sm"
+              testId="receipt-input-progress"
+              className="mt-1.5 text-xs text-destructive"
+            />
+          )}
         </div>
       )}
 
@@ -586,7 +598,7 @@ export function ReceiptInput({
             aria-describedby={shownError ? errorId : undefined}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
             className={cn(
-              'min-h-[44px] sm:min-h-0 text-sm',
+              'max-lg:min-h-11 text-sm',
               shownError && 'border-destructive ring-1 ring-destructive/40',
             )}
             data-testid="receipt-input-url-field"

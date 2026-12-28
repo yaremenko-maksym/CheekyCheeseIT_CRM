@@ -452,10 +452,10 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
-  it('the amount is 44 px high on a phone', async () => {
+  it('the amount is 44 px high below 1024 px', async () => {
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
-    expect(amountInput()).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(amountInput()).toHaveClass('max-lg:min-h-11')
   })
 
   it('blocks an empty amount', async () => {

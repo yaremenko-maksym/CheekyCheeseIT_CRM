@@ -276,8 +276,9 @@ describe('ReceiptInput — file-selected preview branches (mutation-gate coverag
       previewUrl: null,
       mimeType: 'application/pdf',
     })
-    expect(screen.getByLabelText('Видалити файл')).toBeInTheDocument()
-    expect(screen.getByText('Замінити')).toBeInTheDocument()
+    // Both are 44 px high and wide for a finger below 1024 px.
+    expect(screen.getByLabelText('Видалити файл')).toHaveClass('max-lg:size-11')
+    expect(screen.getByText('Замінити')).toHaveClass('max-lg:min-h-11', 'max-lg:min-w-11')
   })
 })
 
@@ -587,16 +588,12 @@ describe('ReceiptInput — what an edit dialog needs from it', () => {
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY, clearedDocumentId: 'doc-1' })
   })
 
-  it('the File / Link buttons and the link field are 44 px high on a phone', () => {
+  it('the File / Link buttons and the link field are 44 px high below 1024 px', () => {
     renderHarness()
-    expect(screen.getByTestId('receipt-input-modes')).toHaveClass('flex', 'sm:h-8')
-    expect(screen.getByTestId('receipt-input-mode-file')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
-    expect(screen.getByTestId('receipt-input-mode-url')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(screen.getByTestId('receipt-input-modes')).toHaveClass('flex', 'lg:h-8')
+    expect(screen.getByTestId('receipt-input-mode-file')).toHaveClass('max-lg:min-h-11')
+    expect(screen.getByTestId('receipt-input-mode-url')).toHaveClass('max-lg:min-h-11')
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
-    expect(screen.getByTestId('receipt-input-url-field')).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
-      'text-sm',
-    )
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('max-lg:min-h-11', 'text-sm')
   })
 })

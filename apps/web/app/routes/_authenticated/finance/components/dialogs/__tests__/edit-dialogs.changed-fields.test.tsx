@@ -211,6 +211,43 @@ describe('admin edit: fields only this dialog has', () => {
     expect(await adminSaved()).toStrictEqual({ category: 'Taxes' })
   })
 
+  it.each([
+    {
+      name: 'sends a new name without them',
+      stored: 'Hosting',
+      typed: ' Ads ',
+      sent: { category: 'Ads' },
+    },
+    {
+      name: 'typed around the stored name are no change',
+      stored: 'Hosting',
+      typed: ' Hosting ',
+      sent: {},
+    },
+    {
+      name: 'alone on an expense that has no category are no change',
+      stored: null,
+      typed: '   ',
+      sent: {},
+    },
+    {
+      name: 'removed from a stored name are a change',
+      stored: 'Ads ',
+      typed: 'Ads',
+      sent: { category: 'Ads' },
+    },
+  ])('outer spaces of the category: $name', async ({ stored, typed, sent }) => {
+    open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel: stored })
+    type(category(), typed)
+    expect(await adminSaved()).toStrictEqual(sent)
+  })
+
+  it('does not send a stored category that has outer spaces when nobody touched it', async () => {
+    open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel: ' Ads ' })
+    type(notesField(), 'mine')
+    expect(await adminSaved()).toStrictEqual({ notes: 'mine' })
+  })
+
   it('leaves out a category changed and changed back', async () => {
     open(AdminEditTransactionDialog, EXPENSE)
     type(category(), 'Taxes')
@@ -232,11 +269,10 @@ describe('admin edit: fields only this dialog has', () => {
   })
 
   it.each([
-    { name: 'cleared', receiverLabel: 'Hosting', typed: '' },
-    { name: 'replaced with spaces', receiverLabel: 'Hosting', typed: '   ' },
-    { name: 'spaces on an expense that has none', receiverLabel: null, typed: '   ' },
-  ])('refuses an empty category at its field: $name', async ({ receiverLabel, typed }) => {
-    open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel })
+    { name: 'cleared', typed: '' },
+    { name: 'replaced with spaces', typed: '   ' },
+  ])('refuses an empty category at its field: $name', async ({ typed }) => {
+    open(AdminEditTransactionDialog, EXPENSE)
     type(category(), typed)
     expect(category()).not.toHaveAttribute('aria-invalid')
     expect(category()).not.toHaveAttribute('aria-describedby')
@@ -245,13 +281,7 @@ describe('admin edit: fields only this dialog has', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/^Вкажіть категорію витрати$/)
     expect(category()).toHaveAttribute('aria-invalid', 'true')
     expect(category()).toHaveAccessibleDescription('Вкажіть категорію витрати')
-    expect(category()).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
-      'sm:h-9',
-      'text-sm',
-      'border-destructive',
-    )
+    expect(category()).toHaveClass('max-lg:min-h-11', 'text-sm', 'border-destructive')
     await waitFor(() => expect(category()).toHaveFocus())
     expect(adminUpdateTransaction).not.toHaveBeenCalled()
 
@@ -374,10 +404,10 @@ describe.each([
     expect(send).not.toHaveBeenCalled()
   }
 
-  it('the amount and its currency are 44 px high on a phone', () => {
+  it('the amount and its currency are 44 px high below 1024 px', () => {
     open(Dialog, ROW)
-    expect(amountField()).toHaveClass('min-h-[44px]', 'sm:min-h-0')
-    expect(screen.getAllByRole('combobox')[0]).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(amountField()).toHaveClass('max-lg:min-h-11')
+    expect(screen.getAllByRole('combobox')[0]).toHaveClass('max-lg:min-h-11')
   })
 
   it('File without a file', async () => {

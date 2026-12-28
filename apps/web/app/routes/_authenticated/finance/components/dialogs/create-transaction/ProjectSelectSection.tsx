@@ -72,7 +72,7 @@ export function ProjectSelectSection({
             <SelectTrigger
               className={cn(
                 // The mark never touches the chevron, and a long name never squeezes it.
-                'min-h-[44px] sm:min-h-0 gap-2 [&>svg]:shrink-0',
+                'max-lg:min-h-11 gap-2 [&>svg]:shrink-0',
                 fieldErrors.project && 'border-destructive',
               )}
               aria-label={t`Проєкт`}

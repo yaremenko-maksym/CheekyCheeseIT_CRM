@@ -79,7 +79,9 @@ export function AdminEditTransactionDialog({
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
   // Only a change is checked: an expense stored without a category stays editable.
-  const categoryChanged = tx?.type === 'EXPENSE' && category !== (tx.receiverLabel ?? '')
+  // Outer spaces are no change, and a stored name that has them is left alone until edited.
+  const storedCategory = tx?.receiverLabel ?? ''
+  const categoryChanged = category !== storedCategory && category.trim() !== storedCategory
   const categoryCheck = useCheckedError(category, (value) =>
     categoryChanged ? expenseCategoryError(value) : null,
   )
@@ -167,7 +169,7 @@ export function AdminEditTransactionDialog({
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        ...(categoryChanged && { category }),
+        ...(categoryChanged && { category: category.trim() }),
         // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
         ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
         // Only a day that differs from the stored one — see changedTxDatePayload.
@@ -294,7 +296,7 @@ export function AdminEditTransactionDialog({
                 disableCurrency={isPaidRow}
                 disableAmount={amountLockReason !== null}
                 error={amountCheck.error ?? undefined}
-                inputClassName="min-h-[44px] sm:min-h-0"
+                inputClassName="max-lg:min-h-11"
               />
               {amountLockReason !== null && (
                 <p
@@ -450,7 +452,7 @@ export function AdminEditTransactionDialog({
                     onChange={(e) => setCategory(e.target.value)}
                     placeholder={t`Категорія витрати`}
                     className={cn(
-                      'min-h-[44px] sm:min-h-0 sm:h-9 text-sm',
+                      'max-lg:min-h-11 text-sm',
                       categoryCheck.error && 'border-destructive',
                     )}
                     aria-invalid={!!categoryCheck.error || undefined}
@@ -475,7 +477,7 @@ export function AdminEditTransactionDialog({
                         type="button"
                         onClick={() => setCategory(i18n._(EXPENSE_CATEGORY_MESSAGES[c]!))}
                         className={cn(
-                          'rounded-full border px-3 py-1 text-xs font-medium transition-all min-h-[44px] sm:min-h-0 flex items-center',
+                          'rounded-full border px-3 py-1 text-xs font-medium transition-all max-lg:min-h-11 flex items-center',
                           category === i18n._(EXPENSE_CATEGORY_MESSAGES[c]!)
                             ? 'border-primary bg-primary/10 text-primary'
                             : 'border-border text-muted-foreground hover:border-border/80 hover:bg-muted/50',
@@ -499,7 +501,7 @@ export function AdminEditTransactionDialog({
                     value={salaryMonth}
                     onChange={(e) => setSalaryMonth(e.target.value)}
                     placeholder="2025-03"
-                    className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+                    className="max-lg:min-h-11 text-sm"
                     disabled={isPaidRow}
                   />
                   {/* Its own note, under its own field: two locked controls with
@@ -591,7 +593,7 @@ export function AdminEditTransactionDialog({
           </p>
         )}
 
-        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" size="sm" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>

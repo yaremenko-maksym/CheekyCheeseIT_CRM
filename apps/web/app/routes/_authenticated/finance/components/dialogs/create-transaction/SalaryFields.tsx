@@ -57,10 +57,7 @@ export function SalaryFields({
             }}
           >
             <SelectTrigger
-              className={cn(
-                'min-h-[44px] sm:min-h-0',
-                fieldErrors.receiver && 'border-destructive',
-              )}
+              className={cn('max-lg:min-h-11', fieldErrors.receiver && 'border-destructive')}
               aria-label={t`Співробітник`}
               aria-invalid={!!fieldErrors.receiver || undefined}
               aria-describedby={
@@ -107,7 +104,7 @@ export function SalaryFields({
             value={salaryMonth}
             onChange={setSalaryMonth}
             minMonth={minMonth}
-            triggerClassName="max-sm:min-h-11"
+            triggerClassName="max-lg:min-h-11"
             data-testid="create-transaction-salary-month"
           />
         </div>

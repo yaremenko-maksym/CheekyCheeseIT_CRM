@@ -116,7 +116,7 @@ describe('ReceiptInput — bounded image preview (iOS freeze regression)', () =>
   it('leaves «Підготовка файлу» as soon as the upload request starts', async () => {
     renderHarness()
     fireEvent.change(screen.getByTestId('receipt-input-file'), { target: { files: [photo] } })
-    expect(screen.getByTestId('receipt-input-progress-idle')).toHaveTextContent('Підготовка файлу…')
+    expect(screen.getByTestId('receipt-input-progress')).toHaveTextContent('Підготовка файлу…')
 
     await waitFor(() => expect(post).toHaveBeenCalled())
     const status = screen.getByTestId('receipt-input-progress')
@@ -423,7 +423,7 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
     })
     await new Promise((r) => setTimeout(r, 0))
 
-    expect(emitted.some((s) => s.fileName === 'IMG_A.jpg')).toBe(false)
+    expect(emitted.at(-1)).toMatchObject({ fileName: 'IMG_B.jpg', previewUrl: null })
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -446,7 +446,7 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
     })
     await new Promise((r) => setTimeout(r, 0))
 
-    expect(emitted.some((s) => s.fileName === 'IMG_A.jpg')).toBe(false)
+    expect(emitted.at(-1)).toMatchObject({ fileName: 'IMG_B.jpg', previewUrl: null })
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -484,7 +484,50 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
 
     await screen.findByText('PDF-документ')
     expect(previewRequests).toEqual([])
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+    expect(emitted.at(-1)).toMatchObject({ fileName: 'act.pdf', previewUrl: null })
     expect(screen.queryByAltText('Прев’ю чека')).toBeNull()
+  })
+
+  it('the form gets the picked file at once, before its preview is ready', async () => {
+    installFakePreviewWorker(photo, 'manual')
+    renderHarness()
+    pick()
+    expect(emitted).toEqual([
+      {
+        mode: 'file',
+        documentId: null,
+        externalUrl: '',
+        fileName: 'IMG_0001.jpg',
+        previewUrl: null,
+        mimeType: 'image/jpeg',
+      },
+    ])
+    await finishDecodes()
+    expect(emitted.at(-1)).toEqual({ ...emitted[0], previewUrl: 'blob:bounded-preview' })
+  })
+
+  it('a failed upload over an attached file gives that file back, with the error under it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderHarness()
+    await finishUpload()
+    const attached = emitted.at(-1)
+    expect(screen.queryByTestId('receipt-input-progress')).not.toBeInTheDocument()
+    post.mockReset()
+
+    const settle = holdUpload()
+    pick(new File([new Uint8Array(8)], 'IMG_B.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(emitted.at(-1)?.documentId).toBeNull()
+    await act(async () => settle().fail())
+
+    await waitFor(() => expect(emitted.at(-1)).toEqual(attached))
+    expect(screen.getByAltText('Прев’ю чека')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/receipt.png',
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('network')
+    expect(fileInput()).toBeEnabled()
   })
 
   it.each([
@@ -596,10 +639,11 @@ describe('ReceiptInput — a pick that settles after its dialog closed (PR #1316
     renderHarness()
     pick()
     closeDialog()
+    const before = emitted.length
     await finishDecodes()
     await new Promise((r) => setTimeout(r, 0))
 
-    expect(emitted.some((s) => s.fileName === 'IMG_0001.jpg')).toBe(false)
+    expect(emitted.length).toBe(before)
     expect(post).not.toHaveBeenCalled()
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:bounded-preview')
     expect(screen.queryByAltText('Прев’ю чека')).toBeNull()

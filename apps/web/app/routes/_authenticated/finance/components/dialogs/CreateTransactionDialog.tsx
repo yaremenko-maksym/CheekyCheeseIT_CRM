@@ -472,6 +472,10 @@ export function CreateTransactionDialog({
 
   function handleSelectType(txType: DialogTxType) {
     setType(txType)
+    // The salary form has no receipt field, which ends a file still on its way.
+    if (txType === 'SALARY' && receipt.fileName && !receipt.documentId) {
+      setReceipt(emptyReceiptState())
+    }
     setProjectId(undefined)
     setReceiverId('')
     expense.resetExpenseScope()
@@ -673,7 +677,7 @@ export function CreateTransactionDialog({
             disableCurrency={isUsdtLocked}
             error={fieldErrors.amount}
             errorTestId="create-transaction-error-amount"
-            inputClassName="min-h-[44px] sm:min-h-0"
+            inputClassName="max-lg:min-h-11"
           />
 
           {/* §7: a warning, never a block — the submit stays enabled. */}
@@ -694,7 +698,7 @@ export function CreateTransactionDialog({
                 // The server may have refused the old day.
                 if (mutation.isError) mutation.reset()
               }}
-              className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+              className="max-lg:min-h-11 text-sm"
             />
           </div>
           {needsBackdateReason && (
@@ -773,7 +777,7 @@ export function CreateTransactionDialog({
           />
         )}
 
-        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button
             variant="outline"
             size="sm"

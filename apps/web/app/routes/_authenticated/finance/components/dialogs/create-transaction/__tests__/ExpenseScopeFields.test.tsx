@@ -260,12 +260,11 @@ describe('ExpenseScopeFields — payer picker fallbacks', () => {
   })
 })
 
-it('every select is 44 px high on a phone', () => {
+it('every select is 44 px high below 1024 px', () => {
   renderFields({ isManager: true, expenseScope: 'MANAGER_SETTLEMENT', payerId: 'mgr-1' })
   for (const field of ['scope', 'payer', 'kind']) {
     expect(screen.getByTestId(`create-transaction-expense-${field}-trigger`)).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
     )

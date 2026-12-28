@@ -93,8 +93,7 @@ describe('AdminIncomeReceiverField', () => {
   it('error state: red border + the message', () => {
     renderField({ fieldErrors: { receiver: 'Виберіть отримувача' } })
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
       'border-destructive',
@@ -157,11 +156,11 @@ describe('SalaryFields', () => {
     expect(props.clearFieldError).toHaveBeenCalledWith('receiver')
   })
 
-  it('the month and the year are 44 px high on a phone', () => {
+  it('the month and the year are 44 px high below 1024 px', () => {
     renderField()
     for (const part of ['month', 'year']) {
       expect(screen.getByTestId(`create-transaction-salary-${part}-select`)).toHaveClass(
-        'max-sm:min-h-11',
+        'max-lg:min-h-11',
       )
     }
   })
@@ -169,8 +168,7 @@ describe('SalaryFields', () => {
   it('receiver error: red border + message; otherwise neither', () => {
     renderField({ fieldErrors: { receiver: 'Виберіть співробітника' } })
     expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
       'border-destructive',
@@ -457,8 +455,7 @@ describe('ProjectSelectSection', () => {
   it('project error: red border + message; otherwise neither', () => {
     renderSection({ fieldErrors: { project: 'Виберіть проєкт' } })
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass(
-      'min-h-[44px]',
-      'sm:min-h-0',
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
       'border-destructive',

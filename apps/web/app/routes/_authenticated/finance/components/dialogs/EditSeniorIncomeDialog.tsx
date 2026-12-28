@@ -157,7 +157,7 @@ export function EditSeniorIncomeDialog({
             onAmountChange={setAmount}
             onCurrencyChange={setCurrency}
             error={amountCheck.error ?? undefined}
-            inputClassName="min-h-[44px] sm:min-h-0"
+            inputClassName="max-lg:min-h-11"
           />
 
           <ReceiptInput
@@ -185,7 +185,7 @@ export function EditSeniorIncomeDialog({
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter className="max-sm:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={onClose} data-testid="edit-senior-income-cancel">
             {t`Скасувати`}
           </Button>

@@ -64,7 +64,7 @@ export function AdminIncomeReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn('min-h-[44px] sm:min-h-0', fieldErrors.receiver && 'border-destructive')}
+          className={cn('max-lg:min-h-11', fieldErrors.receiver && 'border-destructive')}
           aria-label={t`Рахунок отримувача`}
           aria-invalid={!!fieldErrors.receiver || undefined}
           aria-describedby={fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined}

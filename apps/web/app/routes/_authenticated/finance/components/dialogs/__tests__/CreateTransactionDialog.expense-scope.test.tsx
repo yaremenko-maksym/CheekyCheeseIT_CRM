@@ -136,7 +136,7 @@ describe('CreateTransactionDialog: a refused submit', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('the amount, its currency, the date and the manager are 44 px high on a phone', async () => {
+  it('the amount, its currency, the date and the manager are 44 px high below 1024 px', async () => {
     openExpense()
     await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     const fields = [
@@ -144,7 +144,7 @@ describe('CreateTransactionDialog: a refused submit', () => {
       screen.getByRole('button', { name: /20\d\d/ }),
       screen.getByTestId('manager-payout-receiver-trigger'),
     ]
-    for (const field of fields) expect(field).toHaveClass('min-h-[44px]', 'sm:min-h-0', 'text-sm')
+    for (const field of fields) expect(field).toHaveClass('max-lg:min-h-11', 'text-sm')
   })
 
   it('ties the category error to its field and announces it', () => {

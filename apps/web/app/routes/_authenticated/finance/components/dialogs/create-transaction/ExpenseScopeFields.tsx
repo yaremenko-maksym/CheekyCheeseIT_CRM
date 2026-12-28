@@ -129,7 +129,7 @@ export function ExpenseScopeFields({
           }}
         >
           <SelectTrigger
-            className="min-h-[44px] sm:min-h-0"
+            className="max-lg:min-h-11"
             aria-label={t`Хто несе витрату`}
             data-testid="create-transaction-expense-scope-trigger"
           >
@@ -158,7 +158,7 @@ export function ExpenseScopeFields({
           </Label>
           <Select value={payerId || selfId} onValueChange={setPayerId}>
             <SelectTrigger
-              className="min-h-[44px] sm:min-h-0"
+              className="max-lg:min-h-11"
               aria-label={t`Хто оплатив`}
               data-testid="create-transaction-expense-payer-trigger"
             >
@@ -203,7 +203,7 @@ export function ExpenseScopeFields({
               onValueChange={(v) => setExpenseCategory(v as ExpenseCategory)}
             >
               <SelectTrigger
-                className="min-h-[44px] sm:min-h-0"
+                className="max-lg:min-h-11"
                 aria-label={t`Вид витрати`}
                 data-testid="create-transaction-expense-kind-trigger"
               >

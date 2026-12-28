@@ -207,14 +207,14 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
           <SheetFooter className="mt-4 shrink-0">
             <Button
               variant="outline"
-              className="h-11 sm:h-9"
+              className="h-11 lg:h-9"
               onClick={onClose}
               data-testid="attach-receipt-sheet-cancel"
             >
               {t`Скасувати`}
             </Button>
             <Button
-              className="h-11 sm:h-9"
+              className="h-11 lg:h-9"
               onClick={handleSubmit}
               disabled={mutation.isPending || !hasNewReceipt || !receiptChanged}
               aria-describedby={waitsForChange ? 'attach-receipt-hint' : undefined}

@@ -44,7 +44,7 @@ export function ManagerPayoutReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn('min-h-[44px] sm:min-h-0', fieldErrors.receiver && 'border-destructive')}
+          className={cn('max-lg:min-h-11', fieldErrors.receiver && 'border-destructive')}
           aria-label={t`Менеджер`}
           aria-invalid={!!fieldErrors.receiver || undefined}
           aria-describedby={fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined}

@@ -182,7 +182,7 @@ export function useCreateTransactionMutation({
           idempotencyKey: createKey!.key,
           amount: amt,
           currency: isUsdtLocked ? 'USDT' : currency,
-          category,
+          category: category.trim(),
           notes: notes || null,
           receiptDocumentId,
           receiptExternalUrl,

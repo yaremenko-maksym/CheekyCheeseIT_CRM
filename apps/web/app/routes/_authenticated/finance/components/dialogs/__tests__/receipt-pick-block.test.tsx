@@ -1,0 +1,271 @@
+/**
+ * A save during the preparation of a picked file sent the receipt from before the pick. From the
+ * pick until the file is stored, every form that uses `ReceiptInput` refuses the save, and a file
+ * that failed gives the form back what it held.
+ */
+import type { ReactElement } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TransactionDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { installFakePreviewWorker, pendingReplies } from '@/test/fake-preview-worker'
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' } }),
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+const post = vi.fn()
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: (url: string) => {
+      if (url.startsWith('/finance/exchange-rate'))
+        return Promise.resolve({
+          data: { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260801' },
+        })
+      if (url.startsWith('/documents'))
+        return Promise.resolve({ data: { url: 'https://cdn.example.com/receipt.png' } })
+      return Promise.resolve({ data: [] })
+    },
+    post: (...args: unknown[]) => post(...args),
+  },
+}))
+
+const send = vi.fn()
+vi.mock('../../../api', () => {
+  const save = (...args: unknown[]) => send(...args)
+  return {
+    financeApi: {
+      createExpense: save,
+      adminUpdateTransaction: save,
+      updateSeniorIncome: save,
+      paySalary: save,
+      settleSeniorPayoutFromTransaction: save,
+      attachReceipt: save,
+      getEditCascadePreview: vi.fn(),
+      getCashParties: () =>
+        Promise.resolve([
+          { id: 'maksym-id', displayName: 'Максим' },
+          { id: 'kostya-id', displayName: 'Костя' },
+        ]),
+    },
+  }
+})
+
+import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
+import { AttachReceiptSheet } from '../AttachReceiptSheet'
+import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
+import { PaySalaryDialog } from '../PaySalaryDialog'
+import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
+
+const ROW = {
+  id: 'tx-1',
+  type: 'SENIOR_INCOME',
+  status: 'PENDING',
+  amount: '500',
+  currency: 'USD',
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  notes: null,
+  receiverLabel: null,
+  salaryMonth: null,
+  payoutRequestId: null,
+  txDate: '2026-08-01T00:00:00.000Z',
+  createdAt: '2026-08-01T00:00:00.000Z',
+} as unknown as TransactionDto
+
+const close = () => {}
+const photo = (name: string) => new File([new Uint8Array(8)], name, { type: 'image/jpeg' })
+const fileInput = () => screen.getByTestId('receipt-input-file')
+const pick = (name: string) => fireEvent.change(fileInput(), { target: { files: [photo(name)] } })
+const stored = (id: string) => ({ data: { id, name: `${id}.jpg`, mimeType: 'image/jpeg' } })
+
+function open(dialog: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}>{dialog}</QueryClientProvider>, {
+    wrapper: I18nTestProvider,
+  })
+}
+
+async function openCreate() {
+  open(<CreateTransactionDialog open onClose={close} />)
+  fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+  fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } })
+  fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+    target: { value: 'Hosting' },
+  })
+}
+
+const FORMS = [
+  { form: 'create', button: 'create-transaction-submit', openForm: openCreate },
+  {
+    form: 'admin edit',
+    button: 'admin-edit-save',
+    openForm: async () => open(<AdminEditTransactionDialog tx={ROW} onClose={close} />),
+  },
+  {
+    form: 'senior resubmit',
+    button: 'edit-senior-income-resubmit',
+    openForm: async () => open(<EditSeniorIncomeDialog tx={ROW} onClose={close} />),
+  },
+  {
+    form: 'pay salary',
+    button: 'pay-salary-submit',
+    openForm: async () => {
+      open(<PaySalaryDialog tx={{ ...ROW, type: 'SALARY' }} onClose={close} />)
+      fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
+      // USDT takes a link only; any other currency takes a file.
+      const amount = within(screen.getByTestId('pay-salary-amount-field'))
+      fireEvent.keyDown(amount.getByRole('combobox'), { key: 'Enter' })
+      fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
+    },
+  },
+  {
+    form: 'settle',
+    button: 'settle-senior-submit',
+    openForm: async () => {
+      open(
+        <SettleSeniorPayoutDialog
+          tx={{ ...ROW, type: 'DROP_PENDING_PAYOUT', amount: '4150', currency: 'UAH' }}
+          onClose={close}
+        />,
+      )
+      fireEvent.click(await screen.findByTestId('settle-senior-account-admin-maksym-id'))
+      await waitFor(() =>
+        expect(screen.getByTestId('amount-currency-amount-input')).toHaveValue('4150.00'),
+      )
+    },
+  },
+  {
+    form: 'attach sheet',
+    button: 'attach-receipt-sheet-submit',
+    openForm: async () => open(<AttachReceiptSheet tx={ROW} onClose={close} />),
+  },
+]
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  Element.prototype.scrollIntoView = vi.fn()
+  send.mockReset().mockResolvedValue({})
+  post.mockReset()
+  pendingReplies.length = 0
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** Attaches doc-a, then holds the preview of the next pick. */
+async function attachFirst() {
+  installFakePreviewWorker(photo('a.jpg'))
+  post.mockResolvedValue(stored('doc-a'))
+  fireEvent.click(screen.getByTestId('receipt-input-mode-file'))
+  pick('a.jpg')
+  await screen.findByRole('button', { name: 'Видалити файл' })
+  installFakePreviewWorker(photo('b.jpg'), 'manual')
+}
+
+async function finishPreview() {
+  await act(async () => {
+    pendingReplies.splice(0).forEach((reply) => reply())
+    await Promise.resolve()
+  })
+}
+
+describe.each(FORMS)('$form: a save while a new file is on its way', ({ button, openForm }) => {
+  const press = () => fireEvent.click(screen.getByTestId(button))
+
+  it('is refused from the pick on, and sends the new file once it is stored', async () => {
+    await openForm()
+    await attachFirst()
+    let store!: (answer: unknown) => void
+    post.mockReset().mockReturnValue(new Promise((resolve) => (store = resolve)))
+
+    pick('b.jpg')
+    press()
+    expect(send).not.toHaveBeenCalled()
+    await finishPreview()
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    press()
+    expect(send).not.toHaveBeenCalled()
+
+    await act(async () => store(stored('doc-b')))
+    await waitFor(() => expect(fileInput()).toBeEnabled())
+    press()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(send.mock.calls[0]?.at(-1)).toMatchObject({ receiptDocumentId: 'doc-b' })
+  })
+
+  it('sends the earlier file again after the new one failed, with the failure in view', async () => {
+    await openForm()
+    await attachFirst()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    post.mockReset().mockRejectedValue(new Error('network'))
+
+    pick('b.jpg')
+    press()
+    expect(send).not.toHaveBeenCalled()
+    await finishPreview()
+
+    await waitFor(() => expect(fileInput()).toBeEnabled())
+    expect(screen.getByTestId('receipt-input-progress')).toHaveTextContent('network')
+    press()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(send.mock.calls[0]?.at(-1)).toMatchObject({ receiptDocumentId: 'doc-a' })
+  })
+
+  it('is not refused after the file window was closed without a file', async () => {
+    await openForm()
+    await attachFirst()
+    fireEvent.change(fileInput(), { target: { files: [] } })
+    press()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(send.mock.calls[0]?.at(-1)).toMatchObject({ receiptDocumentId: 'doc-a' })
+  })
+})
+
+it('create: a switch to salary and back during the preparation leaves an empty field that works', async () => {
+  await openCreate()
+  await attachFirst()
+  pick('b.jpg')
+  fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+  fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+  await finishPreview()
+  expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
+
+  post.mockReset().mockResolvedValue(stored('doc-c'))
+  pick('c.jpg')
+  await finishPreview()
+  await screen.findByRole('button', { name: 'Видалити файл' })
+  // The switch may have reset the other fields; only the receipt matters here.
+  fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } })
+  fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+    target: { value: 'Hosting' },
+  })
+  fireEvent.click(screen.getByTestId('create-transaction-submit'))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(send.mock.calls[0]?.[0]).toMatchObject({ receiptDocumentId: 'doc-c' })
+})
+
+it('create: a switch between two types with a receipt keeps the file on its way', async () => {
+  await openCreate()
+  await attachFirst()
+  post.mockReset().mockResolvedValue(stored('doc-b'))
+  pick('b.jpg')
+  fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+  await finishPreview()
+  await waitFor(() => expect(fileInput()).toBeEnabled())
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+})
+
+it('create: a switch to salary and back keeps a file that is already stored', async () => {
+  await openCreate()
+  await attachFirst()
+  fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+  fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+  expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+})

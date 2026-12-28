@@ -205,18 +205,18 @@ describe('AdminEditTransactionDialog — follow-ups', () => {
     expect(screen.queryByText(inline.textContent ?? 'missing', { selector: 'div' })).toBeNull()
   })
 
-  // UX-L-2 — touch targets of the sibling inputs below `sm`.
-  it('gives amount, category and salary-month inputs a 44px touch height below sm', () => {
+  // UX-L-2 — touch targets of the sibling inputs below 1024 px.
+  it('gives amount, category and salary-month inputs a 44px touch height below 1024 px', () => {
     const { unmount } = renderDialog({ ...TX, type: 'EXPENSE' } as TransactionDto)
     for (const el of [
       screen.getByTestId('amount-currency-amount-input'),
       screen.getByTestId('admin-edit-expense-category-input'),
     ]) {
-      expect(el).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+      expect(el).toHaveClass('max-lg:min-h-11')
     }
     unmount()
     renderDialog({ ...TX, type: 'SALARY', salaryMonth: '2026-10' } as TransactionDto)
-    expect(screen.getByPlaceholderText('2025-03')).toHaveClass('min-h-[44px]', 'sm:min-h-0')
+    expect(screen.getByPlaceholderText('2025-03')).toHaveClass('max-lg:min-h-11')
   })
 
   // UX-M-2 — the date of on-chain / company-funded / settled rows is not editable.
