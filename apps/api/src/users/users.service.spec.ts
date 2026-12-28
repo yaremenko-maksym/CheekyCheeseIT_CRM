@@ -1221,11 +1221,11 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
     const insertMock = vi.fn().mockReturnValue(insertValuesChain)
     const rowLocks: string[] = []
     const txHandle = {
-      select: (fields: object) => ({
+      select: (fields?: object) => ({
         from: () => ({
           where: () => ({
             for: async (mode: string) => {
-              if ('role' in fields) return [{ role: 'ADMIN', archivedAt: null }]
+              if (fields && 'role' in fields) return [{ role: 'ADMIN', archivedAt: null }]
               rowLocks.push(mode)
               return opts.row ? [opts.row] : []
             },
@@ -1344,11 +1344,11 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
 describe('UsersService.resendPersonalEmailInvite — returns the INVITEE locale (i18n emails PR2)', () => {
   function makeLocaleDb(locale: string | null | undefined) {
     const txHandle = {
-      select: (fields: object) => ({
+      select: (fields?: object) => ({
         from: () => ({
           where: () => ({
             for: async () =>
-              'role' in fields
+              fields && 'role' in fields
                 ? [{ role: 'ADMIN', archivedAt: null }]
                 : [{ id: 'row-1', email: 'p@example.com', canLogin: false }],
           }),
@@ -1433,10 +1433,10 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
 
     const queryChain = { query: { userEmails: { findFirst } } }
     // Inside the transaction: the user row lock, then the address row read again.
-    const txSelect = (fields: object) => ({
+    const txSelect = (fields?: object) => ({
       from: () => ({
         where: () =>
-          'role' in fields
+          fields && 'role' in fields
             ? { for: async () => [{ role: 'ADMIN', archivedAt: null }] }
             : Promise.resolve(opts.existingRow ? [opts.existingRow] : []),
       }),
