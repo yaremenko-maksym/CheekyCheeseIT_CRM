@@ -1007,20 +1007,34 @@ for r in '2>/dev/null' '2>&1' '>/dev/null 2>&1'; do
   assert_red "a run of the same file, then $r" -- h "bash \"\$f\" $r"
   assert_red "bash -n, every argument, then $r" -- h "bash -n \"\$@\" $r"
 done
+# The word of a `case` is compared, never run; its branches are commands.
+for c in 'c=$(ls); case "$c" in *a*) echo "$c";; esac' 'for p in 1; do case $p in x) ls;; y) pwd;; esac; done' \
+         $'case "$1" in\n  a|b) ls;;\n  *) pwd;;\nesac' 'case $(ls) in (x) ls;; esac' \
+         'case x in a) ls;; *) pwd;; esac' $'case x in\n  a) ls;;\n  b*|"$p") pwd;;\n  *) ls;;\nesac' 'case x in a) ls;; (*) pwd;; esac'; do
+  assert_green "the word of a case is no command: $c" -- h "$c"
+done
+for c in 'case $c in x) $c;; esac' 'case x in x) $c;; esac' 'case $c in x) rm -rf /etc;; esac' 'case $(rm -rf /etc) in x) ls;; esac' \
+         'case $c in x) ls;; esac; $c' 'x() { $c in; }' '$c in x' \
+         'case x in a) ls;; *) rm -rf /etc;; esac' 'case x in a) ls;; b) $c;; esac' '(case x in x) ls;; esac | $c)' \
+         $'(case x in x) ls;;\nesac\n$c)' '(ls; $c)' '(ls;\n$c)' 'case x in a) ls;; b) (ls; $c);; esac' 'case x in a) ls;; *) $c x;; esac' \
+         'case x in a) ls;; $(rm -rf /etc)) pwd;; esac' '(case x in x) ls;; esac|$c)'; do
+  assert_red "a command of a case: $c" -- h "$c"
+done
 # A syntax check of a literal file runs nothing, so a heredoc of the same command stays data.
 body=$'<<\'EOF\'\nrm -rf /etc\nEOF\n'
 for c in 'bash -n b.sh' 'sh -n ./b.sh 2>&1' 'bash -n scripts/b.sh && echo ok'; do
   assert_green "a heredoc beside a syntax check is data: $c" -- h "cat > a.txt $body$c"
 done
 for c in 'bash b.sh' 'bash -n b.sh; bash b.sh' 'bash -n' 'bash -n "$f"' 'bash -n +n' 'bash -n +n b.sh' 'bash -n b.sh +n' \
-         'bash -n {+n,b.sh}' 'bash -n -c x' 'bash -n b*' 'bash +n b.sh'; do
+         'bash -n {+n,b.sh}' 'bash -n -c x' 'bash -n b*' 'bash +n b.sh' 'nu -n b.sh' 'fish -n b.sh'; do
   assert_red "a heredoc beside a shell that may run it: $c" -- h "cat > a.txt $body$c"
 done
 # `ls`, `grep` and `find` start none of their operands, so a glob that could spell a shell is a name.
 for c in 'ls a{2,5}.sh' 'ls *' 'grep -rn "a({[^}]*: {}" src --include=*.ts' 'cat /tmp/x/*' 'find . -name "*.ttf" -not -path "*/x/*"' 'head -5 *'; do
   assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
 done
-for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'docker exec -i c b*' 'xargs b*' \
+for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'X=-exec; find . $X sh \;' \
+         'find . `echo -exec` sh \;' 'find . $(echo -exec) sh \;' 'docker exec -i c b*' 'xargs b*' \
          '"$L" *' 'env ls* *'; do
   assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
 done

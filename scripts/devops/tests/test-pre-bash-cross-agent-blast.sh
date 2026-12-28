@@ -736,7 +736,8 @@ for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz
   "sed -i '' 's#../../a#b#' ../t3-xyz/f" "sed -i '' 's#../a#b#w ../t3-xyz/f' a" "sed -i '' 's#x/../../t3-xyz/f' a" "sed -i '' 'sub/../../t3-xyz/f' a" \
   "sed -i '' '5a\\
 x' ../t3-xyz/f" "F=./a; sed -i '' '/^x y/d' \$F ../t3-xyz/f" "F=./a; sed -i '' '/^x y/w ../t3-xyz/f' \$F" \
-  "F=./a; sed -i '' \$F '/^x y/../$T3_WT/../t3-xyz/f'" "sed -i '' s/a/b/ \"/\$X/a\"" "sed -i '' 's/a/b/' /*sers/x"; do
+  "F=./a; sed -i '' \$F '/^x y/../$T3_WT/../t3-xyz/f'" "sed -i '' s/a/b/ \"/\$X/a\"" "sed -i '' 's/a/b/' /*sers/x" \
+  "sed -i '' 's/a/b/' /\"U\"*/x/a" "sed -i '' 's/a/b/' /\\U*/x/a"; do
   assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
 done
 for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt" \

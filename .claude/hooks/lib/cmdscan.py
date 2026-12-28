@@ -653,7 +653,7 @@ def stdin_program(seg):
     if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
         cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
     elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
-        if cname in FILE_READERS or (cname == "find" and not any(re.match("-(exec|ok)", w) for w in argv)):
+        if cname in FILE_READERS or (cname == "find" and not any(re.search(r"^-(exec|ok)|[$`{]", w) for w in argv)):
             return False, []
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
@@ -662,7 +662,7 @@ def stdin_program(seg):
         return False, []
     argv, strings = _strip_redirects(argv)
     if cname not in ("source", "."):
-        if len(argv) == 2 and argv[0] == "-n" and re.fullmatch(r"[\w./][\w./-]*", argv[1]):
+        if cname in INTERPRETERS and len(argv) == 2 and argv[0] == "-n" and re.fullmatch(r"[\w./][\w./-]*", argv[1]):
             return False, []  # `bash -n <literal file>` checks the syntax and runs nothing
         program, _, flags = shell_program(argv)[:3]
         if program is None and any(f in ("--version", "--help") for f in flags):
@@ -801,7 +801,11 @@ SHELL_KEYWORDS = {
     "coproc", "[[", "]]",
 }
 
+# `;; a | "b c")`: the words of a case pattern. `;; esac | x)` is none.
+_PATTERN_WORD = r"""(?:[^\s;&|()'"\\]|'[^']*'|"[^"]*"|\\.)+"""
+CASE_PATTERN_RE = re.compile(r"\s*\(?\s*(?!esac\b)%s(?:\s*\|\s*%s)*\s*" % (_PATTERN_WORD, _PATTERN_WORD))
 KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
+CASE_IN_RE = re.compile(r"\s*" + KEYWORDS_RE + r"case\s+\S+\s+in\s*$")
 
 # A command name, as opposed to punctuation, a number, or a fragment of syntax.
 COMMAND_WORD_RE = re.compile(r"^[A-Za-z0-9_@.+:^%~/-][A-Za-z0-9_@.+:^%~/,-]*$")
@@ -1845,6 +1849,7 @@ def _split_segments(text, glob_words=False, math=True):
     substituted = []  # the segments inside `<(...)`, `>(...)` and `=(...)`
     unclosed = 0
     bangs = []  # where in `cur` a `>!` stands: for bash `!` is the file, for zsh the next word is
+    branch = branch_segs = None  # where the text, and `segs`, stood behind the last `;;` or `case x in`
     quote = None
     i = 0
     n = len(text)
@@ -2012,6 +2017,8 @@ def _split_segments(text, glob_words=False, math=True):
         # and $( ) was already lifted out in stage 1)
         if ch in "()":
             flush()
+            if ch == ")" and branch is not None and CASE_PATTERN_RE.fullmatch(text, branch, i):
+                del segs[branch_segs:]  # `;; *)`: the pattern of the next branch is compared, never run
             code.append(" %s " % ch)
             i += 1
             continue
@@ -2045,7 +2052,10 @@ def _split_segments(text, glob_words=False, math=True):
             code.append(re.sub("[&|]", r" \g<0> ", word))
             continue
         if op is not None:
+            opens_branch = op == ";;" or CASE_IN_RE.match("".join(cur))
             flush()
+            if opens_branch:
+                branch, branch_segs = i + len(op), len(segs)
             # `a | (b)`: the paren flushes nothing, so b keeps the pipe; `a |& b` too
             piped[0] = op == "|" or (op == "&" and code[-1:] == [" | "])
             code.append(" %s " % op)
@@ -2096,6 +2106,8 @@ def _strip_keywords(tokens):
     while i < len(tokens) and (tokens[i] in SHELL_KEYWORDS or tokens[i] == "repeat"):
         if tokens[i] in ("for", "select") and tokens[i + 2:i + 3] == ["do"]:
             i += 1  # `for s do rm x`: no `;` stands between the name and the body
+        elif tokens[i] == "case" and tokens[i + 2:i + 3] == ["in"]:
+            return []  # `case $x in *)`: word and pattern are compared, never run
         i += 2 if tokens[i] == "repeat" else 1  # zsh: `repeat 3 rm x`
     return tokens[i:]
 
