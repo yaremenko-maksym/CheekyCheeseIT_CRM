@@ -1082,7 +1082,7 @@ def opens_no_path(word):
     """A quoted `/^msgid "a b"$/d`: an address, whatever else the command holds. No folder has the
     name of its first part, and nothing in it can expand or climb to another folder."""
     top = re.match("/([^/]*[^/\w.-][^/]*)", word)
-    return bool(top) and not os.path.lexists(top.group()) and any(q + word + q in cmd for q in "\x22\x27") and not re.search(
+    return bool(top) and not os.path.lexists(top.group()) and word not in unquoted(cmd) and any(q + word + q in cmd for q in "\x22\x27") and not re.search(
         r"\$[\w{(]|\x60|(^|/)\.\.(/|$)", word)
 
 

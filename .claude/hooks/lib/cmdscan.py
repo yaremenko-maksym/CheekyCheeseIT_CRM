@@ -653,7 +653,7 @@ def stdin_program(seg):
     if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
         cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
     elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
-        if cname in FILE_READERS or (cname == "find" and not any(re.search(r"^-(exec|ok)|[$`{]", w) for w in argv)):
+        if cname in FILE_READERS or (cname == "find" and not any(re.search(r"^-(exec|ok|\S*[*?\[(])|[$`{]", w) for w in argv)):
             return False, []
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
@@ -801,8 +801,9 @@ SHELL_KEYWORDS = {
     "coproc", "[[", "]]",
 }
 
-# `;; a | "b c")`: the words of a case pattern. `;; esac | x)` is none.
-_PATTERN_WORD = r"""(?:[^\s;&|()'"\\]|'[^']*'|"[^"]*"|\\.)+"""
+# `;; a | "b c")`: the words of a case pattern. `;; esac | x)` is none, nor is zsh `;; } | x)`,
+# nor a text with a comment or an expansion.
+_PATTERN_WORD = r"""(?:[^\s;&|()'"\\#{}$`]|'[^']*'|"[^"]*"|\\.)+"""
 CASE_PATTERN_RE = re.compile(r"\s*\(?\s*(?!esac\b)%s(?:\s*\|\s*%s)*\s*" % (_PATTERN_WORD, _PATTERN_WORD))
 KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
 CASE_IN_RE = re.compile(r"\s*" + KEYWORDS_RE + r"case\s+\S+\s+in\s*$")

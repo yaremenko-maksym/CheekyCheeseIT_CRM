@@ -1017,7 +1017,9 @@ for c in 'case $c in x) $c;; esac' 'case x in x) $c;; esac' 'case $c in x) rm -r
          'case $c in x) ls;; esac; $c' 'x() { $c in; }' '$c in x' \
          'case x in a) ls;; *) rm -rf /etc;; esac' 'case x in a) ls;; b) $c;; esac' '(case x in x) ls;; esac | $c)' \
          $'(case x in x) ls;;\nesac\n$c)' '(ls; $c)' '(ls;\n$c)' 'case x in a) ls;; b) (ls; $c);; esac' 'case x in a) ls;; *) $c x;; esac' \
-         'case x in a) ls;; $(rm -rf /etc)) pwd;; esac' '(case x in x) ls;; esac|$c)'; do
+         'case x in a) ls;; $(rm -rf /etc)) pwd;; esac' '(case x in x) ls;; esac|$c)' \
+         '(case x { x) ls;; } | $c)' $'(case x in x) ls;; #|\nesac|$c)' \
+         $'(case x in x) ls;; #|\nesac|{rm,-rf,/etc})'; do
   assert_red "a command of a case: $c" -- h "$c"
 done
 # A syntax check of a literal file runs nothing, so a heredoc of the same command stays data.
@@ -1033,7 +1035,7 @@ done
 for c in 'ls a{2,5}.sh' 'ls *' 'grep -rn "a({[^}]*: {}" src --include=*.ts' 'cat /tmp/x/*' 'find . -name "*.ttf" -not -path "*/x/*"' 'head -5 *'; do
   assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
 done
-for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'X=-exec; find . $X sh \;' \
+for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'find . -exe* sh \;' 'X=-exec; find . $X sh \;' \
          'find . `echo -exec` sh \;' 'find . $(echo -exec) sh \;' 'docker exec -i c b*' 'xargs b*' \
          '"$L" *' 'env ls* *'; do
   assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
