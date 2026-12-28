@@ -204,14 +204,14 @@ export async function addTeamMember(
         // SR-H-2: the check made above, binding here under the senior's row lock.
         if (!onDropTeam) await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
       } else {
-        await lockJoinedTeam(tx, teamId)
+        await lockJoinedTeam(tx, teamId, currentUser.role === 'HR' ? 'share' : 'key share')
       }
       // The check made above, repeated under the junior's row lock, as a MANAGER add does.
       if (user.role === 'JUNIOR') await assertJuniorHasNoActiveProject(tx, userId)
     }
-    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list holds
-    // FOR UPDATE until it commits. An HR whom that edit removed, while this add waited or before
-    // its retry, is refused as in `loadWritableTeam`, and nobody who left is told.
+    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list and a
+    // removal hold until they commit. An HR removed while this add waited or before its retry is
+    // refused as in `loadWritableTeam`, and nobody who left is told.
     const members = await tx.query.teamMembers.findMany({
       where: and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)),
       with: { user: true },
@@ -328,11 +328,11 @@ async function assertDropTeamSlot(
  * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
  * are refused. That FOR UPDATE is taken on an add by two paths only: a MANAGER add (this function, any
  * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of a
- * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An ADMIN / HR add of any
- * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share: the members read after it say
- * who is told and whether the acting HR is still on the team, and a second active row of one user is
- * refused by the write itself, by the unique index or by `reactivateTeamMember`. A JUNIOR is
- * re-checked for an active project there too.
+ * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An add of any other user
+ * takes KEY SHARE by an ADMIN, SHARE by an HR (`lockJoinedTeam`), which two adds share: the members
+ * read after it say who is told and whether the acting HR is still on the team, and a second active
+ * row of one user is refused by the write itself, by the unique index or by `reactivateTeamMember`. A
+ * JUNIOR is re-checked for an active project there too.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,

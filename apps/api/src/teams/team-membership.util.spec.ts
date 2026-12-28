@@ -607,11 +607,11 @@ describe('addTeamMember', () => {
 
   // Round 15 of S5: a project may take him between the check above and the lock on his row.
   it.each([
-    ['ADMIN', admin],
-    ['HR', hr],
+    ['ADMIN', admin, 'key share'],
+    ['HR', hr, 'share'],
   ])(
     '%s: 400 for a JUNIOR who is on a project by the time his row is locked',
-    async (_r, actor) => {
+    async (_r, actor, teamLock) => {
       const m = makeDeps({
         team: team([{ userId: 'hr-1', role: 'HR' }]),
         user: { role: 'JUNIOR', displayName: 'J' },
@@ -623,7 +623,7 @@ describe('addTeamMember', () => {
       )
       expect(m.txSelects.map((s) => [s.table, s.lock])).toEqual([
         [users, 'share'],
-        [teams, 'key share'],
+        [teams, teamLock],
         [projectMembers, undefined],
       ])
       expect(render(m.txSelects[2]!.where!).params).toEqual(['u1'])
@@ -731,7 +731,7 @@ describe('addTeamMember', () => {
       // Read after the last row lock, the team's.
       expect(m.txSelects.filter((s) => s.lock).at(-1)).toMatchObject({
         table: teams,
-        lock: 'key share',
+        lock: 'share',
       })
       expect(m.tx.select.mock.invocationCallOrder.at(-1)!).toBeLessThan(
         m.txMembersFind.mock.invocationCallOrder[0]!,

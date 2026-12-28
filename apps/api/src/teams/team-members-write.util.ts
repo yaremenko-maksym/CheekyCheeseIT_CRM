@@ -125,11 +125,14 @@ export async function lockJoiningUsers(
  * A SENIOR joins under `no key update`, the lock of `rotateSenior`: it conflicts with itself, so two
  * seniors who join one team at once serialise and the second sees the first
  * (`assertTeamHasNoActiveSenior`).
+ *
+ * An HR adds under `share`: his right is his own active row, which `removeTeamMember` (NO KEY UPDATE)
+ * and an edit of the HR list (UPDATE) end under this team row.
  */
 export async function lockJoinedTeam(
   handle: DatabaseService['db'] | DrizzleTx,
   teamId: string,
-  strength: 'key share' | 'no key update' = 'key share',
+  strength: 'key share' | 'share' | 'no key update' = 'key share',
 ): Promise<void> {
   const [team] = await handle
     .select({ archivedAt: teams.archivedAt })
