@@ -80,6 +80,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    status: 'ACTIVE',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
@@ -91,6 +92,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    status: 'ACTIVE',
     managerId: 'manager-2',
     effectiveSeniorSharePercent: 26,
     effectiveSeniorShareSource: 'PROJECT',
@@ -104,6 +106,7 @@ const PROJECTS = [
     seniorName: 'Admin One',
     dropId: null,
     paymentType: 'USDT',
+    status: 'ACTIVE',
   },
   {
     // A DIFFERENT drop (drop-3, not drop-1) — drop-1's portfolio must stay
@@ -117,17 +120,25 @@ const PROJECTS = [
     dropId: 'drop-3',
     dropName: 'Dropper Three',
     paymentType: 'FOP',
+    status: 'ACTIVE',
     managerId: 'manager-1',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
-  { id: 'proj-fop-1', name: 'FOP Project', seniorId: 'senior-1', paymentType: 'FOP' },
+  {
+    id: 'proj-fop-1',
+    name: 'FOP Project',
+    seniorId: 'senior-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+  },
   {
     id: 'proj-fop-drop',
     name: 'FOP Drop Project',
     seniorId: 'senior-3',
     dropId: 'drop-2',
     paymentType: 'FOP',
+    status: 'ACTIVE',
   },
 ]
 

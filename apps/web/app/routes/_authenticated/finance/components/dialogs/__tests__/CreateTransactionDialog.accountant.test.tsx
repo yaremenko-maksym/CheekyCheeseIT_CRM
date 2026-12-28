@@ -322,7 +322,7 @@ describe('CreateTransactionDialog — per-role lookup queries', () => {
     const call = vi
       .mocked(useQuery)
       .mock.calls.map(([opts]) => opts as { queryKey: unknown[]; enabled?: boolean })
-      .filter((opts) => opts.queryKey[0] === key)
+      .filter((opts) => opts.queryKey.length === 1 && opts.queryKey[0] === key)
       .at(-1)
     if (!call) throw new Error(`no useQuery call for ${key}`)
     return call.enabled

@@ -472,6 +472,23 @@ describe('RejoinTeamDialog: opened and closed by a page (QA of #1961)', () => {
     await waitFor(() => expect(screen.getByTestId('rejoin-team-mode-join-drop')).toBeEnabled())
   })
 
+  it('offers no retry for a failure of an earlier opening while it reads again', async () => {
+    const retry = () => screen.queryByRole('button', { name: 'Спробувати ще раз' })
+    dropTeams = () => Promise.reject(new Error('down'))
+    renderPage()
+    await waitFor(() => expect(retry()).toBeInTheDocument())
+    fireEvent.click(screen.getByText('Скасувати'))
+    await waitFor(() => expect(screen.queryByTestId('rejoin-team-dialog')).toBeNull())
+
+    let fail: (reason: unknown) => void = () => {}
+    dropTeams = () => new Promise((_resolve, reject) => (fail = reject))
+    fireEvent.click(screen.getByText('open again'))
+    expect(screen.getByTestId('rejoin-join-drop-choice')).toHaveTextContent('Завантаження…')
+    expect(retry()).not.toBeInTheDocument()
+    fail(new Error('down'))
+    await waitFor(() => expect(retry()).toBeInTheDocument())
+  })
+
   it('dims the choice only when there is no team: "loading" and "could not load" stay readable', async () => {
     const choice = () => screen.getByTestId('rejoin-join-drop-choice')
     let fail: (reason: unknown) => void = () => {}
