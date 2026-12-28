@@ -602,6 +602,7 @@ describe('retiredOpportunityPredicate', () => {
     expect(q.sql).toMatch(
       /run\.coverage = 'FULL_INVENTORY' OR \(run\.coverage = 'WINDOW'\s+AND NOT EXISTS \(SELECT 1 FROM job_sources src/,
     )
+    expect(q.sql).toMatch(/src\.type IN \(\$\d+, \$\d+\)/)
     expect(q.sql).toContain(
       'o.manual_team_id IS NULL AND NOT EXISTS (SELECT 1 FROM job_queue_actions sup',
     )
@@ -625,6 +626,7 @@ describe('retiredRecordPredicate', () => {
     expect(q.sql).toContain('s.source_record_id = r.id AND s.unlinked_at IS NULL')
     expect(q.sql).toContain("r.availability IN ('CLOSED', 'EXPIRED')")
     expect(q.sql).toContain('v.id = r.latest_revision_id), r.first_seen_at)')
+    expect(q.sql).toContain('WHERE run.source_id = r.source_id AND')
   })
 })
 
