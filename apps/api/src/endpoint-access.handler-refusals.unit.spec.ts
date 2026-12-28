@@ -69,6 +69,7 @@ describe('AuthController.stopImpersonating: only back to an origin that is still
 
   it.each([
     ['demoted', { id: ORIGIN_ID, role: 'SENIOR' }],
+    ['archived', { id: ORIGIN_ID, role: 'ADMIN', archivedAt: new Date('2026-12-01T00:00:00Z') }],
     ['missing', undefined],
   ])('a %s origin → 401 IMPERSONATION_ORIGIN_UNAVAILABLE, no token minted', async (_, origin) => {
     const { controller, sign } = authController(origin)

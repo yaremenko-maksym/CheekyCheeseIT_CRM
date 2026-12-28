@@ -133,7 +133,8 @@ export const sessionUserSchema = z.object({
  *      impersonated user never went through a `user_emails` lookup to get
  *      this session, so there is no row to bind to. See
  *      `impersonatorUserEmailId` below for the admin's OWN binding, which
- *      is preserved separately across the round trip.
+ *      is preserved separately across the round trip and checked by the
+ *      guard while the impersonation lasts.
  *   2. The RESTORED admin session from `AuthController.stopImpersonating`,
  *      but ONLY when the admin's own session — at the moment they called
  *      `impersonate` — was itself already in case 3 below (i.e. it had no
@@ -176,7 +177,7 @@ export const jwtPayloadSchema = z.object({
    * impersonation-TARGET token (alongside `impersonatorId`) — carries the
    * calling ADMIN's OWN `userEmailId` (their real login row, if their
    * session had one) across the impersonate → stop-impersonating round
-   * trip, purely as a mint-time relay: `AuthController.impersonate` copies
+   * trip: `AuthController.impersonate` copies
    * `currentUser.userEmailId` in here, and
    * `AuthController.stopImpersonating` copies THIS field back onto the
    * restored session's own `userEmailId`.
@@ -191,14 +192,9 @@ export const jwtPayloadSchema = z.object({
    * address, same revocation call — 401 without a round trip in between,
    * 200 (revocation had no effect) with one.
    *
-   * NOT re-checked by `JwtAuthGuard` itself while impersonation is active —
-   * it is consulted only by `stopImpersonating` at mint time. A revocation
-   * of the admin's own address that happens WHILE they are actively
-   * impersonating someone does not end that impersonation session; closing
-   * that gap is a separate, broader question (does ANY admin-security
-   * event need to reach an in-progress impersonation session — see
-   * SR-M-16, filed as a follow-up, not fixed here) and is out of scope for
-   * this narrowly-targeted round-trip fix.
+   * `JwtAuthGuard` re-checks this row too while the impersonation is active, together with the role
+   * and archive state of `impersonatorId`: the impersonated session ends when the ADMIN behind it
+   * could no longer sign in.
    */
   impersonatorUserEmailId: z.string().uuid().optional(),
 })

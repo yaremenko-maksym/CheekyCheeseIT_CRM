@@ -474,7 +474,8 @@ export class AuthController {
    * under `impersonatorUserEmailId` — NOT under `userEmailId` itself; this
    * token has no `user_emails` row of its own (see `jwtPayloadSchema`'s doc,
    * case 1). `stopImpersonating` reads it back to restore the admin's row
-   * binding on the way out — see that field's own doc for the full
+   * binding on the way out, and `JwtAuthGuard` checks that row on every
+   * request in between — see that field's own doc for the full
    * rationale and the reproduction it closes.
    */
   @Post('impersonate')

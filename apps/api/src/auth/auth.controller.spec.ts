@@ -1641,31 +1641,6 @@ describe('AuthController.impersonate / stopImpersonating — SR-M-13 (round-trip
     expect(payload['impersonatorId']).toBeUndefined()
   })
 
-  it.each([
-    ['archived', { archivedAt: new Date('2026-12-01T00:00:00Z') }],
-    ['demoted', { role: 'SENIOR' as const }],
-  ])('stopImpersonating: the admin was %s meanwhile → 401, no session', async (_case, change) => {
-    const jwtService = makeJwtService()
-    const controller = new AuthController(
-      makeAuthService(),
-      makeUsersService({ ...ADMIN_USER, ...change }),
-      jwtService,
-      makeConfig('development'),
-    )
-    const currentUser: JwtPayload = {
-      id: TARGET_USER.id,
-      email: TARGET_USER.email,
-      role: TARGET_USER.role,
-      impersonatorId: ADMIN_USER.id,
-    }
-
-    await expect(controller.stopImpersonating(currentUser, makeReply())).rejects.toMatchObject({
-      status: 401,
-      response: { code: 'IMPERSONATION_ORIGIN_UNAVAILABLE' },
-    })
-    expect(jwtService.sign).not.toHaveBeenCalled()
-  })
-
   it('stopImpersonating: no impersonatorUserEmailId on the impersonation token → restored session has no userEmailId either', async () => {
     const jwtService = makeJwtService()
     const controller = new AuthController(

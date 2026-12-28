@@ -636,3 +636,63 @@ describe('JwtAuthGuard — #458: production rejects the plain jwt cookie name', 
     await expect(guard.canActivate(ctx)).resolves.toBe(true)
   })
 })
+
+describe('JwtAuthGuard: an impersonated session depends on the ADMIN behind it', () => {
+  const jwtService = new JwtService({ secret: TEST_SECRET })
+  const TARGET = { id: '00000000-0000-4000-8000-00000000000a', role: 'JUNIOR', archivedAt: null }
+  const ADMIN = { id: '00000000-0000-4000-8000-00000000000b', role: 'ADMIN', archivedAt: null }
+  const ADMIN_EMAIL_ID = 'aaaaaaaa-0000-4000-8000-000000000001'
+
+  function setup(
+    admin: object | undefined,
+    { canLogin = true, emailId = ADMIN_EMAIL_ID as string | null } = {},
+  ) {
+    const findById = vi.fn((id: string) => Promise.resolve(id === TARGET.id ? TARGET : admin))
+    const findUserEmailById = vi.fn().mockResolvedValue({ id: ADMIN_EMAIL_ID, canLogin })
+    const token = jwtService.sign({
+      id: TARGET.id,
+      email: 'target@b.com',
+      role: TARGET.role,
+      impersonatorId: ADMIN.id,
+      impersonatorUserEmailId: emailId ?? undefined,
+    })
+    const guard = new JwtAuthGuard(jwtService, makeReflector(false), {
+      findById,
+      findUserEmailById,
+    } as unknown as UsersService)
+    return {
+      findById,
+      findUserEmailById,
+      activate: () => guard.canActivate(makeCtx({ jwt: token })),
+    }
+  }
+
+  it('goes on while the ADMIN is active, with one lookup per user inside the cache time', async () => {
+    const { activate, findById, findUserEmailById } = setup(ADMIN)
+    await expect(activate()).resolves.toBe(true)
+    await expect(activate()).resolves.toBe(true)
+    expect(findById.mock.calls).toEqual([[TARGET.id], [ADMIN.id]])
+    expect(findUserEmailById.mock.calls).toEqual([[ADMIN_EMAIL_ID]])
+  })
+
+  it.each([
+    ['archived', { ...ADMIN, archivedAt: new Date('2026-12-01T00:00:00Z') }],
+    ['demoted', { ...ADMIN, role: 'SENIOR' }],
+    ['deleted', undefined],
+  ])('is refused, from the cache too, once the ADMIN is %s', async (_case, admin) => {
+    const { activate } = setup(admin)
+    await expect(activate()).rejects.toThrow(UnauthorizedException)
+    await expect(activate()).rejects.toThrow(UnauthorizedException)
+  })
+
+  it('looks up no address when the token names none', async () => {
+    const { activate, findUserEmailById } = setup(ADMIN, { emailId: null })
+    await expect(activate()).resolves.toBe(true)
+    expect(findUserEmailById).not.toHaveBeenCalled()
+  })
+
+  it('is refused once the address the ADMIN signed in with may not log in', async () => {
+    const { activate } = setup(ADMIN, { canLogin: false })
+    await expect(activate()).rejects.toThrow(UnauthorizedException)
+  })
+})
