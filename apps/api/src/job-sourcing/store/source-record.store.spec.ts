@@ -66,7 +66,7 @@ const ids = (chunk: PageChunk) => chunk.observations.map((o) => o.identity.nativ
 
 /** The owner keeps its record while it is collected, else the listing source takes it. */
 const HANDOVER =
-  /source_id = CASE WHEN EXISTS \(SELECT 1 FROM job_sources o\s+WHERE o\.id = source_id AND o\.enabled AND o\.admin_state = 'ACTIVE'\)\s+THEN source_id ELSE \$\d+::uuid END/
+  /source_id = CASE WHEN EXISTS \(SELECT 1 FROM job_sources\s+WHERE job_sources\.id = source_id AND \("job_sources"\."enabled" = \$\d+ and [^;]*'ACCESS_POLICY'\)\)\)\s+THEN source_id ELSE \$\d+::uuid END/
 
 describe('chunkPage (Task 4.6 S1, AC 6)', () => {
   const cp = specCheckpoint(4)

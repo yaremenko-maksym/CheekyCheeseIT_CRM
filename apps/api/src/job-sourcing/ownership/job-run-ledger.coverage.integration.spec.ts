@@ -260,6 +260,11 @@ describe.skipIf(!hasDatabaseUrl())(
       const CLOSED = `availability = 'CLOSED', availability_checked_at = now() - interval '1 hour'`
       const switchOff = (s: string) =>
         session.admin.query(`UPDATE job_sources SET enabled = false WHERE id = $1`, [s])
+      const failing = (s: string, failures: number, code: string | null) =>
+        session.admin.query(
+          `UPDATE job_sources SET consecutive_failures = $2, last_error_code = $3 WHERE id = $1`,
+          [s, failures, code],
+        )
       const stateOf = async (key: string) =>
         (
           await session.admin.query(
@@ -311,6 +316,34 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await stateOf(key)).toEqual({ source_id: first, availability: 'OPEN' })
         expect(await dropped(second, key, 'n1')).not.toContain('m')
       })
+
+      it.each([
+        ['p', 'refused at the failure cap', 3, 'ACCESS_POLICY'],
+        ['q', 'gone at the first answer', 1, 'UPSTREAM_GONE'],
+      ])(
+        '%s: an owner %s waits for an ADMIN, so the record passes on',
+        async (id, _state, failures, code) => {
+          const { first, second, key } = await pair(id)
+          await failing(first, failures, code)
+          await listHeld(second, key, `${id}0`)
+          expect((await stateOf(key)).source_id).toBe(second)
+          expect(await dropped(second, key, `${id}1`)).toContain(id)
+        },
+      )
+
+      it.each([
+        ['r', 'refused below the failure cap', 2, 'ACCESS_POLICY'],
+        ['s', 'at the failure cap with an error that is probed again', 3, 'TRANSIENT_NETWORK'],
+        ['t', 'at the failure cap without an error code', 3, null],
+      ])(
+        '%s: an owner %s runs again by itself and keeps the record',
+        async (id, _state, failures, code) => {
+          const { first, second, key } = await pair(id)
+          await failing(first, failures, code)
+          await listHeld(second, key, `${id}0`)
+          expect((await stateOf(key)).source_id).toBe(first)
+        },
+      )
     })
 
     it('a FAILED run is stored PARTIAL and enqueues nothing, whatever coverage it was handed', async () => {

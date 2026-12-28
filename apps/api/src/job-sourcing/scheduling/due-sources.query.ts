@@ -48,6 +48,25 @@ export interface DueQueryOptions {
   readonly sweepCycleId?: string
 }
 
+const switchedOn = (): SQL[] => [eq(jobSources.enabled, true), eq(jobSources.adminState, 'ACTIVE')]
+
+const underCap = (cap: number): SQL => sql`${jobSources.consecutiveFailures} < ${cap}::int`
+
+/** `code` is a module literal, inlined. A NULL error code passes. */
+const lastErrorIsNot = (code: string): SQL =>
+  sql`${jobSources.lastErrorCode} IS DISTINCT FROM ${sql.raw(`'${code}'`)}`
+
+/**
+ * The source runs again by itself, today or after its probe delay: switched on, and not stopped until
+ * an ADMIN resets it. It is built from the terms of `dueSourcesPredicate` without the ones that only
+ * say when: the cadence, the cooldown, the host pause and the probe delay.
+ */
+export function collectedWithoutResetPredicate(): SQL {
+  const mayRetry = sql`(${underCap(MAX_CONSECUTIVE_FAILURES)} or ${lastErrorIsNot(PROBE_EXCLUDED_ERROR_CODE)})`
+  const terms = [...switchedOn(), lastErrorIsNot(SOURCE_GONE_ERROR_CODE), mayRetry]
+  return sql`(${sql.join(terms, sql` and `)})`
+}
+
 /**
  * The cap term of an automatic trigger: under the cap, or due for a half-open probe (`probeDue` in
  * `due-policy.ts`, the same rule): last error not `ACCESS_POLICY` (IS DISTINCT FROM, so a NULL code
@@ -56,10 +75,9 @@ export interface DueQueryOptions {
  */
 function capOrProbe(cap: number): SQL {
   // The probe constants are module literals, inlined; only the caller's cap is a parameter.
-  const excluded = sql.raw(`'${PROBE_EXCLUDED_ERROR_CODE}'`)
   const first = sql.raw(String(PROBE_FIRST_DELAY_MS))
   const repeat = sql.raw(String(PROBE_REPEAT_DELAY_MS))
-  return sql`(${jobSources.consecutiveFailures} < ${cap}::int or (${jobSources.lastErrorCode} IS DISTINCT FROM ${excluded} and ${jobSources.lastAttemptAt} <= clock_timestamp() - (CASE WHEN ${jobSources.consecutiveFailures} > ${cap}::int THEN ${repeat} ELSE ${first} END) * interval '1 millisecond'))`
+  return sql`(${underCap(cap)} or (${lastErrorIsNot(PROBE_EXCLUDED_ERROR_CODE)} and ${jobSources.lastAttemptAt} <= clock_timestamp() - (CASE WHEN ${jobSources.consecutiveFailures} > ${cap}::int THEN ${repeat} ELSE ${first} END) * interval '1 millisecond'))`
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -73,13 +91,12 @@ export function dueSourcesPredicate(
   if (!isValidCadenceSlackMs(slackMs)) throw new RangeError(`invalid cadence slack: ${slackMs}`)
   if (!isValidFailureCap(cap)) throw new RangeError(`invalid failure cap: ${cap}`)
   const terms: SQL[] = [
-    eq(jobSources.enabled, true),
-    eq(jobSources.adminState, 'ACTIVE'),
+    ...switchedOn(),
     isNotNull(jobSources.manifestId),
     // The trigger policy: `sourceAcceptsTrigger` as a column comparison.
     or(eq(jobSources.triggerMode, 'BOTH'), eq(jobSources.triggerMode, trigger)) as SQL,
     // `SOURCE_GONE_ERROR_CODE` (342b): a gone source is never due until an ADMIN reset; NULL passes.
-    sql`${jobSources.lastErrorCode} IS DISTINCT FROM ${sql.raw(`'${SOURCE_GONE_ERROR_CODE}'`)}`,
+    lastErrorIsNot(SOURCE_GONE_ERROR_CODE),
     trigger === 'MANUAL' ? lt(jobSources.consecutiveFailures, cap) : capOrProbe(cap),
     or(
       sql`${jobSources.cooldownUntil} IS NULL`,

@@ -213,15 +213,20 @@ record's own source (`job_source_records.source_id`). **Presence** counts from a
 refreshes `last_observed_at`, so the record does not expire, and reopens a closed or expired one.
 This replaces the owner-only reopen of 2026-12-15.
 
-A source that is deleted, switched off, paused or retired has no runs, so nobody would judge its
-records. Such a record passes to the next source that lists it, or to the source whose run reopens it,
-in the same statement (`ownerAfterListing`). A source that is collected keeps its records.
+A source that is deleted, switched off, paused by an ADMIN or retired has no runs, so nobody would
+judge its records. The same holds for a source that waits for an ADMIN reset: it is at the failure cap
+with `ACCESS_POLICY`, or its last error is `UPSTREAM_GONE`. Such a record passes to the next source
+that lists it, or to the source whose run reopens it, in the same statement (`ownerAfterListing`). A
+source that runs again by itself keeps its records, also while it cools down or waits for its next
+probe.
 
 **Limit.** The miss counter (Decision 3) reads only the owner's runs. An owner that reports
 `FULL_INVENTORY` closes a record it no longer lists even while another source lists it; the next
 listing by that source reopens it. No pair of sources in the manifest can reach this today: it needs
 two that share a type and namespace, one of them reading whole lists. Before adding such a pair, make
-the counter look at the other source's listings.
+the counter look at the other source's listings. Decide also what a new owner does with old misses:
+they are stored by record, board and config version, not by source, so a miss chain carries over when
+the owner changes.
 
 ## Decision 4 — reopen preserves claims and dismissals
 

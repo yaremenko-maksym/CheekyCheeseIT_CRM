@@ -236,7 +236,7 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   (`manual/2026-11-02_job_sources_inventory_uniqueness.sql`, in the deploy list since backlog 434). Sources that share
   a type and namespace share records: the record's own source judges absence, a listing by any of them keeps the
   record from expiring and reopens it (owner decision 2026-12-27). A source that is switched off, paused, retired or
-  deleted loses a record to the next source that lists it.
+  deleted, or whose failures wait for an ADMIN reset, loses a record to the next source that lists it.
 - **Retention:** legacy postings 60 days, or 90 while `VACANCY_RETENTION_ENABLED` is `false`
   (`purgeStalePostings`, after the 05:00 DOU run). Queue actions: two years,
   deleted at expiry (`JobQueueActionRetentionCronService`, daily). New store: on by default
