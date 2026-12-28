@@ -61,7 +61,7 @@ vi.mock('@crm/shared', () => ({
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(n)
-    return `${body} ${currency}`
+    return `${body}\u00a0${currency}`
   },
   // task-i18n-stage3b (Task 1): `@/lib/i18n.ts`'s `activateLocale()` (used by
   // `loadCatalog()` below, so the component's own `useLingui()`/`<Trans>`
