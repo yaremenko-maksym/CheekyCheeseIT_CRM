@@ -378,7 +378,7 @@ describe('DocumentDetailDialog — status, preview fallback, actions', () => {
   it('non-previewable format in the archive: no word about a download', async () => {
     renderDialog(makeDoc({ mimeType: DOCX, deletedAt: MID_MONTH }))
     const text = await dialogText()
-    expect(text).toContain('Попередній перегляд недоступний')
+    expect(text).toContain('Документ в архіві. Файл можна переглянути після відновлення')
     expect(text).not.toContain('Завантажити')
   })
 
