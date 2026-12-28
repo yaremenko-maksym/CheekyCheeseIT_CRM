@@ -79,8 +79,8 @@ export interface ResolvedInventoryInput {
 /**
  * Map a source record to its inventory-counter key. The record↔source tie is the record's EXPLICIT
  * `source_id` (SR-H-2), not the `(source_type, namespace)` JOIN it used to be: two global sources
- * (e.g. the seeded JSearch queries) legitimately share `(JSEARCH_API, '')`, so that JOIN picked an
- * ARBITRARY source (`ORDER BY s.id LIMIT 1`). The board key is still `${source_type}:${namespace}`
+ * (e.g. the seeded JSearch queries) legitimately share `(JSEARCH_API, 'jsearch')`, so that JOIN picked
+ * an ARBITRARY source (`ORDER BY s.id LIMIT 1`). The board key is still `${source_type}:${namespace}`
  * and the configVersion the resolved source's current `config_version`. Returns `null` when the
  * record has no source — an orphan, or a row written before the `source_id` writer and not yet
  * backfilled: the resolver FAILS CLOSED (the inner JOIN yields no row on a NULL `source_id`), so the

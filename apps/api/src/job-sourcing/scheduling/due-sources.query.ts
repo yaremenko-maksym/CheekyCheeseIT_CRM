@@ -60,6 +60,11 @@ const lastErrorIsNot = (code: string): SQL =>
  * The source runs again by itself, today or after its probe delay: switched on, and not stopped until
  * an ADMIN resets it. It is built from the terms of `dueSourcesPredicate` without the ones that only
  * say when: the cadence, the cooldown, the host pause and the probe delay.
+ *
+ * Two terms that decide whether a source runs are left out too, because they take no source out of
+ * collection:
+ *  - the trigger mode: every source is created as SCHEDULED, and nothing changes the mode;
+ *  - `manifest_id IS NOT NULL`: only the DOU row has none, and its own daily run collects it.
  */
 export function collectedWithoutResetPredicate(): SQL {
   const mayRetry = sql`(${underCap(MAX_CONSECUTIVE_FAILURES)} or ${lastErrorIsNot(PROBE_EXCLUDED_ERROR_CODE)})`
