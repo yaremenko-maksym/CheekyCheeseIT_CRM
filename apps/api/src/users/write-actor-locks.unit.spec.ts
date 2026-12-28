@@ -179,6 +179,22 @@ const inviteService = (f: Fake) =>
 const requisites = (f: Fake, actor: WriteActor) =>
   updateService(f).updateRequisites('u-1', { paymentMethod: 'USDT_ERC20' } as never, actor)
 const dropInput = { email: 'd@cc.com', displayName: 'D', hrIds: ['hr-1', 'hr-2'] }
+const usersService = (f: Fake) => {
+  const none = {} as never
+  return new UsersService(
+    f.db as never,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+  )
+}
 
 type Door = {
   name: string
@@ -282,6 +298,12 @@ const DOORS: Door[] = [
     asks: [[['u-1', 'no key update']]],
   },
   {
+    name: 'own profile',
+    actor: SELF,
+    fire: (f, actor) => usersService(f).updateProfile('u-1', { displayName: 'N' }, actor),
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
     name: 'change of the personal email',
     actor: ADMIN,
     fire: (f, actor) => inviteService(f).changePersonalEmail('u-1', null, actor),
@@ -329,37 +351,23 @@ describe('every write locks the operator with the rows it names, before its othe
   )
 })
 
-describe('a self edit', () => {
-  it('locks the operator behind it and the row before anything else in the transaction', async () => {
-    locks.mockRejectedValueOnce(STOP)
-    const f = fakeDb(person())
-    const none = {} as never
-    const service = new UsersService(
-      f.db as never,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-      none,
-    )
+describe('PATCH users/me decides on the locked acting user like the other user writes', () => {
+  const behind = { ...SELF, impersonatorId: 'real-1' }
+  const me = row('u-1', 'JUNIOR')
 
+  it.each([
+    ['an archived session user', SELF, [row('u-1', 'JUNIOR', new Date())]],
+    ['a session user whose row is gone', SELF, []],
+    ['a session user with another role by now', SELF, [row('u-1', 'HR')]],
+    ['an archived ADMIN behind the session', behind, [me, row('real-1', 'ADMIN', new Date())]],
+    ['an operator behind the session who is no ADMIN', behind, [me, row('real-1', 'HR')]],
+  ])('%s: 403, before anything else', async (_, actor, rows) => {
+    locks.mockResolvedValueOnce(rows)
+    // The transaction of this database can do nothing, so a step past the check would fail.
+    const f = fakeDb(person())
     await expect(
-      service.updateProfile('u-1', {}, { ...SELF, impersonatorId: 'real-1' }),
-    ).rejects.toBe(STOP)
-    expect(locks.mock.calls).toEqual([
-      [
-        f.tx,
-        [
-          ['real-1', 'share'],
-          ['u-1', 'no key update'],
-        ],
-      ],
-    ])
+      usersService(f).updateProfile('u-1', { displayName: 'N' }, actor),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } })
   })
 })
 

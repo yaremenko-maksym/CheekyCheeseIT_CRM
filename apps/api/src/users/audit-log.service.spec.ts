@@ -1,4 +1,5 @@
-import { desc, getTableColumns } from 'drizzle-orm'
+import { desc, getTableColumns, type SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { userAuditLog, users } from '../database/schema'
 import { AuditLogService, REDACTED_TOKEN, SENSITIVE_FIELDS } from './audit-log.service'
@@ -204,7 +205,7 @@ describe('AuditLogService.diff', () => {
 })
 
 describe('AuditLogService.list', () => {
-  it('orders by time, then id, so records with one timestamp keep their page', async () => {
+  it('orders by time, then id, so rows with one timestamp keep their page', async () => {
     const offset = vi.fn().mockResolvedValue([])
     const orderBy = vi.fn(() => ({ limit: () => ({ offset }) }))
     const where = vi
@@ -269,6 +270,18 @@ describe('AuditLogService.record', () => {
     expect((values.mock.calls[0]![0] as { changes: unknown }).changes).toEqual({
       phone: { before: REDACTED_TOKEN, after: REDACTED_TOKEN },
     })
+  })
+
+  it('stamps the row with the clock at the insert, not the start of its transaction', async () => {
+    const { svc, values } = makeSvc()
+    await svc.record({
+      actorId: 'a',
+      targetId: 'u1',
+      action: 'role_change',
+      changes: { role: { before: 'HR', after: 'JUNIOR' } },
+    })
+    const { createdAt } = values.mock.calls[0]![0] as { createdAt: SQL }
+    expect(new PgDialect().sqlToQuery(createdAt).sql).toBe('clock_timestamp()')
   })
 
   it('writes nothing for an empty change set', async () => {

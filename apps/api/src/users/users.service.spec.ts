@@ -2531,55 +2531,15 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     expect(db.db.update).not.toHaveBeenCalled()
   })
 
-  // Review SR2-L-1: the role was read without a lock, so a roles write re-checks it in the UPDATE.
-  it('a roles write carries `role = SENIOR` in the UPDATE; a write without roles does not', async () => {
-    const whereSql = async (data: { technicalRoles?: ['BACKEND_ENGINEER'] }) => {
-      const db = self('SENIOR')
-      await makeUsersService(db).updateProfile('user-1', { ...data, phone: null }, SELF)
-      const where = setOf(db).mock.results[0]?.value?.where as ReturnType<typeof vi.fn>
-      return new PgDialect().sqlToQuery(
-        where.mock.calls[0]?.[0] as Parameters<PgDialect['sqlToQuery']>[0],
-      )
-    }
-    const guarded = await whereSql({ technicalRoles: ['BACKEND_ENGINEER'] })
-    expect(guarded.sql).toContain('"role" = $2')
-    expect(guarded.params).toEqual(['user-1', 'SENIOR'])
-    expect((await whereSql({})).params).toEqual(['user-1'])
-  })
-
-  it('a SENIOR demoted between the read and the write -> 400 TECHNICAL_ROLES_SENIOR_ONLY', async () => {
-    const db = self('SENIOR')
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
-    await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
-    })
-  })
-
-  it('the same race in the transaction branch throws before the roster mark (the tx rolls back)', async () => {
+  it('judges the roles change on the locked row, not on an earlier read', async () => {
     vi.mocked(markSeniorDirty).mockClear()
-    const db = self('SENIOR')
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
-    await expect(
-      makeUsersService(db).updateProfile(
-        'user-1',
-        {
-          technicalRoles: ['BACKEND_ENGINEER'],
-          displayName: 'New Name',
-          techStack: ['React', 'Go', 'AWS', 'Docker'],
-        },
-        SELF,
-      ),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
-    })
-    expect(db.db.transaction).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
+    const locked = makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['DATA_ENGINEER'] })
+    const service = makeUsersService(makeDb({ existingUser: locked }))
+    vi.spyOn(service, 'findById').mockResolvedValue(
+      makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] }),
+    )
+    await service.updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF)
+    expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledTimes(1)
   })
 
   // Senior roles PR 4 Task 4.3: the plain-UPDATE branch would skip the roster mark.

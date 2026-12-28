@@ -45,6 +45,7 @@ import { PersonalEmailInviteService } from './personal-email-invite.service'
 import { SalaryService } from './salary.service'
 import { dropTeamIdOf } from './team-lookup.util'
 import { UserArchiveService } from './user-archive.service'
+import { UsersService } from './users.service'
 import { UserCreationService, type CreateUserInput } from './user-creation.service'
 
 const APP = 'crm-users-locked-decisions'
@@ -107,6 +108,24 @@ const salaryService = () => {
 }
 
 const inviteService = () => new PersonalEmailInviteService(svc, new AuditLogService(svc))
+
+// `updateProfile` reads the database and the audit log service alone.
+const usersService = () => {
+  const none = {} as never
+  return new UsersService(
+    svc,
+    none,
+    new AuditLogService(svc),
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+  )
+}
 
 const teamsService = () =>
   new TeamsService(svc, {} as never, new TeamAuditLogService(svc), {} as never)
@@ -577,6 +596,23 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     })
   })
 
+  it('the two records of one edit of the legal name have a fixed order', async () => {
+    await updateService().adminUpdateUser(
+      HR_ID,
+      { legalFullName: 'Locked Legal Name' },
+      ADMIN_ID,
+      ADMIN,
+    )
+
+    const { entries } = await new AuditLogService(svc).list(HR_ID, 1, 10)
+    expect(entries.map((e) => e.action)).toEqual(['profile_edit', 'legal_name_change'])
+    const { rows } = await raw.query<{ n: number }>(
+      `SELECT count(DISTINCT created_at)::int AS n FROM user_audit_log WHERE target_id = $1`,
+      [HR_ID],
+    )
+    expect(rows[0]?.n).toBe(2)
+  })
+
   const writes = {
     adminUpdateUser: (by: SessionUser) =>
       updateService().adminUpdateUser(HR_ID, { displayName: 'Renamed' }, by.id, by),
@@ -613,6 +649,8 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
       inviteService().changePersonalEmail(HR_ID, PERSONAL_EMAIL, by),
     resendPersonalEmailInvite: (by: SessionUser) =>
       inviteService().resendPersonalEmailInvite(HR_ID, by),
+    'PATCH users/me': (by: SessionUser) =>
+      usersService().updateProfile(by.id, { displayName: 'Renamed' }, by),
   })
   const everyone = () =>
     svc.db.select().from(users).where(inArray(users.id, USER_IDS)).orderBy(users.id)
