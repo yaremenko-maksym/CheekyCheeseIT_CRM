@@ -30,7 +30,7 @@ const WARN_LIVE =
   'За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге'
 const WARN_DELETED = 'Запис видалено, хеш можна звільнити'
 const FREE = 'Цей хеш вільний'
-const FORMAT = 'Хеш транзакції: 0x + 64 hex — або посилання на Etherscan'
+const FORMAT = 'Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї'
 
 function claim(referent: object = {}, extra: object = {}) {
   return {
@@ -140,6 +140,18 @@ describe('CheckHashDialog — lookup field', () => {
     const { setOpen } = renderDialog()
     setOpen(false)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('says that a link names two transfers', async () => {
+    renderDialog()
+    await user.type(
+      input(),
+      `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}{Enter}`,
+    )
+    expect(input()).toHaveAccessibleDescription(
+      'Посилання вказує на два перекази — вставте посилання лише на один',
+    )
+    expect(inspectOnChainHash).not.toHaveBeenCalled()
   })
 
   it.each(['', '0x123', 'не хеш'])(

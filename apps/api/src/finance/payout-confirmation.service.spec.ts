@@ -369,16 +369,39 @@ describe('confirmPayout — guards', () => {
   // OD-HASH: a long-enough string that is not an on-chain transfer hash is refused before
   // any read — the CRYPTO confirmation must name a real transfer to claim.
   it.each(['1234567890', '0xabcdef1234567890', `0x${'g'.repeat(64)}`])(
-    'CRYPTO with a non-hash %s → 400 FINANCE_TX_HASH_INVALID before the db',
+    'CRYPTO with a non-hash %s → 400 FINANCE_ETHEREUM_TX_HASH_INVALID before the db',
     async (txHash) => {
       const h = confirmHarness()
       await expect(
         h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash }, readBack),
-      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' },
+      })
       expect(h.txFindFirst).not.toHaveBeenCalled()
       expect(consumeTxHashMock).not.toHaveBeenCalled()
     },
   )
+
+  it.each([
+    [
+      'a link with two transfers',
+      `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`,
+      'FINANCE_TX_LINK_TWO_TRANSFERS',
+    ],
+    [
+      'a Tron link with 0x',
+      `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`,
+      'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    ],
+  ])('CRYPTO with %s → 400 %s before the db', async (_case, txHash, code) => {
+    const h = confirmHarness()
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash }, readBack),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(h.txFindFirst).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
 
   it('a whitespace-only hash is trimmed away and rejected', async () => {
     const h = confirmHarness()

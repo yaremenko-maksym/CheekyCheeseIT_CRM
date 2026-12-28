@@ -3102,6 +3102,11 @@ msgstr "Редагувати можна лише дохід сеньйора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ETHEREUM_TX_HASH_INVALID"
+msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
 msgstr "Партнер записує лише витрати, оплачені з власного рахунку."
 
@@ -3633,7 +3638,7 @@ msgstr "Цей хеш закріплено за видаленим записо�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
-msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
+msgstr "Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3659,6 +3664,11 @@ msgstr "Вкажіть хеш транзакції"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT"
 msgstr "Цей хеш транзакції вже використано для іншої виплати"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_LINK_TWO_TRANSFERS"
+msgstr "Посилання вказує на два перекази — вставте посилання лише на один"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -11584,6 +11594,11 @@ msgstr "Резюме в черзі на розпізнавання"
 msgid "Відгук видалено"
 msgstr "Відгук видалено"
 
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
+msgid "На {0} курс НБУ недоступний — застосовано приблизний курс"
+msgstr "На {0} курс НБУ недоступний — застосовано приблизний курс"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Обмеження швидкості"
 msgstr "Обмеження швидкості"
@@ -15205,9 +15220,9 @@ msgstr "CheekyCheeseIT винна вам {amount}"
 msgid "джерело ще не підключено"
 msgstr "джерело ще не підключено"
 
-#. placeholder {0}: fmtYyyymmdd(rateDateParam)
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
 #. placeholder {1}: fmtYyyymmdd(rates.rateDate)
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
 msgid "На {0} курс НБУ недоступний — застосовано курс за {1}"
 msgstr "На {0} курс НБУ недоступний — застосовано курс за {1}"
 
@@ -16757,7 +16772,7 @@ msgstr "Доступ діє щонайбільше 90 днів — вибері�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_FORMAT"
-msgstr "Хеш транзакції: 0x + 64 hex — або посилання на Etherscan"
+msgstr "Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -16768,6 +16783,11 @@ msgstr "Хеш транзакції: 0x + 64 hex — або посилання �
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_MIN_LENGTH"
 msgstr "Хеш транзакції або посилання — щонайменше 10 символів"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.TX_LINK_TWO_TRANSFERS"
+msgstr "Посилання вказує на два перекази — вставте посилання лише на один"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

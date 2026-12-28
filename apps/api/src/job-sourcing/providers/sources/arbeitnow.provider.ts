@@ -53,10 +53,11 @@ import {
  *   corrected from the title. An ABSENT flag is unknown (`null`), which is a different thing.
  * - DESCRIPTION is HTML, but a minority of postings arrive entity-escaped (`&lt;p&gt;`). Those
  *   are unescaped once so they are not shown as literal tags.
- * - COVERAGE is WINDOW, never FULL_INVENTORY. Completeness could not be verified: `links.last` is
- *   always null (no total), `meta.from` jumps (page 2 reports `from: 101`) so pages are not a
- *   stable partition of a feed that is re-ordered hourly, and pages 40 and 100 are empty while 20
- *   is not, so the real depth is unknown. A new posting shifts every later page.
+ * - COVERAGE is at most WINDOW, never FULL_INVENTORY: the feed is a rolling 7 days (2026-12-27: 21
+ *   pages, none published earlier), so an absent posting may only have aged out of it
+ *   (`FEED_DEPTH_MS`). A run that stops at its page cap before the end is PARTIAL. `links.last` is
+ *   always null (no total) and `meta.from` jumps (page 2 reports `from: 101`), so pages are not a
+ *   stable partition of a feed that is re-ordered hourly: a new posting shifts every later page.
  * - Terms: link back to Arbeitnow.com; the permission may be revoked at any time.
  */
 

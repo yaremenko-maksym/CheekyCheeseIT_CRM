@@ -883,15 +883,9 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
   // only way a queryKey mismatch (→ two separate fetches) is observable.
   // owner addendum (2026-08): the dialog's own rate query is now DATE-scoped
   // (`?date=<selected date>`, defaulting to the obligation's creation date —
-  // NOT today), while `AmountCurrencyInput`'s internal "≈ $X" hint always
-  // fetches TODAY's rate (a separate, purely cosmetic secondary conversion —
-  // see its own component). Once the selected date differs from today (the
-  // common case — an obligation is rarely settled the same day it was
-  // booked), the two queries genuinely no longer share a cache key, so this
-  // is now 2 real fetches, not 1 — the OLD "shares ONE fetch" premise relied
-  // on both sides hardcoding "today", which the date picker deliberately
-  // breaks for the dialog's own (correctness-critical) query.
-  it("DROP settle (non-USDT currency) fetches the dialog's own rate AT THE SELECTED DATE — separately from AmountCurrencyInput's today-only display hint", async () => {
+  // NOT today). The hint of `AmountCurrencyInput` gets the same day, so both
+  // read one answer.
+  it('DROP settle (non-USDT currency): the dialog and the hint share ONE rate, that of the selected day', async () => {
     renderDialog(UAH_DROP_TX)
     fireEvent.click(await screen.findByTestId('settle-senior-account-admin-maksym-id'))
     await waitFor(() =>
@@ -907,9 +901,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       .map(([url]) => url as string)
     // The dialog's own query — scoped to the obligation's creation date
     // (UAH_DROP_TX.createdAt = 2026-08-01), the picker's default.
-    expect(rateCalls).toContain('/finance/exchange-rate?date=20260801')
-    // AmountCurrencyInput's own internal hint — no date param (today).
-    expect(rateCalls).toContain('/finance/exchange-rate')
+    expect(rateCalls).toEqual(['/finance/exchange-rate?date=20260801'])
   })
 
   // The mount-sync effect is keyed on `tx?.id` so it re-runs when the SAME

@@ -1,6 +1,12 @@
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, type HttpException } from '@nestjs/common'
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
-import { extractOnChainTxHash, looksLikeMalformedTxHash, ON_CHAIN_TX_HASH_RE } from '@crm/shared'
+import {
+  extractTransferHash,
+  looksLikeMalformedTxHash,
+  namesTwoTransfers,
+  ON_CHAIN_TX_HASH_RE,
+  TRON_TX_HASH_RE,
+} from '@crm/shared'
 
 import { apiError } from '../common/api-error'
 import type { DrizzleTx } from '../database/types'
@@ -37,10 +43,10 @@ import { consumedTxHashes, transactions } from '../database/schema'
 /**
  * Normalise a submitted tx hash for the consumed-hash registry.
  *
- * Delegates to `extractOnChainTxHash` from `@crm/shared` — the SINGLE rule for
- * "what is a real on-chain hash", shared with the Zod write boundary and every
- * entry path (`payPayoutRequest`, `manualConfirmPayout`,
- * `declareUsdtProjectIncome`).
+ * Delegates to `extractTransferHash` from `@crm/shared` — the SINGLE rule for
+ * "which transfer does this name", on Ethereum-like chains and on Tron. The typed
+ * hash fields of payouts and salaries read theirs with `extractOnChainTxHash`, the
+ * same rule for a value that names one transfer of an Ethereum-like chain.
  *
  * SECURITY (security-review PR #438, HIGH-1): this used to be an ANCHORED
  * `^0x[0-9a-f]{64}$` while the since-removed deposit path extracted with a NON-anchored regex
@@ -62,7 +68,7 @@ import { consumedTxHashes, transactions } from '../database/schema'
  * could be bypassed by flipping a single character's case.
  */
 export function normalizeOnChainTxHash(raw: string | null | undefined): string | null {
-  return extractOnChainTxHash(raw)
+  return extractTransferHash(raw)
 }
 
 /** The transfer a ledger row names: the recorded hash, else the one in its receipt link. */
@@ -74,25 +80,35 @@ export function namedTransferHash(row: {
 }
 
 /**
- * `namedTransferHash` as a condition, by the same regex: ledger rows that name one of `hashes`.
- * shortcut: a scan of all rows with a hash or a link, add an expression index over the pattern (as a
- * literal) from about 20,000 rows.
+ * `namedTransferHash` as a condition, by the same two regexes: ledger rows that name one of `hashes`.
+ * shortcut: a scan of all rows with a hash or a link, add an expression index over the patterns (as
+ * literals) from about 20,000 rows.
  */
 export function namesTransferIn(hashes: string[]): SQL {
   const inColumn = (column: typeof transactions.txHash | typeof transactions.receiptExternalUrl) =>
-    sql`substring(lower(${column}) from ${ON_CHAIN_TX_HASH_RE.source})`
+    sql`coalesce(substring(lower(${column}) from ${TRON_TX_HASH_RE.source}), substring(lower(${column}) from ${ON_CHAIN_TX_HASH_RE.source}))`
   return inArray(
     sql`coalesce(${inColumn(transactions.txHash)}, ${inColumn(transactions.receiptExternalUrl)})`,
     hashes,
   )
 }
 
+/** The 400 for a value that names no transfer, or not clearly one. */
+export function txHashRefusal(
+  raw: string | null | undefined,
+  invalid:
+    'FINANCE_TX_HASH_INVALID' | 'FINANCE_ETHEREUM_TX_HASH_INVALID' = 'FINANCE_TX_HASH_INVALID',
+): HttpException {
+  return apiError(
+    namesTwoTransfers(raw) ? 'FINANCE_TX_LINK_TWO_TRANSFERS' : invalid,
+    HttpStatus.BAD_REQUEST,
+  )
+}
+
 /** The hash a receipt link or a typed hash names, null when it names none; 400 when malformed. */
 export function txHashOrRefuse(raw: string | null | undefined): string | null {
-  if (looksLikeMalformedTxHash(raw)) {
-    throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
-  }
-  return extractOnChainTxHash(raw)
+  if (looksLikeMalformedTxHash(raw)) throw txHashRefusal(raw)
+  return extractTransferHash(raw)
 }
 
 // ── Address normalisation (for STORING the observed sender) ──────────────────
@@ -235,6 +251,9 @@ export type OnChainSettlement =
  *     nothing let one USDT transfer settle the income AND a payout. `fundingSource` no longer decides anything here.
  *   • `SALARY` — claims once PAID (issue #1697). A PENDING salary is a reminder: nothing was
  *     transferred yet, and `paySalary` claims the hash it is paid with.
+ *   • An owed share (SENIOR, DROP) has no kind here: its settle never claims. One transfer may
+ *     pay several shares. A share on the transfer of another record is accepted, and the ADMIN
+ *     sees the shared mark on both rows (`sharedTransferIds`).
  *
  * Security-review history: under-claiming here was HIGH-3 (`createAdminIncome`
  * credited the pool without claiming, so the transfer could be credited again
