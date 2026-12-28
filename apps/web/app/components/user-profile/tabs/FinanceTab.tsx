@@ -227,13 +227,13 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
                 <Trans>Усього виплачено цій людині</Trans>
               </p>
-              <p className="text-xs text-muted-foreground/70">
+              <p className="text-xs text-muted-foreground">
                 <Trans>Сума всіх виплат за весь час</Trans>
               </p>
             </div>
           </div>
           <span
-            className="text-xl sm:text-2xl font-bold tabular-nums min-w-0 break-words"
+            className="text-xl md:text-2xl font-bold tabular-nums min-w-0 break-words"
             data-testid="total-earned-amount"
           >
             {/* A plain space before the currency: a long amount wraps there, not inside a word. */}
