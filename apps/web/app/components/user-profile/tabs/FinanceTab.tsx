@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TransactionDto, TotalEarnedDto } from '@crm/shared'
 import { totalEarnedSchema } from '@crm/shared'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useLoadError } from '@/hooks/use-load-error'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { formatAmount } from '@/lib/format-amount'
@@ -83,7 +85,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     staleTime: 60_000,
   })
 
-  const { data: transactions = [], isLoading } = useQuery({
+  const transactionsQuery = useQuery({
     queryKey: ['profile-transactions', userId, role],
     // ADMIN: use the privileged /users/:id/transactions endpoint
     // which returns every tx the target was part of (MANAGER: the rows of his
@@ -92,15 +94,17 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     // public /transactions endpoint and client-filter by sender/receiver.
     queryFn: () =>
       readsUserList
-        ? api
-            .get<TransactionDto[]>(`/users/${userId}/transactions`)
-            .then((r) => r.data)
-            .catch(() => [])
+        ? api.get<TransactionDto[]>(`/users/${userId}/transactions`).then((r) => r.data)
         : financeApi
             .getTransactions()
             .then((list) => list.filter((t) => t.senderId === userId || t.receiverId === userId)),
     staleTime: 30_000,
   })
+  // `isPending`, not `isLoading`: without a connection there is no answer yet either.
+  // Stryker disable next-line ArrayDeclaration: equivalent, without data the card draws the skeleton or the alert, never this list
+  const { data: transactions = [], isPending } = transactionsQuery
+  // A failed re-read keeps the rows it has.
+  const loadFailed = useLoadError(transactionsQuery) !== null && !transactionsQuery.data
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
@@ -241,7 +245,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   return (
     <>
       {earnedCard}
-      <Card>
+      <Card data-testid="profile-transactions" data-focus-home>
         <CardContent className="p-0">
           {/* Filter bar — same look as /finance; always visible (chrome-in-place) */}
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border">
@@ -254,10 +258,10 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 placeholder={t`Пошук…`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                disabled={isLoading}
+                disabled={isPending}
               />
             </div>
-            <Select value={typeFilter} onValueChange={setTypeFilter} disabled={isLoading}>
+            <Select value={typeFilter} onValueChange={setTypeFilter} disabled={isPending}>
               <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
                 <SelectValue placeholder={typeFilterPlaceholder} />
               </SelectTrigger>
@@ -272,7 +276,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 ))}
               </SelectContent>
             </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isLoading}>
+            <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isPending}>
               <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
                 <SelectValue placeholder={statusFilterPlaceholder} />
               </SelectTrigger>
@@ -287,7 +291,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 ))}
               </SelectContent>
             </Select>
-            {hasActive && !isLoading && (
+            {hasActive && !isPending && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -303,7 +307,16 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             )}
           </div>
 
-          {isLoading ? (
+          {loadFailed ? (
+            <CardContent className="py-6">
+              <CashPartiesLoadError
+                testId="profile-transactions-error"
+                message={<Trans>Не вдалося завантажити транзакції.</Trans>}
+                retrying={transactionsQuery.isFetching}
+                onRetry={() => void transactionsQuery.refetch()}
+              />
+            </CardContent>
+          ) : isPending ? (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -341,7 +354,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 </tbody>
               </table>
             </div>
-          ) : !isLoading && transactions.length === 0 ? (
+          ) : transactions.length === 0 ? (
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
               {managerViewsOther ? (
                 <Trans>Транзакцій у вашому доступі поки немає</Trans>

@@ -33,7 +33,6 @@ import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
 import { isManagerAttributionRow } from './transaction-row/manager-attribution'
 import { ManagerAttributionAction } from './transaction-row/ManagerAttributionAction'
-import { SalaryConflictBadge } from './transaction-row/SalaryConflictBadge'
 
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   const { i18n } = useLingui()
@@ -490,9 +489,6 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             <StatusBadge status={tx.status} />
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
             {tx.adminPeriod && <AdminPeriodBadge />}
-            {isAdmin && tx.type === 'SALARY' && tx.salaryOverrideConflict && (
-              <SalaryConflictBadge />
-            )}
           </div>
           {tx.rejectionReason && (
             <p

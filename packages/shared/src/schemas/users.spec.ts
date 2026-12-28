@@ -310,11 +310,9 @@ describe('createDropSchema — legalFullName/registrationAddress persistence', (
 
 // ─────────────────────────────────────────────────────────────────────────────
 // task-money-floor-and-lying-comments (security-review MED-1) —
-// `monthlySalary` (`users.monthly_salary`, `numeric(10,2)`) is the OTHER
-// operand of `createMonthlySalaries`' `juniorSalaryOverride ??
-// user.monthlySalary` — the SAME "obligation recorded as zero" bug the task
-// fixed on `finance.ts`'s `juniorSalaryOverride` was still reachable through
-// THIS field via createUserSchema / adminUpdateUserSchema. See `./money`'s
+// `monthlySalary` (`users.monthly_salary`, `numeric(10,2)`) is the
+// only amount `createMonthlySalaries` pays — an "obligation recorded as zero"
+// was reachable through this field via createUserSchema / adminUpdateUserSchema. See `./money`'s
 // module comment for the full write-path map.
 // ─────────────────────────────────────────────────────────────────────────────
 

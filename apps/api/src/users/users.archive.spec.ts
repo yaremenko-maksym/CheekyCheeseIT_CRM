@@ -588,8 +588,8 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
   // task-archive-pending-modal (AC9, owner decision 2026-08-19): a SENIOR/DROP
   // cascade archive touches the TEAM and the PROJECTS — never the membership
   // of a third party sitting on them. HR/JUNIOR keep earning off
-  // their own `archivedAt` (see the salary cron), so leaving `leftAt` alone
-  // here is what keeps that true. Renamed from the pre-AC9 title, which
+  // their own `archivedAt` (see the salary cron), whatever their memberships
+  // say. Renamed from the pre-AC9 title, which
   // asserted the opposite.
   it('archives senior + team + projects; HR/Junior membership is left untouched', async () => {
     const store = emptyStore()
