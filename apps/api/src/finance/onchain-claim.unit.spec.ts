@@ -1024,40 +1024,37 @@ describe('resolveReceiptHashTransition', () => {
     ).toEqual(NOOP)
   })
 
-  it('a row that records no hash drops its link → staleClaim only for a transfer it holds', async () => {
-    const linked = ownRow({ txHash: null, receiptExternalUrl: H1_URL_UPPER })
-    for (const [owner, staleClaim] of [
-      ['tx-own', true],
-      ['tx-other', false],
-      [null, false],
-    ] as const) {
-      const h = makeHarness()
-      h.consumedFindFirst.mockResolvedValue(
-        owner ? { purpose: 'SALARY', referenceId: owner } : undefined,
-      )
-      for (const next of ['https://example.com/receipt.pdf', null]) {
-        expect(await h.priv.resolveReceiptHashTransition(linked, next, ADMIN)).toEqual({
-          ...NOOP,
-          staleClaim,
-        })
+  // The old link names the recorded hash in another notation: the comparison is by value.
+  it.each([
+    ['records no hash', null],
+    ['records the hash of its link', H1],
+  ])(
+    'a row that %s drops its link → staleClaim only for a transfer it holds, nothing else changes',
+    async (_label, txHash) => {
+      const linked = ownRow({ txHash, receiptExternalUrl: H1_URL_UPPER })
+      for (const [owner, staleClaim] of [
+        ['tx-own', true],
+        ['tx-other', false],
+        [null, false],
+      ] as const) {
+        const h = makeHarness()
+        h.consumedFindFirst.mockResolvedValue(
+          owner ? { purpose: 'ADMIN_INCOME', referenceId: owner } : undefined,
+        )
+        for (const next of ['https://example.com/receipt.pdf', null]) {
+          expect(await h.priv.resolveReceiptHashTransition(linked, next, ADMIN)).toEqual({
+            ...NOOP,
+            staleClaim,
+          })
+        }
+        expect(h.consumedFindFirst).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            where: and(eq(consumedTxHashes.txHash, H1), isNull(consumedTxHashes.releasedAt)),
+          }),
+        )
       }
-    }
-  })
-
-  it('new evidence drops the hash while a claim stands → staleClaim, recorded hash and claim both kept', async () => {
-    const h = makeHarness()
-    // The old link names the hash in another notation: the comparison is by value.
-    const linked = ownRow({ txHash: H1, receiptExternalUrl: H1_URL_UPPER })
-    const res = await h.priv.resolveReceiptHashTransition(
-      linked,
-      'https://example.com/receipt.pdf',
-      ADMIN,
-    )
-    expect(res).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
-    expect(h.consumedFindFirst).not.toHaveBeenCalled()
-    const resNull = await h.priv.resolveReceiptHashTransition(linked, null, ADMIN)
-    expect(resNull).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
-  })
+    },
+  )
 
   it.each([
     ['a file (no link)', null],
@@ -1066,7 +1063,7 @@ describe('resolveReceiptHashTransition', () => {
   ])(
     'the hash was typed separately and the old receipt was %s → a new file drops nothing',
     async (_label, receiptExternalUrl) => {
-      const h = makeHarness()
+      const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'tx-own' } })
       const row = ownRow({ txHash: H1, receiptExternalUrl })
       expect(await h.priv.resolveReceiptHashTransition(row, null, ADMIN)).toEqual(NOOP)
       expect(
@@ -1233,8 +1230,9 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
     expect(
       await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), H1, ADMIN),
     ).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
+    const holder = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: paid().id } })
     expect(
-      await makeHarness().priv.resolveReceiptHashTransition(
+      await holder.priv.resolveReceiptHashTransition(
         paid({ txHash: H2, receiptExternalUrl: `https://etherscan.io/tx/${H2}` }),
         null,
         ADMIN,
