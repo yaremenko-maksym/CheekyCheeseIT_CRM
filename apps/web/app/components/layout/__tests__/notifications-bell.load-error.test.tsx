@@ -1,5 +1,5 @@
 /** A list that did not load is not an empty one: the bell says so and offers a retry. */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,12 +13,12 @@ import { NotificationsBell } from '../notifications-bell'
 
 const EMPTY = { data: { items: [], unreadCount: 0 } }
 
-async function openBell() {
+async function openBell(enabled?: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
       <I18nTestProvider>
-        <NotificationsBell />
+        <NotificationsBell {...(enabled === undefined ? {} : { enabled })} />
       </I18nTestProvider>
     </QueryClientProvider>,
   )
@@ -53,4 +53,16 @@ it('a failed refresh keeps the answer that is already there', async () => {
   await waitFor(() => expect(qc.getQueryCache().getAll()[0]?.state.status).toBe('error'))
   expect(screen.getByTestId('notifications-empty')).toBeInTheDocument()
   expect(screen.queryByTestId('notifications-load-error')).toBeNull()
+})
+
+it('asks for the ten newest, and for nothing during the onboarding', async () => {
+  vi.mocked(api.get).mockResolvedValue(EMPTY)
+  await openBell()
+  expect(await screen.findByTestId('notifications-empty')).toBeInTheDocument()
+  expect(vi.mocked(api.get).mock.calls[0]?.[1]).toMatchObject({ params: { limit: '10' } })
+  cleanup()
+
+  vi.mocked(api.get).mockClear()
+  await openBell(false)
+  expect(api.get).not.toHaveBeenCalled()
 })

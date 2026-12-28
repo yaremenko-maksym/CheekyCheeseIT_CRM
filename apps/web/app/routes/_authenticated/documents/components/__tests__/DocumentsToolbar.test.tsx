@@ -70,4 +70,13 @@ describe('DocumentsToolbar — clearing the search', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
     expect(onClearSearch).toHaveBeenCalledTimes(1)
   })
+
+  it('a typed text ends before the clear button, an empty field needs no room for it', async () => {
+    await loadCatalog('uk')
+    const { unmount } = renderToolbar({ searchInput: 'cv' })
+    expect(screen.getByTestId('documents-search')).toHaveClass('pr-11')
+    unmount()
+    renderToolbar()
+    expect(screen.getByTestId('documents-search')).not.toHaveClass('pr-11')
+  })
 })
