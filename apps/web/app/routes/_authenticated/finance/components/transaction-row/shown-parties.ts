@@ -122,12 +122,22 @@ export function withOwnPayoutName(
   }
 }
 
-/** The names `FromTo` prints for a row, for the search fields of the transaction tables. */
+/**
+ * Whether the row prints the sender and the receiver. The API strips the parties of a MANAGER's
+ * rows, except on their own payout and on an ADMIN-period row (spec §5.1). Elsewhere their row
+ * names at most the receiver.
+ */
+export function showsPartyPair(tx: TransactionDto, role: string): boolean {
+  return role !== 'MANAGER' || tx.type === 'MANAGER_PAYOUT' || !!tx.adminPeriod
+}
+
+/** The names a row prints, for the search fields of the transaction tables. */
 export function useShownPartyNames(role: string) {
   const { user } = useAuth()
   const shownParties = useShownParties()
   return useCallback(
     (tx: TransactionDto): (string | null | undefined)[] => {
+      if (!showsPartyPair(tx, role)) return [tx.receiverName]
       const parties = shownParties(withOwnPayoutName(tx, role, user))
       return [parties?.from, parties?.to].map((p) => p?.name ?? p?.label)
     },
