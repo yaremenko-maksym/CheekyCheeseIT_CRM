@@ -295,6 +295,14 @@ export class ProjectsService {
       const locks = staff.flatMap((id) => (id === null ? [] : [[id, 'update'] as const]))
       await lockSessionActor(tx, currentUser, locks, PROJECT_CREATE_ROLES)
       await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
+      // An HR's team scope again: a removal from the team this create waited for counts.
+      if (role !== 'MANAGER') {
+        await this.access.assertHrCanManageProject(
+          { seniorId: data.seniorId, dropId: null },
+          currentUser,
+          { db: tx },
+        )
+      }
       // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
       // drop's team (none or two different ones: NULL, ADMIN assigns). Read after the locks: a team
       // write this create waited for counts.

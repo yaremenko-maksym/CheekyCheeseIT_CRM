@@ -6,16 +6,22 @@ import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspe
 import { users } from '../database/schema'
 import { ProjectMembersService } from './project-members.service'
 
-const user = (role: SessionUser['role'], id = 'actor-1'): SessionUser => ({
-  id,
-  email: `${role}@test.spec`,
-  displayName: role,
-  avatarUrl: null,
-  role,
-  seniorSharePercent: 0,
-  legalFullName: null,
-  locale: 'en' as const,
-})
+/** The role each session user was made with: his locked `users` row answers it. */
+const sessions = new Map<string, SessionUser['role']>([['real-admin', 'ADMIN']])
+
+const user = (role: SessionUser['role'], id = 'actor-1'): SessionUser => {
+  sessions.set(id, role)
+  return {
+    id,
+    email: `${role}@test.spec`,
+    displayName: role,
+    avatarUrl: null,
+    role,
+    seniorSharePercent: 0,
+    legalFullName: null,
+    locale: 'en' as const,
+  }
+}
 
 type Row = Record<string, unknown>
 
@@ -31,6 +37,7 @@ function make(
     locked?: {
       project?: Row | null
       target?: Row | null
+      caller?: Row
       members?: unknown[]
       activeMembers?: unknown[]
     }
@@ -64,9 +71,10 @@ function make(
             const params = compileWhere(where).params.join()
             locks.push(`${getTableName(table)} ${strength} ${params}`)
             lockedFields.push(Object.keys(fields))
-            return table === users
-              ? lockedRow(opts.locked?.target, opts.target)
-              : lockedRow(opts.locked?.project, opts.project)
+            if (table !== users) return lockedRow(opts.locked?.project, opts.project)
+            if (params === (opts.target as Row | undefined)?.['id'])
+              return lockedRow(opts.locked?.target, opts.target)
+            return [{ role: sessions.get(params), archivedAt: null, ...opts.locked?.caller }]
           },
         }),
       }),
@@ -153,12 +161,14 @@ describe('ProjectMembersService.addMember', () => {
     ])
   })
 
-  it('does not notify when the actor adds themself (impersonator id wins)', async () => {
+  it('does not notify an HR who adds themself; an ADMIN acting as that HR does', async () => {
     const h = make({ project, target: { id: 'u1', role: 'HR', archivedAt: null } })
-    await h.svc.addMember('p1', 'u1', { ...user('ADMIN', 'someone'), impersonatorId: 'u1' })
-    expect(h.notifications.createManyInTx).toHaveBeenCalledWith({}, [])
-    await h.svc.addMember('p1', 'u1', user('ADMIN', 'u1'))
+    await h.svc.addMember('p1', 'u1', user('HR', 'u1'))
     expect(h.notifications.createManyInTx).toHaveBeenLastCalledWith({}, [])
+    await h.svc.addMember('p1', 'u1', { ...user('HR', 'u1'), impersonatorId: 'real-admin' })
+    expect(h.notifications.createManyInTx).toHaveBeenLastCalledWith({}, [
+      expect.objectContaining({ userId: 'u1' }),
+    ])
   })
 })
 
@@ -350,11 +360,40 @@ describe('ProjectMembersService.addMember under the row locks', () => {
     ['ADMIN', 'no key update'],
     ['HR', 'no key update'],
     ['MANAGER', 'update'],
-  ] as const)('%s: the user row %s, then the project row, then the write', async (role, mode) => {
+  ] as const)(
+    '%s: his row and the user row %s, then the project row, then the write',
+    async (role, mode) => {
+      const h = make({ project, target: junior })
+      await h.svc.addMember('p1', 'u1', user(role))
+      expect(h.locks).toEqual([
+        'users share actor-1',
+        `users ${mode} u1`,
+        'projects no key update p1',
+      ])
+      expect(h.lockedFields[2]).toEqual(['seniorId', 'dropId', 'managerId', 'archivedAt'])
+      expect(h.insertValues).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    ['is a JUNIOR', { role: 'JUNIOR' }, 403, undefined],
+    ['is archived', { archivedAt: new Date() }, 403, 'FORBIDDEN_INSUFFICIENT_ROLE'],
+    ['is an HR', { role: 'HR' }, 409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'],
+  ])(
+    'the caller %s on his locked row: refused before the project',
+    async (_l, caller, status, code) => {
+      const h = make({ project, target: junior, locked: { caller } })
+      const refused = await h.svc.addMember('p1', 'u1', mgr).catch((e: unknown) => e)
+      expect(refused).toMatchObject({ status })
+      expect((refused as { response: { code?: string } }).response.code).toBe(code)
+      expect(h.locks).toEqual(['users share mgr-1', 'users update u1'])
+      expect(h.insertValues).not.toHaveBeenCalled()
+    },
+  )
+
+  it('finds the locked user whatever the case of the id', async () => {
     const h = make({ project, target: junior })
-    await h.svc.addMember('p1', 'u1', user(role))
-    expect(h.locks).toEqual([`users ${mode} u1`, 'projects no key update p1'])
-    expect(h.lockedFields[1]).toEqual(['seniorId', 'dropId', 'managerId', 'archivedAt'])
+    await h.svc.addMember('p1', 'U1', user('ADMIN'))
     expect(h.insertValues).toHaveBeenCalledTimes(1)
   })
 
@@ -416,7 +455,7 @@ describe('ProjectMembersService.addMember under the row locks', () => {
       status,
       response: { code },
     })
-    expect(h.locks).toHaveLength(2)
+    expect(h.locks).toHaveLength(3)
     expect(h.insertValues).not.toHaveBeenCalled()
     expect(h.notifications.createManyInTx).not.toHaveBeenCalled()
   })
@@ -447,10 +486,14 @@ describe('ProjectMembersService.removeMember under the row locks', () => {
       locked: { members: twoHrs.members, ...locked },
     })
 
-  it('locks the user, then the project, reads its active members and ends that membership', async () => {
+  it('locks the caller and the user, then the project, reads its active members and ends that membership', async () => {
     const h = makeRemoval()
     await h.svc.removeMember('p1', 'U1', mgr)
-    expect(h.locks).toEqual(['users no key update u1', 'projects no key update p1'])
+    expect(h.locks).toEqual([
+      'users share mgr-1',
+      'users no key update u1',
+      'projects no key update p1',
+    ])
     expect(whereOf(h.txMembersList, 0).params).toEqual(['p1'])
     expect(h.access.assertHrCanManageProject.mock.calls[1]!.slice(1)).toEqual([mgr, { db: h.tx }])
     expect(h.set).toHaveBeenCalledTimes(1)
@@ -474,9 +517,25 @@ describe('ProjectMembersService.removeMember under the row locks', () => {
       status,
       response: { code },
     })
-    expect(h.locks).toHaveLength(2)
+    expect(h.locks).toHaveLength(3)
     expect(h.set).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['is a JUNIOR', { role: 'JUNIOR' }, 403, undefined],
+    ['is archived', { archivedAt: new Date() }, 403, 'FORBIDDEN_INSUFFICIENT_ROLE'],
+    ['is an HR', { role: 'HR' }, 409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'],
+  ])(
+    'the caller %s on his locked row: refused before the project',
+    async (_l, caller, status, code) => {
+      const h = makeRemoval({ caller })
+      const refused = await h.svc.removeMember('p1', 'u1', mgr).catch((e: unknown) => e)
+      expect(refused).toMatchObject({ status })
+      expect((refused as { response: { code?: string } }).response.code).toBe(code)
+      expect(h.locks).toEqual(['users share mgr-1', 'users no key update u1'])
+      expect(h.set).not.toHaveBeenCalled()
+    },
+  )
 
   it('a scope lost under the locks is refused', async () => {
     const h = makeRemoval()

@@ -26,6 +26,8 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock('../common/lock-session-actor')
 vi.mock('../job-sourcing/dirty-producers', async (importOriginal) => ({
   // The real column predicate decides whether the update opens a transaction; the enqueue is inert.
   ...(await importOriginal<typeof import('../job-sourcing/dirty-producers')>()),

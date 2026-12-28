@@ -401,6 +401,17 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       await expectNothingWritten()
     })
 
+    it('taken off the team of the senior meanwhile: refused, nothing written', async () => {
+      const { answer } = await runAgainst(
+        `WITH also AS (UPDATE users SET display_name = 'New' WHERE id = $1 RETURNING 1)
+         UPDATE team_members SET left_at = now() WHERE team_id = $2 AND user_id = $1`,
+        [HR_ID, TEAM_ID],
+        () => writes[name].run(HR),
+      )
+      expect(answer).toBe('PROJECT_NOT_IN_YOUR_TEAMS')
+      await expectNothingWritten()
+    })
+
     it('whose role did not change meanwhile: done', async () => {
       const { answer } = await changeUser(`display_name = 'New'`, HR_ID, () => writes[name].run(HR))
       expect(answer).toBe('ok')
