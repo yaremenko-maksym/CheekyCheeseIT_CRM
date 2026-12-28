@@ -397,6 +397,19 @@ assert_red "a locale that cannot print the refusal text still refuses" \
   --contains '"decision": "block"' --not-contains 'analyzer crashed' \
   -- latin1_locale 'until [ -f /tmp/x ]; do sleep 1; done'
 
+# The row above can go red only where that locale is installed. This one goes red everywhere, so it
+# starts the analyzer itself: the hook's `python3 -I` ignores PYTHONIOENCODING.
+latin1_analyzer() {
+  HOOK_INPUT=$(python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' "$1") \
+    PYTHONIOENCODING=latin-1 python3 -B "$(dirname "$HOOK")/lib/unbounded_wait_analyzer.py"
+  local rc=$?
+  echo "exit $rc"
+  return "$rc"
+}
+assert_red "the analyzer prints its refusal when stdout starts as latin-1" \
+  --contains '"decision": "block"' --contains 'exit 2' --not-contains 'UnicodeEncodeError' \
+  -- latin1_analyzer 'until [ -f /tmp/x ]; do sleep 1; done'
+
 assert_green "syntax error in the wrapper -> exit 0 + logged, NOT a refusal" \
   --contains 'wrapper failed' --not-contains '"decision": "block"' \
   -- run_hook_file "$WS/syntax.sh" 'until [ -f /tmp/x ]; do sleep 1; done'
