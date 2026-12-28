@@ -394,6 +394,7 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
     ])
     await vi.advanceTimersByTimeAsync(10 * LATE_BAN_RETRY_MS)
     expect(w.logs).toHaveLength(3)
+    expect(w.state.unrecordedBan).toBeNull() // the worker has already read it
   })
 
   it('a ban that fails BEFORE drain is left to the worker (flagged), not retried by the context', async () => {
@@ -480,6 +481,32 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
     await ended
     expect(w.bans).toHaveLength(1)
     expect(lateBans.size).toBe(0)
+  })
+
+  it('a shutdown during the first attempts retries at once, without the wait of a late retry', async () => {
+    vi.useFakeTimers()
+    let refuse: (e: unknown) => void = () => undefined
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () =>
+        new Promise<string>((_resolve, reject) => {
+          refuse = reject
+        }),
+    })
+    const pending = w.ctx.fetchText(REQ).catch(() => undefined)
+    w.close('DEADLINE')
+    await pending
+    await w.drain(60_000)
+    w.failBans(BAN_WRITE_ATTEMPTS)
+    refuse(new SourceRateLimitedError(HOST))
+    await vi.advanceTimersByTimeAsync(0)
+    const ended = Promise.all([...lateBans].map((finish) => finish()))
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS)
+    expect(w.bans).toHaveLength(1)
+    expect(w.attempts.count).toBe(BAN_WRITE_ATTEMPTS + 1)
+    expect(lateBans.size).toBe(0)
+    await ended
   })
 
   it('a ban written during its run leaves the owner nothing to finish', async () => {

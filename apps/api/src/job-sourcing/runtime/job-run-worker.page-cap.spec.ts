@@ -58,6 +58,7 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
       {
         ledger: {
           claimDue: vi.fn().mockResolvedValue({ claimed: [run], refused: [] }),
+          claimSource: vi.fn().mockResolvedValue({ kind: 'CLAIMED', run }),
           recoverExpired: vi.fn().mockResolvedValue(0),
           options: { leaseMs: 6_000, runMaxAgeMs: 60_000 },
         },
@@ -103,6 +104,12 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     await (
       await worker.startDue({ cycleId: 'cyc', detailPass: {} as never })
     ).settled
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false, expect.any(Number))
+  })
+
+  it('a run of one source started by hand is uncapped', async () => {
+    const { worker, runClaimed } = build()
+    await worker.runSource({ cycleId: 'cyc', sourceId: 'src-1', actor: 'admin-1' })
     expect(runClaimed).toHaveBeenCalledWith(run, undefined, false, expect.any(Number))
   })
 })
