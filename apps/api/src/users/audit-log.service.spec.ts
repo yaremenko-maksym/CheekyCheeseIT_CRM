@@ -1,6 +1,6 @@
-import { getTableColumns } from 'drizzle-orm'
+import { desc, getTableColumns } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
-import { users } from '../database/schema'
+import { userAuditLog, users } from '../database/schema'
 import { AuditLogService, REDACTED_TOKEN, SENSITIVE_FIELDS } from './audit-log.service'
 
 describe('AuditLogService.diff', () => {
@@ -200,6 +200,20 @@ describe('AuditLogService.diff', () => {
       }
       expect(SENSITIVE_FIELDS.size).toBe(15)
     })
+  })
+})
+
+describe('AuditLogService.list', () => {
+  it('orders by time, then id, so records with one timestamp keep their page', async () => {
+    const offset = vi.fn().mockResolvedValue([])
+    const orderBy = vi.fn(() => ({ limit: () => ({ offset }) }))
+    const where = vi.fn().mockReturnValueOnce({ orderBy }).mockResolvedValueOnce([{ count: 0 }])
+    const select = () => ({ from: () => ({ where }) })
+
+    await new AuditLogService({ db: { select } } as never).list('u1', 2, 10)
+
+    expect(orderBy).toHaveBeenCalledWith(desc(userAuditLog.createdAt), desc(userAuditLog.id))
+    expect(offset).toHaveBeenCalledWith(10)
   })
 })
 

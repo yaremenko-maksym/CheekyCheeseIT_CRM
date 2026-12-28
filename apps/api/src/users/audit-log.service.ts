@@ -158,7 +158,8 @@ export class AuditLogService {
       .select()
       .from(userAuditLog)
       .where(eq(userAuditLog.targetId, targetId))
-      .orderBy(desc(userAuditLog.createdAt))
+      // The records of one write share a timestamp: the id keeps the pages stable.
+      .orderBy(desc(userAuditLog.createdAt), desc(userAuditLog.id))
       .limit(limit)
       .offset(offset)
     const countResult = await this.db.db
