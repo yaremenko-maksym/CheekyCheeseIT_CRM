@@ -5,14 +5,15 @@ import { apiError } from '../common/api-error'
 import { asLockedUser } from '../common/as-locked-user'
 import { lockUserRowsFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
-import { RestartTransaction, isDeadlock, withDeadlockRetry } from '../database/pg-errors'
+import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { UsersService } from '../users/users.service'
+import { lockTiesOf } from '../users/archive-scope-lock.util'
 import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
 import { TeamAuditLogService } from './team-audit-log.service'
-import { assertAccess, isHrOfTeam, isManagersTeam } from './team-access.util'
+import { assertAccess, isHrOfTeam, isManagersTeam, lockTeamActor } from './team-access.util'
 import { isAssignableManager, resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
 import {
@@ -22,7 +23,8 @@ import {
   unarchiveTeam,
 } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
-import { indexTeamProjects, mapTeam } from './team-mapping.util'
+import { createTeam } from './team-create.util'
+import { TEAM_RESPONSE_COLUMNS, indexTeamProjects, mapTeam } from './team-mapping.util'
 import {
   addTeamMembers,
   lockJoinedTeam,
@@ -48,31 +50,7 @@ import {
   removeTeamMember,
 } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
-import type { ProjectWithMembers } from './team-mapping.util'
-
-/**
- * The `teams` columns a write hands back to its caller: an explicit allow-list, so a new column
- * never leaks by default. `managerSharePercentOverride` is ADMIN-only and is deliberately absent
- * (#1578 SR-H-1): `create`, `update`, `createDropTeam` and `rotateSenior` are reachable by
- * non-ADMIN roles.
- */
-export const TEAM_RESPONSE_COLUMNS = {
-  id: teams.id,
-  name: teams.name,
-  type: teams.type,
-  managerId: teams.managerId,
-  notes: teams.notes,
-  seniorSharePercentOverride: teams.seniorSharePercentOverride,
-  archivedAt: teams.archivedAt,
-  createdAt: teams.createdAt,
-  updatedAt: teams.updatedAt,
-}
-
-/** A team row as `TEAM_RESPONSE_COLUMNS` returns it. */
-export type TeamResponse = Omit<
-  typeof teams.$inferSelect,
-  'managerSharePercentOverride' | 'telegram' | 'telegramChannel'
->
+import type { ProjectWithMembers, TeamResponse } from './team-mapping.util'
 
 @Injectable()
 export class TeamsService {
@@ -100,59 +78,14 @@ export class TeamsService {
     return fetchAllProjectsRead(this.db.db)
   }
 
-  async create(name: string, seniorId: string, hrIds: string[], currentUser: SessionUser) {
-    // HIGH-2 (security-review #328): POST /api/teams is ADMIN-only.
-    // HR creates senior+team via POST /api/users (HrCreateSeniorDialog) — that is
-    // the established HR workflow and is NOT this endpoint. Restricting to ADMIN
-    // eliminates the HR-BOLA vector without breaking any existing HR UX.
-    // Manager-role plan PR 3 (design §5): a MANAGER may build a team, only from people exclusively
-    // his (the same BOLA class as SEC-02 below), and the team is his (`teams.managerId = me`).
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
-      throw new ForbiddenException()
-    }
-    const managerId = currentUser.role === 'MANAGER' ? currentUser.id : null
-    if (managerId) {
-      for (const id of new Set([seniorId, ...hrIds])) {
-        if (!(await isExclusivelyMine(this.db, managerId, id))) {
-          throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
-        }
-      }
-    }
-
-    // SEC-02 (HIGH): validate roles of all supplied member IDs before any INSERT.
-    // Without this check a caller could supply a victim SENIOR's id in hrIds
-    // (or a non-SENIOR in seniorId) and gain getHrScope-based access to
-    // that SENIOR's projects/documents (BOLA). Pattern follows createDropTeam.
-    await this.assertUserRole(seniorId, 'SENIOR')
-    for (const hrId of hrIds) {
-      await this.assertUserRole(hrId, 'HR')
-    }
-
-    // Dual-active-senior guard: a SENIOR may only belong to ONE active team at a time.
-    await assertSeniorOnNoActiveTeam(this.db.db, seniorId)
-
-    // Wrap team + members INSERT in a transaction so a partial failure (team
-    // inserted but members not) cannot leave an orphaned team row.
-    const team = await this.db.db.transaction(async (tx) => {
-      await lockJoiningUsers(tx, { SENIOR: [seniorId], HR: hrIds })
-      await assertSeniorOnNoActiveTeam(tx, seniorId) // SR-H-2: binding, under the senior's row lock
-      const [inserted] = await tx
-        .insert(teams)
-        .values({ name, managerId })
-        .returning(TEAM_RESPONSE_COLUMNS)
-      if (!inserted) throw new Error('Failed to create team')
-
-      const memberIds = [seniorId, ...hrIds]
-      await addTeamMembers(
-        tx,
-        memberIds.map((userId) => ({ teamId: inserted.id, userId })),
-      )
-      await markSeniorDirty(tx, seniorId, 'senior.team')
-
-      return inserted
-    })
-
-    return team
+  /** Delegate: see `team-create.util`. */
+  async create(
+    name: string,
+    seniorId: string,
+    hrIds: string[],
+    currentUser: SessionUser,
+  ): Promise<TeamResponse> {
+    return createTeam(this.db.db, name, seniorId, hrIds, currentUser)
   }
 
   /** Active HR users, id and name only: a SENIOR has no access to the user list. */
@@ -671,7 +604,7 @@ export class TeamsService {
   ): Promise<TeamResponse> {
     const seniorRow = { role: users.role, archivedAt: users.archivedAt }
     const teamRow = { type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId }
-    const notActiveSenior = ([u]: { role: string; archivedAt: Date | null }[]): boolean =>
+    const notActiveSenior = (u?: { role: string; archivedAt: Date | null }): boolean =>
       u?.role !== 'SENIOR' || u.archivedAt !== null
     const wrongRole = () => apiError('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', HttpStatus.BAD_REQUEST)
     // The team and RBAC checks: ADMIN, or (issue #1615 group 4) a MANAGER on a live DROP team he
@@ -689,37 +622,42 @@ export class TeamsService {
         throw new ForbiddenException()
       }
     }
-    const rotation = this.db.db.transaction(async (tx) => {
+    const rotate = async (tx: DrizzleTx): Promise<TeamResponse> => {
       // SR-M-3 (PR #1620): no lock until the request is known good. A user row locked FOR UPDATE
       // blocks the FK KEY SHARE of the audit insert, so locking an acting MANAGER here
       // (`newSeniorId` = another rotation's actor) closed a cycle. The team and RBAC checks run
       // first, so an out-of-scope caller learns nothing about `newSeniorId`; then the senior
       // read refuses a non-SENIOR (the actor is never one) before this request holds anything.
       await assertMayRotate(tx, await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)))
-      const unlocked = await tx.select(seniorRow).from(users).where(eq(users.id, newSeniorId))
+      const [unlocked] = await tx.select(seniorRow).from(users).where(eq(users.id, newSeniorId))
       if (notActiveSenior(unlocked)) throw wrongRole()
       // SR-L-4: a senior already on a team (this team's own one included) is refused before the
       // lock too. Otherwise a rotation naming T's senior holds `users(S)` while a concurrent add to T
       // holds the team row and waits on S for its notification's FK KEY SHARE: 40P01.
       await assertSeniorOnNoActiveTeam(tx, newSeniorId)
-      // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
-      // the team row), and every check is repeated on the locked rows: two rotations of one team
-      // serialise on the team row, so neither deadlocks (40P01) nor leaves two active seniors
-      // (SR-L-1). A change during the wait answers as it would have before it.
-      const locked = await tx
-        .select(seniorRow)
-        .from(users)
-        .where(eq(users.id, newSeniorId))
-        .for('update')
-      if (notActiveSenior(locked)) throw wrongRole()
+      // Every role takes the same locks, in the order of PR #1559 (the user rows of the session user
+      // and the new senior, then the team row, then the ties of a MANAGER's senior), and every check
+      // is repeated on the locked rows: two rotations of one team serialise on the team row, so
+      // neither deadlocks (40P01) nor leaves two active seniors (SR-L-1). A change of the senior or
+      // the team during the wait answers as it would have before it.
+      const locked = await lockTeamActor(
+        tx,
+        currentUser,
+        [[newSeniorId, 'update']],
+        ['ADMIN', 'MANAGER'],
+      )
+      if (notActiveSenior(locked.find((u) => u.id === newSeniorId.toLowerCase()))) throw wrongRole()
       // NO KEY UPDATE, not UPDATE: it still conflicts with itself, `archiveDropTeam`'s FOR UPDATE
       // and a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership
       // inserts through, so archiving the acting MANAGER mid-rotate cannot close a cycle
       // (CR-M-5).
-      await assertMayRotate(
-        tx,
-        await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)).for('no key update'),
-      )
+      const lockedTeam = await tx
+        .select(teamRow)
+        .from(teams)
+        .where(eq(teams.id, teamId))
+        .for('no key update')
+      if (currentUser.role === 'MANAGER') await lockTiesOf(tx, [newSeniorId])
+      await assertMayRotate(tx, lockedTeam)
 
       // The senior's role was proven on the locked row above.
       // Reject if new senior already has an active team membership (repeated under the locks).
@@ -743,15 +681,10 @@ export class TeamsService {
       // Old and new, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
       await markSeniorsDirty(tx, [...detachedSeniorIds, newSeniorId], 'senior.team')
       return updated[0]!
-    })
-    // Safety net only: the lock order above closes every known cycle (PR #1620 fix round 3), and
-    // the specs pass without this. A deadlock that still gets through is a 409, never a 500.
-    return rotation.catch((err: unknown) => {
-      if (isDeadlock(err)) {
-        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
-      }
-      throw err
-    })
+    }
+    // The ties are locked after the team row, so another write can meet them in the other order.
+    // Every other known cycle is closed by the lock order above (PR #1620 fix round 3).
+    return withDeadlockRetry(() => this.db.db.transaction(rotate))
   }
 
   /**

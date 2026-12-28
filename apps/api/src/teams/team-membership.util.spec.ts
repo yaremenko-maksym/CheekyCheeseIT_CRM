@@ -17,12 +17,21 @@ import {
   render,
   team,
 } from '../test/__test-helpers__/team-membership-deps'
-import { MEMBER_ROLES } from './team-access.util'
+import { MEMBER_ROLES, lockTeamActor } from './team-access.util'
 import { MEMBER_TARGET_ROLES, addTeamMember, removeTeamMember } from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+// The first lock is proven in team-access.util.spec, the ties' in users/archive-scope-lock.util.spec.
+vi.mock('./team-access.util', async (original) => ({
+  ...(await original<typeof import('./team-access.util')>()),
+  lockTeamActor: vi.fn(),
+}))
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('../users/archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 
 const hr = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
 const senior = { id: 'sen-1', role: 'SENIOR' } as unknown as SessionUser

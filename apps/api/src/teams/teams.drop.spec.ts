@@ -18,9 +18,16 @@ import type { Role, SessionUser } from '@crm/shared'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { lockTiesOf } from '../users/archive-scope-lock.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// The rows it locks are proven in users/archive-scope-lock.util.spec.
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('../users/archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 
 const adminUser: SessionUser = {
   id: 'admin-1',
@@ -575,8 +582,9 @@ describe('TeamsService.rotateSenior', () => {
   const PRE_READ = { cols: ['role', 'archivedAt'], table: 'users' }
   /** The unlocked one-active-team read right after it, still before any lock (SR-L-4, PR #1620). */
   const MEMBER_READ = { cols: [], table: 'team_members' }
-  /** The only locks, in the PR #1559 order (SR-L-1, PR #1620). */
+  /** The only locks, in the PR #1559 order (SR-L-1, PR #1620): the session user, the senior, the team. */
   const LOCKS = [
+    { cols: ['role', 'archivedAt'], table: 'users', lock: 'share' },
     { cols: ['role', 'archivedAt'], table: 'users', lock: 'update' },
     { ...TEAM_READ, lock: 'no key update' },
   ]
@@ -592,7 +600,8 @@ describe('TeamsService.rotateSenior', () => {
   /**
    * Records every select (columns, table, lock mode). Answers: a `.for(...)` read of `teams` gets
    * `lockedTeam`; a plain read of `teams` gets `unlockedTeam` (default: `lockedTeam`); a `.for(...)`
-   * read of `users` gets `lockedSenior` (default: the unlocked answer); `limit` (the
+   * read of `users` gets the role `lockedActorRole` (default: the session one) for the session user
+   * and `lockedSenior` (default: the unlocked answer) for the senior; `limit` (the
    * `isExclusivelyMine` user read) gets the next of `limitReads`, then `limitRows`; a `team_members`
    * read after the unlocked senior read and before any lock gets `preLockMembers` (default `[]`);
    * any other read gets `rest[table]`, where `rest.users` defaults to one active SENIOR and every
@@ -609,6 +618,7 @@ describe('TeamsService.rotateSenior', () => {
       preLockMembers?: unknown[]
       rest?: Record<string, unknown[]>
       lockedSenior?: unknown[]
+      lockedActorRole?: Role
     } = {},
   ) {
     const limitReads = [...(opts.limitReads ?? [])]
@@ -623,17 +633,26 @@ describe('TeamsService.rotateSenior', () => {
     db.select = vi.fn().mockImplementation((cols?: Record<string, unknown>) => {
       const s: Select = { cols: Object.keys(cols ?? {}), table: '' }
       selects.push(s)
+      let where: SQL | undefined
       const chain = {
         from: (t: Table) => {
           s.table = getTableName(t)
           return chain
         },
         innerJoin: () => chain,
-        where: () => chain,
+        where: (cond?: SQL) => {
+          where = cond
+          return chain
+        },
         limit: () => Promise.resolve(limitReads.shift() ?? opts.limitRows ?? []),
         for: (mode: string) => {
           s.lock = mode
-          if (s.table === 'users') return Promise.resolve(opts.lockedSenior ?? rest.users)
+          if (s.table === 'users') {
+            const id = new PgDialect().sqlToQuery(where!).params[0]
+            const actor = [adminUser, manager].find((u) => u.id === id)
+            if (!actor) return Promise.resolve(opts.lockedSenior ?? rest.users)
+            return Promise.resolve([{ role: opts.lockedActorRole ?? actor.role, archivedAt: null }])
+          }
           return Promise.resolve(s.table === 'teams' && lockedTeam ? [lockedTeam] : [])
         },
         then: (fn: (rows: unknown[]) => unknown) => {
@@ -657,7 +676,7 @@ describe('TeamsService.rotateSenior', () => {
       { rest: ON_A_TEAM, limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] },
     ],
   ])(
-    '%s checks the team, the senior and his teams unlocked, then locks the senior and the team',
+    '%s checks the team, the senior and his teams unlocked, then locks himself, the senior and the team',
     async (_who, actor, opts) => {
       const { svc, selects } = harness(liveDrop, opts)
       await expect(svc.rotateSenior('team-1', 'sn-2', actor)).rejects.toMatchObject({
@@ -666,7 +685,7 @@ describe('TeamsService.rotateSenior', () => {
       expect(selects[0]).toEqual(TEAM_READ)
       expect(locks(selects)).toEqual(LOCKS)
       const first = selects.findIndex((s) => s.lock !== undefined)
-      expect(selects.slice(first - 2, first + 2)).toEqual([PRE_READ, MEMBER_READ, ...LOCKS])
+      expect(selects.slice(first - 2, first + 3)).toEqual([PRE_READ, MEMBER_READ, ...LOCKS])
     },
   )
 
@@ -726,11 +745,45 @@ describe('TeamsService.rotateSenior', () => {
       await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
         response: expect.objectContaining(WRONG_ROLE),
       })
-      expect(locks(selects)).toEqual(LOCKS.slice(0, 1))
+      expect(locks(selects)).toEqual(LOCKS.slice(0, 2))
     },
   )
 
-  it('a deadlock (40P01, also as `.cause`) → 409 conflict, never 500', async () => {
+  it('an ADMIN who lost the role while waiting for the lock → the plain 403, the team never locked', async () => {
+    const { svc, selects } = harness(liveDrop, { lockedActorRole: 'HR' })
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toEqual(
+      new ForbiddenException(),
+    )
+    expect(locks(selects)).toEqual(LOCKS.slice(0, 2))
+  })
+
+  it('a MANAGER’s senior tied to another manager by the time his ties are locked → 403', async () => {
+    const seen: number[] = []
+    const mine = [{ role: 'SENIOR', createdById: 'mgr-1' }]
+    const { svc, selects, db } = harness(liveDrop, { limitReads: [mine], limitRows: [] })
+    vi.mocked(lockTiesOf).mockReset()
+    vi.mocked(lockTiesOf).mockImplementationOnce(async () => {
+      seen.push(locks(selects).length, selects.length)
+    })
+    await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+    })
+    expect(vi.mocked(lockTiesOf).mock.calls).toEqual([[db, ['sn-2']]])
+    // After the three locks, before the second exclusivity read.
+    expect(seen).toEqual([3, selects.findIndex((s) => s.lock === 'no key update') + 1])
+    expect(selects.length).toBeGreaterThan(seen[1]!)
+  })
+
+  it('an ADMIN locks no ties of the senior', async () => {
+    const { svc } = harness(liveDrop, { rest: ON_A_TEAM })
+    vi.mocked(lockTiesOf).mockReset()
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
+      response: expect.objectContaining(PAST_RBAC),
+    })
+    expect(lockTiesOf).not.toHaveBeenCalled()
+  })
+
+  it('a deadlock (40P01, also as `.cause`) on every attempt → 409 conflict, never 500', async () => {
     const { svc, db } = harness(liveDrop)
     const deadlock = Object.assign(new Error('wrapped'), { cause: { code: '40P01' } })
     db.transaction = vi.fn().mockRejectedValue(deadlock)
@@ -740,6 +793,7 @@ describe('TeamsService.rotateSenior', () => {
         statusCode: 409,
       }),
     })
+    expect(db.transaction).toHaveBeenCalledTimes(3)
   })
 
   it('past every check, the new senior joins the team as one member row', async () => {

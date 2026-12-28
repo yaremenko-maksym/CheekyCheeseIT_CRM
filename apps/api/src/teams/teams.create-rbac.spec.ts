@@ -25,9 +25,15 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { isExclusivelyMine } from '../common/manager-scope'
+import { lockTiesOf } from '../users/archive-scope-lock.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+// The rows it locks are proven in users/archive-scope-lock.util.spec.
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('../users/archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -76,6 +82,11 @@ const juniorUser: SessionUser = {
   locale: 'uk',
   legalFullName: null,
 }
+
+const managerUser: SessionUser = { ...adminUser, id: 'manager-uuid-0001', role: 'MANAGER' }
+
+/** The locked rows of the session users above, as their session says. */
+const makeActorLock = () => makeJoinLock({ [adminUser.id]: 'ADMIN', [managerUser.id]: 'MANAGER' })
 
 /** Build a user DB row mirroring schema.users.$inferSelect */
 const makeDbUser = (id: string, role: string) => ({
@@ -133,8 +144,8 @@ function makeDb({
     type: 'SENIOR',
     createdAt: new Date(),
     updatedAt: new Date(),
-  } as Record<string, unknown>,
-  joinLock = makeJoinLock(),
+  } as Record<string, unknown> | null,
+  joinLock = makeActorLock(),
 } = {}): DrizzleDb {
   // Track call index so each sequential .where() resolution picks the right mock.
   let selectCallIdx = 0
@@ -157,7 +168,7 @@ function makeDb({
     return Promise.resolve(activeMembers)
   })
 
-  const insertReturningTeam = vi.fn().mockResolvedValue([insertedTeam])
+  const insertReturningTeam = vi.fn().mockResolvedValue(insertedTeam ? [insertedTeam] : [])
   const insertReturningMembers = vi.fn().mockResolvedValue([])
 
   let insertCallIdx = 0
@@ -197,6 +208,15 @@ function makeService(db: DrizzleDb): TeamsService {
   } as unknown as TeamAuditLogService
   return new TeamsService(db as never, {} as never, auditLog, makeNotificationsStub())
 }
+
+/** The first pass with the session user, then the same rows again in `lockJoiningUsers`. */
+const ADMIN_LOCKS = [
+  ['share', adminUser.id],
+  ['share', hrUser.id],
+  ['no key update', seniorUser.id],
+  ['share', hrUser.id],
+  ['no key update', seniorUser.id],
+]
 
 // ── AC1 Tests ────────────────────────────────────────────────────────────────
 
@@ -311,8 +331,9 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
   })
 
   it('#1690 SR-L-1: senior and HRs are locked first; one archived under the lock → nothing inserted', async () => {
-    const joinLock = makeJoinLock()
+    const joinLock = makeActorLock()
     joinLock.archivedAt = new Date()
+    joinLock.archivedId = seniorUser.id
     const db = makeDb({
       userLookups: {
         [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR'),
@@ -326,15 +347,12 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     ).rejects.toMatchObject({
       response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
     })
-    expect(joinLock.locks).toEqual([
-      ['share', hrUser.id],
-      ['no key update', seniorUser.id],
-    ])
+    expect(joinLock.locks).toEqual(ADMIN_LOCKS)
     expect(db.db.insert).not.toHaveBeenCalled()
   })
 
   it('#1690 SR-H-2: a team the senior joined before the row lock refuses the create', async () => {
-    const joinLock = makeJoinLock()
+    const joinLock = makeActorLock()
     joinLock.activeTeams = [{ teamId: 'team-other', userId: seniorUser.id, leftAt: null }]
     const db = makeDb({
       userLookups: {
@@ -348,15 +366,12 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     await expect(create()).rejects.toMatchObject({
       response: { code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', statusCode: 400 },
     })
-    expect(joinLock.locks).toEqual([
-      ['share', hrUser.id],
-      ['no key update', seniorUser.id],
-    ])
+    expect(joinLock.locks).toEqual(ADMIN_LOCKS)
     expect(db.db.insert).not.toHaveBeenCalled()
   })
 
   it('#1690 SR-H-2: an HR whose role changed before the lock → 409, nothing inserted', async () => {
-    const joinLock = makeJoinLock()
+    const joinLock = makeActorLock()
     joinLock.roles[hrUser.id] = 'SENIOR'
     const db = makeDb({
       userLookups: {
@@ -371,11 +386,73 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 409 },
     })
-    expect(joinLock.locks).toEqual([
-      ['share', hrUser.id],
-      ['no key update', seniorUser.id],
-    ])
+    expect(joinLock.locks).toEqual(ADMIN_LOCKS)
     expect(db.db.insert).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['HR', 'the plain 403', new ForbiddenException()],
+    [
+      'MANAGER',
+      '409',
+      expect.objectContaining({
+        status: 409,
+        response: expect.objectContaining({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' }),
+      }),
+    ],
+  ])('an ADMIN who became %s before the lock: %s, nothing inserted', async (role, _what, error) => {
+    const joinLock = makeActorLock()
+    joinLock.roles[adminUser.id] = role
+    const db = makeDb({
+      userLookups: {
+        [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR'),
+        [hrUser.id]: makeDbUser(hrUser.id, 'HR'),
+      },
+      joinLock,
+    })
+    await expect(
+      makeService(db).create('Team X', seniorUser.id, [hrUser.id], adminUser),
+    ).rejects.toEqual(error)
+    expect(joinLock.locks).toEqual(ADMIN_LOCKS.slice(0, 3))
+    expect(db.db.insert).not.toHaveBeenCalled()
+  })
+
+  it('a deadlock (40P01) starts the transaction again; the team and its members are written', async () => {
+    const db = makeDb({
+      userLookups: {
+        [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR'),
+        [hrUser.id]: makeDbUser(hrUser.id, 'HR'),
+      },
+    })
+    vi.mocked(db.db.transaction).mockRejectedValueOnce(
+      Object.assign(new Error('deadlock'), { code: '40P01' }),
+    )
+    await expect(
+      makeService(db).create('Team X', seniorUser.id, [hrUser.id], adminUser),
+    ).resolves.toMatchObject({ id: 'new-team-id' })
+    expect(db.db.transaction).toHaveBeenCalledTimes(2)
+    const { values } = vi.mocked(db.db.insert).mock.results[0]!.value as {
+      values: ReturnType<typeof vi.fn>
+    }
+    expect(values.mock.calls).toEqual([
+      [{ name: 'Team X', managerId: null }],
+      [
+        [
+          { teamId: 'new-team-id', userId: seniorUser.id },
+          { teamId: 'new-team-id', userId: hrUser.id },
+        ],
+      ],
+    ])
+  })
+
+  it('a team insert that returns no row is an error', async () => {
+    const db = makeDb({
+      userLookups: { [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR') },
+      insertedTeam: null,
+    })
+    await expect(makeService(db).create('Team X', seniorUser.id, [], adminUser)).rejects.toThrow(
+      'Failed to create team',
+    )
   })
 
   it('AC1h: HR caller is always forbidden — create is ADMIN-only (HIGH-2 fix)', async () => {
@@ -393,9 +470,14 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
 // ── Manager-role plan PR 3 part 2a, item 2: a MANAGER builds a team only from people exclusively his ──
 
 describe('TeamsService.create — MANAGER (design §5)', () => {
-  const managerUser = { ...adminUser, id: 'manager-uuid-0001', role: 'MANAGER' } as SessionUser
-  const validDb = () =>
+  const managerLock = () => {
+    const joinLock = makeActorLock()
+    joinLock.roles[hrUser.id] = 'HR' // locked `no key update` here, for which the double says SENIOR
+    return joinLock
+  }
+  const validDb = (joinLock = managerLock()) =>
     makeDb({
+      joinLock,
       userLookups: {
         [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR'),
         [hrUser.id]: makeDbUser(hrUser.id, 'HR'),
@@ -408,17 +490,46 @@ describe('TeamsService.create — MANAGER (design §5)', () => {
     return values.mock.calls[0]?.[0] as Record<string, unknown>
   }
 
-  it('people exclusively his: the team is created as his (managerId = me), each person checked', async () => {
+  it('people exclusively his: the team is created as his (managerId = me), each person checked before and under the locks', async () => {
     vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
-    const db = validDb()
+    vi.mocked(lockTiesOf).mockClear()
+    const joinLock = managerLock()
+    const db = validDb(joinLock)
     await expect(
       makeService(db).create('Team M', seniorUser.id, [hrUser.id], managerUser),
     ).resolves.toBeDefined()
     expect(teamValues(db)).toEqual({ name: 'Team M', managerId: managerUser.id })
-    expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => [c[1], c[2]])).toEqual([
-      [managerUser.id, seniorUser.id],
-      [managerUser.id, hrUser.id],
+    expect(
+      vi
+        .mocked(isExclusivelyMine)
+        .mock.calls.map(([h, me, id]) => [(h.db as unknown) === db.db, me, id]),
+    ).toEqual([
+      [true, managerUser.id, seniorUser.id],
+      [true, managerUser.id, hrUser.id],
+      [false, managerUser.id, seniorUser.id],
+      [false, managerUser.id, hrUser.id],
     ])
+    expect(joinLock.locks.slice(0, 3)).toEqual([
+      ['no key update', hrUser.id],
+      ['share', managerUser.id],
+      ['no key update', seniorUser.id],
+    ])
+    expect(vi.mocked(lockTiesOf).mock.calls.map((c) => c[1])).toEqual([[seniorUser.id, hrUser.id]])
+  })
+
+  it('a person tied to someone else by the time the ties are locked: 403, nothing inserted', async () => {
+    let tied = false
+    vi.mocked(isExclusivelyMine)
+      .mockReset()
+      .mockImplementation(async (_db, _m, id) => !(tied && id === hrUser.id))
+    vi.mocked(lockTiesOf).mockImplementationOnce(async () => {
+      tied = true
+    })
+    const db = validDb()
+    await expect(
+      makeService(db).create('Team M', seniorUser.id, [hrUser.id], managerUser),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 } })
+    expect(db.db.insert).not.toHaveBeenCalled()
   })
 
   it('a person not exclusively his: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing inserted', async () => {
@@ -429,14 +540,16 @@ describe('TeamsService.create — MANAGER (design §5)', () => {
     await expect(
       makeService(db).create('Team M', seniorUser.id, [hrUser.id], managerUser),
     ).rejects.toMatchObject({ response: { code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 } })
-    expect(db.db.insert).not.toHaveBeenCalled()
+    expect(db.db.transaction).not.toHaveBeenCalled()
   })
 
   it('an ADMIN creates an unmanaged team, with no exclusivity check', async () => {
     vi.mocked(isExclusivelyMine).mockReset()
+    vi.mocked(lockTiesOf).mockClear()
     const db = validDb()
     await makeService(db).create('Team A', seniorUser.id, [hrUser.id], adminUser)
     expect(teamValues(db)).toEqual({ name: 'Team A', managerId: null })
     expect(isExclusivelyMine).not.toHaveBeenCalled()
+    expect(lockTiesOf).not.toHaveBeenCalled()
   })
 })
