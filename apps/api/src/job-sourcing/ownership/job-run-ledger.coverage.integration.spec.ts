@@ -296,6 +296,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('an OPEN record needs no reopen: the listing after the switch-off hands it over', async () => {
         const { first, second, key } = await pair('f')
+        await set(key, `availability = 'OPEN'`)
         await switchOff(first)
         await listHeld(second, key, 'g0')
         expect(await stateOf(key)).toEqual({ source_id: second, availability: 'OPEN' })
