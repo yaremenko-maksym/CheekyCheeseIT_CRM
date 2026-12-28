@@ -321,6 +321,39 @@ assert_red "unknown subcommand -> usage error" \
   --contains "usage:" \
   -- run frobnicate
 
+# A column leaves the schema in two deploys, so production's view may still select it.
+# Only additional plain columns are tolerated; everything else in the view must match.
+view_dump() { head_plus "CREATE VIEW public.$1 AS" " SELECT $2" '   FROM public.users' "  WHERE ($3);"; }
+view_dump live_users 'id, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/head-view.sql"
+view_dump live_users 'id, legacy, email, lower(email) AS email_key, "old note"' 'deleted_at IS NULL' >"$WS/view-extra.sql"
+view_dump live_users 'id, legacy, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-missing-column.sql"
+view_dump live_users 'email, id, legacy, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-changed-order.sql"
+view_dump live_users 'id, legacy, email, lower(email) AS email_key' 'deleted_at IS NOT NULL' >"$WS/view-changed-where.sql"
+view_dump live_users 'id, legacy, email, upper(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-changed-expression.sql"
+view_dump live_users 'id, email, lower(email) AS email_key, upper(email) AS shout' 'deleted_at IS NULL' >"$WS/view-extra-expression.sql"
+view_dump live_users 'id, email AS legacy, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-extra-alias.sql"
+view_dump other_users 'id, legacy, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-renamed.sql"
+view_dump "live_users WITH (security_invoker='true')" 'id, legacy, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-other-options.sql"
+view_dump live_users 'DISTINCT id, email' 'deleted_at IS NULL' >"$WS/head-view-distinct.sql"
+view_dump live_users 'DISTINCT id, email, legacy' 'deleted_at IS NULL' >"$WS/view-extra-distinct.sql"
+
+assert_green "production's view selects more plain columns -> visible warning that names them" \
+  --contains '::warning::view public.live_users selects column(s) in production that the schema no longer declares: legacy, "old note".' \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/view-extra.sql" "$WS/head-view.sql"
+
+for difference in missing-column changed-order changed-where changed-expression extra-expression extra-alias renamed other-options; do
+  assert_red "production's view: $difference -> blocked" \
+    --contains "  - CREATE VIEW public.live_users AS SELECT id, email" \
+    --not-contains "::warning::view" \
+    -- run compare "$WS/view-$difference.sql" "$WS/head-view.sql"
+done
+
+assert_red "an extra column under DISTINCT changes the rows -> blocked" \
+  --contains "  - CREATE VIEW public.live_users AS SELECT DISTINCT id" \
+  -- run compare "$WS/view-extra-distinct.sql" "$WS/head-view-distinct.sql"
+
 # plan reads the real deploy.yml (through check-prod-ddl-wiring.py's parser).
 plan_order() {
   local out
