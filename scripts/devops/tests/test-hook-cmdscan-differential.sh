@@ -36,12 +36,10 @@
 # COVERAGE GAPS of the hand-run differential (backlog 250), as this file stands:
 #   1. outside-a-worktree gating never entered   CLOSED: the launcher hooks also run in the
 #                                                repository-root cwd.
-#   2. no quoting/escaping inside the payload    PARTLY CLOSED: the corpus block "differential
-#                                                payload families (248)" quotes the command
-#                                                word inside the payload for bash; other
-#                                                escapes and shells are not varied.
-#   3. less common interpreter names are textual OPEN: dash and ksh are compared as text the
-#                                                hooks read, never against the real shells.
+#   2. no quoting/escaping inside the payload    CLOSED: the corpus varies quotes, a backslash,
+#                                                an empty pair and $'..' for each shell.
+#   3. less common interpreter names are textual CLOSED: test-hook-cmdscan-real-shells.sh runs
+#                                                the real shells and compares what they ran.
 #
 # Nothing here executes a corpus command: each is handed to a hook as the text of a tool call.
 set -u

@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@/lib/i18n'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import { useReturnFocus } from '@/hooks/use-return-focus'
@@ -87,6 +88,7 @@ const CrmDialogContent = React.forwardRef<
             // fix-round 1 (SPEC-M-1: 23 test files / ~230 tests break when this
             // same source is wrapped as a hook instead).
             aria-label={i18n._(msg`Закрити`)}
+            onMouseDown={keepFieldFocus}
             data-testid="dialog-close"
             disabled={busy}
             className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"

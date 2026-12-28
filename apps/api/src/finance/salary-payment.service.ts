@@ -1,7 +1,12 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SalaryMonthGapReportDto, SessionUser } from '@crm/shared'
-import { receiptMandatoryError, selfPayError, transactionAmountError } from '@crm/shared'
+import {
+  earliestSalaryPaymentDay,
+  receiptMandatoryError,
+  selfPayError,
+  transactionAmountError,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -157,16 +162,12 @@ export class SalaryPaymentService {
     // SR-809-M-1 (PR #868): resolve an omitted/null date to now and validate
     // that effective day too, so omitting the field cannot bypass the bound.
     // Backlog 338: a NULL-txDate row floors on the KYIV day of createdAt.
-    const sourceDate = sourceBusinessDay(tx)
-    // Owner decision D-2, for both roles. An ADMIN may pay a planned salary ahead on the salary's
-    // own day, the latest date the pay dialog offers (`latestSettleBusinessDay`).
-    const paymentDate = resolveCashWriteTxDate(currentUser, data, {
-      flow:
-        currentUser.role === 'ADMIN' && data.txDate === sourceDate
-          ? // Stryker disable next-line StringLiteral: the date policy only asks whether the flow is EXECUTED
-            'PLANNED'
-          : 'EXECUTED',
-    })
+    // Owner decision 2026-12-27: a planned salary an ADMIN pays early gets the real payment day, so
+    // its floor is the day the row was created. A MANAGER still waits for the salary's own day (D-2).
+    const sourceDate =
+      (currentUser.role === 'ADMIN' && earliestSalaryPaymentDay(tx.txDate, tx.createdAt)) ||
+      sourceBusinessDay(tx)
+    const paymentDate = resolveCashWriteTxDate(currentUser, data)
     const paymentTxDate = paymentDate.txDate
     if (formatTransactionBusinessDate(paymentTxDate) < sourceDate) {
       throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
