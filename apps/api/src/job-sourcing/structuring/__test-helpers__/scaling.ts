@@ -9,8 +9,8 @@ const SLACK_MS = 50
 const RUNS = 3
 /** Another round is timed only while the bound does not hold. */
 const MAX_ROUNDS = 3
-/** No further round for a big side this slow: all rounds have to fit the test timeout. */
-const RETRY_BELOW_MS = 10_000
+/** No further round for a big side this slow: nine runs of both sides have to fit the test timeout. */
+const RETRY_BELOW_MS = 5_000
 
 /**
  * CPU milliseconds (user + system) this process spent in `run`. NOT wall clock: on a loaded host
