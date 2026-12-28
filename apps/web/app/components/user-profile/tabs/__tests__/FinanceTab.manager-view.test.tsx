@@ -141,9 +141,13 @@ describe('FinanceTab — a failed list is not an empty list', () => {
     expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
 
     serve(Promise.resolve({ data: [TX] }))
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    retry.focus()
+    fireEvent.click(retry)
     await waitFor(() => expect(rowProps).toHaveBeenCalled())
     expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
+    // The type filter, the first control of the card.
+    await waitFor(() => expect(screen.getAllByRole('combobox')[0]).toHaveFocus())
   })
 
   it('without a connection there is no answer yet, so no row is drawn', async () => {
@@ -154,6 +158,7 @@ describe('FinanceTab — a failed list is not an empty list', () => {
       expect(await screen.findByRole('searchbox')).toBeInTheDocument()
       expect(getMock).not.toHaveBeenCalled()
       expect(rowProps).not.toHaveBeenCalled()
+      expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
     } finally {
       onlineManager.setOnline(true)
     }

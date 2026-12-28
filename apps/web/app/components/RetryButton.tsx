@@ -8,9 +8,11 @@ const CONTROLS = [
 ]
 
 /**
- * The "try again" button of a list in a dialog that did not load. When the list loads, the button
- * goes away. If it had the focus, the focus moves to the nearest control: the chosen option or the
- * first control of the field the button stood in, or of the dialog when that field has none.
+ * The "try again" button of a list that did not load. When the list loads, the button goes away. If
+ * it had the focus, the focus moves to the nearest control: the chosen option or the first control of
+ * the field the button stood in, or of the dialog when that field has none. On a page the block with
+ * `data-focus-home` stands for the dialog. Without either the focus is let go: the next control up
+ * could be the navigation.
  */
 export function RetryButton(props: ComponentPropsWithoutRef<typeof Button>) {
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -22,10 +24,13 @@ export function RetryButton(props: ComponentPropsWithoutRef<typeof Button>) {
         if (document.activeElement !== button) return
         // Stryker disable next-line ArrayDeclaration: the mutant's string has no `isConnected`, so the filter below drops it
         const homes: Element[] = []
-        for (let home = button.parentElement; home; home = home.parentElement) {
+        const edge = button.closest('[role="dialog"], [data-focus-home]')
+        for (
+          let home = button.parentElement;
+          home && edge?.contains(home);
+          home = home.parentElement
+        )
           homes.push(home)
-          if (home.matches('[role="dialog"]')) break
-        }
         // After this commit: only then is a select that waited for the list enabled.
         queueMicrotask(() => {
           homes

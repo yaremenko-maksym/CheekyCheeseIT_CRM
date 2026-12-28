@@ -2,7 +2,7 @@
  * PR #1996: the alert of a list that did not load. Where the keyboard focus goes when "retry" is
  * pressed (CR-L-5 / UX-L-4), that a failure belongs to one opening of its dialog (UX-L-5), and that
  * its alert stays until that dialog has faded out (QA-LOW-5). One table over every place that shows
- * `CashPartiesLoadError`, then the two lists of `RejoinTeamDialog`, which have the same button without
+ * `CashPartiesLoadError`, nine in dialogs and one on the profile page, then the two lists of `RejoinTeamDialog`, which have the same button without
  * the alert (CR-L-9 / UX-L-8). The queries are real: only the API boundary is mocked.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -39,6 +39,7 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
+import { FinanceTab } from '@/components/user-profile/tabs/FinanceTab'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 import { FundingSourceFields } from '../FundingSourceFields'
@@ -138,13 +139,15 @@ const PLACES: Place[] = [
     place: 'funding source',
     user: ADMIN,
     ui: (
-      <FundingSourceFields
-        account=""
-        onSelectAccount={noop}
-        hideCurrency
-        currency="UAH"
-        testIdPrefix="fsf"
-      />
+      <div role="dialog">
+        <FundingSourceFields
+          account=""
+          onSelectAccount={noop}
+          hideCurrency
+          currency="UAH"
+          testIdPrefix="fsf"
+        />
+      </div>
     ),
     endpoint: 'cash-parties',
     data: PEOPLE,
@@ -182,6 +185,21 @@ const PLACES: Place[] = [
     data: { month: '2026-11', missing: [] },
     alert: 'salary-gap-error',
     target: 'salary-gap-month',
+  },
+  {
+    // On a page, not in a dialog. An empty list has no control either: the first filter of its card.
+    place: 'transactions of a profile',
+    user: ADMIN,
+    ui: (
+      <main>
+        <button>navigation</button>
+        <FinanceTab userId="junior-1" />
+      </main>
+    ),
+    endpoint: '/users/junior-1/transactions',
+    data: [],
+    alert: 'profile-transactions-error',
+    target: 'profile-transactions',
   },
 ]
 
@@ -237,7 +255,7 @@ describe.each(PLACES)('retry in the load alert: $place', (place) => {
     await settle.resolve(place.data)
     await waitFor(() => expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument())
     const field = screen.getByTestId(place.target)
-    // The month picker is a group: its first select stands for it.
+    // The month picker and the card of a profile are groups: their first select stands for them.
     const control = field.matches('button') ? field : within(field).getAllByRole('combobox')[0]
     await waitFor(() => expect(control).toHaveFocus())
     expect(control).toBeEnabled()
@@ -258,7 +276,7 @@ describe.each(PLACES)('retry in the load alert: $place', (place) => {
 })
 
 describe.each(PLACES)('a failure of an earlier opening: $place', (place) => {
-  it('is not shown while the reopened dialog loads; a new failure is', async () => {
+  it('is not shown while the reopened place loads; a new failure is', async () => {
     const { settle, reopen, pickType } = await showFailed(place)
     const expectOnlyNewFailure = async (loads: number) => {
       expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument()

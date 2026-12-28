@@ -53,3 +53,42 @@ describe('RetryButton', () => {
     expect(document.body).toHaveFocus()
   })
 })
+
+describe('RetryButton on a page, without a dialog', () => {
+  const RETRY = <RetryButton>retry</RetryButton>
+
+  const site = (block: ReactNode) => (
+    <main>
+      <button>navigation</button>
+      {block}
+    </main>
+  )
+
+  const block = (list: ReactNode, home?: true) => (
+    <div data-focus-home={home}>
+      <button>filter</button>
+      <div>{list}</div>
+    </div>
+  )
+
+  async function replace(before: ReactNode, after: ReactNode) {
+    const { rerender } = render(site(before))
+    act(() => screen.getByRole('button', { name: 'retry' }).focus())
+    await act(async () => rerender(site(after)))
+  }
+
+  it('gives the focus to the first control of the marked block', async () => {
+    await replace(block(RETRY, true), block(null, true))
+    expect(screen.getByRole('button', { name: 'filter' })).toHaveFocus()
+  })
+
+  it('does not give the focus to the navigation when the block goes away', async () => {
+    await replace(block(RETRY, true), null)
+    expect(document.body).toHaveFocus()
+  })
+
+  it('lets the focus go when no block is marked', async () => {
+    await replace(block(RETRY), block(null))
+    expect(document.body).toHaveFocus()
+  })
+})
