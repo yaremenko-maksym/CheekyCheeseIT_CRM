@@ -579,7 +579,8 @@ describe('reopenRecord (Task 4.6 S8f)', () => {
     expect(params[0]).toContain('"kind":"OBSERVED_OPEN"')
     // Backlog 346: in the same statement, a record nobody collects for passes to its lister.
     expect(text).toMatch(HANDOVER)
-    expect(params[1]).toBe(LISTED_BY)
+    const lister = Number(/ELSE \$(\d+)::uuid/.exec(text)?.[1])
+    expect(params[lister - 1]).toBe(LISTED_BY)
   })
 
   it('returns false when the guard matched no row (already open)', async () => {
