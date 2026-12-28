@@ -91,6 +91,7 @@ jobs:
   errors-digest:
     name: Errors digest (hourly)
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'errors' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 * * * *')
@@ -245,6 +246,7 @@ jobs:
   weekly-ux:
     name: Weekly UX digest
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'weekly-ux' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
@@ -353,6 +355,7 @@ jobs:
   csp:
     name: CSP violations digest (weekly)
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'csp' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
@@ -569,6 +572,7 @@ jobs:
   mutation-weekly:
     name: Weekly mutation digest
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
