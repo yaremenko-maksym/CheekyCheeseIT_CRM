@@ -1054,9 +1054,17 @@ for c in 'docker run -v "$PWD/a.sh:/run.sh" img /run.sh' 'docker exec -i c /run 
   assert_red "a heredoc beside a command that may start its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
 done
 for c in 'echo "${(e):-\$(. ./a.sh)}"' 'ls "${(e):-\$(./a.sh)}"' 'echo "$x[\$(./a.sh)]"' 'echo "$[x[\`./a.sh\`]]"' \
-  'echo "${x@P}"' 'ls *(e:./a.sh:)' 'cat =(./a.sh)' 'cat <(./a.sh)'; do
+  'echo "${x@P}"' 'cat < "${(e):-\$(. ./a.sh)}"' 'cat <<< "${(e):-\$(. ./a.sh)}"' 'ls 2> "$x[\$(./a.sh)]"' \
+  'cat < "${(e):-\$(./a.sh)}" > b.txt <<<x' 'ls *(e:./a.sh:)' 'cat =(./a.sh)' 'cat <(./a.sh)'; do
   assert_red "a heredoc beside a reader whose word may run its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
 done
+for c in 'tee b.txt "-${(e):-\$(. ./a.sh)}"' 'cat > b.txt < "${(e):-\$(. ./a.sh)}"'; do
+  assert_red "the same in a word of the command that writes: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c <<'F'"$'\nx\nF'
+done
+for c in F ' F' '-F'; do
+  assert_red "the same in the text of an unquoted heredoc: <<$c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<$c"$'\n${(e):-\\$(. ./a.sh)}\nF'
+done
+assert_green "code in the text of a quoted heredoc is text" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<'F'"$'\n${x:-1} `y` $(z)\nF'
 for c in 'gh pr checks 1 | cut -f1 | head -3' 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && diff a.sh b.sh 2>/dev/null; wc -l a.sh'; do
   assert_green "a heredoc beside commands that start no file: $c" -- h "tee -a a.sh ${body}bash -n a.sh && $c"
 done

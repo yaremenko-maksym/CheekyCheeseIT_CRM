@@ -630,8 +630,6 @@ def _only_reads(seg):
     cname, argv = _command_name(seg.name), _strip_redirects(list(seg.argv))[0]
     if list(seg.payload or ())[:1] != [cname] or seg.wrappers or seg.env:
         return False  # `sudo -s </tmp/cat`, `PATH=/x ls`, `$(…)/cat`, `./ls`: maybe not that program
-    if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in argv):
-        return False  # `"${(e):-\$(./a.sh)}"`, `"$x[\$(./a.sh)]"`: escaped, and run all the same
     if cname == "find":
         return not any(re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)
     return cname in READERS or (cname == "gh" and argv[:2] in (["pr", "view"], ["pr", "checks"])) or (
@@ -646,6 +644,10 @@ def _text_is_data(segs):
     for g in segs:
         cname, words = _command_name(g.name), list(g.payload or ()) + list(g.argv)
         written += write_targets(words)
+        # `words` ends with the text of the heredocs; behind a quoted delimiter no shell expands it
+        live = words if re.search(r"<<-?[ \t]*[^'\"\\\s<-]", g.raw) else g.argv
+        if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in live):
+            return False  # `"${(e):-\$(./a.sh)}"`, `< "$x[\$(./a.sh)]"`: escaped, and run all the same
         if g.opened and cname in ("cat", "tee") and words[:1] == [cname] and not (g.wrappers or g.env):
             written += [w for w in _strip_redirects(list(g.argv))[0] if w[:1] != "-"]  # `tee -a a.sh`
         elif g.opened or not _only_reads(g):
