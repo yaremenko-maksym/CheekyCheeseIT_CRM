@@ -627,6 +627,8 @@ FIND_EXEC = ("-exec", "-execdir", "-ok", "-okdir")
 def _only_reads(seg):
     """`ls *`, `find . -name '*.sh'`, `bash -n <literal file>`: starts none of its operands."""
     cname, argv = _command_name(seg.name), list(seg.argv)
+    if list(seg.payload or ())[:1] != [cname]:
+        return False  # `sudo -s </tmp/cat`, `PATH=/x ls`, `$(…)/cat`, `./ls`: maybe not that program
     if cname == "find":
         return not any(re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)
     argv = _strip_redirects(argv)[0]

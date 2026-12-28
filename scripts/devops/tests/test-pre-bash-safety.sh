@@ -1052,6 +1052,12 @@ assert_red "a checked script in a variable that the command starts" -- h "cat > 
 assert_red "a script written, checked and started inside a substitution" -- h "x=\$(cat > a.sh ${body}bash -n a.sh && ./a.sh)"
 assert_red "a script written and checked inside a substitution, started outside" -- h "x=\$(cat > a.sh ${body}bash -n a.sh); ./a.sh"
 assert_green "a script that is written and checked only" -- h "cat > a.sh ${body}bash -n a.sh && cat a.sh"
+for c in "sudo -s <<<'rm -rf /etc; /bin/ls'" $'sudo -s </tmp/x/cat <<\'E\'\nrm -rf /etc\nE' \
+  $'sudo -s 2>/tmp/x/ls <<\'E\'\nrm -rf /etc\nE' $'su </tmp/x/grep <<\'E\'\nrm -rf /etc\nE' \
+  $'sudo -su cat * <<\'E\'\nrm -rf /etc\nE' $'PATH=/tmp/x ls * <<\'E\'\nrm -rf /etc\nE' $'./ls * <<\'E\'\nrm -rf /etc\nE' \
+  $'$(echo bash -s x)/cat <<\'E\'\nrm -rf /etc\nE' $'cat * - <<\'E\' | sh\nrm -rf /etc\nE'; do
+  assert_red "a word that only ends in a reader's name is no reader: $c" -- h "$c"
+done
 assert_red "a heredoc on the input of a syntax check that may be undone" -- h "bash -n \"\$f\" $body"
 assert_red "a syntax check whose redirection runs a command" -- h 'bash -n "$f" 2>$(rm -rf /etc)'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
