@@ -1,12 +1,13 @@
 /**
  * PR #1996: the alert of a list that did not load. Where the keyboard focus goes when "retry" is
- * pressed (CR-L-5 / UX-L-4), and that a failure belongs to one opening of its dialog (UX-L-5). One
- * table over every place that shows `CashPartiesLoadError`, with real queries: only the API boundary
- * is mocked.
+ * pressed (CR-L-5 / UX-L-4), that a failure belongs to one opening of its dialog (UX-L-5), and that
+ * its alert stays until that dialog has faded out (QA-LOW-5). One table over every place that shows
+ * `CashPartiesLoadError`, then the two lists of `RejoinTeamDialog`, which have the same button without
+ * the alert (CR-L-9 / UX-L-8). The queries are real: only the API boundary is mocked.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useState, type ReactElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -38,6 +39,7 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
+import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 import { FundingSourceFields } from '../FundingSourceFields'
 import { ManagerAttributionDialog } from '../ManagerAttributionDialog'
@@ -210,7 +212,7 @@ async function showFailed({ user, ui, closed, type, endpoint, alert }: Place) {
     rerender(page(ui))
     pickType()
   }
-  return { box, settle, reopen, pickType }
+  return { box, settle, reopen, pickType, update: (next: ReactElement) => rerender(page(next)) }
 }
 
 async function failThenPress(place: Place) {
@@ -226,6 +228,8 @@ beforeEach(async () => {
   await loadCatalog('uk')
   load.mockReset()
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe.each(PLACES)('retry in the load alert: $place', (place) => {
   it('a list that loads moves the focus to the field', async () => {
@@ -273,6 +277,88 @@ describe.each(PLACES)('a failure of an earlier opening: $place', (place) => {
   })
 })
 
+describe('a dialog that fades out', () => {
+  /** Radix keeps closed content mounted for its exit animation; the test DOM runs no CSS. */
+  function holdExitAnimation() {
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo)
+      if (el.getAttribute('role') !== 'dialog') return style
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === 'animationName')
+            return el.getAttribute('data-state') === 'closed' ? 'exit' : 'enter'
+          const value: unknown = Reflect.get(target, key, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    })
+  }
+
+  function Owner() {
+    const [open, setOpen] = useState(true)
+    return <CreateTransactionDialog open={open} onClose={() => setOpen(false)} />
+  }
+
+  it.each(PLACES.filter(({ ui }) => ui === create))('keeps the alert: $place', async (place) => {
+    holdExitAnimation()
+    const { box } = await showFailed({ ...place, ui: <Owner /> })
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    expect(screen.getByTestId('create-transaction-dialog')).toHaveAttribute('data-state', 'closed')
+    expect(box).toBeInTheDocument()
+  })
+
+  it.each(['/teams/hr-options', '/teams/rejoin-options'])(
+    'keeps the retry button of the team dialog: %s',
+    async (endpoint) => {
+      holdExitAnimation()
+      failing = endpoint
+      load.mockRejectedValue(new Error('offline'))
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const page = (open: boolean) => (
+        <QueryClientProvider client={qc}>
+          <RejoinTeamDialog open={open} onClose={noop} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(page(true), { wrapper: I18nTestProvider })
+      const button = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+      rerender(page(false))
+      expect(screen.getByTestId('rejoin-team-dialog')).toHaveAttribute('data-state', 'closed')
+      expect(button).toBeInTheDocument()
+    },
+  )
+})
+
+describe('an open "Create transaction" dialog that stops asking for the list', () => {
+  const place = (name: string) => PLACES.find((p) => p.place === name)!
+
+  it('another type: the alert goes, and the old failure is not shown on the way back', async () => {
+    const recipients = place('salary recipient')
+    const { box, settle, pickType } = await showFailed(recipients)
+    pickType('admin_income')
+    expect(box).not.toBeInTheDocument()
+
+    pickType()
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId(recipients.alert)).not.toBeInTheDocument()
+    await settle.reject()
+    expect(await screen.findByTestId(recipients.alert)).toBeInTheDocument()
+  })
+
+  it.each([
+    { list: 'income receiver', next: ADMIN },
+    { list: 'salary recipient', next: ADMIN },
+    { list: 'archived projects', next: MANAGER },
+  ])('another role: the alert goes: $list', async ({ list, next }) => {
+    const { box, update } = await showFailed(place(list))
+    currentUser = next
+    // A new element: React skips one it has rendered already.
+    update(<CreateTransactionDialog open onClose={noop} />)
+    expect(box).not.toBeInTheDocument()
+    expect(screen.getByTestId('create-transaction-dialog')).toBeInTheDocument()
+  })
+})
+
 // The two places whose alert stands instead of the whole field or list.
 it.each(PLACES.filter(({ alert }) => /^(manager-attribution|salary-gap)/.test(alert)))(
   'a list that is shown stays when its refresh fails: $place',
@@ -294,3 +380,68 @@ it.each(PLACES.filter(({ alert }) => /^(manager-attribution|salary-gap)/.test(al
     expect(screen.getByTestId(target)).toBeInTheDocument()
   },
 )
+
+describe('retry in the team dialog of a returning SENIOR: a list that loads moves the focus', () => {
+  const HR = '/teams/hr-options'
+  const TEAMS = '/teams/rejoin-options'
+  const OLENA = { id: 'hr-1', displayName: 'Olena HR' }
+  const IVAN = { id: 'hr-2', displayName: 'Ivan HR' }
+  const TEAM = { id: 'team-1', name: 'Drop team' }
+
+  /** Presses the only retry button and answers it with `data`. */
+  async function pressRetry(data: unknown) {
+    const button = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    let resolve!: (data: unknown) => void
+    load.mockImplementationOnce(() => new Promise((done) => (resolve = done)))
+    act(() => button.focus())
+    fireEvent.click(button)
+    await waitFor(() => expect(resolve).toBeDefined())
+    expect(button).toHaveFocus()
+    await act(async () => resolve(data))
+    await waitFor(() => expect(button).not.toBeInTheDocument())
+  }
+
+  function open(endpoint: string) {
+    failing = endpoint
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <RejoinTeamDialog open onClose={noop} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return qc
+  }
+
+  it.each([
+    // The only HR is chosen already and has no button in the chip.
+    { list: HR, to: 'the chip of the only HR', data: [OLENA], target: 'user-dialog-hr-chip-hr-1' },
+    { list: HR, to: '"Add HR"', data: [OLENA, IVAN], target: 'user-dialog-hr-add-trigger' },
+    // No control in the field: the first one of the dialog is the chosen option.
+    { list: HR, to: 'the chosen option', data: [], target: 'rejoin-team-mode-create-new' },
+    { list: TEAMS, to: 'the chosen option', data: [TEAM], target: 'rejoin-team-mode-create-new' },
+    { list: TEAMS, to: 'the chosen option', data: [], target: 'rejoin-team-mode-create-new' },
+  ])('$list with $data.length rows: to $to', async ({ list, data, target }) => {
+    load.mockRejectedValueOnce(new Error('offline'))
+    open(list)
+    await pressRetry(data)
+    await waitFor(() => expect(screen.getByTestId(target)).toHaveFocus())
+  })
+
+  it.each([
+    { to: 'the chosen option', data: [TEAM], target: 'rejoin-team-mode-join-drop' },
+    // The chosen option is disabled when no team is left.
+    { to: 'the other option', data: [], target: 'rejoin-team-mode-create-new' },
+  ])('"join a team" is chosen, $data.length rows: to $to', async ({ data, target }) => {
+    load.mockResolvedValueOnce([TEAM])
+    load.mockRejectedValueOnce(new Error('offline'))
+    const qc = open(TEAMS)
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    await act(() => qc.refetchQueries({ queryKey: ['teams', 'rejoin-options'] }))
+    await pressRetry(data)
+    expect(join).toBeChecked()
+    await waitFor(() => expect(screen.getByTestId(target)).toHaveFocus())
+  })
+})

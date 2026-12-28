@@ -209,9 +209,10 @@ export function CreateTransactionDialog({
   const archivedProjects = archivedQuery.data ?? []
   // The archived projects are missing from the select until a retry works. An earlier answer is
   // still offered, without an alert, and may be out of date.
-  // `isAdmin`: a MANAGER's disabled query still reports the failure of the archived tab.
+  // `isAdmin` twice: a MANAGER's disabled query still reports the failure of the archived tab, and
+  // the hook keeps an ADMIN's failure after the role is gone.
   const archivedLoadFailed =
-    useLoadError(archivedQuery, open && isAdmin) !== null && !archivedQuery.data
+    useLoadError(archivedQuery, open && isAdmin) !== null && isAdmin && !archivedQuery.data
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -359,7 +360,8 @@ export function CreateTransactionDialog({
     queryFn: financeApi.getSalaryRecipients,
     enabled: needsSalaryRecipients,
   })
-  const salaryRecipientsLoadFailed = useLoadError(salaryRecipients, needsSalaryRecipients) !== null
+  const salaryRecipientsLoadFailed =
+    useLoadError(salaryRecipients, needsSalaryRecipients) !== null && isManager
   const salaryTargets: UserOption[] = isManager
     ? (salaryRecipients.data ?? [])
     : allUsers.filter((u) => (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role))

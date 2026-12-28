@@ -8,6 +8,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { RetryButton } from '@/components/RetryButton'
 import {
   CrmDialogBody,
   CrmDialogContent,
@@ -249,16 +250,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                   </label>
                 </RadioGroup>
                 {dropTeamsRead.canRetry && (
-                  <Button
-                    type="button"
-                    variant="outline"
+                  <RetryButton
                     className="min-h-11 justify-self-start lg:min-h-9"
                     aria-describedby="rejoin-drop-teams-status"
                     // With a held list a plain refetch cancels the running read and sends another.
                     onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
                   >
                     <Trans>Спробувати ще раз</Trans>
-                  </Button>
+                  </RetryButton>
                 )}
               </Field>
             )}
@@ -319,16 +318,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                           )}
                         </span>{' '}
                         {hrRead.canRetry && (
-                          <Button
-                            type="button"
-                            variant="outline"
+                          <RetryButton
                             className="min-h-11 lg:min-h-9"
                             aria-describedby="rejoin-hr-status"
                             // As above: an empty list can be held too.
                             onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
                           >
                             <Trans>Спробувати ще раз</Trans>
-                          </Button>
+                          </RetryButton>
                         )}
                       </>
                     }

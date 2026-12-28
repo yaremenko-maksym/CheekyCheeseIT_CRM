@@ -9,7 +9,7 @@ const FIRST = new Error('first')
 const SECOND = new Error('second')
 
 /** A real query in a dialog that stays mounted while it is closed; the test settles every load. */
-function openDialog(earlier?: string[]) {
+function openDialog(earlier?: string[], initialOpen = true) {
   let settle!: { resolve: (list: string[]) => void; reject: (reason: Error) => void }
   const load = vi.fn(
     () => new Promise<string[]>((resolve, reject) => (settle = { resolve, reject })),
@@ -25,7 +25,7 @@ function openDialog(earlier?: string[]) {
       return { query, running, error: useLoadError(query, open) }
     },
     {
-      initialProps: { open: true },
+      initialProps: { open: initialOpen },
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={qc}>{children}</QueryClientProvider>
       ),
@@ -60,6 +60,12 @@ describe('useLoadError', () => {
     expect(d.error()).toBeNull()
     await d.succeed()
     expect(d.query().isSuccess).toBe(true)
+    expect(d.error()).toBeNull()
+  })
+
+  it('nothing: a dialog that was never opened', () => {
+    const d = openDialog(undefined, false)
+    expect(d.load).not.toHaveBeenCalled()
     expect(d.error()).toBeNull()
   })
 
@@ -110,7 +116,6 @@ describe('useLoadError', () => {
     await d.fail(FIRST)
     d.setOpen(false)
     expect(d.query().error).toBe(FIRST)
-    expect(d.error()).toBeNull()
 
     const loads = d.load.mock.calls.length
     d.setOpen(true)
@@ -120,5 +125,31 @@ describe('useLoadError', () => {
 
     await d.fail(SECOND)
     expect(d.error()).toBe(SECOND)
+  })
+
+  it('a closing dialog keeps its error, whatever its retry brings', async () => {
+    const d = openDialog()
+    await d.fail(FIRST)
+    d.setOpen(false)
+    expect(d.error()).toBe(FIRST)
+
+    d.setOpen(true)
+    await d.fail(FIRST)
+    await d.retry()
+    d.setOpen(false)
+    await d.succeed()
+    expect(d.query().isSuccess).toBe(true)
+    expect(d.error()).toBe(FIRST)
+
+    d.setOpen(true)
+    expect(d.error()).toBeNull()
+  })
+
+  it('a closing dialog shows no error that comes too late', async () => {
+    const d = openDialog()
+    d.setOpen(false)
+    await d.fail(FIRST)
+    expect(d.query().error).toBe(FIRST)
+    expect(d.error()).toBeNull()
   })
 })
