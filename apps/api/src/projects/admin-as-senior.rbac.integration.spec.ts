@@ -630,22 +630,28 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
     expect(result, 'ADMIN (as subject) must be able to access own project legend').toBe(true)
   })
 
-  // ── ADMIN-SR-7: SENIOR-subject still excluded (regression guard) ────────────
+  // ── ADMIN-SR-7: subject still excluded (regression guard) ──────────────────
 
-  it('ADMIN-SR-7. Legend canAccess: SENIOR as subject (seniorId=SENIOR1) + viewer=SENIOR1 → false (subject-exclusion still works)', async () => {
+  it('ADMIN-SR-7. Legend canAccess: the manager of a live project who is also its subject → false (subject-exclusion still works)', async () => {
     const db = dbSvc.db
     const legendsSvc = new LegendsService(db as never, new HrAccessService(dbSvc))
 
-    // SENIOR1 is viewer AND seniorId. Subject-exclusion MUST still return false.
-    const result = await legendsSvc.canAccess(SENIOR1, {
-      id: ADMIN_PROJ_ID, // doesn't matter for this check
-      seniorId: SENIOR1.id,
+    // A SENIOR gets no legend anyway, so the viewer is the project's manager: only the
+    // subject-exclusion can refuse him.
+    const manager: SessionUser = { ...SENIOR1, role: 'MANAGER' }
+    const project = {
+      id: ADMIN_PROJ_ID,
+      seniorId: ADMIN.id,
       dropId: null,
-      status: 'ACTIVE',
-      managerId: null,
+      status: 'ACTIVE' as const,
+      managerId: manager.id,
       archivedAt: null,
-    })
-    expect(result, 'SENIOR as subject of own project must still be excluded (false)').toBe(false)
+    }
+    expect(await legendsSvc.canAccess(manager, project), 'the manager of the project').toBe(true)
+    expect(
+      await legendsSvc.canAccess(manager, { ...project, seniorId: manager.id }),
+      'the subject of the project must still be excluded',
+    ).toBe(false)
   })
 
   // ── ADMIN-SR-8: Finance regression — POST /api/transactions/senior-income by ADMIN → 403 ──

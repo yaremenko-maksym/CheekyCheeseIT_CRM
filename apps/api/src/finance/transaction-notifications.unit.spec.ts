@@ -19,8 +19,11 @@ const ADMIN: SessionUser = {
   id: 'admin-1',
   email: 'admin@example.com',
   role: 'ADMIN',
-  name: 'Админ',
-} as SessionUser
+  displayName: 'Admin',
+  avatarUrl: null,
+  locale: 'uk',
+  seniorSharePercent: 0,
+}
 
 type TxRow = {
   id: string

@@ -371,7 +371,8 @@ describe('router: store writes are awaited inside the hosted budget (SR-L-70)', 
   }
 
   it('a store slower than nothing but faster than the budget is waited for: the hosted answer is used', async () => {
-    const routeState = slowStore(5)
+    // far above timer noise: with 5 ms a late timer hid a deadline that is always 0
+    const routeState = slowStore(50)
     const ownCap = createOwnCapPort({ state: routeState, now: () => NOON })
     const f = scriptedFetch(() => GOOD)
     const d = deps(f.fetchImpl, { routeState, ownCap, now: () => NOON })
