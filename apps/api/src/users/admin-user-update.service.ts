@@ -300,7 +300,8 @@ export class AdminUserUpdateService {
           )
         }
 
-        // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
+        // Round 7 (SR-R7-L-1): after the team writes, so the order is user, team, advisory lock. The
+        // record below adds no row lock: the users rows it references are already held.
         await markUserEditDirty(tx, id, existing, set)
         // Re-read: the row after every write above.
         const after = await readUserRow(tx, id)

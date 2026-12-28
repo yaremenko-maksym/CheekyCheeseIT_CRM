@@ -28,7 +28,6 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 import { withDeadlockRetry } from '../database/pg-errors'
-import { lockUserRowsFirst } from '../common/lock-order'
 import { readUserRow, recordUserEdit } from './user-edit-audit.util'
 import { AuditLogService } from './audit-log.service'
 import { assertSeniorOnlyRoles, assertSeniorRoleFloor, rolesChanged } from './role-guards.util'
@@ -46,7 +45,7 @@ import {
   type RequisitesInput,
 } from './admin-user-update.service'
 import { SalaryService } from './salary.service'
-import { type WriteActor } from './manager-user-writes'
+import { lockWriteActor, type WriteActor } from './manager-user-writes'
 import { RejoinTeamService } from './rejoin-team.service'
 import { PersonalEmailInviteService } from './personal-email-invite.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -531,24 +530,8 @@ export class UsersService {
     if (data.displayName !== undefined) set.displayName = data.displayName
     if ('telegram' in data) set.telegram = data.telegram ?? null
     if ('phone' in data) set.phone = data.phone ?? null
-    let rolesWritten = false
-    const self =
-      'techStack' in data || data.technicalRoles !== undefined ? await this.findById(id) : null
-    if (data.technicalRoles !== undefined) {
-      // Senior roles PR 2: a self-edit sets the caller's own roles only, and only as a SENIOR.
-      if (!self) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      assertSeniorOnlyRoles(self.role, data.technicalRoles)
-      rolesWritten = rolesChanged(data.technicalRoles, self.technicalRoles)
-      // SPEC-L-1: the floor fires on an ACTUAL roles change, exactly as on the admin path
-      // (`adminUpdateUser`). A self-edit cannot change the caller's own role, so a legacy SENIOR
-      // whose stored list is already empty resubmits it unchanged and is not refused.
-      if (rolesWritten) assertSeniorRoleFloor(self.role, data.technicalRoles)
-      set.technicalRoles = data.technicalRoles
-    }
-    if ('techStack' in data) {
-      if (!self) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      set.techStack = data.techStack ?? null
-    }
+    if (data.technicalRoles !== undefined) set.technicalRoles = data.technicalRoles
+    if ('techStack' in data) set.techStack = data.techStack ?? null
     if ('avatarDocumentId' in data) {
       // Self-update: document must be owned by `id`.
       await assertAvatarDocument(this.db.db, data.avatarDocumentId ?? null, id)
@@ -559,21 +542,23 @@ export class UsersService {
     // r5 4.6 S5 / senior roles PR 4: a REAL roles change commits with its roster dirty row
     // (CR-M-1); the stack no longer feeds matching. Backlog 442: a name or Telegram write commits
     // with the resume re-check flag (locked read before the UPDATE).
-    const rolesGuarded = (data.technicalRoles?.length ?? 0) > 0
-    const where = rolesGuarded ? and(eq(users.id, id), eq(users.role, 'SENIOR')) : eq(users.id, id)
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        // The operator's row too: the record below references it (lock order: the users rows first).
-        await lockUserRowsFirst(tx, [
-          [actor.impersonatorId ?? actor.id, 'share'],
-          [id, 'no key update'],
-        ])
+        // PATCH users/me decides on the locked acting user like the other user writes.
+        await lockWriteActor(tx, actor, [[id, 'no key update']])
         const before = await readUserRow(tx, id)
+        let rolesWritten = false
+        if (data.technicalRoles !== undefined) {
+          // Senior roles PR 2: a self-edit sets the caller's own roles only, and only as a SENIOR.
+          assertSeniorOnlyRoles(before.role, data.technicalRoles)
+          rolesWritten = rolesChanged(data.technicalRoles, before.technicalRoles)
+          // SPEC-L-1: the floor fires on an ACTUAL roles change, exactly as on the admin path
+          // (`adminUpdateUser`). A self-edit cannot change the caller's own role, so a legacy SENIOR
+          // whose stored list is already empty resubmits it unchanged and is not refused.
+          if (rolesWritten) assertSeniorRoleFloor(before.role, data.technicalRoles)
+        }
         await markResumeRecheckNeeded(tx, id, set)
-        const [written] = await tx.update(users).set(set).where(where).returning()
-        // The row is there and locked, so it is the SENIOR filter of a roles write that missed it.
-        if (!written && rolesGuarded)
-          throw apiError('TECHNICAL_ROLES_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
+        const [written] = await tx.update(users).set(set).where(eq(users.id, id)).returning()
         if (!written) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
         if (rolesWritten) await markSeniorDirty(tx, id, 'senior.roles') // a non-SENIOR user: no-op
         await recordUserEdit(tx, this.auditLogService, 'profile_edit', actor, before, written)

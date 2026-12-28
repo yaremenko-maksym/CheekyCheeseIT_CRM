@@ -145,6 +145,9 @@ export class AuditLogService {
       targetId: params.targetId,
       action: params.action,
       changes: redactSensitive(params.changes),
+      // Not the column default `now()`, the start of the transaction: the records of one write
+      // keep their order.
+      createdAt: sql`clock_timestamp()`,
     })
   }
 
@@ -158,7 +161,7 @@ export class AuditLogService {
       .select()
       .from(userAuditLog)
       .where(eq(userAuditLog.targetId, targetId))
-      // The records of one write share a timestamp: the id keeps the pages stable.
+      // Rows that share a timestamp (a bulk insert) keep their page by id.
       .orderBy(desc(userAuditLog.createdAt), desc(userAuditLog.id))
       .limit(limit)
       .offset(offset)

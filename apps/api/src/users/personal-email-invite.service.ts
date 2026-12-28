@@ -247,6 +247,8 @@ export class PersonalEmailInviteService {
             and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
           )
         if ((current?.email ?? null) === newEmail) return null
+        // PII-redacted, mirrors AuditLogService.diff()'s SENSITIVE_FIELDS
+        // treatment of `email`: record THAT the address changed, never to what.
         await this.auditLogService.record(
           {
             actorId: actor.impersonatorId ?? actor.id,
@@ -277,8 +279,6 @@ export class PersonalEmailInviteService {
     )
     if (!written) return null
 
-    // PII-redacted, mirrors AuditLogService.diff()'s SENSITIVE_FIELDS
-    // treatment of `email`: record THAT the address changed, never to what.
     if (newEmail && written.token) {
       return {
         rawToken: written.token,

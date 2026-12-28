@@ -445,9 +445,9 @@ describe('archived-entitlement — the two writers that legitimately bypass the 
   const forbidden = new Set<string>(ENTITLEMENT_FIELDS)
 
   it('updateProfile writes no entitlement column', async () => {
-    // Reads: the caller's row (techStack is sent), the row lock, the locked before-row.
+    // Reads: the row lock, the locked before-row.
     const { db, setFn } = makeDb({
-      selects: Array.from({ length: 3 }, () => [{ ...active, id: 'u1', role: 'JUNIOR' }]),
+      selects: Array.from({ length: 2 }, () => [{ ...active, id: 'u1', role: 'JUNIOR' }]),
       updateReturns: [{ id: 'u1' }],
     })
     const svc = makeService(db)
