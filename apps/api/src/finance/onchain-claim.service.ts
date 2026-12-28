@@ -107,9 +107,9 @@ export class OnChainClaimService {
    * Returns what the caller must apply:
    *   • `txHashPatch` — the recorded-hash column change (may be empty),
    *   • `claimHash`   — a hash to claim inside the caller's transaction,
-   *   • `staleClaim`  — the old receipt link named the recorded hash (or, on a row
-   *                     that records none, a hash this row claimed) and the new
-   *                     evidence dropped it while the claim stands; the claim is
+   *   • `staleClaim`  — this row holds the claim of the transfer its old receipt link
+   *                     named (the recorded one, if the row records a hash) and the
+   *                     new evidence dropped it; the claim is
    *                     KEPT (the transfer really was consumed by this credit) and
    *                     the divergence is recorded. False when the hash was typed
    *                     separately and the new evidence names none: the old receipt
@@ -163,13 +163,12 @@ export class OnChainClaimService {
     if (!nextHash) {
       // LOW (round 4): the new receipt carries no hash. The old claim STAYS —
       // that transfer really did fund this credit and must not become
-      // re-spendable — so the recorded hash stays too (column and registry
-      // agree). The evidence/hash divergence is what gets recorded, if the old link carried
-      // the hash. A row with no recorded hash may still hold the claim of its link: the claim
-      // backfill (#1688) and a restore from the trash write one.
-      const staleClaim = currentHash
-        ? linkHash === currentHash
-        : await this.holdsTransfer(tx.id, linkHash)
+      // re-spendable — so the recorded hash stays too. The divergence is recorded only for a
+      // transfer the old link named and this row still holds: another income may hold it, or an
+      // ADMIN may have released it. A row with no recorded hash may hold the claim of its link:
+      // the claim backfill (#1688) and a restore from the trash write one.
+      const staleClaim =
+        (!currentHash || linkHash === currentHash) && (await this.holdsTransfer(tx.id, linkHash))
       return { txHashPatch: {}, claimHash: null, staleClaim }
     }
 

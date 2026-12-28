@@ -217,6 +217,14 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       [hash],
     )
   const claimOf = (id: string, purpose = 'SALARY') => [{ purpose, reference_id: id }]
+  const droppedEntries = async (id: string) =>
+    (
+      await q(
+        `SELECT 1 FROM transaction_audit_log
+         WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
+        [id],
+      )
+    ).length
   const incomeId = async (notes: string) =>
     (await q<{ id: string }>(`SELECT id FROM transactions WHERE notes = $1`, [notes]))[0]?.id
   async function seedIncome(link: string) {
@@ -625,6 +633,25 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       expect(await activeClaims(alone)).toEqual([])
     })
 
+    it('dropping a link is journalled only for the income that holds the transfer, at both entrances', async () => {
+      for (const drop of [adminEdit, (id: string, link: string) => attach(app.admin, id, link)]) {
+        const hash = newHash()
+        const [holder, second] = [await seedIncome(linkOf(hash)), await seedIncome(linkOf(hash))]
+        okay(await drop(second, PLAIN_LINK))
+        expect((await rowOf(second)).tx_hash).toBe(hash)
+        expect(await droppedEntries(second)).toBe(0)
+        okay(await drop(holder, PLAIN_LINK))
+        expect(await droppedEntries(holder)).toBe(1)
+        expect(await activeClaims(hash)).toEqual(claimOf(holder, 'ADMIN_INCOME'))
+
+        const freed = newHash()
+        const released = await seedIncome(linkOf(freed))
+        okay(await release(freed))
+        okay(await drop(released, PLAIN_LINK))
+        expect(await droppedEntries(released)).toBe(0)
+      }
+    })
+
     /** A validated income of the SENIOR, which claims nothing by design. */
     async function seniorIncome(hash: string, payoutRequestId: string | null = null) {
       const id = randomUUID()
@@ -973,23 +1000,15 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
         app.call(app.admin, 'PATCH', url(id, '/admin-edit'), {
           receiptExternalUrl: 'https://drive.example/receipt',
         })
-      const dropped = async () =>
-        (
-          await q(
-            `SELECT 1 FROM transaction_audit_log
-             WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
-            [id],
-          )
-        ).length
       // Nobody claimed the transfer: nothing to journal.
       okay(await drop())
-      expect(await dropped()).toBe(0)
+      expect(await droppedEntries(id)).toBe(0)
 
       await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
       okay(await remove(id))
       okay(await restore(id))
       okay(await drop())
-      expect(await dropped()).toBe(1)
+      expect(await droppedEntries(id)).toBe(1)
       expect(await activeClaims(hash)).toEqual(claimOf(id))
     })
 
