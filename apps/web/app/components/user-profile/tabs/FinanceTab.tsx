@@ -218,7 +218,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const earnedCard =
     showTotalEarned && totalEarned ? (
       <Card className="mb-3 border-primary/30 bg-primary/5" data-testid="total-earned-card">
-        <CardContent className="flex items-center justify-between gap-4 py-4">
+        <CardContent className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               <Wallet className="h-4 w-4" aria-hidden />

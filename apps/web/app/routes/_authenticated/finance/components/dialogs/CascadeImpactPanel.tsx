@@ -543,7 +543,7 @@ export function CascadeImpactPanel({
             className="h-11 w-full shrink-0 sm:h-8 sm:w-auto"
             data-testid="cascade-preview-retry"
           >
-            <Trans>Повторити</Trans>
+            <Trans>Спробувати ще раз</Trans>
           </Button>
         </div>
       )}
