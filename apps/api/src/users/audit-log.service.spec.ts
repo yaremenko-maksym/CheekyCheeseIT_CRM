@@ -207,7 +207,10 @@ describe('AuditLogService.list', () => {
   it('orders by time, then id, so records with one timestamp keep their page', async () => {
     const offset = vi.fn().mockResolvedValue([])
     const orderBy = vi.fn(() => ({ limit: () => ({ offset }) }))
-    const where = vi.fn().mockReturnValueOnce({ orderBy }).mockResolvedValueOnce([{ count: 0 }])
+    const where = vi
+      .fn()
+      .mockReturnValueOnce({ orderBy })
+      .mockResolvedValueOnce([{ count: 0 }])
     const select = () => ({ from: () => ({ where }) })
 
     await new AuditLogService({ db: { select } } as never).list('u1', 2, 10)
