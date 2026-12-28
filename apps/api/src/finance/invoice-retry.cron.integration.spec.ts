@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
         currency: 'USD',
         originalAmount: '100',
         receiverId: RECEIVER_ID,
-        description: 'invoice retry spec',
+        notes: 'invoice retry spec',
         txDate: new Date(),
         periodMonth: '2026-12',
         createdBy: RECEIVER_ID,
