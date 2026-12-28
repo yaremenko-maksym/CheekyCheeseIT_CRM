@@ -20,12 +20,15 @@ export function useEditErrors(form: EditForm, errors: EditErrors) {
   }
 }
 
-/** The rules both edit forms share. A value that was stored is never asked to be corrected. */
+/** The rules both edit forms share. A stored value that is not sent is never asked to be corrected. */
 export function useCommonErrors(tx: TransactionDto, form: EditForm): EditErrors {
   const { t } = useLingui()
   const { receipt } = form
   return {
-    amount: form.amount === editFormOf(tx).amount ? null : transactionAmountTextError(form.amount),
+    amount:
+      form.amount === editFormOf(tx).amount && form.currency === tx.currency
+        ? null
+        : transactionAmountTextError(form.amount),
     receipt:
       // Stryker disable next-line ConditionalExpression,StringLiteral: a removed receipt has no upload and no link, so the rules below pass it too.
       !receipt || receipt === 'removed'

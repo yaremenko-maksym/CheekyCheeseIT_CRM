@@ -76,12 +76,20 @@ export function receiptPatch(
   return isSame ? null : next
 }
 
-/** Only what differs from the row the form was filled from; the API leaves an absent field alone. */
+const isAmountEdited = (tx: TransactionDto, form: EditForm): boolean =>
+  amountsDiffer(parseStrictAmount(form.amount), Number(tx.amount))
+
+/**
+ * Only what differs from the row the form was filled from; the API leaves an absent field alone. The
+ * amount and its currency go together: one alone would join the stored other half, which can be newer
+ * than the one on the screen.
+ */
 function commonPatch(tx: TransactionDto, form: EditForm) {
-  const amount = parseStrictAmount(form.amount)
   return {
-    ...(amountsDiffer(amount, Number(tx.amount)) && { amount }),
-    ...(form.currency !== tx.currency && { currency: form.currency }),
+    ...((isAmountEdited(tx, form) || form.currency !== tx.currency) && {
+      amount: parseStrictAmount(form.amount),
+      currency: form.currency,
+    }),
     ...(form.notes !== (tx.notes ?? '') && { notes: form.notes || null }),
     ...receiptPatch(tx, form.receipt),
   }
@@ -96,11 +104,10 @@ export function adminEditRequest(
   /** The token of the plan on screen, given only when it was made for the amount in the form. */
   cascadeVersion?: string,
 ): AdminUpdateTransactionDto {
-  const request = commonPatch(tx, form)
   const salaryMonth = changedSalaryMonth(tx, form.salaryMonth)
   return {
-    ...request,
-    ...(request.amount !== undefined && cascadeVersion && { cascadeVersion }),
+    ...commonPatch(tx, form),
+    ...(isAmountEdited(tx, form) && cascadeVersion && { cascadeVersion }),
     ...(tx.type === 'EXPENSE' &&
       form.category !== (tx.receiverLabel ?? '') && { category: form.category }),
     ...(salaryMonth !== undefined && { salaryMonth }),
@@ -110,8 +117,7 @@ export function adminEditRequest(
 
 export const isEmptyRequest = (request: EditRequest): boolean => Object.keys(request).length === 0
 
-export const isMoneyEdit = (request: EditRequest): boolean =>
-  'amount' in request || 'currency' in request
+export const isMoneyEdit = (request: EditRequest): boolean => 'amount' in request
 
 /** Days before today in Kyiv; the server's window is counted in the same business days. */
 const daysAgo = (day: string): number =>

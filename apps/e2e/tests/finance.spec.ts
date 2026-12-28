@@ -1116,8 +1116,13 @@ test.describe('Finance — правка суммы оплаченной зарп
     await expect(dialog.getByTestId('admin-edit-save')).toBeEnabled()
     await dialog.getByTestId('admin-edit-save').click()
     await asAdmin.getByTestId('edit-confirm-money-save').click()
-    const body = (await saved).postDataJSON() as { amount: number; cascadeVersion?: string }
+    const body = (await saved).postDataJSON() as {
+      amount: number
+      currency: string
+      cascadeVersion?: string
+    }
     expect(body.amount).toBe(48867)
+    expect(body.currency).toBe('UAH')
     expect(body.cascadeVersion).toBe('src:tx-salary-paid:v1')
   })
 

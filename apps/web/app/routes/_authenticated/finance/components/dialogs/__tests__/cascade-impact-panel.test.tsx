@@ -697,6 +697,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
       await waitFor(() =>
         expect(adminUpdateTransactionMock).toHaveBeenCalledExactlyOnceWith(PAID_TX.id, {
           amount: 25000,
+          currency: 'USDT',
           cascadeVersion: VERSION,
         }),
       )
@@ -1157,6 +1158,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     await waitFor(() =>
       expect(adminUpdateTransactionMock).toHaveBeenCalledWith(PAID_TX.id, {
         amount: 25000,
+        currency: 'USDT',
         cascadeVersion: VERSION,
       }),
     )

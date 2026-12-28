@@ -360,7 +360,7 @@ describe.each(EDITS)('the amount in the $name edit', (kind) => {
     press(kind.submit)
     press('edit-confirm-money-save')
     await waitFor(() => expect(kind.call).toHaveBeenCalledTimes(1))
-    expect(kind.call).toHaveBeenCalledWith('tx-1', { amount: 1250.5 })
+    expect(kind.call).toHaveBeenCalledWith('tx-1', { amount: 1250.5, currency: 'USD' })
   })
 })
 
@@ -374,7 +374,10 @@ it('two currencies have no difference; a row without a text is named by its kind
   expect(confirm).not.toHaveTextContent('Різниця')
   press('edit-confirm-money-save')
   await waitFor(() =>
-    expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { currency: 'EUR' }),
+    expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', {
+      amount: 1200,
+      currency: 'EUR',
+    }),
   )
 })
 
@@ -932,7 +935,7 @@ describe('after a check', () => {
         fill(screen.getByTestId('admin-edit-expense-category-input'), 'Офіс')
         fill(screen.getByTestId('admin-edit-tx-date'), '2026-11-08')
       },
-      'Сума1300,5КатегоріяОфісДата08.11.2026',
+      'Сума1300,5ВалютаUSDКатегоріяОфісДата08.11.2026',
     ],
     [
       row({ type: 'SALARY', salaryMonth: '2026-10' }),
@@ -958,7 +961,7 @@ describe('after a check', () => {
     show(null)
     show(row())
     await settle('check', row({ updatedAt: 't3' }))
-    expect(await screen.findByTestId('edit-entered')).toHaveTextContent('ВалютаEUR')
+    expect(await screen.findByTestId('edit-entered')).toHaveTextContent('Сума1200ВалютаEUR')
   })
 
   it('a removed receipt is no value to list', async () => {
@@ -1350,6 +1353,23 @@ describe('the fields', () => {
     )
   })
 
+  it.each([
+    ['ADMIN', ADMIN, row],
+    ['SENIOR', SENIOR, income],
+  ] as const)(
+    '%s: a stored amount is checked once it goes with another currency',
+    async (_, kind, of) => {
+      const user = userEvent.setup()
+      open(kind, of({ amount: '600000' }))
+      await user.click(screen.getByRole('combobox', { name: /Валюта/ }))
+      await user.click(await screen.findByRole('option', { name: /EUR/ }))
+      press(kind.submit)
+      expect(amount()).toHaveAccessibleDescription('Сума не може перевищувати 500 000')
+      expect(screen.queryByTestId('edit-confirm-money')).toBeNull()
+      expect(kind.call).not.toHaveBeenCalled()
+    },
+  )
+
   it('an income takes another currency', async () => {
     const user = userEvent.setup()
     open(SENIOR, income())
@@ -1358,10 +1378,10 @@ describe('the fields', () => {
     press(SENIOR.submit)
     press('edit-confirm-money-save')
     await waitFor(() =>
-      expect(send.updateSeniorIncome).toHaveBeenCalledWith(
-        'tx-1',
-        expect.objectContaining({ currency: 'EUR' }),
-      ),
+      expect(send.updateSeniorIncome).toHaveBeenCalledWith('tx-1', {
+        amount: 1200,
+        currency: 'EUR',
+      }),
     )
   })
 

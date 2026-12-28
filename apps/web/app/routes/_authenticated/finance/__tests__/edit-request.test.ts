@@ -83,11 +83,24 @@ describe('only what the person changed is sent', () => {
     expect(adminEditRequest(tx, editFormOf(tx))).toEqual({})
   })
 
+  it.each([
+    ['admin', adminEditRequest],
+    ['senior', seniorEditRequest],
+  ] as const)('%s: an amount and its currency go together, whichever changed', (_, requestOf) => {
+    const tx = row({ type: 'SENIOR_INCOME' })
+    const sent = (over: Partial<EditForm>) => requestOf(tx, formOf(tx, over))
+    expect(sent({ amount: '5' })).toEqual({ amount: 5, currency: 'USD' })
+    expect(sent({ currency: 'EUR' })).toEqual({ amount: 1200.5, currency: 'EUR' })
+    expect(sent({ amount: '5', currency: 'EUR' })).toEqual({ amount: 5, currency: 'EUR' })
+    // The stored amount written another way is no change.
+    expect(sent({ amount: '1 200,50', notes: 'N' })).toEqual({ notes: 'N' })
+  })
+
   it('each field alone', () => {
     const tx = row()
     const sent = (over: Partial<EditForm>) => adminEditRequest(tx, formOf(tx, over))
-    expect(sent({ amount: '1 250,75' })).toEqual({ amount: 1250.75 })
-    expect(sent({ currency: 'EUR' })).toEqual({ currency: 'EUR' })
+    expect(sent({ amount: '1 250,75' })).toEqual({ amount: 1250.75, currency: 'USD' })
+    expect(sent({ currency: 'EUR' })).toEqual({ amount: 1200.5, currency: 'EUR' })
     expect(sent({ notes: 'Нові' })).toEqual({ notes: 'Нові' })
     expect(sent({ notes: '' })).toEqual({ notes: null })
     expect(sent({ category: 'Збір' })).toEqual({ category: 'Збір' })
@@ -117,7 +130,12 @@ describe('only what the person changed is sent', () => {
     const tx = row()
     expect(adminEditRequest(tx, formOf(tx, { amount: '5' }), 'v1')).toEqual({
       amount: 5,
+      currency: 'USD',
       cascadeVersion: 'v1',
+    })
+    expect(adminEditRequest(tx, formOf(tx, { currency: 'EUR' }), 'v1')).toEqual({
+      amount: 1200.5,
+      currency: 'EUR',
     })
     expect(adminEditRequest(tx, formOf(tx, { notes: 'N' }), 'v1')).toEqual({ notes: 'N' })
   })
@@ -125,7 +143,7 @@ describe('only what the person changed is sent', () => {
   it('a senior sends the amount, the currency, the notes and the receipt', () => {
     const tx = row({ type: 'SENIOR_INCOME' })
     const form = formOf(tx, { amount: '7', notes: 'N', category: 'X', txDate: '2026-11-01' })
-    expect(seniorEditRequest(tx, form)).toEqual({ amount: 7, notes: 'N' })
+    expect(seniorEditRequest(tx, form)).toEqual({ amount: 7, currency: 'USD', notes: 'N' })
   })
 })
 
@@ -168,7 +186,7 @@ describe('the receipt', () => {
 
 it('money is the amount or the currency', () => {
   expect(isMoneyEdit({ amount: 5 })).toBe(true)
-  expect(isMoneyEdit({ currency: 'EUR' })).toBe(true)
+  expect(isMoneyEdit({ amount: 5, currency: 'EUR' })).toBe(true)
   expect(isMoneyEdit({ notes: 'N' })).toBe(false)
 })
 
@@ -259,6 +277,18 @@ describe('what became of an edit without an answer', () => {
   it('the row changed and holds none of it, or nothing was sent: it is shown', () => {
     expect(outcome({ notes: 'N' }, { ...later, amount: '5' })).toBe('check')
     expect(outcome({}, later)).toBe('check')
+  })
+  it('a new currency with another amount than the sent one is not what was saved', () => {
+    const before = row({ type: 'SENIOR_INCOME', status: 'REJECTED' })
+    const form = formOf(before, { currency: 'EUR' })
+    const now = { ...before, ...later, status: 'PENDING' as const, currency: 'EUR' as const }
+    for (const [kind, request] of [
+      ['admin', adminEditRequest(before, form)],
+      ['senior', seniorEditRequest(before, form)],
+    ] as const) {
+      expect(editOutcome({ kind, request, tx: before }, now)).toBe('saved')
+      expect(editOutcome({ kind, request, tx: before }, { ...now, amount: '5' })).toBe('check')
+    }
   })
   it('a resubmitted income has also left its status', () => {
     const before = row({ status: 'REJECTED' })
