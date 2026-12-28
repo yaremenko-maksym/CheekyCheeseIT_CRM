@@ -262,7 +262,7 @@ export class UserCreationService {
         await this.lockDropTeamToJoin(tx, data.dropTeamId, data)
       }
       if (data.actorRole === 'MANAGER') {
-        // No team or project of an HR changes its manager, or returns, before the commit.
+        // The HRs' teams and projects are locked before they are judged.
         await lockTiesOf(tx, data.hrIds ?? [])
         await assertManagerMayCreate({ db: tx }, data.actorId, data)
       }

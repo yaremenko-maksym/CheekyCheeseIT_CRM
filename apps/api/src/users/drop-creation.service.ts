@@ -114,7 +114,7 @@ export class DropCreationService {
       const hrLocks = data.hrIds.map((id) => [id, hrLock] as const)
       await lockWriteActor(tx, actor, hrLocks, 'DROP_CREATE_ADMIN_ONLY')
       if (managerId) {
-        // No team or project of an HR changes its manager, or returns, before the commit.
+        // The HRs' teams and projects are locked before they are judged.
         await lockTiesOf(tx, data.hrIds)
         await assertHrsExclusivelyMine({ db: tx }, managerId, data.hrIds)
       }

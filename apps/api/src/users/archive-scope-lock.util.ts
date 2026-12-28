@@ -61,9 +61,8 @@ export async function lockArchiveScope(
 }
 
 /**
- * The rows whose manager `isExclusivelyMine` reads for these people: the teams, then the projects,
- * each `FOR SHARE` by ascending id. Archived ones too, so none returns under another manager before
- * the commit. The caller holds the people's `users` rows, so no tie is added meanwhile.
+ * The teams, then the projects, that `isExclusivelyMine` judges for these people, each locked
+ * `FOR SHARE` by ascending id, archived ones included. The caller holds the people's `users` rows.
  */
 export async function lockTiesOf(tx: DrizzleTx, userIds: readonly string[]): Promise<void> {
   if (userIds.length === 0) return
