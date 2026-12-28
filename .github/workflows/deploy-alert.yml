@@ -42,6 +42,7 @@ jobs:
   alert:
     name: Alert on deploy failure
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     # `Deploy` deploys only from `main`. A run started from another ref is refused
     # and ends red (job `only-from-main` in deploy.yml); nothing was deployed, so
     # the `head_branch` condition keeps it from opening a prod-deploy alert.

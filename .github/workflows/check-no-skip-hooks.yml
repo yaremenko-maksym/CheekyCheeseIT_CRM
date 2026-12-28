@@ -41,6 +41,7 @@ env:
 jobs:
   check-formatting:
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}

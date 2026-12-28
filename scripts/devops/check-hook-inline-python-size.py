@@ -18,7 +18,7 @@ arguments) shares the same 32767. The fix it asks for is the one the hooks alrea
 use: put the program in .claude/hooks/lib/<name>.py and run `python3 -I -B <file>`.
 
 A body passed as a variable (`-c "$SRC"`) is measured through the heredoc that fills
-it (`read -r -d '' SRC <<'PY'`, as pre-bash-unbounded-wait.sh does). Everything the
+it (`read -r -d '' SRC <<'PY'`). Everything the
 guard cannot measure is a violation, not a pass: an unmeasured body is not a small
 one. Two passes make sure of that:
 

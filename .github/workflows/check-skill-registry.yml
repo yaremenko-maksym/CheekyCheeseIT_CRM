@@ -29,6 +29,7 @@ jobs:
   check:
     name: Skill registry matches disk
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:

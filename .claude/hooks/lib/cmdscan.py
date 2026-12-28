@@ -619,6 +619,44 @@ def _names_shell(word, shells, command=True):
         is_glob_word(word, command) and bool(glob_names(word, shells)))
 
 
+# Programs that start no other one: not by an option, a config file or the environment. So no `grep`
+# (ugrep has --filter), `diff` (a pager), `find` (-exec) or `gh` (git and a pager).
+READERS = {"ls", "cat", "head", "tail", "wc", "cut", "ps", "echo", "cd"}
+LITERAL_FILE = re.compile(r"[\w./][\w./-]*")
+
+
+def _only_reads(seg):
+    """`ls *`, `head -3 a.txt`, `bash -n <literal file>`: starts no file."""
+    cname, argv = _command_name(seg.name), _strip_redirects(list(seg.argv))[0]
+    if list(seg.payload or ())[:1] != [cname] or seg.wrappers or seg.env:
+        return False  # `sudo -s </tmp/cat`, `PATH=/x ls`, `$(…)/cat`, `./ls`: maybe not that program
+    return cname in READERS or (
+        cname in INTERPRETERS and len(argv) == 2 and argv[0] == "-n" and bool(LITERAL_FILE.fullmatch(argv[1])))
+
+
+def _text_is_data(segs):
+    """Is every heredoc of this command only written to a file (`cat > a.sh <<'E'`, `tee a.sh <<'E'`),
+    and does nothing here start one? An allow list: the ways to start a file cannot be listed. So each
+    delimiter is quoted, each command is one that starts none, and each written file is spelled out."""
+    written = []
+    for g in segs:
+        # `$'…'` hides where a word ends, and `<>` writes unseen by write_targets. `g.raw` is without the text.
+        quoted = re.findall(r"<<-?[ \t]*['\"\\]", g.raw)
+        if len(quoted) != g.opened or g.raw.count("<<") != g.opened or "$'" in g.raw or "<>" in g.raw:
+            return False
+        if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in g.argv):
+            return False  # `"${(e):-\$(./a.sh)}"`, `< "$x[\$(./a.sh)]"`: escaped, and run all the same
+        cname, words = _command_name(g.name), list(g.payload or ()) + list(g.argv)
+        written += write_targets(words)
+        if g.opened and cname in ("cat", "tee") and words[:1] == [cname] and not (g.wrappers or g.env):
+            written += [w for w in _strip_redirects(list(g.argv))[0] if w not in ("-", "-a")]  # `tee -a a.sh`
+        elif g.opened or not _only_reads(g):
+            return False
+    # `cat > bin/ls <<'E' … ls *`: a file with the name of a command of the line may be that command
+    return all(LITERAL_FILE.fullmatch(f) for f in written) and not (
+        {_command_name(f) for f in written} & {_command_name(g.name) for g in segs})
+
+
 def stdin_program(seg):
     """(reads, here_strings): does `seg` run code it reads on stdin, and the here-strings it is fed.
 
@@ -633,6 +671,8 @@ def stdin_program(seg):
     scan() feeds every body of a command to such a segment, not only its own: a body on
     another line may be the file the shell reads (accepted false refusal, safety header).
     """
+    if seg.text_is_data:
+        return False, []
     name, argv = seg.name, list(seg.argv)
     # `sudo -s <<EOF` / `sudo -s <<<'…'`: the name came from a redirect word (as its basename)
     word = [w for w in seg.payload or () if name and STDIN_REDIRECT_RE.match(w)
@@ -793,7 +833,12 @@ SHELL_KEYWORDS = {
     "coproc", "[[", "]]",
 }
 
+# `;; a | "b c")`: the words of a case pattern. `;; esac | x)` is none, nor is zsh `;; } | x)`,
+# nor a text with a comment or an expansion.
+_PATTERN_WORD = r"""(?:[^\s;&|()'"\\#{}$`]|'[^']*'|"[^"]*"|\\.)+"""
+CASE_PATTERN_RE = re.compile(r"\s*\(?\s*(?!esac\b)%s(?:\s*\|\s*%s)*\s*" % (_PATTERN_WORD, _PATTERN_WORD))
 KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
+CASE_IN_RE = re.compile(r"\s*" + KEYWORDS_RE + r"case\s+\S+\s+in\s*$")
 
 # A command name, as opposed to punctuation, a number, or a fragment of syntax.
 COMMAND_WORD_RE = re.compile(r"^[A-Za-z0-9_@.+:^%~/-][A-Za-z0-9_@.+:^%~/,-]*$")
@@ -903,7 +948,7 @@ def glob_names(word, names):
 class Segment:
     __slots__ = (
         "name", "argv", "payload", "wrappers", "dynamic", "raw", "depth",
-        "env", "confident", "why", "heredocs", "opened", "piped",
+        "env", "confident", "why", "heredocs", "opened", "piped", "text_is_data",
     )
 
     def __init__(self, name, argv, payload, wrappers, dynamic, raw, depth,
@@ -923,6 +968,7 @@ class Segment:
         # how many heredoc openers this segment holds (set by scan from _split_segments)
         self.opened = 0
         self.piped = False  # stdin is the previous segment of a `|` pipeline
+        self.text_is_data = False  # set by scan from _text_is_data
 
     def positionals(self, value_flags=()):
         """argv minus flags and the values consumed by `value_flags`."""
@@ -1475,15 +1521,16 @@ def _ansi_c_escape(text, j):
     return "\\" + nx, j + 2
 
 
-def _ansi_c_alt(text):
+def _ansi_c_alt(text, bodies=False):
     """bash reads `$'...'` with backslash escapes, so `\\'` does not close it; every
     other reader here closes it there (SR-H-25: `echo $'\\' '; rm -rf /etc #'` hid the
     rm). Returns the text with each `$'...'` re-spelled in plain quoting, or None
     when there is no `$'...'`. Decoded even with no backslash inside: the other
-    readers keep the `$`, so `pnpm $'dev'` read as `pnpm $dev` (round 3 of #1294)."""
+    readers keep the `$`, so `pnpm $'dev'` read as `pnpm $dev` (round 3 of #1294).
+    `bodies`: copy the text of a heredoc as it is, so its `don't` opens no quote."""
     if "$'" not in text:
         return None
-    out = []
+    out, opened = [], []
     i, n, q, hit = 0, len(text), None, False
     while i < n:
         ch = text[i]
@@ -1498,6 +1545,19 @@ def _ansi_c_alt(text):
             q = None if ch == '"' else q
             out.append(ch)
             i += 1
+        elif bodies and _heredoc_opener(text, i):
+            size, delim, _tabs, _literal = _heredoc_opener(text, i)
+            opened.append(delim)
+            out.append(text[i:i + size])
+            i += size
+        elif ch == "\n" and opened:
+            while i < n and opened:
+                j = text.find("\n", i + 1)
+                j = n if j < 0 else j
+                if text[i:j].strip() == opened[0]:
+                    opened.pop(0)
+                out.append(text[i:j])
+                i = j
         elif text.startswith("$'", i):
             j, val, hit, nul = i + 2, [], True, False
             while j < n and text[j] != "'":
@@ -1837,6 +1897,7 @@ def _split_segments(text, glob_words=False, math=True):
     substituted = []  # the segments inside `<(...)`, `>(...)` and `=(...)`
     unclosed = 0
     bangs = []  # where in `cur` a `>!` stands: for bash `!` is the file, for zsh the next word is
+    branch = branch_segs = None  # where the text, and `segs`, stood behind the last `;;` or `case x in`
     quote = None
     i = 0
     n = len(text)
@@ -2004,6 +2065,8 @@ def _split_segments(text, glob_words=False, math=True):
         # and $( ) was already lifted out in stage 1)
         if ch in "()":
             flush()
+            if ch == ")" and branch is not None and CASE_PATTERN_RE.fullmatch(text, branch, i):
+                del segs[branch_segs:]  # `;; *)`: the pattern of the next branch is compared, never run
             code.append(" %s " % ch)
             i += 1
             continue
@@ -2037,7 +2100,10 @@ def _split_segments(text, glob_words=False, math=True):
             code.append(re.sub("[&|]", r" \g<0> ", word))
             continue
         if op is not None:
+            opens_branch = op == ";;" or CASE_IN_RE.match("".join(cur))
             flush()
+            if opens_branch:
+                branch, branch_segs = i + len(op), len(segs)
             # `a | (b)`: the paren flushes nothing, so b keeps the pipe; `a |& b` too
             piped[0] = op == "|" or (op == "&" and code[-1:] == [" | "])
             code.append(" %s " % op)
@@ -2088,6 +2154,8 @@ def _strip_keywords(tokens):
     while i < len(tokens) and (tokens[i] in SHELL_KEYWORDS or tokens[i] == "repeat"):
         if tokens[i] in ("for", "select") and tokens[i + 2:i + 3] == ["do"]:
             i += 1  # `for s do rm x`: no `;` stands between the name and the body
+        elif tokens[i] == "case" and tokens[i + 2:i + 3] == ["in"]:
+            return []  # `case $x in *)`: word and pattern are compared, never run
         i += 2 if tokens[i] == "repeat" else 1  # zsh: `repeat 3 rm x`
     return tokens[i:]
 
@@ -3016,7 +3084,10 @@ def scan(command_line, depth=0, env=None):
     # segment of its line whoever opened it (`bash <<EOF; echo x` gives the body to echo,
     # `cat <<EOF | sh` to sh). A body no shell reads stays data (`cat > f <<'EOF'`).
     fed = {}  # body -> the environment of the first shell that reads it
+    # No substitution, and not inside one: a command in it may start the file, or stand around it.
+    text_is_data = depth == 0 and not inners and _text_is_data(segments)
     for seg in level:
+        seg.text_is_data = text_is_data
         if stdin_program(seg)[0]:
             # Every here-string and heredoc on the line: a pipe can carry one to the
             # shell from another segment (`cat <<<'…' | sh`).
@@ -3101,8 +3172,10 @@ def scan(command_line, depth=0, env=None):
         first = scan(flat, depth, env)
         _merge(first, result)
         result = first
-    ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
-    if ansi is not None:
+    # Twice: a quote in the text of a heredoc shifts the first, a `<<` that opens none the second.
+    for ansi in () if _ANSI_ALT else dict.fromkeys((_ansi_c_alt(command_line), _ansi_c_alt(command_line, True))):
+        if ansi is None:
+            continue
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one
         # above, so it can add segments to judge and never removes one.
         _ANSI_ALT = True
