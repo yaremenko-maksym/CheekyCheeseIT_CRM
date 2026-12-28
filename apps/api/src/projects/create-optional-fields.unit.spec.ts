@@ -50,6 +50,8 @@ const MINIMAL_DTO: CreateProjectDto = {
   currency: 'USDT',
 }
 
+const LOGO_ROW = { id: 'doc-1', category: 'LOGO', deletedAt: null, projectId: null }
+
 function buildHarness() {
   let capturedValues: Record<string, unknown> | undefined
   const logoBindings: Record<string, unknown>[] = []
@@ -60,6 +62,7 @@ function buildHarness() {
         return { returning: async () => [{ id: 'proj-new', ...values }] }
       },
     }),
+    select: () => ({ from: () => ({ where: () => ({ for: async () => [LOGO_ROW] }) }) }),
     // The one update of the transaction: the logo goes to the new project (backlog 570).
     update: vi.fn((_table: unknown) => ({
       set: (values: Record<string, unknown>) => {
@@ -74,12 +77,7 @@ function buildHarness() {
       query: {
         users: { findFirst: async () => ({ id: SENIOR_ID, role: 'SENIOR', archivedAt: null }) },
         documents: {
-          findFirst: async () => ({
-            id: 'doc-1',
-            category: 'LOGO',
-            deletedAt: null,
-            projectId: null,
-          }),
+          findFirst: async () => LOGO_ROW,
         },
         projects: {
           findFirst: async () => ({
