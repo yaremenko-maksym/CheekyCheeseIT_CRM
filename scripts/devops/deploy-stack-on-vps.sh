@@ -3088,8 +3088,7 @@ echo "==> manager share snapshot applied successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
 # Creates the enum types expense_category and expense_scope and adds the nullable columns
-# transactions.expense_category / expense_scope / salary_override_conflict (manager-role plan
-# PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
+# transactions.expense_category / expense_scope (manager-role plan PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
 # MUST follow the manager share snapshot step and precede the container swap: the new API reads
 # and writes these columns. One transaction. Idempotent: every step runs only while its object is
 # missing, so a replay takes no lock and changes nothing; fails loud naming anything still missing.
@@ -3110,6 +3109,30 @@ docker compose \
   psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
   < "$EXPENSE_ATTRIBUTION_FILE"
 echo "==> expense attribution applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql
+# Drops project_finance_settings.junior_salary_override and transactions.salary_override_conflict
+# (owner decision 2026-12-27) and creates the `SELECT *` view non_deleted_transactions again with
+# its owner, options and grants. MUST follow the expense attribution step: an older copy of that
+# file adds the flag again. Refuses, with nothing changed, when a row holds a value. One
+# transaction. Idempotent: a replay finds no column and takes no lock on a table.
+DROP_SALARY_OVERRIDE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql"
+
+if [ ! -f "$DROP_SALARY_OVERRIDE_FILE" ]; then
+  echo "ERROR: DDL file not found at $DROP_SALARY_OVERRIDE_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Dropping the salary override columns (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$DROP_SALARY_OVERRIDE_FILE"
+echo "==> salary override columns dropped successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
 # Adds the label MANAGER_PAYOUT to the type transaction_type (manager-role plan PR 7a). MUST

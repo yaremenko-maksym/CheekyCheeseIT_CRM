@@ -709,6 +709,17 @@ done
 for c in 'export "$n"' 'read "$v"' 'sudo declare "$v"=1' "bash -c 'declare \"\$v\"=1'"; do
   assert_red "dynamic assignment target: $c" --contains "alias" -- h "$c"
 done
+# A line of a script that a heredoc writes and a shell starts reads the same as on its own: `$PATH`,
+# `$HOME` and `$PWD` hold no option and no name.
+as_script() { printf "cat > a.sh <<'EOF'\n%s\nEOF\nbash a.sh" "$1"; }
+for c in 'export PATH="/x/bin:$PATH"' 'export PATH=/x/bin:$PATH' 'export PATH="${HOME}/.nvm/bin:${PATH}"' 'export A="$PWD/a"'; do
+  assert_green "an assignment in a script: $c" -- h "$(as_script "$c")"
+  assert_green "an assignment in bash -c: $c" -- h "bash -c '$c; ls'"
+done
+for c in 'export "$n"' 'export $PATH' 'export "$PATH=1"' 'export PATH=$x' 'export PATH="$PATH:$x"' 'export A=$PATHX' \
+         'export ENV="$HOME/f"' 'export PATH="$(cat f):$PATH"' 'export BASH_ENV=$HOME/f'; do
+  assert_red "a script line that may define an alias: $c" --contains "alias" -- h "$(as_script "$c")"
+done
 assert_red "declarer value naming a shell: declare x=powershell" --contains "no gate reads" -- h 'declare x=powershell'
 # AUTO-SR-22 / 23 / 24 (#1294): integer attribute, wrapped or nested declarers, startup files.
 for c in 'declare -i x=$y' 'declare -i x; x=$y' 'local -ia x=$y' 'env declare x=$y' \
@@ -996,6 +1007,102 @@ for r in '2>/dev/null' '2>&1' '>/dev/null 2>&1'; do
   assert_red "a run of the same file, then $r" -- h "bash \"\$f\" $r"
   assert_red "bash -n, every argument, then $r" -- h "bash -n \"\$@\" $r"
 done
+# The word of a `case` is compared, never run; its branches are commands.
+for c in 'c=$(ls); case "$c" in *a*) echo "$c";; esac' 'for p in 1; do case $p in x) ls;; y) pwd;; esac; done' \
+         $'case "$1" in\n  a|b) ls;;\n  *) pwd;;\nesac' 'case $(ls) in (x) ls;; esac' \
+         'case x in a) ls;; *) pwd;; esac' $'case x in\n  a) ls;;\n  b*|"$p") pwd;;\n  *) ls;;\nesac' 'case x in a) ls;; (*) pwd;; esac'; do
+  assert_green "the word of a case is no command: $c" -- h "$c"
+done
+for c in 'case $c in x) $c;; esac' 'case x in x) $c;; esac' 'case $c in x) rm -rf /etc;; esac' 'case $(rm -rf /etc) in x) ls;; esac' \
+         'case $c in x) ls;; esac; $c' 'x() { $c in; }' '$c in x' \
+         'case x in a) ls;; *) rm -rf /etc;; esac' 'case x in a) ls;; b) $c;; esac' '(case x in x) ls;; esac | $c)' \
+         $'(case x in x) ls;;\nesac\n$c)' '(ls; $c)' '(ls;\n$c)' 'case x in a) ls;; b) (ls; $c);; esac' 'case x in a) ls;; *) $c x;; esac' \
+         'case x in a) ls;; $(rm -rf /etc)) pwd;; esac' '(case x in x) ls;; esac|$c)' \
+         '(case x { x) ls;; } | $c)' $'(case x in x) ls;; #|\nesac|$c)' \
+         $'(case x in x) ls;; #|\nesac|{rm,-rf,/etc})'; do
+  assert_red "a command of a case: $c" -- h "$c"
+done
+# A syntax check of a literal file runs nothing, so a heredoc of the same command stays data.
+body=$'<<\'EOF\'\nrm -rf /etc\nEOF\n'
+for c in 'bash -n b.sh' 'sh -n ./b.sh 2>&1' 'bash -n scripts/b.sh && echo ok'; do
+  assert_green "a heredoc beside a syntax check is data: $c" -- h "cat > a.txt $body$c"
+done
+for c in 'bash b.sh' 'bash -n b.sh; bash b.sh' 'bash -n' 'bash -n "$f"' 'bash -n +n' 'bash -n +n b.sh' 'bash -n b.sh +n' \
+         'bash -n {+n,b.sh}' 'bash -n -c x' 'bash -n b*' 'bash +n b.sh' 'nu -n b.sh' 'fish -n b.sh'; do
+  assert_red "a heredoc beside a shell that may run it: $c" -- h "cat > a.txt $body$c"
+done
+# `ls` and `cat` start none of their operands, so a glob that could spell a shell is a name.
+for c in 'ls a{2,5}.sh' 'ls *' 'cat /tmp/x/*' 'head -5 *'; do
+  assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
+done
+for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'find . -exe* sh \;' 'find . *exec sh \;' 'find . [-]okdir sh \;' 'find . -exe[^x] sh \;' 'find . -exe[[:alpha:]] sh \;' 'X=-exec; find . $X sh \;' \
+         'find . `echo -exec` sh \;' 'find . $(echo -exec) sh \;' 'docker exec -i c b*' 'xargs b*' \
+         '"$L" *' 'env ls* *'; do
+  assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
+done
+# The text of a heredoc is data only if every command of the line is on a short list that starts no
+# file and every written file is spelled out: no list of ways to start one is complete.
+for w in 'cat > "$F"' 'cat > $N.sh' 'cat > a.{sh,txt}' 'cat > a*' 'tee "$F"' 'install -m 755 /dev/stdin a.sh' 'cp /dev/stdin a.sh' \
+         'dd of=a.sh' 'sponge a.sh' 'split - a' 'docker exec -i c tee /a.sh' 'patch -p1' 'git apply' 'env cat > a.sh' './cat > a.sh' \
+         'cat > bin/ls' 'cat > bash' 'cat a.sh > a.txt; ls'; do
+  assert_red "a heredoc written by: $w" --contains "rm -rf on root" -- h "$w ${body}bash -n a.sh; ls *"
+done
+for c in 'docker run -v "$PWD/a.sh:/run.sh" img /run.sh' 'docker exec -i c /run < a.sh' 'at now < a.sh' 'cat a.sh | docker exec -i c /run' \
+         'ls * | xargs -I{} timeout 9 ./{}' 'node run.js --script=a.sh' 'x=$(./a.sh)' 'ls <(./a.sh)' 'cat a.sh > >(./run)' 'git commit -m x' \
+         'export GH_PAGER=./a.sh; gh pr view 1' 'GH_PAGER=./a.sh gh pr view 1' 'gh pr checkout 1' 'PATH=.:$PATH; ls' 'trap ./a.sh EXIT' \
+         'ls() { ./a.sh; }; ls' 'alias ls=./a.sh' 'find . -name a.sh -exec {} \;'; do
+  assert_red "a heredoc beside a command that may start its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
+done
+for c in 'echo "${(e):-\$(. ./a.sh)}"' 'ls "${(e):-\$(./a.sh)}"' 'echo "$x[\$(./a.sh)]"' 'echo "$[x[\`./a.sh\`]]"' \
+  'echo "${x@P}"' 'cat < "${(e):-\$(. ./a.sh)}"' 'cat <<< "${(e):-\$(. ./a.sh)}"' 'ls 2> "$x[\$(./a.sh)]"' \
+  'cat < "${(e):-\$(./a.sh)}" > b.txt <<<x' 'ls *(e:./a.sh:)' 'cat =(./a.sh)' 'cat <(./a.sh)'; do
+  assert_red "a heredoc beside a reader whose word may run its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
+done
+for c in 'tee b.txt "-${(e):-\$(. ./a.sh)}"' 'cat > b.txt < "${(e):-\$(. ./a.sh)}"'; do
+  assert_red "the same in a word of the command that writes: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c <<'F'"$'\nx\nF'
+done
+for c in F ' F' '-F'; do
+  for after in '' ' && ls *' ' | head -1' '; ls *' ' || ls *' ' && bash -n a.sh' "; cat > c.txt <<'G'"; do
+    assert_red "a heredoc whose delimiter has no quotes: <<$c$after" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<$c$after"$'\n${(e):-\\$(. ./a.sh)}\nF\nx\nG'
+  done
+done
+for c in 'gh pr view 1' 'gh pr checks 1' 'grep --filter="*:./a.sh" x *' 'diff --paginate a.sh b.sh' 'find . -name "*.sh"'; do
+  assert_red "a heredoc beside a program that can start another one: $c" --contains "rm -rf on root" -- h "cat > bin/git ${body}bash -n bin/git; ls *; $c"
+done
+for c in 'cat 1<> bin/ls' 'cat 1<> $F' 'tee -$F' 'tee --append a.sh'; do
+  assert_red "a heredoc whose file is not spelled out: $c" --contains "rm -rf on root" -- h "$c ${body}ls *"
+done
+text=$'<<\'E\'\nrm -rf /etc\nit\'s\nE\n'
+assert_red "an apostrophe in the text hides no start behind a \$'…'" --contains "rm -rf on root" -- h "cat > a.sh ${text}bash -n a.sh; echo \$'it\\'s'; ./a.sh"
+assert_red "a \$'…' beside a heredoc" --contains "rm -rf on root" -- h "cat > a.sh ${body}ls *; echo \$'x'"
+for c in "<<'E'" '<<E' '<<-"E"' "<<'E' && ls"; do
+  assert_red "an apostrophe in the text of a heredoc shifts no quote behind it: $c" --contains "rm -rf on root" -- h "cat $c"$'\ndon\'t\nE\necho $\'it\\\'s\'; bash -c \'rm -rf /etc\''
+done
+assert_red "a shift is no heredoc, so the quote behind it counts" --contains "rm -rf on root" -- h $'echo $((1<<E))\necho $\'\\\' \'; rm -rf /etc #\''
+assert_green "a \$'…' and a <> in the text of a quoted heredoc are text" -- h $'cat > a.sh <<\'E\'\nrm -rf /etc $\'x\' <>\nE\nbash -n a.sh; ls *'
+assert_green "code in the text of a quoted heredoc is text" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<'F'"$'\n${x:-1} `y` $(z)\nF'
+for c in 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && head -3 a.sh 2>/dev/null; wc -l a.sh'; do
+  assert_green "a heredoc beside commands that start no file: $c" -- h "tee -a a.sh ${body}bash -n a.sh && $c"
+done
+# The file of the heredoc is started by another command of the same line.
+for c in 'chmod +x a.sh && bash -n a.sh && ./a.sh' 'bash -n a.sh && timeout 60 ./a.sh' 'bash -n a.sh; nohup ./a.sh &' \
+         'bash -n a.sh && docker cp a.sh c:/a.sh && docker exec c /a.sh' 'chmod +x a.sh; ls *; ./a.sh' 'grep -c rm *; ./a.sh' \
+         'find . -name "*.sh"; ls *; ./a.sh' 'bash -n a.sh; x=$(./a.sh)' 'bash -n a.sh; "$PWD"/a.sh' 'bash -n a.sh; ./A.sh' \
+         'bash -n a.sh && find . -name a.sh -exec {} \;' 'bash -n a.sh && S=./a.sh && docker exec c $S'; do
+  assert_red "a checked or listed script that the command starts: $c" --contains "rm -rf on root" -- h "cat > a.sh $body$c"
+  assert_red "the same, written by tee: $c" --contains "rm -rf on root" -- h "tee ./a.sh $body$c"
+done
+assert_red "a checked script in a variable that the command starts" -- h "cat > \$F ${body}bash -n a.sh; docker exec c \$F"
+assert_red "a script written, checked and started inside a substitution" -- h "x=\$(cat > a.sh ${body}bash -n a.sh && ./a.sh)"
+assert_red "a script written and checked inside a substitution, started outside" -- h "x=\$(cat > a.sh ${body}bash -n a.sh); ./a.sh"
+assert_green "a script that is written and checked only" -- h "cat > a.sh ${body}bash -n a.sh && cat a.sh"
+for c in "sudo -s <<<'rm -rf /etc; /bin/ls'" $'sudo -s </tmp/x/cat <<\'E\'\nrm -rf /etc\nE' \
+  $'sudo -s 2>/tmp/x/ls <<\'E\'\nrm -rf /etc\nE' $'su </tmp/x/grep <<\'E\'\nrm -rf /etc\nE' \
+  $'sudo -su cat * <<\'E\'\nrm -rf /etc\nE' $'PATH=/tmp/x ls * <<\'E\'\nrm -rf /etc\nE' $'./ls * <<\'E\'\nrm -rf /etc\nE' \
+  $'$(echo bash -s x)/cat <<\'E\'\nrm -rf /etc\nE' $'cat * - <<\'E\' | sh\nrm -rf /etc\nE'; do
+  assert_red "a word that only ends in a reader's name is no reader: $c" -- h "$c"
+done
+assert_red "a heredoc on the input of a syntax check that may be undone" -- h "bash -n \"\$f\" $body"
 assert_red "a syntax check whose redirection runs a command" -- h 'bash -n "$f" 2>$(rm -rf /etc)'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
 assert_green "normal runner command passes: pnpm --filter @crm/api exec vitest run a b c" \
@@ -1346,7 +1453,7 @@ ROWS
 # ── fix round 3 (F1): command names are normalized the same way in every hook ─────
 # `=sh` (zsh), `SH` / `/BIN/RM` (a case-insensitive file system), a glob or brace command
 # word (`/bin/ba?h`, `{r,}m`) refuse; `[`, globs in operands and brace operands do not.
-# A shell-name operand or a glob operand makes the heredoc code (accepted false refusal).
+# A shell-name operand or a glob operand makes the heredoc code, unless the command only reads files.
 refused "F1, a command name spelled another way" 3<<'ROWS'
 =sh <<EOF<NL>rm -rf /etc<NL>EOF
 SH <<EOF<NL>rm -rf /etc<NL>EOF
@@ -1367,7 +1474,7 @@ RM -rf /etc
 /bin/r[m] -rf /etc
 {r,}m -rf /etc
 gh pr create --title fish <<EOF<NL>rm -rf /etc<NL>EOF
-ls * <<EOF<NL>rm -rf /etc<NL>EOF
+git log * <<EOF<NL>rm -rf /etc<NL>EOF
 ROWS
 allowed "F1, globs and case in operands" 3<<'ROWS'
 ls src/*.ts

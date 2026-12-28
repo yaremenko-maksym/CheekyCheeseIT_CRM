@@ -794,6 +794,10 @@ FINAL_STEP_RX='\A      - name: Fail the run unless the drill verdict is ok\n    
 # Allow-list: the one line holding the word `set` is `set -euo pipefail` alone on its line; read with
 # comment lines kept, any other `set` is red, including a comment, echo or `set-output` holding it.
 DRILL_SET_RX='^(?![ \t]*set -euo pipefail$).*\bset\b'
+# At the top level only these keys in this spelling: YAML reads `"\x65nv":` and `!!str env:` as
+# env too. The one env: allowed is the git stall limit, these two lines and no third.
+STALL_ENV_RX='\n  GIT_HTTP_LOW_SPEED_LIMIT: [0-9]+\n  GIT_HTTP_LOW_SPEED_TIME: [0-9]+(?=\s*\Z|\s*\n\S)'
+DRILL_TOP_RX="^(?!(name|on|concurrency|permissions):|env:$STALL_ENV_RX)\\S"
 DRILL_ARGS=(--job drill \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
     --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
@@ -826,7 +830,7 @@ DRILL_ARGS=(--job drill \
     --forbid '\bexit 0\b' \
     --forbid '^\s*\?(\s|$)' \
     --top-forbid '^\s*\?(\s|$)' \
-    --top-forbid "^[\"']?(defaults|env)[\"']?\\s*:" \
+    --top-forbid "$DRILL_TOP_RX" \
     --forbid 'GITHUB_ENV|GITHUB_PATH' \
     --forbid "^\\s+(-\\s+)?([\"'][\\w-]+[\"']\\s*|[\\w-]+\\s+):(\\s|\$)" \
     --forbid '^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)|:[ \t]*(#[^\n]*)?\n[ \t]*[{[]')
@@ -949,13 +953,23 @@ open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
 PY
   drill_wiring "$WS/drill-top.yml"
 }
-TOP_MSG="top level must not contain /^[\"']?(defaults|env)[\"']?\\s*:/"
+TOP_MSG="top level must not contain /$DRILL_TOP_RX/"
 assert_red "wiring: workflow-level defaults: is red" --contains "$TOP_MSG" \
   -- top_drill before 'defaults:\n  run:\n    shell: bash {0}'
 assert_red "wiring: workflow-level env: is red" --contains "$TOP_MSG" \
   -- top_drill before 'env:\n  VERDICT: ok'
 assert_red "wiring: workflow-level env: after the jobs block is red" \
   --contains "$TOP_MSG" -- top_drill after 'env:\n  VERDICT: ok'
+for gap in '' '\n'; do
+  sed "s/^  GIT_HTTP_LOW_SPEED_TIME: 60\$/&$gap\n  VERDICT: ok/" "$DRILL_YML" >"$WS/drill-env.yml"
+  assert_red "wiring: a third line in the env of the git stall limit is red (gap '$gap')" --contains "$TOP_MSG" \
+    -- drill_wiring "$WS/drill-env.yml"
+done
+for key in '"\\x65nv"' '\&k env' '!!str env'; do
+  sed "s/^env:\$/$key:/; s/^  GIT_HTTP_LOW_SPEED_TIME: 60\$/&\n  BASH_ENV: \/tmp\/x/" "$DRILL_YML" >"$WS/drill-env.yml"
+  assert_red "wiring: the top-level env: spelled $key: is red" --contains "$TOP_MSG" \
+    -- drill_wiring "$WS/drill-env.yml"
+done
 assert_red "wiring: a quoted workflow-level \"defaults\": is red" --contains "$TOP_MSG" \
   -- top_drill before '"defaults":\n  run:\n    shell: bash {0}'
 assert_red "wiring: a spaced workflow-level env : after the jobs block is red" --contains "$TOP_MSG" \

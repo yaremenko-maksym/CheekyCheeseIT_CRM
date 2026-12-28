@@ -1,14 +1,17 @@
 import { HttpStatus } from '@nestjs/common'
 import type { Locale, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { isExclusivelyMine } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { TeamAuditLogService } from '../teams/team-audit-log.service'
 import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
+import { assertHrsExclusivelyMine } from './manager-create.util'
+import { lockWriteActor } from './manager-user-writes'
 import { buildDropInsertValues } from './user-insert.util'
+import { lockTiesOf } from './archive-scope-lock.util'
 
 export interface CreateDropInput {
   email: string
@@ -97,19 +100,25 @@ export class DropCreationService {
       throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
     }
     // Before the email lookup, so a 409 cannot answer ahead of the scope 403.
-    if (managerId) {
-      for (const hrId of new Set(data.hrIds)) {
-        if (!(await isExclusivelyMine(this.db, managerId, hrId))) {
-          throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
-        }
-      }
-    }
+    if (managerId) await assertHrsExclusivelyMine(this.db, managerId, data.hrIds)
     const existing = await this.emailHelpers.findByEmail(data.email)
     if (existing) throw apiError('USER_EMAIL_EXISTS', HttpStatus.CONFLICT)
     // §4.4 — see createUser's identical check for the full rationale.
     await this.emailHelpers.assertEmailAvailable(this.db.db, data.email)
 
-    return this.db.db.transaction(async (tx) => {
+    const createRows = async (tx: DrizzleTx): Promise<{ user: User; teamId: string }> => {
+      // The actor and the HRs before the first write, then the HRs' ties again: `createDropTeam`
+      // checks the HRs' role and archive state, not whose they are.
+      // A join holds `share` on the HR: a MANAGER's exclusivity check needs a lock that waits for it.
+      const hrLock = managerId ? 'no key update' : 'share'
+      const hrLocks = data.hrIds.map((id) => [id, hrLock] as const)
+      await lockWriteActor(tx, actor, hrLocks, 'DROP_CREATE_ADMIN_ONLY')
+      if (managerId) {
+        // The HRs' teams and projects are locked before they are judged.
+        await lockTiesOf(tx, data.hrIds)
+        await assertHrsExclusivelyMine({ db: tx }, managerId, data.hrIds)
+      }
+
       const insertValues = buildDropInsertValues(data)
       if (managerId) insertValues.createdById = managerId
 
@@ -157,6 +166,7 @@ export class DropCreationService {
       )
 
       return { user: created, teamId: team.id }
-    })
+    }
+    return withDeadlockRetry(() => this.db.db.transaction(createRows))
   }
 }

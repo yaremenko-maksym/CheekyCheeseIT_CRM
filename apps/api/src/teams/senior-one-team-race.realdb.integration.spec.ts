@@ -629,6 +629,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
             hrIds: [HR1_ID],
             actorRole: 'ADMIN',
             actorId: ADMIN_ID,
+            impersonatorId: undefined,
           }),
       },
       {

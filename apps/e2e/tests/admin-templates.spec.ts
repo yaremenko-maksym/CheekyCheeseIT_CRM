@@ -15,6 +15,8 @@
 
 import { test as base, expect, type Page, type Route } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
+import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -136,15 +138,16 @@ const test = base.extend<LocalFixtures>({
 // AC 6C-8 — Scenario 1: ADMIN edits SENIOR contract + publishes
 // ---------------------------------------------------------------------------
 
-test('ADMIN sees 5 role cards, edits SENIOR contract, publishes new version', async ({
+test('ADMIN sees 4 role cards, edits SENIOR contract, publishes new version', async ({
   asAdmin: page,
 }) => {
   await page.goto('/admin/contracts')
 
-  // All 5 role cards should render
-  for (const role of ['hr', 'senior', 'junior', 'drop', 'manager']) {
+  // One card per role that signs a contract; a MANAGER signs none.
+  for (const role of ['hr', 'senior', 'junior', 'drop']) {
     await expect(page.getByTestId(`contract-template-card-${role}`)).toBeVisible()
   }
+  await expect(page.getByTestId('contract-template-card-manager')).toHaveCount(0)
 
   // Click to open SENIOR editor
   await page.getByTestId('contract-template-edit-senior').click()
@@ -183,6 +186,52 @@ test('ADMIN sees 5 role cards, edits SENIOR contract, publishes new version', as
     page.getByRole('region', { name: /Notifications/ }).getByText(/опубліковано/),
   ).toBeVisible()
 })
+
+// The preview is 70% of the screen high; with the header and the buttons that is more than a phone has.
+for (const { width, height, scrolls } of [
+  { width: 390, height: 844, scrolls: true },
+  { width: 844, height: 390, scrolls: true }, // a phone on its side
+  { width: 1280, height: 800, scrolls: false },
+]) {
+  test(`contract preview: all of it can be reached at ${width}x${height}`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height })
+    await page.route(`${API_GLOB}/contracts/templates/preview-pdf`, (r) =>
+      jsonValid(
+        r,
+        apiErrorEnvelopeSchema,
+        { statusCode: 500, code: 'GENERIC', message: 'Internal server error' },
+        500,
+      ),
+    )
+    await page.goto('/admin/contracts/senior')
+    await page.getByTestId('preview-template-button').click()
+
+    const box = page.getByTestId('preview-dialog-document')
+    const preview = page.getByTestId('contract-preview-pdf')
+    const error = page.getByTestId('contract-preview-pdf-error')
+    const close = page.getByTestId('preview-dialog-close')
+    await expect(error).toBeAttached()
+    await expect(close).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(scrolls)
+
+    // The wheel, not scrollIntoView: a script can also scroll what a person cannot.
+    await box.hover({ position: { x: 5, y: 5 } })
+    await expect(async () => {
+      await page.mouse.wheel(0, 20)
+      await expect(error).toBeInViewport({ ratio: 1, timeout: 200 })
+    }).toPass({ intervals: [50] })
+    await page.mouse.wheel(0, 2000)
+    await expect
+      .poll(async () => {
+        const [view, frame] = [await preview.boundingBox(), await box.boundingBox()]
+        return view && frame ? view.y + view.height <= frame.y + frame.height : null
+      })
+      .toBe(true)
+    await expect(close).toBeInViewport({ ratio: 1 })
+  })
+}
 
 // ---------------------------------------------------------------------------
 // AC 6C-8 — Scenario 2: ADMIN publishes new ToS, soft-notify banner visible

@@ -53,7 +53,7 @@ function FilterBar({
         <Input
           type="search"
           enterKeyHint="search"
-          className="pl-8 h-8 text-sm"
+          className="pl-8 h-8 max-lg:min-h-11 text-sm"
           placeholder={t`Пошук…`}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
@@ -65,7 +65,7 @@ function FilterBar({
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 gap-1 text-muted-foreground"
+          className="h-8 max-lg:min-h-11 gap-1 text-muted-foreground"
           onClick={onClear}
         >
           <X className="h-3.5 w-3.5" /> {t`Скинути`}
@@ -91,7 +91,7 @@ function SortButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
+        'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8 max-lg:min-h-11',
         active
           ? 'border-primary/40 bg-primary/10 text-primary'
           : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
@@ -121,7 +121,7 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+      <SelectTrigger className="h-8 max-lg:min-h-11 text-xs w-auto min-w-32 max-w-44">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -383,7 +383,7 @@ export function TransactionsTable({
                   trackFeatureClick('finance-filter-change')
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
+                  'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8 max-lg:min-h-11',
                   showDeleted
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',

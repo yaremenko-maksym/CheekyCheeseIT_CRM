@@ -124,7 +124,10 @@ const teamsServiceStub = {} as unknown as TeamsService
 // (`profile_created` audit event) — stubbed to a no-op rather than the real
 // service so this spec never writes to `user_audit_log` (nothing here reads
 // it back; a no-op keeps cleanup to just the `users` row).
-const auditLogServiceStub = { record: () => Promise.resolve() } as unknown as AuditLogService
+const auditLogServiceStub = {
+  diff: () => ({}),
+  record: () => Promise.resolve(),
+} as unknown as AuditLogService
 // Only reached when `data.personalEmail` is set — never set below.
 const inviteMailerStub = {
   sendInvite: () => Promise.resolve(true),
@@ -148,6 +151,7 @@ class SentinelController {
     return this.usersService.updateProfile(
       user.id,
       dto as Parameters<UsersService['updateProfile']>[1],
+      user,
     )
   }
 

@@ -49,7 +49,7 @@ export function SeniorAvailabilitySection({
       <CardContent className="space-y-3">
         {query.isPending && (
           <p className="text-sm text-muted-foreground">
-            <Trans>Завантаження…</Trans>
+            <Trans context="loading data">Завантаження…</Trans>
           </p>
         )}
         {query.isError && (

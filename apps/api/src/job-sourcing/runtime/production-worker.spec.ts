@@ -9,6 +9,7 @@ import { JobSourceRegistry } from '../registry/job-source-registry'
 import { createDetailTailPort } from './detail-tail'
 import { POOL_SIZE_CEILING, type WorkerDeps } from './job-run-worker'
 import {
+  HEARTBEAT_TIMEOUT_MS,
   createHeartbeatPool,
   createProductionLedger,
   createProductionWorker,
@@ -68,6 +69,18 @@ describe('the heartbeat pool (CR-H-1 / SR-M-1)', () => {
       ],
     ])
     expect(pool.options.max).toBe(1)
+    await pool.end()
+  })
+
+  it('a beat with no answer ends before the next one is due, for the connection and the query', async () => {
+    const pool = createHeartbeatPool('postgresql://nobody:nothing@127.0.0.1:1/none', {
+      error: () => undefined,
+    })
+    expect(pool.options).toMatchObject({
+      connectionTimeoutMillis: HEARTBEAT_TIMEOUT_MS,
+      query_timeout: HEARTBEAT_TIMEOUT_MS,
+    })
+    expect(HEARTBEAT_TIMEOUT_MS).toBe(30_000)
     await pool.end()
   })
 

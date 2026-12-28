@@ -352,19 +352,39 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     })
   })
 
-  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+  it.each([
+    [
+      'a malformed transaction link',
+      'https://etherscan.io/tx/0xabc',
+      /Вкажіть повне посилання на транзакцію/,
+    ],
+    ['a bare hash', `0x${'ab'.repeat(32)}`, /Вкажіть повне посилання на транзакцію/],
+    ['a link to another site', 'https://example.com/tx/0xabc', /Посилання має вести на etherscan/],
+  ])('%s is refused under the field and nothing is sent', async (_case, value, text) => {
     renderDialog()
     await pickPayer()
     const field = screen.getByTestId('receipt-input-url-field')
-    fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    fireEvent.change(field, { target: { value } })
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('pay-salary-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
-      /Вкажіть повне посилання на транзакцію/,
-    )
-    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(text)
+    expect(field).toHaveAccessibleDescription(text)
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog()
+    await pickPayer()
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(/etherscan\.io/)
+    fireEvent.click(
+      within(screen.getByTestId('pay-salary-amount-field')).getByTestId('currency-option-UAH'),
+    )
+    expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
   })
 
   describe('bringing the receipt error into view', () => {

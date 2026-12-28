@@ -484,7 +484,7 @@ export function CascadeImpactPanel({
   // the opposite of what the screen says.
   //
   // QA-MED-1 (manual QA, live-reproduced): the same gap existed for a genuine
-  // NETWORK failure — `errorMessage` renders a visible red banner + «Повторить»
+  // NETWORK failure — `errorMessage` renders a visible red banner + «Спробувати ще раз»
   // for sighted users, but this region fell through to the `''` branch below
   // (isLoading false, `preview` undefined on error), so a screen-reader user
   // heard nothing at all. Checked BEFORE `preview` — on error `preview` is
@@ -543,7 +543,7 @@ export function CascadeImpactPanel({
             className="h-11 w-full shrink-0 sm:h-8 sm:w-auto"
             data-testid="cascade-preview-retry"
           >
-            <Trans>Повторити</Trans>
+            <Trans>Спробувати ще раз</Trans>
           </Button>
         </div>
       )}

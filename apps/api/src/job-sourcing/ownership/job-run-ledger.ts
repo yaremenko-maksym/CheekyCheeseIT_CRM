@@ -1043,10 +1043,11 @@ export class JobRunLedger {
     if (source === undefined) throw new Error('endRun: the run`s source vanished')
     const meters = await lockAccountMeters(tx, head.accountKey)
     // "A page was saved" (SR-M-22) from what only a page write (`writePageProgress`) writes (SR-M-1): observations
-    // received, or a checkpoint moved off the one the claim inherited. Never `updated_at`.
+    // received, or a checkpoint moved off the one the claim inherited. Never `updated_at`. A page with nothing
+    // received that leaves the next run at the START moved nowhere (`restartsEveryRun` writes one every run).
     const { rows: locked } = await tx.execute(
-      sql`SELECT r.received, r.cycle_id, (r.received > 0 OR r.checkpoint IS DISTINCT FROM
-                 ${inheritedCheckpoint(sql`r.source_id`, sql`r.config_version`, sql`l.fencing_epoch < r.fencing_epoch`)}) AS paged
+      sql`SELECT r.received, r.cycle_id, (r.received > 0 OR (r.checkpoint -> 'position' ->> 'kind' IS DISTINCT FROM 'RESTART' AND r.checkpoint IS DISTINCT FROM
+                 ${inheritedCheckpoint(sql`r.source_id`, sql`r.config_version`, sql`l.fencing_epoch < r.fencing_epoch`)})) AS paged
             FROM job_collection_runs r WHERE ${runPredicate} FOR UPDATE OF r`,
     )
     const run = locked[0]

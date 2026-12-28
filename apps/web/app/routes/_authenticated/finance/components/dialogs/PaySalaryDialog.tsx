@@ -258,8 +258,8 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (txLinkError(receiptExternalUrl, currency === 'USDT') ??
+        receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency))
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -444,7 +444,10 @@ export function PaySalaryDialog({
                 setAmountSubmitError(null)
                 setAmountInput(v)
               }}
-              onCurrencyChange={setCurrency}
+              onCurrencyChange={(v) => {
+                setCurrency(v)
+                setReceiptError(null)
+              }}
               // Stryker disable next-line StringLiteral: label passed to `AmountCurrencyInput`, not independently asserted by this file's tests (they target the input by testid `pay-salary-amount-field`).
               label={t`Сума виплати`}
               error={amountError ?? undefined}

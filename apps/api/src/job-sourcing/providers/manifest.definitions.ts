@@ -163,10 +163,8 @@ import { CAREERJET_MAX_PAGES_CEILING, CAREERJET_SOURCE_STATUS } from './sources/
  * adapter module, `*_SOURCE_STATUS` constant and `__fixtures__` directory in the tree is accounted
  * for here, so adding an adapter without touching this file fails a test.
  *
- * The three `legacySeed` groups below are the 15 manifest entries whose `(type, config)` the
- * immutable 2026-10-05 seed already holds. `workingnomads` has a seeded row but NO entry: its
- * adapter refuses every config, so no config of it can be validated, and the seed delta blocks the
- * type instead of claiming the row.
+ * The `legacySeed` entries below (built by `legacy`) are those whose `(type, config)` the immutable
+ * 2026-10-05 seed already holds.
  */
 
 // ---------------------------------------------------------------------------

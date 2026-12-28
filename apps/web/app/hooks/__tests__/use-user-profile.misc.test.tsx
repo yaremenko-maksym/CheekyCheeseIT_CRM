@@ -5,10 +5,11 @@
  * `useUnarchiveUser`) had zero coverage on their real callbacks — component
  * tests either mock the hook module or never assert on the toast text.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import type { ReactNode } from 'react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
@@ -24,6 +25,7 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import {
   seniorShareErrorMessage,
+  useMe,
   useUpdateMe,
   useUpdateMeRequisites,
   useAdminSetNote,
@@ -96,17 +98,52 @@ describe('useUpdateMe', () => {
   })
 })
 
+describe('the address asked for, and the answer given back', () => {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <I18nTestProvider>
+      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    </I18nTestProvider>
+  )
+
+  it('useMe', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { id: 'me' } })
+    const { result } = renderHook(() => useMe(), { wrapper })
+    await waitFor(() => expect(result.current.data).toEqual({ id: 'me' }))
+    expect(api.get).toHaveBeenCalledExactlyOnceWith('/users/me')
+  })
+
+  it.each([
+    ['useUpdateMe', () => useUpdateMe(), { displayName: 'New Name' }, '/users/me'],
+    ['useAdminSetNote', () => useAdminSetNote('user-1'), { note: 'n' }, '/users/user-1/note'],
+  ] as const)('%s', async (_name, hook, body, address) => {
+    vi.mocked(api.patch).mockResolvedValue({ data: { id: 'saved' } })
+    const { result } = renderHook(
+      hook as () => { mutateAsync: (body: unknown) => Promise<unknown> },
+      { wrapper },
+    )
+    const answer = await act(() => result.current.mutateAsync(body))
+    expect(answer).toEqual({ id: 'saved' })
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith(address, body)
+  })
+})
+
 describe('useUpdateMeRequisites', () => {
   it('success toast', async () => {
     ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUpdateMeRequisites(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x0000000000000000000000000000000000dEaD' })
+    renderProbe(() => useUpdateMeRequisites(), {
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
+    })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Реквізити оновлено'))
   })
 
   it('error toast', async () => {
     ;(api.patch as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUpdateMeRequisites(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x0000000000000000000000000000000000dEaD' })
+    renderProbe(() => useUpdateMeRequisites(), {
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
+    })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити реквізити. Спробуйте ще раз'),
@@ -123,10 +160,40 @@ describe('useAdminSetNote', () => {
   })
 })
 
+const ARCHIVE_KEYS = [
+  ['user-profile'],
+  ['user-team'],
+  ['user-projects'],
+  ['users'],
+  ['users-admin'],
+  ['users-all'],
+  ['login-as-users'],
+  ['finance-salary-recipients'],
+  ['teams'],
+  ['team'],
+  ['projects'],
+  ['interviews', 'seniors'],
+]
+
 describe('useArchiveUser', () => {
+  it.each([
+    ['SENIOR', 'Сеньйора й команду заархівовано'],
+    ['DROP', 'Дропа й команду заархівовано'],
+    ['HR', 'Користувача заархівовано'],
+  ] as const)('%s: the toast is "%s", every read it changes refreshes', async (role, expected) => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderProbe(() => useArchiveUser('user-1', role), undefined)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey)
+    refresh.mockRestore()
+    expect(keys).toEqual(ARCHIVE_KEYS)
+  })
+
   it('a refusal without a code shows the archive fallback text', async () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
-    renderProbe(() => useArchiveUser('user-1'), undefined)
+    renderProbe(() => useArchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
@@ -136,18 +203,18 @@ describe('useArchiveUser', () => {
 
 describe('useUnarchiveUser', () => {
   it.each([
-    ['SENIOR', 'Сеньйора та команду відновлено', true],
-    ['DROP', 'Дропа та команду відновлено', true],
-    ['HR', 'Користувача відновлено', false],
-  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
+    ['SENIOR', 'Сеньйора та команду відновлено'],
+    ['DROP', 'Дропа та команду відновлено'],
+    ['HR', 'Користувача відновлено'],
+  ] as const)('%s: the toast is "%s", every read it changes refreshes', async (role, expected) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
     const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderProbe(() => useUnarchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
-    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey)
     refresh.mockRestore()
-    expect(keys.includes('teams')).toBe(teams)
+    expect(keys).toEqual(ARCHIVE_KEYS)
   })
 
   it('error toast', async () => {
@@ -155,7 +222,9 @@ describe('useUnarchiveUser', () => {
     renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося відновити користувача. Спробуйте ще раз',
+      ),
     )
   })
 })
@@ -165,7 +234,6 @@ describe('saved, but the answer is unavailable (#1880)', () => {
     paymentMethod: 'USDT_ERC20',
     walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
   } as const
-  const ARCHIVE_KEYS = [['user-profile', 'user-1'], ['users'], ['users-admin']]
 
   it.each([
     [
@@ -192,7 +260,7 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       { note: 'n' },
       [['user-profile', 'user-1']],
     ],
-    ['useArchiveUser', 'delete', () => useArchiveUser('user-1'), undefined, ARCHIVE_KEYS],
+    ['useArchiveUser', 'delete', () => useArchiveUser('user-1', 'HR'), undefined, ARCHIVE_KEYS],
     [
       'useUnarchiveUser HR',
       'post',
@@ -205,20 +273,23 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       'post',
       () => useUnarchiveUser('user-1', 'DROP'),
       undefined,
-      [...ARCHIVE_KEYS, ['teams']],
+      ARCHIVE_KEYS,
     ],
-  ] as const)('%s: shows the catalog text and refetches', async (_name, method, hook, arg, keys) => {
-    ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
-    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
-    const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
-    refresh.mockRestore()
-    expect(refreshed).toEqual(keys)
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
-    expect(toast.success).not.toHaveBeenCalled()
-  })
+  ] as const)(
+    '%s: shows the catalog text and refetches',
+    async (_name, method, hook, arg, keys) => {
+      ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
+      const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+      renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
+      await userEvent.click(screen.getByTestId('fire'))
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
+      const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
+      refresh.mockRestore()
+      expect(refreshed).toEqual(keys)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
 })
 
 // TanStack Query waits for a promise that `onSettled` returns, so a returned refetch keeps the form busy.
@@ -264,7 +335,7 @@ describe('offline', () => {
     [
       'useArchiveUser',
       'delete',
-      () => useArchiveUser('user-1'),
+      () => useArchiveUser('user-1', 'HR'),
       'Не вдалося заархівувати. Спробуйте ще раз',
     ],
     [

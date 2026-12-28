@@ -97,6 +97,12 @@ concerns only **reading** (list + download/preview) — the audit had no finding
 that uploading "for another" is by itself a leak (the uploader already owns
 the file anyway).
 
+A **LOGO** is uploaded by ADMIN/SENIOR/HR, and by a MANAGER for the manager's own projects (owner
+2026-12-27): the file belongs to the manager, and a project named in the upload must be one the
+MANAGER manages and that is not archived, otherwise 403 `MANAGER_PROJECT_OUT_OF_SCOPE`. An upload
+without a project is allowed, because the create and hire forms send the file before the project
+exists.
+
 ## Retention period
 
 | What                                          | Period                                   | What happens                                                                                                                                                                                                                                                            |
