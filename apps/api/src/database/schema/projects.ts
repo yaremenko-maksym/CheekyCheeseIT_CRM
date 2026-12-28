@@ -44,11 +44,10 @@ export const projects = pgTable('projects', {
   managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
   rate: integer('rate').notNull(),
   currency: currencyEnum().notNull().default('USDT'),
-  // FK to documents (category = LOGO). When set, render priority is:
+  // Id of a document (category = LOGO). When set, render priority is:
   //   logo_document_id (presigned S3) → logo_external_url → placeholder.
-  // ON DELETE SET NULL — hard-delete of LOGO doc reverts to placeholder.
-  // FK declared in migration 0014; column metadata-only here to avoid the
-  // circular reference with `documents`.
+  // No foreign key: `bindLogoDocument` checks the file, and its permanent
+  // delete clears this column (`clearShownFile`) → placeholder.
   logoDocumentId: uuid('logo_document_id'),
   // External logo URL (e.g. `https://company.com/logo.svg`). XOR with
   // `logoDocumentId` — enforced by CHECK constraint in migration 0014.

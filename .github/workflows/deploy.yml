@@ -749,6 +749,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
             apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql \
             apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql \
+            apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql \
             apps/api/drizzle/manual/2026-12-09_users_admin_until.sql \
             apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql \
             apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql \
@@ -1570,6 +1571,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
             apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
             apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
+            apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql
             apps/api/drizzle/manual/2026-12-09_users_admin_until.sql
             apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
             apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
