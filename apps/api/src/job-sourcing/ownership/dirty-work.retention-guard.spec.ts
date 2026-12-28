@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { REPO_ROOT } from '../../test/__test-helpers__/repo-root'
 import { FINISHED_WORK_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../retention'
 
 /**
@@ -21,12 +22,6 @@ import { FINISHED_WORK_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../re
  * the repository. There is no database-level backstop: the app role holds DELETE on the table
  * (privileges are deliberately not changed by this slice).
  */
-// Strip the Stryker sandbox segment: inside apps/api/.stryker-tmp/sandbox-*/ five levels up is apps/api.
-const REPO = resolve(
-  __dirname.replace(/[/\\]\.stryker-tmp[/\\]sandbox-[^/\\]+/, ''),
-  '../../../../..',
-)
-
 /** Quotes, schema qualifiers, `ONLY` and whitespace removed; lowercased. */
 export function normaliseSql(text: string): string {
   return text
@@ -169,7 +164,7 @@ describe('job_dirty_work is pruned only by the two reviewed rules (S5 derived-ve
   })
 
   it('the allowed file holds those two deletions and no other (no third statement, no drizzle delete)', () => {
-    const text = readFileSync(join(REPO, ALLOWED_FILE), 'utf8')
+    const text = readFileSync(join(REPO_ROOT, ALLOWED_FILE), 'utf8')
     expect(normaliseSql(text).match(/\bdelete from job_dirty_work\b/g)).toHaveLength(2)
     expect(deletionsIn(text)).toEqual([SQL_DELETES[0]?.source])
     // Each statement in the file is its constant, written once.
@@ -178,10 +173,10 @@ describe('job_dirty_work is pruned only by the two reviewed rules (S5 derived-ve
 
   it('no production code, SQL, script or workflow in the repository deletes from job_dirty_work except the allowed rules', () => {
     const roots: [string, (p: string) => boolean][] = [
-      [join(REPO, 'apps/api/src'), (p) => /\.ts$/.test(p) && !isTest(p)],
-      [join(REPO, 'apps/api/drizzle'), (p) => CODE.test(p)],
-      [join(REPO, 'scripts'), (p) => CODE.test(p) && !isTest(p)],
-      [join(REPO, '.github/workflows'), (p) => CODE.test(p)],
+      [join(REPO_ROOT, 'apps/api/src'), (p) => /\.ts$/.test(p) && !isTest(p)],
+      [join(REPO_ROOT, 'apps/api/drizzle'), (p) => CODE.test(p)],
+      [join(REPO_ROOT, 'scripts'), (p) => CODE.test(p) && !isTest(p)],
+      [join(REPO_ROOT, '.github/workflows'), (p) => CODE.test(p)],
     ]
     const counts = roots.map(([dir, keep]) => walk(dir, keep).length)
     // Each root must actually be read: a zero means the scan looked at nothing there.
@@ -190,7 +185,7 @@ describe('job_dirty_work is pruned only by the two reviewed rules (S5 derived-ve
     const offenders = roots
       .flatMap(([dir, keep]) => walk(dir, keep))
       .filter((f) => deletionsIn(readFileSync(f, 'utf8')).length > 0)
-      .map((f) => relative(REPO, f).split(sep).join('/'))
+      .map((f) => relative(REPO_ROOT, f).split(sep).join('/'))
     expect(offenders).toEqual([ALLOWED_FILE])
   })
 })

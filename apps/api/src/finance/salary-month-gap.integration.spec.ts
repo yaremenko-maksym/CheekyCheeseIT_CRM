@@ -20,12 +20,13 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { TransactionsService } from './transactions.service'
 import { NbuCurrencyService } from './nbu-currency.service'
 import {
-  projectFinanceSettings,
   projectMembers,
   projects,
   salaryMonthInitializations,
+  projectAuditLog,
   transactionAuditLog,
   transactions,
+  userAuditLog,
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
@@ -153,9 +154,8 @@ const HR_SOFT_DELETED: SessionUser = {
   legalFullName: null,
   locale: 'uk',
 }
-// security-review MED-2 — on TWO active projects at once, each with a
-// DIFFERENT resolved amount (project override), proving the report counts
-// them exactly ONCE (the FIRST membership in iteration order), not twice.
+// security-review MED-2 — on TWO active projects at once: the report counts the
+// person exactly ONCE, on the project joined first, not twice.
 const JUNIOR_MULTI_PROJECT: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000009',
   email: 'sal-gap-junior-multi@test.spec',
@@ -180,6 +180,21 @@ const HR_AUDIT_PROOF: SessionUser = {
   locale: 'uk',
 }
 
+// Owner decision 2026-12-27: paid on a project of any state, or on none, also before the first
+// sign-in (no Google id yet).
+const JUNIOR_NO_PROJECT: SessionUser = {
+  ...JUNIOR_MISSING,
+  id: 'f1000000-0000-4000-aa00-00000000000b',
+  email: 'sal-gap-junior-no-project@test.spec',
+  displayName: 'Sal Gap Junior No Project',
+}
+const JUNIOR_DRAFT_PROJECT: SessionUser = {
+  ...JUNIOR_MISSING,
+  id: 'f1000000-0000-4000-aa00-00000000000c',
+  email: 'sal-gap-junior-draft@test.spec',
+  displayName: 'Sal Gap Junior Draft',
+}
+
 const TEST_USER_IDS = [
   ADMIN.id,
   ADMIN.id,
@@ -191,12 +206,22 @@ const TEST_USER_IDS = [
   HR_SOFT_DELETED.id,
   JUNIOR_MULTI_PROJECT.id,
   HR_AUDIT_PROOF.id,
+  JUNIOR_NO_PROJECT.id,
+  JUNIOR_DRAFT_PROJECT.id,
 ]
 
 const PROJ_JUNIOR = 'f2000000-0000-4000-bb00-000000000001'
 const PROJ_JUNIOR_MULTI_A = 'f2000000-0000-4000-bb00-000000000002'
 const PROJ_JUNIOR_MULTI_B = 'f2000000-0000-4000-bb00-000000000003'
-const TEST_PROJECT_IDS = [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B]
+const PROJ_DRAFT = 'f2000000-0000-4000-bb00-000000000004'
+const PROJ_RESTORED = 'f2000000-0000-4000-bb00-000000000005'
+const TEST_PROJECT_IDS = [
+  PROJ_JUNIOR,
+  PROJ_JUNIOR_MULTI_A,
+  PROJ_JUNIOR_MULTI_B,
+  PROJ_DRAFT,
+  PROJ_RESTORED,
+]
 
 // Far-future month namespaced to this spec — never collides with other specs'
 // fixtures or a real cron run.
@@ -362,8 +387,10 @@ describe.skipIf(!hasDatabaseUrl())(
             { ...HR_UNCONFIGURED, monthlySalary: null },
             { ...JUNIOR_MISSING, monthlySalary: '900' },
             { ...HR_SOFT_DELETED, monthlySalary: '1700' },
-            { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' }, // user default; both projects override it
+            { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' },
             { ...HR_AUDIT_PROOF, monthlySalary: '1800' },
+            { ...JUNIOR_NO_PROJECT, monthlySalary: '700' },
+            { ...JUNIOR_DRAFT_PROJECT, monthlySalary: '800' },
           ].map((u) => ({
             id: u.id,
             email: u.email,
@@ -371,7 +398,7 @@ describe.skipIf(!hasDatabaseUrl())(
             role: u.role,
             seniorSharePercent: u.seniorSharePercent,
             monthlySalary: u.monthlySalary,
-            googleId: `test-google-${u.id}`,
+            googleId: u.id === JUNIOR_NO_PROJECT.id ? null : `test-google-${u.id}`,
           })),
         )
         .onConflictDoNothing()
@@ -405,18 +432,51 @@ describe.skipIf(!hasDatabaseUrl())(
           seniorId: SENIOR.id,
           rate: 50,
         },
+        {
+          id: PROJ_DRAFT,
+          name: 'Sal Gap Draft Project',
+          companyName: 'Sal Gap Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: SENIOR.id,
+          rate: 50,
+          status: 'DRAFT',
+        },
+        {
+          id: PROJ_RESTORED,
+          name: 'Sal Gap Restored Project',
+          companyName: 'Sal Gap Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: SENIOR.id,
+          rate: 50,
+        },
       ])
-      // security-review MED-2: two DIFFERENT overrides on the two projects —
-      // if the report ever counted both memberships, the amounts would be
-      // distinguishable (1234 or 5678), not just duplicated 900s.
-      await db.insert(projectFinanceSettings).values([
-        { projectId: PROJ_JUNIOR_MULTI_A, juniorSalaryOverride: '1234' },
-        { projectId: PROJ_JUNIOR_MULTI_B, juniorSalaryOverride: '5678' },
-      ])
+      // Archived in May, restored in December: not a project of TARGET_MONTH. Written the way
+      // the restore of a project does.
+      await db.insert(projectAuditLog).values({
+        actorId: ADMIN.id,
+        targetId: PROJ_RESTORED,
+        action: 'project_unarchived',
+        changes: { archivedAt: { before: '2099-05-10T10:00:00.000Z', after: null } },
+        createdAt: new Date('2099-12-10T10:00:00.000Z'),
+      })
       await db.insert(projectMembers).values([
         { projectId: PROJ_JUNIOR, userId: JUNIOR_MISSING.id, leftAt: null },
-        { projectId: PROJ_JUNIOR_MULTI_A, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
-        { projectId: PROJ_JUNIOR_MULTI_B, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
+        {
+          projectId: PROJ_JUNIOR_MULTI_A,
+          userId: JUNIOR_MULTI_PROJECT.id,
+          joinedAt: new Date('2026-03-10T10:00:00.000Z'),
+        },
+        {
+          projectId: PROJ_JUNIOR_MULTI_B,
+          userId: JUNIOR_MULTI_PROJECT.id,
+          joinedAt: new Date('2026-02-10T10:00:00.000Z'),
+        },
+        { projectId: PROJ_DRAFT, userId: JUNIOR_DRAFT_PROJECT.id, leftAt: null },
+        // Was on one project once, and on another that was archived for the whole month.
+        { projectId: PROJ_JUNIOR, userId: JUNIOR_NO_PROJECT.id, leftAt: new Date() },
+        { projectId: PROJ_RESTORED, userId: JUNIOR_NO_PROJECT.id, leftAt: null },
       ])
 
       // ── Seed an EXISTING SALARY row for HR_COVERED, target month ─────────
@@ -639,13 +699,26 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(hrEntry?.projectId).toBeNull()
 
       // security-review MED-2: JUNIOR_MULTI_PROJECT sits on TWO active
-      // projects (overrides 1234 and 5678) — must appear EXACTLY ONCE, not
-      // twice, and never their sum (6912). Manager-role plan PR 5c (AC 2): the
-      // two overrides differ, so the amount is the user's monthlySalary (900),
-      // not whichever override the first membership carried.
+      // projects — must appear EXACTLY ONCE, with the salary of the profile, on
+      // the project joined first (inserted second).
       const multiEntries = body.missing.filter((m) => m.userId === JUNIOR_MULTI_PROJECT.id)
       expect(multiEntries).toHaveLength(1)
-      expect(multiEntries[0]?.expectedAmount).toBe(900)
+      expect(multiEntries[0]).toMatchObject({
+        expectedAmount: 900,
+        projectId: PROJ_JUNIOR_MULTI_B,
+      })
+
+      expect(body.missing.find((m) => m.userId === JUNIOR_NO_PROJECT.id)).toMatchObject({
+        expectedAmount: 700,
+        projectId: null,
+        projectName: null,
+        reason: null,
+      })
+      expect(body.missing.find((m) => m.userId === JUNIOR_DRAFT_PROJECT.id)).toMatchObject({
+        expectedAmount: 800,
+        projectId: null,
+        reason: null,
+      })
     })
 
     // security-review HIGH-2: real end-to-end proof that the DEFAULT (no
@@ -730,6 +803,12 @@ describe.skipIf(!hasDatabaseUrl())(
       const juniorRows = rows.filter((r) => r.receiverId === JUNIOR_MISSING.id)
       expect(hrMissingRows).toHaveLength(1)
       expect(juniorRows).toHaveLength(1)
+      // One salary per junior and month: on two projects, on none, on one that is not active.
+      const amountsOf = (id: string) =>
+        rows.filter((r) => r.receiverId === id).map((r) => Number(r.amount))
+      expect(amountsOf(JUNIOR_MULTI_PROJECT.id)).toEqual([900])
+      expect(amountsOf(JUNIOR_NO_PROJECT.id)).toEqual([700])
+      expect(amountsOf(JUNIOR_DRAFT_PROJECT.id)).toEqual([800])
 
       // Second backfill for the SAME month — idempotent, no duplicate row.
       const second = await app.inject({
@@ -749,18 +828,13 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('CR-M-1: someone who started after the month is neither listed nor accrued', async () => {
       const month = '2020-02'
-      // Two of the seeded people worked that month; every other one starts today.
-      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id]
+      // These accounts are old enough; every other one starts today.
+      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id, JUNIOR_NO_PROJECT.id]
       const late = [HR_MISSING.id, JUNIOR_MISSING.id]
-      // The late junior has an old account too: only their project membership starts today.
       await dbSvc.db
         .update(users)
         .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
-        .where(inArray(users.id, [...worked, JUNIOR_MISSING.id]))
-      await dbSvc.db
-        .update(projectMembers)
-        .set({ joinedAt: new Date('2020-02-20T10:00:00.000Z') })
-        .where(eq(projectMembers.projectId, PROJ_JUNIOR_MULTI_A))
+        .where(inArray(users.id, worked))
 
       const list = await app.inject({
         method: 'GET',
@@ -788,6 +862,44 @@ describe.skipIf(!hasDatabaseUrl())(
       const accruedIds = accrued.map((r) => r.receiverId)
       expect(accruedIds).toEqual(expect.arrayContaining(worked))
       for (const id of late) expect(accruedIds).not.toContain(id)
+    })
+
+    it('a past month: own amount before the project, and nothing while the person was archived', async () => {
+      const people = [JUNIOR_MULTI_PROJECT.id, JUNIOR_NO_PROJECT.id, HR_AUDIT_PROOF.id]
+      await dbSvc.db
+        .update(users)
+        .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
+        .where(inArray(users.id, people))
+      // Written the way UserArchiveService.unarchive does.
+      await dbSvc.db.insert(userAuditLog).values(
+        [JUNIOR_NO_PROJECT.id, HR_AUDIT_PROOF.id].map((targetId) => ({
+          actorId: ADMIN.id,
+          targetId,
+          action: 'user_unarchived',
+          changes: { archivedAt: { before: '2020-04-15T10:00:00.000Z', after: null } },
+          createdAt: new Date('2020-06-10T10:00:00.000Z'),
+        })),
+      )
+      const listed = async (month: string) => {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/finance/salary-month-gap?month=${month}`,
+          cookies: { jwt: tokenFor(ADMIN) },
+        })
+        const { missing } = res.json() as {
+          missing: Array<{ userId: string; projectId: string | null; expectedAmount: number }>
+        }
+        return missing.filter((m) => people.includes(m.userId))
+      }
+      // Both projects of this junior were joined today.
+      expect(await listed('2020-05')).toEqual([
+        expect.objectContaining({
+          userId: JUNIOR_MULTI_PROJECT.id,
+          projectId: null,
+          expectedAmount: 900,
+        }),
+      ])
+      expect((await listed('2020-06')).map((m) => m.userId).sort()).toEqual([...people].sort())
     })
 
     // security-review HIGH-1 — real end-to-end proof: the row `createdBy` is

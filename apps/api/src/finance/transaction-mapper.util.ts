@@ -190,11 +190,10 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     deletedBy: tx.deletedBy ?? null,
     deletionReason: tx.deletionReason ?? null,
     // Manager-role plan PR 5c (AC 2, AC 4). ADMIN only, null for every other viewer: the expense
-    // classification and the salary override conflict flag are management data. A MANAGER also
+    // classification is management data. A MANAGER also
     // gets null through the `mapTxForManager` allowlist.
     expenseCategory: privileged ? (tx.expenseCategory ?? null) : null,
     expenseScope: privileged ? (tx.expenseScope ?? null) : null,
-    salaryOverrideConflict: privileged ? (tx.salaryOverrideConflict ?? null) : null,
     // The dialog that changes them shows what is stored now (backlog 587).
     managerId: privileged ? (tx.managerId ?? null) : null,
     managerSharePercent: privileged ? (tx.managerSharePercent ?? null) : null,
@@ -304,7 +303,7 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
  * null; the `mapTxForManager` base fields are copied back, plus only what he saw as an ADMIN and
  * needs to read the row: both parties (ids, labels and names, unmasked, read from the row itself), the
  * notes, the hash and the receipt (document or external link). Audit and management data (`txFromAddress`, `validatedBy`,
- * `createdBy`, the expense classification, the override conflict, the cascade origin) stays null,
+ * `createdBy`, the expense classification, the cascade origin) stays null,
  * and a field added to `mapTx` later reaches him as null until it is named here.
  */
 export function mapTxForFormerPartnerHistory(tx: TxWithRelations, viewer: SessionUser) {

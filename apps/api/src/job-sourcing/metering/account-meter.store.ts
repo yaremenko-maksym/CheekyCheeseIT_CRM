@@ -383,12 +383,6 @@ export function createAccountMeter(db: MeterDb, rawBinding: AccountMeterBinding)
         eq(jobAccountMeters.window, window),
       ),
     ).catch((error: unknown) => {
-      // MEASURED, not assumed: applying this mutant by hand fails 2 unit tests ("an error that
-      // merely LOOKS like METER_NOT_FOUND ..." and "a plain failure inside the meter lock ...").
-      // The gate still reports it Survived because its per-test coverage attribution does not
-      // select those two, whose assertions are on a REJECTION. Suppressed with that measurement
-      // rather than left red; the behaviour is covered, the gate's selection is what is not.
-      // Stryker disable next-line ConditionalExpression: killed by 2 unit tests under hand-mutation, gate attribution misses rejection tests
       if (error instanceof AccountMeterError && error.code === 'METER_NOT_FOUND') throw foreign()
       throw error
     })
@@ -480,24 +474,7 @@ export function createAccountMeter(db: MeterDb, rawBinding: AccountMeterBinding)
           `the reservation already settled at ${row.usedAmount}, not ${incurred}`,
         )
       }
-      // Same measured case as the meter-lock catch above: applying this mutant by hand fails 2
-      // unit tests (the two refused-transition cases), because a no-op that always returns stops
-      // them throwing. The gate does not select them for the same reason — they assert on a
-      // rejection. The no-op's own positive case ("writes nothing at all") is kept above.
-      // Stryker disable next-line ConditionalExpression: killed by 2 unit tests under hand-mutation, gate attribution misses rejection tests
       if (plan.kind === 'noop') return
-      // Forcing this true makes every settlement throw. Nothing in UNIT scope notices, because
-      // the no-op above returns first and every other unit case is itself a refusal — the one
-      // case that would notice is an apply-path test, and adding one measurably costs 20
-      // unassertable survivors in the payload lines below (see the note in the unit spec where
-      // that test was removed). Legal settlements are asserted by counter VALUES, every
-      // transition and both hold counters, in the integration spec.
-      //
-      // MEASURED by the code review of PR #1103, and written here because a figure that lives only
-      // in a review thread dies with it: forcing this branch true passes the whole unit suite and
-      // fails 18 of the 48 integration cases. That ratio is the point — it is the number that says
-      // the apply path is guarded by value where a double cannot reach it.
-      // Stryker disable next-line ConditionalExpression: forcing it true fails 18 of 48 integration tests and 0 of the unit suite
       if (plan.kind === 'illegal') throw illegal(row.status, resolution)
 
       await applySettlement(tx, meter.id, row, plan, resolution, incurred)

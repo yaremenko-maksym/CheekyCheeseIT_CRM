@@ -53,6 +53,7 @@ const SENIOR: SessionUser = {
   email: 'usdt-idem-senior@test.spec',
   displayName: 'USDT Idem Senior',
   avatarUrl: null,
+  locale: 'uk',
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
@@ -390,9 +391,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(results[0]!.status).toBe('fulfilled')
       expect(results[1]!.status).toBe('fulfilled')
-      const ids = results
-        .filter((r): r is PromiseFulfilledResult<{ id: string }> => r.status === 'fulfilled')
-        .map((r) => r.value.id)
+      const ids = results.filter((r) => r.status === 'fulfilled').map((r) => r.value.id)
       expect(ids[0]).toBe(ids[1])
 
       expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)

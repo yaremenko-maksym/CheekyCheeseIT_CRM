@@ -53,6 +53,15 @@ function makeSeed(
   const db = {
     db: {
       query: { teamMembers: { findMany } },
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            for: async () => [
+              { category: 'LOGO', deletedAt: null, projectId: null, uploadedBy: ACTOR.id },
+            ],
+          }),
+        }),
+      }),
       update: () => ({
         set: (vals: Record<string, unknown>) => {
           bound.push(vals)

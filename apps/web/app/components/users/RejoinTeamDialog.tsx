@@ -8,6 +8,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { RetryButton } from '@/components/RetryButton'
 import {
   CrmDialogBody,
   CrmDialogContent,
@@ -29,6 +30,7 @@ import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
+import { useLoadError } from '@/hooks/use-load-error'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 
 /**
@@ -36,9 +38,9 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
  * and the button stays, so it keeps the focus. With no list held react-query is "pending" then, with
  * a held one it still says "error".
  */
-const readState = (query: UseQueryResult) => ({
+const useReadState = (query: UseQueryResult, open: boolean) => ({
   loading: query.isPending || (query.isError && query.isFetching),
-  canRetry: !query.isSuccess && query.errorUpdateCount > 0,
+  canRetry: useLoadError(query, open) !== null,
 })
 
 /**
@@ -73,8 +75,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
 
-  const hrRead = readState(hrQuery)
-  const dropTeamsRead = readState(dropTeamsQuery)
+  const hrRead = useReadState(hrQuery, open)
+  const dropTeamsRead = useReadState(dropTeamsQuery, open)
 
   // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
   const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
@@ -248,16 +250,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                   </label>
                 </RadioGroup>
                 {dropTeamsRead.canRetry && (
-                  <Button
-                    type="button"
-                    variant="outline"
+                  <RetryButton
                     className="min-h-11 justify-self-start lg:min-h-9"
                     aria-describedby="rejoin-drop-teams-status"
                     // With a held list a plain refetch cancels the running read and sends another.
                     onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
                   >
                     <Trans>Спробувати ще раз</Trans>
-                  </Button>
+                  </RetryButton>
                 )}
               </Field>
             )}
@@ -318,16 +318,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                           )}
                         </span>{' '}
                         {hrRead.canRetry && (
-                          <Button
-                            type="button"
-                            variant="outline"
+                          <RetryButton
                             className="min-h-11 lg:min-h-9"
                             aria-describedby="rejoin-hr-status"
                             // As above: an empty list can be held too.
                             onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
                           >
                             <Trans>Спробувати ще раз</Trans>
-                          </Button>
+                          </RetryButton>
                         )}
                       </>
                     }

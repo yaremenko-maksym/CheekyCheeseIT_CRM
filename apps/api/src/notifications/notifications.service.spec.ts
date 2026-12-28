@@ -71,8 +71,12 @@ function makeHarness(seed: Partial<NotifRow>[] = []) {
     scopeUserId: null as string | null,
     scopeUnreadOnly: false,
     markReadId: null as string | null,
+    /** Set with `markReadId`: the row the UPDATE marks. */
+    pendingMarkReadId: null as string | null,
     markAllForUserId: null as string | null,
     deleteId: null as string | null,
+    /** Set with `deleteId`: the row the DELETE removes. */
+    pendingDeleteId: null as string | null,
   }
 
   const db = {
@@ -230,19 +234,11 @@ function makeHarness(seed: Partial<NotifRow>[] = []) {
     },
   } as unknown as ConstructorParameters<typeof NotificationsService>[0]
 
-  // Augment ctx so tests can set pendingMarkReadId / pendingDeleteId in
-  // parallel with markReadId / deleteId.
-  type CtxAug = typeof ctx & {
-    pendingMarkReadId: string | null
-    pendingDeleteId: string | null
-  }
-  ;(ctx as CtxAug).pendingMarkReadId = null
-  ;(ctx as CtxAug).pendingDeleteId = null
   // Заглушка телеметрии возвращается наружу: SR-H-1 сделал её единственным
   // наблюдаемым следом пропущенного уведомления, и тесты обязаны уметь этот
   // след прочитать.
   const telemetry = makeTelemetryErrorsStub()
-  return { db, ctx: ctx as CtxAug, rows, telemetry }
+  return { db, ctx, rows, telemetry }
 }
 
 /**
