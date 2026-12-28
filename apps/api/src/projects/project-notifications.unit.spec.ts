@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import type { SeniorCutSnapshot } from '../finance/income-share-snapshot.util'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
@@ -74,6 +75,10 @@ function buildCreateHarness(dropId?: string) {
     [SENIOR_ID]: { id: SENIOR_ID, role: 'SENIOR', archivedAt: null },
     [DROP_ID]: { id: DROP_ID, role: 'DROP', archivedAt: null },
   }
+  const lockedUser = vi
+    .fn()
+    .mockResolvedValueOnce([userRows[SENIOR_ID]])
+    .mockResolvedValueOnce([userRows[DROP_ID]])
   const db = {
     db: {
       query: {
@@ -94,12 +99,8 @@ function buildCreateHarness(dropId?: string) {
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
-          // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.
-          select: () => ({
-            from: () => ({
-              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
-            }),
-          }),
+          // Locked and re-checked in the tx: the senior, then the drop.
+          select: () => ({ from: () => ({ where: () => ({ for: lockedUser }) }) }),
           // A drop-project gets the 20% senior override at create, mirrored to finance settings.
           query: { projectFinanceSettings: { findFirst: async () => undefined } },
           insert: () => ({
@@ -235,14 +236,14 @@ function buildFromInterviewHarness() {
     notesTechStack: null,
     senior: null,
   }
-  return { service, created, interview }
+  return { service, tx: db.db as never, created, interview }
 }
 
 describe('«ждёт решения: новый проект» — вторая дверь, из собеседования', () => {
   it('синьор узнаёт о черновике, созданном из нанятого собеседования', async () => {
     const h = buildFromInterviewHarness()
 
-    await h.service.createFromInterview(h.interview as never, ADMIN)
+    await h.service.createFromInterview(h.interview as never, ADMIN, h.tx, HIRED_PROJECT)
 
     expect(h.created).toHaveLength(1)
     expect(h.created[0]).toMatchObject({
@@ -251,12 +252,8 @@ describe('«ждёт решения: новый проект» — вторая 
       title: 'Проект ждёт решения',
       subjectType: 'PROJECT',
       subjectId: 'proj-from-interview',
-      // ORCH-3 (fix-round 7): производитель читает `project.companyName`
-      // (см. `createFromInterview`), но на ЭТОМ пути `name` и `companyName`
-      // намеренно равны обе — `interview.companyName` — и различить их этот
-      // тест не может; регрессия ловится соседними тестами `create`/
-      // `addMember`, где значения различаются.
-      data: { projectName: 'Acme' },
+      // The producer reads the project's client name, not the project name.
+      data: { projectName: 'Hired client' },
     })
   })
 
@@ -269,6 +266,8 @@ describe('«ждёт решения: новый проект» — вторая 
         ...ADMIN,
         id: SENIOR_ID,
       } as SessionUser,
+      h.tx,
+      HIRED_PROJECT,
     )
 
     expect(h.created).toHaveLength(0)

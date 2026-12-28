@@ -240,6 +240,8 @@ export class SeniorShareChangeService {
    * Of the teams it may hold only others than `team`, which is locked here: the drop team archive of a
    * MANAGER holds the other teams of the drop `FOR SHARE`.
    * `team` and `alsoProjectIds`: see `ProjectShareChangeService.cancelPendingOfSeniorInTx`.
+   * The archive of a user by a MANAGER holds, `FOR SHARE`, the teams and projects of the archive scope
+   * that are not locked here (`lockArchiveScope`).
    */
   async cancelShareProposalsInTx(
     tx: DrizzleTx,

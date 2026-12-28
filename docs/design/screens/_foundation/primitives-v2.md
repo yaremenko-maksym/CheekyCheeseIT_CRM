@@ -195,7 +195,7 @@ raised (`--raised`, shadow) and never rotated. The **drop target** column gets t
 dashed `--primary` outline and a dashed slot where the card will land. A polite live region narrates the
 drag («Олена Коваль: над «Технічна». Відпустіть, щоб перемістити, або Esc, щоб скасувати.»); Esc cancels and the card goes back. Under a coarse pointer a drag starts only after a ~250 ms press (5 px tolerance); a shorter swipe scrolls the board. A failed move returns the card to its column with an inline error on the card; nothing else moves.
 
-**Undo, except «Найнято»:** every move (drag, picker, `M`), «Відмова» included, shows the undo toast «Олена Коваль → Відмова», «Скасувати» for 6 s and asks nothing (§6, `board-undo-375`). **«Найнято» is not reversible:** the move creates a project in the same transaction, and moving the card back keeps it. So a move to «Найнято» (drag, picker or `M`) first opens a named confirm «Олена Коваль: перевести в «Найнято»?» with «Буде створено проєкт.», «Перевести» / «Скасувати» (`board-hire-confirm-375`); a dropped card waits in its old column until the answer. After «Перевести», a plain result toast without «Скасувати».
+**Undo, except «Найнято»:** every move (drag, picker, `M`), «Відмова» included, shows the undo toast «Олена Коваль → Відмова», «Скасувати» for 6 s and asks nothing (§6, `board-undo-375`). **«Найнято» is not reversible:** the move creates a project in the same transaction, and moving the card back keeps it. So a move to «Найнято» (drag, picker or `M`) first opens the project form, where the rate is required (owner 2026-12-27; it replaces the plain confirm drawn in `board-hire-confirm-375`); a dropped card waits in its old column until the form is saved. After it, a plain result toast without «Скасувати».
 
 **Keyboard move:** Tab reaches each card and Enter opens it. `M` (only while a card has focus, so SC 2.1.4
 holds) or the card's «Змінити етап» button opens the «Етап» picker, a popover listbox at ≥ 640 with the
@@ -203,7 +203,7 @@ current stage checked. Arrows and Enter move the card; focus stays on the moved 
 
 **Single pointer (SC 2.5.7) and the phone:** the «Змінити етап» button opens the same picker, so no move
 needs a drag. The phone has no drag: the board is the stage-filtered list, and a row's «Змінити етап»
-action (its detail page or the row menu) opens the «Етап» PickerSheet (`board-stage-sheet-375`); the move then shows the same undo toast (`board-undo-375`), or for «Найнято» the confirm first (`board-hire-confirm-375`). The sheet
+action (its detail page or the row menu) opens the «Етап» PickerSheet (`board-stage-sheet-375`); the move then shows the same undo toast (`board-undo-375`), or for «Найнято» the project form first. The sheet
 shows the candidate line under the title, the active stages with the current one checked, then
 «Завершити» with «Найнято» and «Відмова».
 

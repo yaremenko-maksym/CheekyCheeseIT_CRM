@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
 import { lateNote } from '../../utils/late-answer'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
@@ -232,6 +233,8 @@ export function ValidateDialog({
                 </div>
               )}
             </div>
+
+            {tx.isTransferShared && <SharedTransferNote />}
 
             {/* AC6: inline receipt preview — shown when a receipt is attached */}
             {(tx.receiptDocumentId || tx.receiptExternalUrl) && <ReceiptPanel tx={tx} compact />}

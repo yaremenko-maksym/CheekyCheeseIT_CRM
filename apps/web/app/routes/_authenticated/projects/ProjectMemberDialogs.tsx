@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectMemberDto, Role } from '@crm/shared'
@@ -64,6 +64,8 @@ export function ProjectMemberDialogs({
   const { t, i18n } = useLingui()
   const qc = useQueryClient()
   const [pendingMemberIds, setPendingMemberIds] = useState<Set<string>>(new Set())
+  // the ref, not the state: a double click lands before the pending render
+  const addsInFlight = useRef(new Set<string>())
 
   const removeMemberMutation = useMutation({
     mutationFn: (userId: string) => api.delete(`/projects/${projectId}/members/${userId}`),
@@ -97,6 +99,9 @@ export function ProjectMemberDialogs({
         return next
       })
       toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
+    },
+    onSettled: (_data, _error, userId) => {
+      addsInFlight.current.delete(userId)
     },
   })
 
@@ -194,6 +199,8 @@ export function ProjectMemberDialogs({
                       )}
                       disabled={isAdded || isPending}
                       onClick={() => {
+                        if (addsInFlight.current.has(u.id)) return
+                        addsInFlight.current.add(u.id)
                         setPendingMemberIds((prev) => new Set(prev).add(u.id))
                         addMemberMutation.mutate(u.id)
                       }}

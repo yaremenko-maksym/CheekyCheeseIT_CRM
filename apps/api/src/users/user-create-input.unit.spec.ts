@@ -62,8 +62,8 @@ const FULL_SENIOR = {
   locale: 'en',
 }
 
-function run(role: SessionUser['role']) {
-  const actor = { id: `actor-${role}`, role } as unknown as SessionUser
+function run(role: SessionUser['role'], session: Partial<SessionUser> = {}) {
+  const actor = { id: `actor-${role}`, role, ...session } as unknown as SessionUser
   const createUser = vi.fn(async (_input: unknown) => ({ id: 'created' }))
   const createDrop = vi.fn(async (_input: unknown, _actor: unknown) => ({ user: { id: 'drop' } }))
   const controller = new UsersController(
@@ -116,8 +116,17 @@ describe('create a user: what reaches the service', () => {
       locale: 'en',
       actorRole: 'ADMIN',
       actorId: 'actor-ADMIN',
+      impersonatorId: undefined,
     })
   })
+
+  it.each(['ADMIN', 'HR', 'MANAGER'] as const)(
+    '%s: the ADMIN behind an impersonation',
+    async (role) => {
+      const input = await run(role, { impersonatorId: 'real-1' }).user(FULL_SENIOR)
+      expect(input).toMatchObject({ actorId: `actor-${role}`, impersonatorId: 'real-1' })
+    },
+  )
 
   it('ADMIN, a MANAGER with the shortest body: null for what is missing, no key for an option', async () => {
     const body = { ...NAMES, ...WALLET, role: 'MANAGER', paymentMethod: 'USDT_ERC20' }
@@ -136,6 +145,7 @@ describe('create a user: what reaches the service', () => {
       paymentMethod: 'USDT_ERC20',
       actorRole: 'ADMIN',
       actorId: 'actor-ADMIN',
+      impersonatorId: undefined,
     })
   })
 
@@ -166,6 +176,7 @@ describe('create a user: what reaches the service', () => {
       locale: 'en',
       actorRole: 'HR',
       actorId: 'actor-HR',
+      impersonatorId: undefined,
     })
   })
 
@@ -183,6 +194,7 @@ describe('create a user: what reaches the service', () => {
       projectId: null,
       actorRole: 'HR',
       actorId: 'actor-HR',
+      impersonatorId: undefined,
     }
     const body = { ...NAMES, role: 'SENIOR' }
     expect(await run('HR').user(body)).toStrictEqual(shortest)
@@ -213,6 +225,7 @@ describe('create a user: what reaches the service', () => {
       locale: 'en',
       actorRole: 'MANAGER',
       actorId: 'actor-MANAGER',
+      impersonatorId: undefined,
     })
   })
 
@@ -231,6 +244,7 @@ describe('create a user: what reaches the service', () => {
       projectId: null,
       actorRole: 'MANAGER',
       actorId: 'actor-MANAGER',
+      impersonatorId: undefined,
     })
   })
 

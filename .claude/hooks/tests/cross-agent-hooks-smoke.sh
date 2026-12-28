@@ -103,7 +103,7 @@ for lib_py in "$HOOKS_DIR"/lib/*.py; do
   LIB_COMPILED=$((LIB_COMPILED + 1))
 done
 # fail closed: the analyzers the hooks run must be among the files compiled
-for lib_py in cmdscan.py pre_bash_safety.py cross_agent_blast_analyzer.py live_db_guard_analyzer.py; do
+for lib_py in cmdscan.py pre_bash_safety.py cross_agent_blast_analyzer.py live_db_guard_analyzer.py unbounded_wait_analyzer.py; do
   if [ ! -f "$HOOKS_DIR/lib/$lib_py" ]; then
     echo "FATAL: lib/$lib_py is missing"
     exit 1

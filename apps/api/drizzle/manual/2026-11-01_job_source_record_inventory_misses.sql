@@ -1,5 +1,5 @@
 -- =============================================================================
--- Missing-inventory counter (r5 Task 4.6 S8a) — prod forward DDL (STAGED)
+-- Missing-inventory counter (r5 Task 4.6 S8a) — prod forward DDL
 -- =============================================================================
 --
 -- WHAT THIS FILE DOES
@@ -33,19 +33,10 @@
 -- job-source-record-inventory-misses-forward-ddl.integration.spec.ts applies this file (twice) and
 -- compares the catalog with `db:push`.
 --
--- WHY THIS FILE IS STAGED, NOT IN manual/
--- ---------------------------------------
--- scripts/devops/check-prod-ddl-wiring.py fails a build holding a manual/ file the deploy does not
--- copy and apply. Wiring the deploy is DevOps work, behind an owner A3 go (ADR Decision 5: applying
--- the staged DDL in prod is an owner-A3 point). The text names no directory, so moving the file
--- changes no byte of it.
---
 -- APPLY ORDER
 -- -----------
 -- AFTER 2026-10-25_job_record_store.sql (it creates `job_source_records`); BEFORE
--- 2026-10-18_db_grants.sql, which grants this table ONLY where it exists (it is in STAGED_RELATIONS
--- in privilege-classes.ts). Every deploy re-runs the grants file, so the order fixes itself on the
--- next deploy either way.
+-- 2026-10-18_db_grants.sql, which names this table and fails without it.
 --
 -- HOW TO APPLY
 -- ------------
@@ -54,12 +45,9 @@
 -- check raises if the result is not the intended shape.
 --
 -- PRIVILEGES: this file grants nothing. The table is class A in
--- apps/api/src/database/privileges/privilege-classes.ts (STAGED_RELATIONS), granted by the
+-- apps/api/src/database/privileges/privilege-classes.ts, granted by the
 -- generated grants file: crm_app SELECT / INSERT / UPDATE / DELETE, crm_collector nothing. No
 -- end-user path reads or writes it.
---
--- WHEN DEVOPS WIRES IT: move the file to manual/, remove the name from STAGED_RELATIONS and
--- regenerate the privilege files (`pnpm --filter @crm/api db:privileges:generate`) in the same PR.
 --
 -- ROLLBACK (owner-run; loses in-flight counter chains once the table holds production state):
 --   DROP TABLE IF EXISTS job_source_record_inventory_misses;

@@ -44,15 +44,18 @@ export function ContactsSection({ form }: ContactsSectionProps) {
           const err = showError ? field.state.meta.errors[0] : undefined
           return (
             <Field label="Telegram" error={err}>
-              <Input
-                placeholder="@username"
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                onBlur={field.handleBlur}
-                autoCapitalize="off"
-                autoCorrect="off"
-                className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-              />
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder="@username"
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                />
+              )}
             </Field>
           )
         }}
@@ -79,13 +82,16 @@ export function ContactsSection({ form }: ContactsSectionProps) {
           const err = showError ? field.state.meta.errors[0] : undefined
           return (
             <Field label={t`Телефон`} error={err}>
-              <PhoneInput
-                value={field.state.value as PhoneValue | undefined}
-                onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
-                onBlur={field.handleBlur}
-                // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: cosmetic error-border class on the phone wrapper; the error text and validity are asserted, the Tailwind class string is not observable in jsdom
-                className={cn(err && '[&_input]:border-destructive')}
-              />
+              {(control) => (
+                <PhoneInput
+                  {...control}
+                  value={field.state.value as PhoneValue | undefined}
+                  onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
+                  onBlur={field.handleBlur}
+                  // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: cosmetic error-border class on the phone wrapper; the error text and validity are asserted, the Tailwind class string is not observable in jsdom
+                  className={cn(err && '[&_input]:border-destructive')}
+                />
+              )}
             </Field>
           )
         }}

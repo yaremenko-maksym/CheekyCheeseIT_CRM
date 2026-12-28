@@ -4,7 +4,7 @@ import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/share
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject } from '../common/hr-access.service'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import type { DatabaseService } from '../database/database.service'
@@ -111,8 +111,10 @@ export async function lockActiveDrop(
 
 /**
  * Review round 6 on PR #1559 (SO-R5-E2): the user-row locks of a project create, in one order
- * (senior, then drop). For a MANAGER the senior is locked and must still be exclusively his under
- * the lock (`assertManagerMayStaff` ran before the transaction); then the drop, as `lockActiveDrop`.
+ * (senior, then drop). The senior is locked and must still be live and what create accepted before
+ * the transaction, whoever creates the project (owner decision 2026-12-27: no new project for an
+ * archived senior); for a MANAGER he must also still be exclusively his (`assertManagerMayStaff` ran
+ * before the transaction). Then the drop, as `lockActiveDrop`.
  * A senior deleted since that check answers the exclusivity 403, not 404 (SO-R7-E2, accepted in backlog 502).
  */
 export async function lockProjectStaff(
@@ -121,15 +123,14 @@ export async function lockProjectStaff(
   dropId: string | null,
   actor: Pick<SessionUser, 'id' | 'role'>,
 ): Promise<void> {
-  if (actor.role === 'MANAGER') {
-    const senior = await lockExclusiveForManager(tx, actor, seniorId)
-    // Round 7 (SO-R6-E2): the senior is still what create accepted before the transaction, and live.
-    if (!senior) throw apiError('SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (senior.role !== 'SENIOR' && senior.role !== 'ADMIN')
-      throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
-    if (senior.archivedAt)
-      throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
-  }
+  const senior =
+    actor.role === 'MANAGER'
+      ? await lockExclusiveForManager(tx, actor, seniorId)
+      : (await lockUserRowsFirst(tx, [[seniorId, 'no key update']]))[0]
+  if (!senior) throw apiError('SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
+  if (senior.role !== 'SENIOR' && senior.role !== 'ADMIN')
+    throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
+  if (senior.archivedAt) throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
   await lockActiveDrop(tx, dropId, actor)
 }
 

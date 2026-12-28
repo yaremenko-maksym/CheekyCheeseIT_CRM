@@ -1,5 +1,5 @@
 -- =============================================================================
--- DOU bridge delivery ledger (r5 Task 4.6 S6b) — prod forward DDL (STAGED)
+-- DOU bridge delivery ledger (r5 Task 4.6 S6b) — prod forward DDL
 -- =============================================================================
 --
 -- WHAT THIS FILE DOES
@@ -30,20 +30,12 @@
 -- apps/api/src/database/schema/job-bridge.ts; job-bridge-deliveries-forward-ddl.integration.spec.ts
 -- applies this file (twice) and compares the catalog with `db:push`.
 --
--- WHY THIS FILE IS STAGED, NOT IN manual/
--- ---------------------------------------
--- scripts/devops/check-prod-ddl-wiring.py fails a build holding a manual/ file the deploy does not
--- copy and apply, and wiring the deploy is DevOps work (slice S6f, after an owner A3 go and after
--- S6d is merged and green with the flag on). The text names no directory, so the move changes no
--- byte of it.
---
 -- APPLY ORDER (load-bearing)
 -- --------------------------
 -- AFTER 2026-10-17_job_opportunities_store.sql (it creates `job_collection_runs`; `job_sources`,
 -- `job_postings` and the `job_source_type` enum are older) and after
--- 2026-10-25_job_record_store.sql; BEFORE 2026-10-18_db_grants.sql, which grants this table ONLY
--- where it exists (it is in STAGED_RELATIONS in privilege-classes.ts). Every deploy re-runs the
--- grants file, so the order fixes itself on the next deploy either way.
+-- 2026-10-25_job_record_store.sql; BEFORE 2026-10-18_db_grants.sql, which names this table and
+-- fails without it.
 --
 -- HOW TO APPLY
 -- ------------
@@ -52,11 +44,8 @@
 -- check raises if the result is not the intended shape.
 --
 -- PRIVILEGES: this file grants nothing. The table is class A in
--- apps/api/src/database/privileges/privilege-classes.ts (STAGED_RELATIONS), granted by the
+-- apps/api/src/database/privileges/privilege-classes.ts, granted by the
 -- generated grants file: crm_app SELECT / INSERT / UPDATE / DELETE, crm_collector nothing.
---
--- WHEN DEVOPS WIRES IT: move the file to manual/, remove the name from STAGED_RELATIONS and
--- regenerate the privilege files (`pnpm --filter @crm/api db:privileges:generate`) in the same PR.
 --
 -- ROLLBACK (owner-run, only after the bridge flag has been off for a full cycle):
 --   DROP TABLE IF EXISTS job_bridge_deliveries;

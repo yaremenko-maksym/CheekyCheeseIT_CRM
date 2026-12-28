@@ -615,8 +615,8 @@ describe.skipIf(!hasDatabaseUrl())(
     const adminX = { id: ADM_X, email: `${ADM_X}@archive.spec`, role: 'ADMIN' as const }
     const adminY = { id: ADM_Y, email: `${ADM_Y}@archive.spec`, role: 'ADMIN' as const }
 
-    it('SR-M-6: two ADMINs archive each other: both refused 403, never a 500', async () => {
-      // The holder blocks each archive on the TARGET's FOR UPDATE, after its KEY SHARE on the actor.
+    it('SR-M-6: two ADMINs archive each other: both refused 403 before any lock', async () => {
+      // The holder conflicts with every user lock of an archive, so a refusal under lock would queue.
       const { results, blocked } = await raceBehindHolder(
         `SELECT id FROM users WHERE id = ANY($1::uuid[]) FOR NO KEY UPDATE`,
         [[ADM_X, ADM_Y]],
@@ -625,7 +625,7 @@ describe.skipIf(!hasDatabaseUrl())(
           () => app.call(adminY, 'DELETE', `/api/users/${ADM_X}`),
         ],
       )
-      expect(blocked, 'both archives were blocked behind the holder').toBe(2)
+      expect(blocked, 'a refused archive waits for no locked row').toBe(0)
       for (const res of results) {
         expect(res.status, JSON.stringify(res.body)).toBe(403)
         expect(deniedReason(res)).toBeNull()
