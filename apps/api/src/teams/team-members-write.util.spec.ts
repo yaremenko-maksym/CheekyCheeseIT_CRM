@@ -1,10 +1,17 @@
 import type { SQL } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/pg-proxy'
 import { describe, expect, it, vi } from 'vitest'
 import { teamMembers } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { render } from '../test/__test-helpers__/team-membership-deps'
-import { addTeamMembers, lockJoiningUsers, reactivateTeamMember } from './team-members-write.util'
+import {
+  addTeamMembers,
+  lockJoiningUsers,
+  lockOtherTeamsOf,
+  lockTiedProjectsOf,
+  reactivateTeamMember,
+} from './team-members-write.util'
 
 const handleOf = (lock: ReturnType<typeof makeJoinLock>) => lock as unknown as DrizzleTx
 
@@ -62,6 +69,45 @@ function fakeHandle(failWith?: unknown) {
   const insert = vi.fn(() => ({ values }))
   return { handle: { insert } as unknown as DrizzleTx, insert, values }
 }
+
+/** The statements `call` sends. */
+async function queriesOf(call: (tx: DrizzleTx) => Promise<void>) {
+  const queries: Array<{ sql: string; params: unknown[] }> = []
+  const db = drizzle(async (sql, params) => {
+    queries.push({ sql, params })
+    return { rows: [] }
+  })
+  await call(db as unknown as DrizzleTx)
+  return queries
+}
+
+describe('lockTiedProjectsOf', () => {
+  it('locks the projects the user is the senior or an active member of for share, in id order', async () => {
+    expect(await queriesOf((tx) => lockTiedProjectsOf(tx, 'd1'))).toEqual([
+      {
+        sql:
+          'select "id" from "projects" where ("projects"."senior_id" = $1 or "projects"."id" in' +
+          ' (select "project_id" from "project_members" where ("project_members"."user_id" = $2' +
+          ' and "project_members"."left_at" is null))) order by "projects"."id" asc for share',
+        params: ['d1', 'd1'],
+      },
+    ])
+  })
+})
+
+describe('lockOtherTeamsOf', () => {
+  it('locks the other teams these users are active on for share, in id order', async () => {
+    expect(await queriesOf((tx) => lockOtherTeamsOf(tx, 't1', ['d1', 'd2']))).toEqual([
+      {
+        sql:
+          'select "id" from "teams" where ("teams"."id" in (select "team_id" from "team_members"' +
+          ' where ("team_members"."user_id" in ($1, $2) and "team_members"."left_at" is null))' +
+          ' and "teams"."id" <> $3) order by "teams"."id" asc for share',
+        params: ['d1', 'd2', 't1'],
+      },
+    ])
+  })
+})
 
 describe('addTeamMembers', () => {
   it('writes every row in one multi-row insert into team_members', async () => {

@@ -322,8 +322,11 @@ const RECIPIENT = { id: 'recipient-admin', role: 'ADMIN', archivedAt: null }
 
 const readBack = vi.fn(async (id: string) => `dto:${id}`)
 
-function confirmHarness(over: { payout?: Record<string, unknown>; user?: unknown } = {}) {
+function confirmHarness(
+  over: { payout?: Record<string, unknown>; user?: unknown; lockedRecipient?: object | null } = {},
+) {
   return makeHarness({
+    lockedRecipient: over.lockedRecipient,
     txRows: [payoutRow(over.payout), { id: 'credit-1' }],
     user: 'user' in over ? over.user : RECIPIENT,
   })
@@ -548,6 +551,23 @@ describe('confirmPayout — guards', () => {
       status: 400,
       response: { code: 'FINANCE_RECIPIENT_ADMIN_ARCHIVED' },
     })
+  })
+
+  it.each([
+    ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_RECIPIENT_MUST_BE_ADMIN'],
+    [
+      'archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-01-01') },
+      'FINANCE_RECIPIENT_ADMIN_ARCHIVED',
+    ],
+    ['deleted', null, 'FINANCE_RECIPIENT_MUST_BE_ADMIN'],
+  ])('400 for a recipient %s after the read; nothing is written', async (_, locked, code) => {
+    const h = confirmHarness({ lockedRecipient: locked })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(h.updates).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
   })
 
   // S2 (D9): the credit row no longer copies the PAYOUT sender, so a PAYOUT

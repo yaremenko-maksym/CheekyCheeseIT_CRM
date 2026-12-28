@@ -41,7 +41,7 @@ command; see the file this guard exists to protect
 this PR's own body for why it stays untouched here (tracked separately).
 
 Deliberately NOT a shell parser: `&&` is found by plain string split, same
-pragmatic level as check-ssh-action-capture-stdout-version.py's line-based
+pragmatic level as check-prod-ddl-wiring.py's line-based
 approach — package.json script values in this repo are simple `a && b`
 chains, not full pipelines, so a split is enough to prove the SHAPE this
 guard cares about.
