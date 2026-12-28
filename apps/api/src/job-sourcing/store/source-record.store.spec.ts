@@ -321,24 +321,76 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
       }
     })
 
-    it.each([
-      ['a source without closure proof stops at 30 days', true, 31 * DAY, 0],
-      ['and still takes a 29-day-old posting', true, 29 * DAY, 1],
-      ['any other source takes it up to 60 days', false, 31 * DAY, 1],
-    ])('%s (owner 2026-12-27)', async (_name, unproven, age, count) => {
+    /** Saves one page; `unproven` is the answer about the source. */
+    const save = async (unproven: boolean, ...days: number[]) => {
       vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
       try {
         const first = firstObservation(CYCLE)
         const { db, seen } = recordingDb((q) =>
           / AS unproven/.test(q.sql) ? { rows: [{ unproven }] } : first(q),
         )
-        await saveObservationPage(db, H, {
-          observations: [published('aged', new Date(NOW.getTime() - age))],
-          checkpoint: specCheckpoint(1),
-        })
-        expect(recordInserts(seen.statements)).toHaveLength(count)
+        const onHeldBack = vi.fn()
+        await saveObservationPage(
+          db,
+          H,
+          {
+            observations: days.map((d) =>
+              published(`aged-${d}`, new Date(NOW.getTime() - d * DAY)),
+            ),
+            checkpoint: specCheckpoint(1),
+          },
+          { onHeldBack },
+        )
+        return {
+          written: recordInserts(seen.statements).length,
+          heldBack: onHeldBack.mock.calls.length,
+          questions: seen.statements.filter((q) => / AS unproven/.test(q.sql)),
+        }
       } finally {
         vi.useRealTimers()
+      }
+    }
+
+    it.each([
+      ['a source without closure proof stops at 30 days', true, [31], 0, 1],
+      ['one old posting on a page is enough to ask about the source', true, [31, 29], 1, 1],
+      ['any other source takes it up to 60 days', false, [31], 1, 0],
+      ['a posting over 60 days old is dropped, not held back', true, [61], 0, 0],
+    ])('%s (owner 2026-12-27)', async (_name, unproven, days, written, heldBack) => {
+      const page = await save(unproven, ...days)
+      expect(page).toMatchObject({ written, heldBack })
+      expect(page.questions).toHaveLength(1)
+      // The question is about the source of this run.
+      expect(page.questions[0]?.sql).toMatch(/\$\d+::uuid/)
+      expect(page.questions[0]?.params).toContain('s')
+    })
+
+    it('a page saved without a counter may hold a posting back too', async () => {
+      vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      try {
+        const { db, seen } = recordingDb((q) =>
+          / AS unproven/.test(q.sql) ? { rows: [{ unproven: true }] } : firstObservation(CYCLE)(q),
+        )
+        await saveObservationPage(db, H, {
+          observations: [published('aged', new Date(NOW.getTime() - 31 * DAY))],
+          checkpoint: specCheckpoint(1),
+        })
+        expect(recordInserts(seen.statements)).toHaveLength(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('does not read the source when no posting is old enough', async () => {
+      expect(await save(true, 29)).toEqual({ written: 1, heldBack: 0, questions: [] })
+    })
+
+    it('does not read the source when the retention switch is off', async () => {
+      vi.stubEnv('VACANCY_RETENTION_ENABLED', 'false')
+      try {
+        expect(await save(true, 31)).toEqual({ written: 1, heldBack: 0, questions: [] })
+      } finally {
+        vi.unstubAllEnvs()
       }
     })
 
