@@ -48,6 +48,7 @@ import {
 } from '../../constants'
 import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
 import { PayoutDetailDialog } from './PayoutDetailDialog'
@@ -816,6 +817,8 @@ function TransactionInfoBlock({
           </span>
         </Row>
       )}
+
+      {tx.isTransferShared && <SharedTransferNote />}
 
       {/* Type-specific rows */}
       {isLoading && !detailReady ? (

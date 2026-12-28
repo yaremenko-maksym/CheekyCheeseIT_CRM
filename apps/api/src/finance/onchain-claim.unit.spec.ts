@@ -3,8 +3,7 @@
  *
  *   public   releaseOnChainHash, inspectOnChainHash
  *   private  describeReferent, resolveReceiptHashTransition,
- *            recordReclaimAfterRelease, recordReceiptClaimDivergence,
- *            recordUnclaimedCredit
+ *            recordReclaimAfterRelease, recordReceiptClaimDivergence
  *
  * Their only collaborators are `this.db` and `this.logger`. Real-DB behaviour is
  * covered by onchain-tx-cross-path.integration.spec.ts; THESE unit tests pin the
@@ -23,9 +22,10 @@
  *   db.query.payoutRequests.findFirst
  */
 import { ForbiddenException } from '@nestjs/common'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { ON_CHAIN_TX_HASH_RE, type SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import {
   consumedTxHashes,
@@ -62,6 +62,8 @@ interface Doubles {
   txRow?: Record<string, unknown> | undefined
   payoutRow?: Record<string, unknown> | undefined
   payoutRequestRow?: Record<string, unknown> | undefined
+  /** live incomes that may name the released transfer */
+  incomeRows?: Array<Record<string, unknown>>
 }
 
 function makeHarness(d: Doubles = {}) {
@@ -77,6 +79,7 @@ function makeHarness(d: Doubles = {}) {
   const consumedFindFirst = vi.fn(async (_a: unknown) => d.consumedFindFirst)
   const consumedFindMany = vi.fn(async (_a: unknown) => d.consumedFindMany ?? [])
   const txFindFirst = vi.fn(async (_a: unknown) => d.txRow)
+  const txFindMany = vi.fn(async (_a: unknown) => d.incomeRows ?? [])
   const payoutRequestFindFirst = vi.fn(async (_a: unknown) => d.payoutRequestRow)
   // The PAYOUT branch reads `transactions.findFirst` too; a dedicated payout row
   // takes precedence there so one double serves both branches.
@@ -101,14 +104,24 @@ function makeHarness(d: Doubles = {}) {
       }),
     })),
     insert: vi.fn((table: unknown) => ({
-      values: async (values: Record<string, unknown>) => {
+      values: (values: Record<string, unknown>) => {
         events.push('insert')
         inserts.push({ table, values })
+        // `consumeTxHash` chains; the journal insert awaits the values() call itself.
+        const returning = async () => [{ id: 'claim-1' }]
+        return Object.assign(Promise.resolve(), {
+          returning,
+          onConflictDoNothing: () => ({ returning }),
+        })
       },
+    })),
+    /** `consumeTxHash` looks for the released claim before this one */
+    select: vi.fn(() => ({
+      from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }),
     })),
     query: {
       consumedTxHashes: { findFirst: consumedFindFirst, findMany: consumedFindMany },
-      transactions: { findFirst: txFindFirst },
+      transactions: { findFirst: txFindFirst, findMany: txFindMany },
       payoutRequests: { findFirst: payoutRequestFindFirst },
     },
   }
@@ -131,7 +144,6 @@ function makeHarness(d: Doubles = {}) {
     ) => Promise<Record<string, unknown>>
     recordReclaimAfterRelease: (tx: unknown, p: Record<string, unknown>) => Promise<void>
     recordReceiptClaimDivergence: (tx: unknown, p: Record<string, unknown>) => Promise<void>
-    recordUnclaimedCredit: (tx: unknown, p: Record<string, unknown>) => Promise<void>
   }
   return {
     svc,
@@ -145,6 +157,7 @@ function makeHarness(d: Doubles = {}) {
     consumedFindFirst,
     consumedFindMany,
     txFindFirst,
+    txFindMany,
     payoutRequestFindFirst,
   }
 }
@@ -263,11 +276,18 @@ describe('releaseOnChainHash', () => {
         referenceId: REF,
         reason: 'typo in hash',
         referent,
+        heldBy: null,
       },
     })
 
     // returned shape
-    expect(res).toEqual({ txHash: H1, purpose: 'ADMIN_INCOME', referenceId: REF, referent })
+    expect(res).toEqual({
+      txHash: H1,
+      purpose: 'ADMIN_INCOME',
+      referenceId: REF,
+      referent,
+      heldBy: null,
+    })
 
     // log strictly AFTER the commit, exact text
     expect(h.events).toEqual([
@@ -299,7 +319,13 @@ describe('releaseOnChainHash', () => {
     })
     const res = await h.svc.releaseOnChainHash(H1, 'orphan', ADMIN)
 
-    expect(res).toEqual({ txHash: H1, purpose: 'PAYOUT', referenceId: null, referent: MISSING })
+    expect(res).toEqual({
+      txHash: H1,
+      purpose: 'PAYOUT',
+      referenceId: null,
+      referent: MISSING,
+      heldBy: null,
+    })
     expect(h.inserts[0]!.values).toEqual({
       actorId: 'admin-actor',
       targetId: 'admin-actor',
@@ -310,6 +336,7 @@ describe('releaseOnChainHash', () => {
         referenceId: null,
         reason: 'orphan',
         referent: MISSING,
+        heldBy: null,
       },
     })
     // no referent lookup at all when there is no referenceId
@@ -339,6 +366,53 @@ describe('releaseOnChainHash', () => {
       type: 'PAYOUT',
     })
     expect(h.events.at(-1)).toContain('referentSettled=true referentCreditsCompanyAccount=false.')
+  })
+
+  it('another live income that names the transfer takes the claim over (owner decision 2026-12-27)', async () => {
+    const h = makeHarness({
+      released: [{ txHash: H1, purpose: 'ADMIN_INCOME', referenceId: 'inc-1' }],
+      txRow: { type: 'ADMIN_INCOME', status: 'PAID', currency: 'USDT', fundingSource: null },
+      incomeRows: [
+        // The recorded hash wins over the link: this income names another transfer.
+        { id: 'inc-0', txHash: H2, receiptExternalUrl: H1_URL_UPPER },
+        { id: 'inc-2', txHash: null, receiptExternalUrl: H1_URL_UPPER },
+        { id: 'inc-3', txHash: H1, receiptExternalUrl: null },
+      ],
+    })
+    const res = await h.svc.releaseOnChainHash(H1, 'wrong row', ADMIN)
+    expect(res.heldBy).toBe('inc-2')
+    expect(h.inserts[0]).toEqual({
+      table: consumedTxHashes,
+      values: {
+        txHash: H1,
+        purpose: 'ADMIN_INCOME',
+        referenceId: 'inc-2',
+        consumedByUserId: 'admin-actor',
+      },
+    })
+    expect(h.inserts[1]?.values).toMatchObject({
+      targetId: 'inc-1',
+      action: 'ONCHAIN_HASH_RELEASED',
+      metadata: { heldBy: 'inc-2' },
+    })
+    expect(h.events.slice(0, -1)).toEqual(['tx-begin', 'update', 'insert', 'insert', 'tx-end'])
+    expect(h.events.at(-1)).toContain('The claim moved to income inc-2.')
+    // Live incomes other than the one that lost the claim, oldest first.
+    const [args] = h.txFindMany.mock.calls[0] as unknown as [
+      { where: SQL; orderBy: unknown; columns: unknown },
+    ]
+    expect(args.columns).toEqual({ id: true, txHash: true, receiptExternalUrl: true })
+    const { sql: text, params } = new PgDialect().sqlToQuery(args.where)
+    expect(text).toContain('"deleted_at" is null')
+    expect(text).toContain('"id" <> ')
+    expect(params).toEqual([
+      'ADMIN_INCOME',
+      'inc-1',
+      ON_CHAIN_TX_HASH_RE.source,
+      ON_CHAIN_TX_HASH_RE.source,
+      H1,
+    ])
+    expect(args.orderBy).toEqual([transactions.createdAt])
   })
 })
 
@@ -950,40 +1024,37 @@ describe('resolveReceiptHashTransition', () => {
     ).toEqual(NOOP)
   })
 
-  it('a row that records no hash drops its link → staleClaim only for a transfer it holds', async () => {
-    const linked = ownRow({ txHash: null, receiptExternalUrl: H1_URL_UPPER })
-    for (const [owner, staleClaim] of [
-      ['tx-own', true],
-      ['tx-other', false],
-      [null, false],
-    ] as const) {
-      const h = makeHarness()
-      h.consumedFindFirst.mockResolvedValue(
-        owner ? { purpose: 'SALARY', referenceId: owner } : undefined,
-      )
-      for (const next of ['https://example.com/receipt.pdf', null]) {
-        expect(await h.priv.resolveReceiptHashTransition(linked, next, ADMIN)).toEqual({
-          ...NOOP,
-          staleClaim,
-        })
+  // The old link names the recorded hash in another notation: the comparison is by value.
+  it.each([
+    ['records no hash', null],
+    ['records the hash of its link', H1],
+  ])(
+    'a row that %s drops its link → staleClaim only for a transfer it holds, nothing else changes',
+    async (_label, txHash) => {
+      const linked = ownRow({ txHash, receiptExternalUrl: H1_URL_UPPER })
+      for (const [owner, staleClaim] of [
+        ['tx-own', true],
+        ['tx-other', false],
+        [null, false],
+      ] as const) {
+        const h = makeHarness()
+        h.consumedFindFirst.mockResolvedValue(
+          owner ? { purpose: 'ADMIN_INCOME', referenceId: owner } : undefined,
+        )
+        for (const next of ['https://example.com/receipt.pdf', null]) {
+          expect(await h.priv.resolveReceiptHashTransition(linked, next, ADMIN)).toEqual({
+            ...NOOP,
+            staleClaim,
+          })
+        }
+        expect(h.consumedFindFirst).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            where: and(eq(consumedTxHashes.txHash, H1), isNull(consumedTxHashes.releasedAt)),
+          }),
+        )
       }
-    }
-  })
-
-  it('new evidence drops the hash while a claim stands → staleClaim, recorded hash and claim both kept', async () => {
-    const h = makeHarness()
-    // The old link names the hash in another notation: the comparison is by value.
-    const linked = ownRow({ txHash: H1, receiptExternalUrl: H1_URL_UPPER })
-    const res = await h.priv.resolveReceiptHashTransition(
-      linked,
-      'https://example.com/receipt.pdf',
-      ADMIN,
-    )
-    expect(res).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
-    expect(h.consumedFindFirst).not.toHaveBeenCalled()
-    const resNull = await h.priv.resolveReceiptHashTransition(linked, null, ADMIN)
-    expect(resNull).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
-  })
+    },
+  )
 
   it.each([
     ['a file (no link)', null],
@@ -992,7 +1063,7 @@ describe('resolveReceiptHashTransition', () => {
   ])(
     'the hash was typed separately and the old receipt was %s → a new file drops nothing',
     async (_label, receiptExternalUrl) => {
-      const h = makeHarness()
+      const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'tx-own' } })
       const row = ownRow({ txHash: H1, receiptExternalUrl })
       expect(await h.priv.resolveReceiptHashTransition(row, null, ADMIN)).toEqual(NOOP)
       expect(
@@ -1071,6 +1142,23 @@ describe('resolveReceiptHashTransition', () => {
     expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: null, staleClaim: false })
   })
 
+  it('an income may move to a transfer another income holds: the claim is left to consumeTxHash', async () => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'ADMIN_INCOME', referenceId: 'inc-2' } })
+    const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, ADMIN)
+    expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
+  })
+
+  it('a salary never moves to a transfer an income holds', async () => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'ADMIN_INCOME', referenceId: 'inc-2' } })
+    await expect(
+      h.priv.resolveReceiptHashTransition(
+        ownRow({ type: 'SALARY', status: 'PAID', txHash: null }),
+        H1,
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } })
+  })
+
   it('new hash owned by ANOTHER row → 400 FINANCE_TX_HASH_ALREADY_CONSUMED', async () => {
     const h = makeHarness({ consumedFindFirst: { purpose: 'PAYOUT', referenceId: 'someone-else' } })
     await expect(
@@ -1142,8 +1230,9 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
     expect(
       await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), H1, ADMIN),
     ).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
+    const holder = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: paid().id } })
     expect(
-      await makeHarness().priv.resolveReceiptHashTransition(
+      await holder.priv.resolveReceiptHashTransition(
         paid({ txHash: H2, receiptExternalUrl: `https://etherscan.io/tx/${H2}` }),
         null,
         ADMIN,
@@ -1225,6 +1314,11 @@ describe('assertIncomeLinkFree — a SENIOR or DROP income link (#1721)', () => 
   ])('a transfer held %s is refused', async (_case, row, referenceId) => {
     const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId } })
     await expect(h.svcClaim.assertIncomeLinkFree(H1, SENIOR, row)).rejects.toMatchObject(CONSUMED)
+  })
+
+  it('a transfer another income holds is accepted (owner decision 2026-12-27)', async () => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'ADMIN_INCOME', referenceId: 'inc-2' } })
+    await expect(h.svcClaim.assertIncomeLinkFree(H1, SENIOR)).resolves.toBeUndefined()
   })
 
   it('the transfer that paid the payout of this income is accepted', async () => {
@@ -1403,30 +1497,6 @@ describe('audit record helpers', () => {
       'warn:[onchain-registry] receipt of a crediting row no longer names a transfer the row holds — ' +
         'path=attachOrReplaceReceipt transactionId=tx-9 actorId=actor-3. ' +
         'The previous claim is kept; use releaseOnChainHash if it was wrong.',
-    ])
-  })
-
-  it('recordUnclaimedCredit: journals against the transaction and warns', async () => {
-    const h = makeHarness()
-    await h.priv.recordUnclaimedCredit(h.client, {
-      path: 'declareUsdtProjectIncome',
-      transactionId: 'tx-11',
-      actorId: 'actor-4',
-    })
-    expect(h.inserts).toHaveLength(1)
-    expect(h.inserts[0]!.table).toBe(transactionAuditLog)
-    expect(h.inserts[0]!.values).toEqual({
-      actorId: 'actor-4',
-      targetId: 'tx-11',
-      action: 'CREDIT_WITHOUT_ONCHAIN_CLAIM',
-      metadata: { path: 'declareUsdtProjectIncome', reason: 'receipt-link-carries-no-tx-hash' },
-    })
-    expect(h.events).toEqual([
-      'insert',
-      'warn:[onchain-registry] company-account credit WITHOUT an on-chain claim — ' +
-        'path=declareUsdtProjectIncome transactionId=tx-11 actorId=actor-4. ' +
-        'The receipt link carries no 0x+64hex tx hash, so the transfer stays spendable ' +
-        'by another settlement path. Verify the receipt.',
     ])
   })
 })

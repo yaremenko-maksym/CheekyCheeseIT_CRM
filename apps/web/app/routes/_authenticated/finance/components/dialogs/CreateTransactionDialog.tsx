@@ -448,6 +448,8 @@ export function CreateTransactionDialog({
   function handleProjectChange(v: string) {
     setProjectId(v)
     clearFieldError('project')
+    // The project can lock the currency to USDT, and with it change the rule of the receipt.
+    clearFieldError('receipt')
     // task-admin-income-unified. Switching PROJECTS inside
     // ADMIN_INCOME can flip the route (createAdminIncome ⇄
     // declareUsdtProjectIncome), so a stale receiver or currency
@@ -666,6 +668,7 @@ export function CreateTransactionDialog({
               // Guard: when USDT is locked, ignore any currency change attempt.
               // Stryker disable next-line ConditionalExpression: empirically verified equivalent (all 29 CreateTransactionDialog suites, 545/545 tests, still green with this condition forced `true`) — when `isUsdtLocked` the same element gets `disableCurrency`, so no change can be issued, and `currency={isUsdtLocked ? 'USDT' : currency}` forces the effective currency to USDT regardless of the stored value.
               if (!isUsdtLocked) setCurrency(v)
+              clearFieldError('receipt')
             }}
             disableCurrency={isUsdtLocked}
             error={fieldErrors.amount}
