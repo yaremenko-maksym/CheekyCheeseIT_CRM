@@ -11,6 +11,7 @@ import { redactContacts, scanContacts, type ContactContext } from './verificatio
 /**
  * Text from outside with a long run of combining marks. The native `normalize` is quadratic on it,
  * and the API is one event loop, so each of these functions held every request up for seconds.
+ * Only this cause is checked: a reader that is slow on marks without the native call passes here.
  */
 
 const ctx: ContactContext = {
@@ -21,8 +22,8 @@ const ctx: ContactContext = {
 const noOverrides = { displayName: null, email: null, phone: null, telegram: null }
 /** Marks of two combining classes in turn: every second one moves over all the others. */
 const run = (length: number) => '\u0301\u0323'.repeat(length / 2)
-/** Such a run, longer than the 30 characters the shared normaliser hands to the native call as is. */
-const UNORDERED_RUN = /(?:\u0301\u0323){16}/
+/** A mark far behind one it must stand before, in turn or in blocks. The engine may get 30 or fewer. */
+const UNORDERED_RUN = /\u0301[\u0301\u0323]{30,}\u0323/
 
 const job = (descriptionMd: string): HashableFields => ({
   title: 'Engineer',
