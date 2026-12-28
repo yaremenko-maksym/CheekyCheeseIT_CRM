@@ -481,6 +481,19 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
       expect(answer).toBe('HR_JOIN_OWN_DROP_TEAM_ONLY')
       expect(await byEmail(NEW_EMAIL)).toBeUndefined()
     })
+
+    it('joining an archived team that is no drop team: refused as archived, nobody is made', async () => {
+      await svc.db
+        .update(teams)
+        .set({ archivedAt: new Date('2027-02-02') })
+        .where(eq(teams.id, TEAM_ID))
+      const join = { teamMode: 'JOIN_DROP_TEAM' as const, dropTeamId: TEAM_ID }
+      const answer = await answerOf(
+        creationService().createUser(newUser({ ...newSenior, ...join })),
+      )
+      expect(answer).toBe('TEAM_ALREADY_ARCHIVED')
+      expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+    })
   })
 
   const writes = {

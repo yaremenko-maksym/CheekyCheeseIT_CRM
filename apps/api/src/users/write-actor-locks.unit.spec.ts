@@ -572,6 +572,17 @@ describe('createUser', () => {
       expect(h.joinLock.teamLocks).toEqual([['no key update', 'dt-1']])
     })
 
+    it('an archived team, of any type, is refused as archived before anything is written', async () => {
+      const h = makeHarness()
+      h.joinLock.teamArchivedAt = new Date()
+      lockGate.mockResolvedValueOnce([])
+      await expect(create(h, join)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'TEAM_ALREADY_ARCHIVED' },
+      })
+      expect(h.tx.insert).not.toHaveBeenCalled()
+    })
+
     it('a senior with an own team locks no drop team', async () => {
       const h = makeHarness(staff)
       lockGate.mockResolvedValueOnce([])

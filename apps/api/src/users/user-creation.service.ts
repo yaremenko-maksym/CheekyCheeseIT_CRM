@@ -365,7 +365,7 @@ export class UserCreationService {
     await lockJoinedTeam(tx, teamId, 'no key update')
     if (actor.actorRole !== 'HR') return
     const [membership] = await tx
-      .select({ id: teamMembers.id })
+      .select()
       .from(teamMembers)
       .where(
         and(

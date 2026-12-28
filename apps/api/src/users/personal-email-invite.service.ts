@@ -117,7 +117,7 @@ export class PersonalEmailInviteService {
         await lockWriteActor(tx, actor, [[userId, 'no key update']])
         // Locked, so an accept or a change of the address has committed or waits.
         const [row] = await tx
-          .select({ id: userEmails.id, email: userEmails.email, canLogin: userEmails.canLogin })
+          .select()
           .from(userEmails)
           .where(
             // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts, which seeds a PERSONAL row and resends against it.
@@ -241,7 +241,7 @@ export class PersonalEmailInviteService {
         await lockWriteActor(tx, actor, [[userId, 'no key update']])
         // Read again: another change of this address may have committed since the read above.
         const [current] = await tx
-          .select({ id: userEmails.id, email: userEmails.email })
+          .select()
           .from(userEmails)
           .where(
             // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts.
@@ -259,7 +259,7 @@ export class PersonalEmailInviteService {
           // in this transaction) is what keeps this side of the pair correct.
           await tx.delete(userEmails).where(eq(userEmails.id, current.id))
         }
-        if (!newEmail) return { token: undefined }
+        if (!newEmail) return {}
         const rows = await writeUserEmailOrConflict(() =>
           tx.insert(userEmails).values({ userId, email: newEmail, kind: 'PERSONAL' }).returning(),
         )
