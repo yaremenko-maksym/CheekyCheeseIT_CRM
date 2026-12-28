@@ -619,6 +619,10 @@ def _names_shell(word, shells, command=True):
         is_glob_word(word, command) and bool(glob_names(word, shells)))
 
 
+# Commands that start none of their operands: the `*` of `ls *` is a file, whatever its name.
+FILE_READERS = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep"}
+
+
 def stdin_program(seg):
     """(reads, here_strings): does `seg` run code it reads on stdin, and the here-strings it is fed.
 
@@ -649,6 +653,8 @@ def stdin_program(seg):
     if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
         cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
     elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
+        if cname in FILE_READERS or (cname == "find" and not any(re.match("-(exec|ok)", w) for w in argv)):
+            return False, []
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
         if any(_names_shell(w, STDIN_SHELLS - {"rc", "es"}, command=False) for w in argv):
@@ -656,6 +662,8 @@ def stdin_program(seg):
         return False, []
     argv, strings = _strip_redirects(argv)
     if cname not in ("source", "."):
+        if len(argv) == 2 and argv[0] == "-n" and re.fullmatch(r"[\w./][\w./-]*", argv[1]):
+            return False, []  # `bash -n <literal file>` checks the syntax and runs nothing
         program, _, flags = shell_program(argv)[:3]
         if program is None and any(f in ("--version", "--help") for f in flags):
             return False, []

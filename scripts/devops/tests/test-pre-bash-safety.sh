@@ -709,6 +709,17 @@ done
 for c in 'export "$n"' 'read "$v"' 'sudo declare "$v"=1' "bash -c 'declare \"\$v\"=1'"; do
   assert_red "dynamic assignment target: $c" --contains "alias" -- h "$c"
 done
+# A line of a script that a heredoc writes and a shell starts reads the same as on its own: `$PATH`,
+# `$HOME` and `$PWD` hold no option and no name.
+as_script() { printf "cat > a.sh <<'EOF'\n%s\nEOF\nbash a.sh" "$1"; }
+for c in 'export PATH="/x/bin:$PATH"' 'export PATH=/x/bin:$PATH' 'export PATH="${HOME}/.nvm/bin:${PATH}"' 'export A="$PWD/a"'; do
+  assert_green "an assignment in a script: $c" -- h "$(as_script "$c")"
+  assert_green "an assignment in bash -c: $c" -- h "bash -c '$c; ls'"
+done
+for c in 'export "$n"' 'export $PATH' 'export "$PATH=1"' 'export PATH=$x' 'export PATH="$PATH:$x"' 'export A=$PATHX' \
+         'export ENV="$HOME/f"' 'export PATH="$(cat f):$PATH"' 'export BASH_ENV=$HOME/f'; do
+  assert_red "a script line that may define an alias: $c" --contains "alias" -- h "$(as_script "$c")"
+done
 assert_red "declarer value naming a shell: declare x=powershell" --contains "no gate reads" -- h 'declare x=powershell'
 # AUTO-SR-22 / 23 / 24 (#1294): integer attribute, wrapped or nested declarers, startup files.
 for c in 'declare -i x=$y' 'declare -i x; x=$y' 'local -ia x=$y' 'env declare x=$y' \
@@ -996,6 +1007,24 @@ for r in '2>/dev/null' '2>&1' '>/dev/null 2>&1'; do
   assert_red "a run of the same file, then $r" -- h "bash \"\$f\" $r"
   assert_red "bash -n, every argument, then $r" -- h "bash -n \"\$@\" $r"
 done
+# A syntax check of a literal file runs nothing, so a heredoc of the same command stays data.
+body=$'<<\'EOF\'\nrm -rf /etc\nEOF\n'
+for c in 'bash -n b.sh' 'sh -n ./b.sh 2>&1' 'bash -n scripts/b.sh && echo ok'; do
+  assert_green "a heredoc beside a syntax check is data: $c" -- h "cat > a.txt $body$c"
+done
+for c in 'bash b.sh' 'bash -n b.sh; bash b.sh' 'bash -n' 'bash -n "$f"' 'bash -n +n' 'bash -n +n b.sh' 'bash -n b.sh +n' \
+         'bash -n {+n,b.sh}' 'bash -n -c x' 'bash -n b*' 'bash +n b.sh'; do
+  assert_red "a heredoc beside a shell that may run it: $c" -- h "cat > a.txt $body$c"
+done
+# `ls`, `grep` and `find` start none of their operands, so a glob that could spell a shell is a name.
+for c in 'ls a{2,5}.sh' 'ls *' 'grep -rn "a({[^}]*: {}" src --include=*.ts' 'cat /tmp/x/*' 'find . -name "*.ttf" -not -path "*/x/*"' 'head -5 *'; do
+  assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
+done
+for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'docker exec -i c b*' 'xargs b*' \
+         '"$L" *' 'env ls* *'; do
+  assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
+done
+assert_red "a heredoc on the input of a syntax check that may be undone" -- h "bash -n \"\$f\" $body"
 assert_red "a syntax check whose redirection runs a command" -- h 'bash -n "$f" 2>$(rm -rf /etc)'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
 assert_green "normal runner command passes: pnpm --filter @crm/api exec vitest run a b c" \
@@ -1346,7 +1375,7 @@ ROWS
 # ── fix round 3 (F1): command names are normalized the same way in every hook ─────
 # `=sh` (zsh), `SH` / `/BIN/RM` (a case-insensitive file system), a glob or brace command
 # word (`/bin/ba?h`, `{r,}m`) refuse; `[`, globs in operands and brace operands do not.
-# A shell-name operand or a glob operand makes the heredoc code (accepted false refusal).
+# A shell-name operand or a glob operand makes the heredoc code, unless the command only reads files.
 refused "F1, a command name spelled another way" 3<<'ROWS'
 =sh <<EOF<NL>rm -rf /etc<NL>EOF
 SH <<EOF<NL>rm -rf /etc<NL>EOF
@@ -1367,7 +1396,7 @@ RM -rf /etc
 /bin/r[m] -rf /etc
 {r,}m -rf /etc
 gh pr create --title fish <<EOF<NL>rm -rf /etc<NL>EOF
-ls * <<EOF<NL>rm -rf /etc<NL>EOF
+git log * <<EOF<NL>rm -rf /etc<NL>EOF
 ROWS
 allowed "F1, globs and case in operands" 3<<'ROWS'
 ls src/*.ts

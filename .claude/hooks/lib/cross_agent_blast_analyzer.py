@@ -1078,10 +1078,20 @@ def sed_programs(name, args, live=r"[*?\[{(~$`<]"):
     return {i for i in found if i < len(args) and not args[i].startswith("-")}
 
 
+def opens_no_path(word):
+    """A quoted `/^msgid "a b"$/d`: an address, whatever else the command holds. No folder has the
+    name of its first part, and nothing in it can expand or climb to another folder."""
+    top = re.match("/([^/]*[^/\w.-][^/]*)", word)
+    return bool(top) and not os.path.lexists(top.group()) and top.group() not in unquoted(cmd) and not re.search(
+        r"\$[\w{(]|\x60|(^|/)\.\.(/|$)", word)
+
+
 def path_words(name, args):
     """The words of a mutator that may name a path. A sed program may write a file itself
     (`w <file>`, `s/a/b/w <file>`): the text after each `w` of it is judged as that file."""
     skip = sed_programs(name, args)
+    if name == "sed":
+        skip |= {i for i, x in enumerate(args) if opens_no_path(x)}
     return [x for i, x in enumerate(args) if i not in skip and not x.startswith("-")] + [
         m for x in args if name == "sed" for m in re.findall(r"(?=[wW][ \t]*(\S*\w[^\n]*))", x)]
 
@@ -1096,7 +1106,7 @@ mutating = any(is_mutating(n, a) for n, a in toks)
 
 
 redirect_targets = re.findall(
-    r">>?(?:&?[|!]|&(?![\d-]))?\s*([^\s;|&()]+)", "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
+    r">>?(?:&?[|!]|&(?![\d-]))?[^\S\n]*([^\s;|&()]+)", "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
 
 # ---- predicate 4: writing the ownership ledger by hand (backlog 423) ---------
 # The ledger and the pending snapshots sit in the session scratchpad, which every
@@ -1309,6 +1319,9 @@ if mutating or redirect_targets:
         up = []
         for c, w in [(c, y) for c in cand for y in braces(c)]:
             # `~+` is $PWD and `~-` is $OLDPWD; expanduser leaves both alone.
+            # An escaped character is that character (`\\n`, a backtick): to_posix would read its
+            # backslash as a separator, and one in front as the root directory.
+            w = re.sub(r"^\\+(?=\.|[^\\/]*$)|\\(?=\x60)", "", w)
             w = re.sub(r"^~\+(?=/|$)", cwd, re.sub(r"^~-(?=/|$)", "$OLDPWD", w))
             p = to_posix(os.path.expandvars(os.path.expanduser(w) if w.startswith("~") else w))
             # A glob or an unknown variable (`../*`, `$X/y`) is judged by the directory
