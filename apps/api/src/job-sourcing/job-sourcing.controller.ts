@@ -176,12 +176,7 @@ export class JobSourcingController {
     // failure and says so with a 503; a partial run returns 200 but carries the
     // `failures` array, so a broken source is never invisible either way.
     if (run.results.length === 0 && run.failures.length > 0) {
-      // ADR 2026-11-03 §H.8: when the model stage stopped on the AI limits, the 503 says so with
-      // its own static code; any other "nothing succeeded" answers JOB_SOURCING_COLLECTION_FAILED.
       // The per-source causes are already logged by `collectAll`.
-      if (run.sourcingNotice === 'AI_LIMITS_EXHAUSTED') {
-        throw apiError('JOB_SOURCING_AI_LIMITS_EXHAUSTED', HttpStatus.SERVICE_UNAVAILABLE)
-      }
       throw apiError('JOB_SOURCING_COLLECTION_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
     }
 
