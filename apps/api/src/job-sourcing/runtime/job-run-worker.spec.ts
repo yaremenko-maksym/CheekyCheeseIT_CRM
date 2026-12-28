@@ -2346,8 +2346,10 @@ describe('review round 1: the worker survives and reports what it swallows', () 
         throw new TypeError('no config')
       },
       deps: { logger: rec.logger },
+      // Wait for the beats, not for a fixed time: under load a 20 ms timer fires late.
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async () => {
-        await sleep(70)
+        await vi.waitFor(() => expect(beats).toBeGreaterThanOrEqual(2), { timeout: 4_000 })
         return batch('EXHAUSTED')
       },
     })

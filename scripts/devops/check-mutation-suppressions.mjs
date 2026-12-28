@@ -192,7 +192,7 @@ for (const file of listFiles(SCAN_ROOT)) {
     const [, nextLine, mutators, rawReason] = match
 
     directiveCount++
-    const rel = path.relative(SCAN_ROOT, file)
+    const rel = path.relative(SCAN_ROOT, file).replaceAll('\\', '/')
     const where = `${rel}:${index + 1}`
     const reason = (rawReason ?? '').trim()
     const binding = nextLine ? directiveBinding(lines, index, at, inBlock) : null
