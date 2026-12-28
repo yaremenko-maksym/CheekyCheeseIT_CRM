@@ -544,7 +544,7 @@ for c in "sed -i '' 's/.*//w ./.cross-agent-pending/x' a" "sed -i -e p '.cross-a
   "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'" \
   "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md" \
   "sed -i '' '11s/.*/x/' \$D/a.md $L" "sed -i '' '11s/.*/x/w $L' \$D/a.md" "sed -i '' '11s/.*/x/' \$D/a.md ./.c*-w*" \
-  "sed -i '' '11s/.*/x/' \$D/a.md './.c*-w*'" "sed -i '' .c*-w* \$D"; do
+  "sed -i '' '11s/.*/x/' \$D/a.md './.c*-w*'" "sed -i '' ../.c*-w* \$D"; do
   assert_red "a sed that can write the ledger: $c" --contains 'LEDGER-WRITE' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
