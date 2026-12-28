@@ -639,6 +639,25 @@ describe.skipIf(!hasDatabaseUrl())(
         expect((await fx.sourceRow(s)).consecutive_failures).toBe(1)
       })
 
+      it('a page with no observations that only starts over is no page, so the source reaches the cap', async () => {
+        const s = await kit.reporting()
+        for (let i = 0; i < 3; i += 1) {
+          const run = await kit.claimOne(s)
+          await saveObservationPage(db, handleOf(run), {
+            observations: [],
+            checkpoint: {
+              ...specCheckpoint(1),
+              position: { kind: 'RESTART', page: 1 },
+              completedAt: new Date(Date.UTC(2026, 9, 25, i)),
+            },
+          })
+          await ledger.finish(handleOf(run), { outcome: 'PARTIAL', errorCode: 'DEADLINE' })
+          await ageSource(session.admin, s, 48 * HOUR)
+        }
+        expect((await fx.sourceRow(s)).consecutive_failures).toBe(3)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+      })
+
       it('SR-L-18: three LEASE_EXPIRED endings cap a source, with the reason recorded', async () => {
         const s = await kit.reporting()
         for (let i = 0; i < 3; i += 1) {

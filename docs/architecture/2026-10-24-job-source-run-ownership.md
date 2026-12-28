@@ -490,10 +490,12 @@ trigger never probes.
   that sources sharing a provider apex share a key.
 
 **Lease, heartbeat and page writes (SR-L-9).** The heartbeat interval is `H ≤ L / 3`. A page-write
-transaction runs with `SET LOCAL statement_timeout` and `lock_timeout` so that it ends within `H`.
-Heartbeats use a reserved connection, so the pool size is `N + 1`. A heartbeat delayed by one page
-write still lands at least `L − 2H ≥ H` before expiry. `L` also exceeds the per-request timeout plus
-the pool's acquire timeout.
+transaction runs with `SET LOCAL statement_timeout` and `lock_timeout` of `H`, so each of its
+statements ends within `H`; PostgreSQL 16 has no limit for a whole transaction. Heartbeats use a
+reserved connection, so the pool size is `N + 1`. A heartbeat behind a page write still lands before
+expiry while the whole write takes less than `L − 2H`. A slower write loses the lease: the run ends
+`LEASE_EXPIRED`, the fence refuses its later writes, and the next run resumes from the last saved
+checkpoint. `L` also exceeds the per-request timeout plus the pool's acquire timeout.
 
 **One active fetch per source, per account and per host.** The due predicate's last term covers the
 source and the account. `HOST_BUSY` covers the host. Partial unique indexes over

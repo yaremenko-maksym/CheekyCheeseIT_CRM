@@ -239,7 +239,8 @@ row on an availability bump costs one recompute).
 - **Gained:** both flags on together; S8 can actually run; an availability close now triggers a
   match recompute (closes the latent gap); the sweep stops being suppressed by foreign rows.
 - **Cost:** about one extra row per record advance and per canonical revision (the availability
-  twin). Nothing prunes `job_dirty_work` (pinned by the retention guard spec), so table growth roughly
+  twin). Nothing prunes `job_dirty_work` (pinned by the retention guard spec; changed later: backlog 573 and
+  470 purge two narrow kinds of rows, see `retention.ts`), so table growth roughly
   doubles for these two reasons.
 - **Growth while availability is off.** Unconditional production leaves availability rows `PENDING`
   while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off; on flip-on the worker drains a backlog (its

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { REPO_ROOT } from '../../test/__test-helpers__/repo-root'
-import { UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../retention'
+import { FINISHED_WORK_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../retention'
 
 /**
  * r5 Task 4.6 S5, CR-M-3 / SR-L-3 / CR-M-5: the derived version of SENIOR / EXCLUSION /
@@ -87,7 +87,7 @@ function walk(dir: string, keep: (p: string) => boolean, out: string[] = []): st
 
 const CODE = /\.(ts|mts|cts|js|mjs|cjs|sql|sh|py|ya?ml)$/
 
-/** The one file allowed to delete from the table, and the exact statement it may run. */
+/** The one file allowed to delete from the table, and the two exact statements it may run. */
 const ALLOWED_FILE = 'apps/api/src/job-sourcing/retention.ts'
 const ALLOWED_RULE = `DELETE FROM job_dirty_work
  WHERE id IN (
@@ -101,7 +101,21 @@ const ALLOWED_RULE = `DELETE FROM job_dirty_work
       FOR UPDATE SKIP LOCKED)
 RETURNING id`
 
-describe('job_dirty_work is pruned only by the owner-reviewed availability rule (S5 derived-version invariant)', () => {
+/** Backlog 470: finished work of a deleted record or vacancy. */
+const ALLOWED_FINISHED_RULE = `DELETE FROM job_dirty_work
+ WHERE id IN (
+   SELECT w.id FROM job_dirty_work w
+    WHERE w.status IN ('DONE', 'DEFERRED', 'FAILED')
+      AND w.completed_at < now() - interval '30 days'
+      AND ((w.entity_kind = 'SOURCE_RECORD'
+            AND NOT EXISTS (SELECT 1 FROM job_source_records r WHERE r.id = w.entity_id))
+        OR (w.entity_kind = 'OPPORTUNITY'
+            AND NOT EXISTS (SELECT 1 FROM job_opportunities o WHERE o.id = w.entity_id)))
+    LIMIT 1000
+      FOR UPDATE OF w SKIP LOCKED)
+RETURNING id`
+
+describe('job_dirty_work is pruned only by the two reviewed rules (S5 derived-version invariant)', () => {
   it.each([
     ['plain', 'DELETE FROM job_dirty_work WHERE status = $1'],
     ['quoted and schema-qualified', 'delete from "public"."job_dirty_work" where true'],
@@ -141,22 +155,23 @@ describe('job_dirty_work is pruned only by the owner-reviewed availability rule 
     expect(isTest('apps/api/src/job-sourcing/retention.ts')).toBe(false)
   })
 
-  it('the one allowed rule is exactly the owner-reviewed statement (backlog 347 item 2, 2026-12-15)', () => {
+  it('the allowed rules are exactly the reviewed statements (backlog 347 item 2 and 470)', () => {
     expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toBe(ALLOWED_RULE)
-    // It cannot reach the derived-version kinds, and it only takes never-claimed PENDING rows.
+    expect(FINISHED_WORK_PURGE_SQL).toBe(ALLOWED_FINISHED_RULE)
+    // Neither can reach the derived-version kinds.
     for (const kind of ['SENIOR', 'EXCLUSION', 'PROJECT_CLIENT'])
-      expect(ALLOWED_RULE).not.toContain(kind)
+      for (const rule of [ALLOWED_RULE, ALLOWED_FINISHED_RULE]) expect(rule).not.toContain(kind)
   })
 
-  it('the allowed file holds that one deletion and no other (no second statement, no drizzle delete)', () => {
+  it('the allowed file holds those two deletions and no other (no third statement, no drizzle delete)', () => {
     const text = readFileSync(join(REPO_ROOT, ALLOWED_FILE), 'utf8')
-    expect(normaliseSql(text).match(/\bdelete from job_dirty_work\b/g)).toHaveLength(1)
+    expect(normaliseSql(text).match(/\bdelete from job_dirty_work\b/g)).toHaveLength(2)
     expect(deletionsIn(text)).toEqual([SQL_DELETES[0]?.source])
-    // The one statement in the file is the constant, written once.
-    expect(text.split('DELETE FROM job_dirty_work').length - 1).toBe(1)
+    // Each statement in the file is its constant, written once.
+    expect(text.split('DELETE FROM job_dirty_work').length - 1).toBe(2)
   })
 
-  it('no production code, SQL, script or workflow in the repository deletes from job_dirty_work except the allowed rule', () => {
+  it('no production code, SQL, script or workflow in the repository deletes from job_dirty_work except the allowed rules', () => {
     const roots: [string, (p: string) => boolean][] = [
       [join(REPO_ROOT, 'apps/api/src'), (p) => /\.ts$/.test(p) && !isTest(p)],
       [join(REPO_ROOT, 'apps/api/drizzle'), (p) => CODE.test(p)],
