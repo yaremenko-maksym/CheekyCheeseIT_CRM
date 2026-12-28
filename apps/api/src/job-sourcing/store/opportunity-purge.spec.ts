@@ -609,6 +609,8 @@ describe('retiredOpportunityPredicate', () => {
     // SR-M-1: no link row is required, so an opportunity that lost its last link is still swept; the
     // tombstone is recognised by its marker instead, and an ADMIN takedown is never selected.
     expect(q.sql).toMatch(/COALESCE\(\(SELECT bool_and\([\s\S]+\), FALSE\)/)
+    // the closure proof is asked about the source of the linked record, in both of its reads
+    expect(q.sql.match(/WHERE run\.source_id = mr\.source_id AND/g)).toHaveLength(2)
     expect(q.sql).toContain("sup.opportunity_id = o.id AND sup.kind = 'SUPPRESSED')")
     // SR-M-4: a tombstone is selected by its keep reason alone, never by age or availability.
     expect(q.sql).toMatch(
