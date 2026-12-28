@@ -44,6 +44,15 @@ it('a failed first load is an error, and the retry shows the answer', async () =
   expect(screen.queryByTestId('notifications-load-error')).toBeNull()
 })
 
+it('a first load that still runs is neither an error nor an empty list', async () => {
+  vi.mocked(api.get).mockReturnValueOnce(new Promise(() => {}))
+  await openBell()
+
+  expect(screen.getByTestId('notifications-bell-dropdown')).toBeInTheDocument()
+  expect(screen.queryByTestId('notifications-load-error')).toBeNull()
+  expect(screen.queryByTestId('notifications-empty')).toBeNull()
+})
+
 it('a retry that fails again keeps the error and the focus', async () => {
   let fail!: () => void
   vi.mocked(api.get)
