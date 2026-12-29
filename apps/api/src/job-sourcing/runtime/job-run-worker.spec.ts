@@ -61,6 +61,9 @@ const claimed = (n: number, over: Partial<ClaimedRun> = {}): ClaimedRun => ({
 
 const NOW = new Date('2026-10-25T10:00:00Z')
 
+/** The lease of the ledger double: long, so a pause of a loaded machine never spends it. */
+const LEASE_MS = 10_000
+
 function report(code: CollectionErrorCode | null, message = 'provider answered HTTP 500') {
   return buildRequestReport(
     {
@@ -192,7 +195,7 @@ function world(
   } as unknown as MeterDb
   const deps: WorkerDeps = {
     ledger: {
-      options: { leaseMs: 300, runMaxAgeMs: 10_000 } as never,
+      options: { leaseMs: LEASE_MS, runMaxAgeMs: 10_000 } as never,
       async recoverExpired() {
         log.push('recover')
         return 1
@@ -368,7 +371,7 @@ describe('worker start and the pool', () => {
           ? w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(5), actor: uuid(6) })
           : w.worker.runDue({ cycleId: uuid(1) })
       await sleep(5)
-      clock = 300 // the lease of this ledger, spent while the claim's answer was on its way
+      clock = LEASE_MS // the lease of this ledger, spent while the claim's answer was on its way
       release()
       await running
       expect(sent).toBe(0)
@@ -1273,22 +1276,30 @@ describe('the worker`s own clock', () => {
 describe('the heartbeat, the deadline and the end of a run', () => {
   it('a successful heartbeat renews the local lease, so a long run keeps sending', async () => {
     let beats = 0
+    let clock = 0
     const w = world({
       heartbeat: async () => {
         beats += 1
         return true
       },
-      deps: { transport: async () => 'ok' },
-      options: { runDeadlineMs: 2_000, deadlineGraceMs: 100 },
+      deps: { transport: async () => 'ok', monotonicNow: () => clock },
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async (_c, ctx) => {
-        await sleep(400) // past L = 300
+        // Two steps of 0.7 of the lease: only a renewal carries the run past its end.
+        for (let step = 0; step < 2; step += 1) {
+          clock += LEASE_MS * 0.7
+          const seen = beats
+          // The second beat starts after the first one has renewed the lease.
+          await vi.waitFor(() => expect(beats).toBeGreaterThanOrEqual(seen + 2), {
+            timeout: 2_000,
+          })
+        }
         await ctx.fetchText({ url: 'https://h.example/x' })
         return batch('EXHAUSTED')
       },
     })
     const [r] = await w.worker.runDue({ cycleId: uuid(1) })
     expect(r?.outcome).toBe('SUCCEEDED')
-    expect(beats).toBeGreaterThan(5)
   })
 
   it('U11: a run on a host WITH a request budget is capped at its requestsPerRun (the 2nd request is refused)', async () => {
@@ -1387,6 +1398,7 @@ describe('the heartbeat, the deadline and the end of a run', () => {
     let reason: unknown = null
     const started = Date.now()
     const w = world({
+      options: { deadlineGraceMs: 5_000 },
       collect: (_c, ctx) =>
         new Promise((resolve) => {
           ctx.signal.addEventListener('abort', () => {
@@ -1419,7 +1431,7 @@ describe('the heartbeat, the deadline and the end of a run', () => {
     })
     expect(r?.outcome).toBe('PARTIAL')
     expect(elapsed).toBeGreaterThanOrEqual(110)
-    expect(elapsed).toBeLessThan(175)
+    expect(elapsed).toBeLessThan(4_000)
   })
 
   it('an adapter that never settles is ended only after the deadline AND its grace', async () => {
@@ -1514,7 +1526,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
     await sleep(10)
     const started = Date.now()
     await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(500)
+    expect(Date.now() - started).toBeLessThan(4_000)
     expect(closed).toBe(1)
     expect(w.finishes).toHaveLength(0)
   })
@@ -1644,7 +1656,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
     await sleep(5)
     const started = Date.now()
     await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(500)
+    expect(Date.now() - started).toBeLessThan(4_000)
     expect(closed).toBe(1)
     expect(warns).toEqual([
       'run worker shutdown: 1 run(s) or claim(s) did not finish within 50 ms; start-up recovery ends them',
@@ -1782,12 +1794,13 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
   it('fix round 1: a shutdown with nothing in flight closes at once and warns nothing', async () => {
     const warns: string[] = []
     const w = world({
+      options: { shutdownBudgetMs: 60_000 },
       deps: { logger: { warn: (m: string) => warns.push(m), error: () => undefined } },
     })
     await w.worker.runDue({ cycleId: uuid(1) })
     const started = Date.now()
     await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(100)
+    expect(Date.now() - started).toBeLessThan(4_000)
     expect(warns).toEqual([])
   })
 
@@ -1802,9 +1815,8 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
       },
     })
     await w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(10)
+    await vi.waitFor(() => expect(beats).toBeGreaterThan(0), { timeout: 4_000 })
     await w.worker.onModuleDestroy()
-    expect(beats).toBeGreaterThan(0)
     const atClose = beats
     await sleep(100) // five heartbeat periods (heartbeatMs 20)
     expect(beats).toBe(atClose)
