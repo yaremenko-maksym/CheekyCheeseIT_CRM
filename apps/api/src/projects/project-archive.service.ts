@@ -12,6 +12,7 @@ import { apiError } from '../common/api-error'
 import { lockSessionActor } from '../common/lock-session-actor'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { assertUnarchiveCascadeInScope } from '../users/manager-user-writes'
 import { pairRestoreTeam } from '../users/team-lookup.util'
@@ -46,6 +47,7 @@ export class ProjectArchiveService {
     assertArchiveRole(currentUser)
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        await this.readInArchiveScope(tx, id, currentUser)
         // PR #1623 fix round 3 (SR-M-4): the audit actor can be this project's senior (an ADMIN
         // senior), and project unarchive locks the senior before the project. Global lock order:
         // the actor's users row first.
@@ -132,14 +134,8 @@ export class ProjectArchiveService {
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 2 (CD-2): users rows before project rows, the order of
         // `UserArchiveService.archive` (senior, then his projects), so the two never deadlock (40P01).
-        // An unlocked pre-read names the senior to lock; a foreign MANAGER is refused before any lock.
-        const seen = await tx
-          .select()
-          .from(projects)
-          .where(eq(projects.id, id))
-          .then((rows) => rows[0])
-        if (!seen) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-        assertManagerArchiveScope(seen, currentUser)
+        // The unlocked pre-read names the senior to lock.
+        const seen = await this.readInArchiveScope(tx, id, currentUser)
 
         // #1615 g3 (SR-H-2): the senior row locked before its archived state and memberships are
         // read, so the cascade check below holds; then the project row, re-read under the lock.
@@ -227,6 +223,14 @@ export class ProjectArchiveService {
     )
     // After the commit: the read is on the pool, inside the transaction it answered the old row.
     return this.read.findOne(id, currentUser)
+  }
+
+  /** The project before any lock: a MANAGER of another project is refused without waiting for one. */
+  private async readInArchiveScope(tx: DrizzleTx, id: string, currentUser: SessionUser) {
+    const [project] = await tx.select().from(projects).where(eq(projects.id, id))
+    if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    assertManagerArchiveScope(project, currentUser)
+    return project
   }
 
   async getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {

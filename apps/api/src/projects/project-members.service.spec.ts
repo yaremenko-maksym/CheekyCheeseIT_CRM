@@ -370,7 +370,13 @@ describe('ProjectMembersService.addMember under the row locks', () => {
         `users ${mode} u1`,
         'projects no key update p1',
       ])
-      expect(h.lockedFields[2]).toEqual(['seniorId', 'dropId', 'managerId', 'archivedAt'])
+      expect(h.lockedFields[2]).toEqual([
+        'seniorId',
+        'dropId',
+        'managerId',
+        'archivedAt',
+        'companyName',
+      ])
       expect(h.insertValues).toHaveBeenCalledTimes(1)
     },
   )
@@ -390,6 +396,14 @@ describe('ProjectMembersService.addMember under the row locks', () => {
       expect(h.insertValues).not.toHaveBeenCalled()
     },
   )
+
+  it('the notification carries the company name of the locked project', async () => {
+    const h = make({ project, target: junior, locked: { project: { companyName: 'Renamed' } } })
+    await h.svc.addMember('p1', 'u1', user('ADMIN'))
+    expect(h.notifications.createManyInTx).toHaveBeenCalledWith({}, [
+      expect.objectContaining({ data: { projectName: 'Renamed' } }),
+    ])
+  })
 
   it('finds the locked user whatever the case of the id', async () => {
     const h = make({ project, target: junior })

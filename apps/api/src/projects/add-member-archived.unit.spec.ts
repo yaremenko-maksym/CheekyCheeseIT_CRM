@@ -52,6 +52,15 @@ const ADMIN: SessionUser = {
 const PROJECT_ID = '22222222-0000-4000-dd00-000000000001'
 const USER_ID = '22222222-0000-4000-aa00-000000000002'
 
+/** The columns `addMember` reads of the locked project. */
+const LOCKED_PROJECT = {
+  seniorId: '22222222-0000-4000-aa00-000000000003',
+  dropId: null,
+  managerId: null,
+  archivedAt: null,
+  companyName: 'Archived member co',
+}
+
 const juniorRow = {
   id: USER_ID,
   role: 'JUNIOR' as const,
@@ -90,9 +99,10 @@ function makeDb(userRow: unknown) {
       // утверждением, что и был.
       transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb({
-          // What `addMember` reads again under its row locks: the user, the project, its members.
+          // What `addMember` reads again: the project under its row lock, then its members. The user
+          // is the one read first; the stubbed `lockSessionActor` answers an active JUNIOR for him.
           select: () => ({
-            from: () => ({ where: () => ({ for: async () => [userRow] }) }),
+            from: () => ({ where: () => ({ for: async () => [LOCKED_PROJECT] }) }),
           }),
           query: {
             projectMembers: { findFirst: async () => undefined, findMany: async () => [] },

@@ -105,7 +105,8 @@ describe('ProjectArchiveService.archive', () => {
   it('404s on a missing project and 400s on an already archived one', async () => {
     const missing = makeHarness([[]])
     await expect(missing.service.archive('p1', admin)).rejects.toMatchObject({ status: 404 })
-    const archived = makeHarness([[{ id: 'p1', archivedAt: new Date() }]])
+    const row = { id: 'p1', archivedAt: new Date() }
+    const archived = makeHarness([[row], [row]])
     const err: unknown = await archived.service.archive('p1', admin).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(HttpException)
     expect((err as HttpException).getStatus()).toBe(400)
@@ -114,6 +115,7 @@ describe('ProjectArchiveService.archive', () => {
 
   it('archives, closes active junior memberships and audits each (real operator under impersonation)', async () => {
     const h = makeHarness([
+      [{ id: 'p1', archivedAt: null }],
       [{ id: 'p1', archivedAt: null }],
       [
         { id: 'pm-1', userId: 'j1', role: 'JUNIOR' },
@@ -124,8 +126,8 @@ describe('ProjectArchiveService.archive', () => {
 
     expect(result).toBe(FOUND)
     expect(h.findOne).toHaveBeenCalledWith('p1', impersonated)
-    // second select is the active-junior lookup, with the exact projection
-    expect(h.rec.selectArgs[1]).toEqual({
+    // third select is the active-junior lookup, with the exact projection
+    expect(h.rec.selectArgs[2]).toEqual({
       id: projectMembers.id,
       userId: projectMembers.userId,
       role: expect.anything(),
@@ -178,7 +180,7 @@ describe('ProjectArchiveService.archive', () => {
     ['under impersonation', impersonated],
     ['without impersonation', admin],
   ])('locks the caller before the project row: %s', async (_label, user) => {
-    const h = makeHarness([[{ id: 'p1', archivedAt: null }], []])
+    const h = makeHarness([[{ id: 'p1', archivedAt: null }], [{ id: 'p1', archivedAt: null }], []])
     let projectLocksBefore = -1
     vi.mocked(lockSessionActor).mockClear()
     vi.mocked(lockSessionActor).mockImplementationOnce(async () => {
@@ -199,7 +201,11 @@ describe('ProjectArchiveService.archive', () => {
   ])(
     'cancels the pending share between the actor row and the project row: %s',
     async (_label, user, actorId) => {
-      const h = makeHarness([[{ id: 'p1', archivedAt: null }], []])
+      const h = makeHarness([
+        [{ id: 'p1', archivedAt: null }],
+        [{ id: 'p1', archivedAt: null }],
+        [],
+      ])
       vi.mocked(lockSessionActor).mockClear()
       let before: unknown
       h.cancelPendingOfProjectsInTx.mockImplementationOnce(async () => {
@@ -213,6 +219,32 @@ describe('ProjectArchiveService.archive', () => {
     },
   )
 
+  const manager: SessionUser = { ...admin, id: 'mgr-1', role: 'MANAGER' }
+
+  it("takes no lock at all for a MANAGER on another's project", async () => {
+    vi.mocked(lockSessionActor).mockClear()
+    const h = makeHarness([[{ id: 'p1', archivedAt: null, managerId: 'mgr-2' }]])
+    await expect(h.service.archive('p1', manager)).rejects.toMatchObject({
+      response: { code: 'MANAGER_PROJECT_OUT_OF_SCOPE' },
+    })
+    expect(lockSessionActor).not.toHaveBeenCalled()
+    expect(h.cancelPendingOfProjectsInTx).not.toHaveBeenCalled()
+    expect(h.rec.locks).toEqual([])
+  })
+
+  it.each([
+    ['given to another MANAGER', [{ id: 'p1', archivedAt: null, managerId: 'mgr-2' }], 403],
+    ['gone', [], 404],
+  ])(
+    'the project is %s when its row is locked: refused, nothing written',
+    async (_l, row, status) => {
+      const h = makeHarness([[{ id: 'p1', archivedAt: null, managerId: 'mgr-1' }], row])
+      await expect(h.service.archive('p1', manager)).rejects.toMatchObject({ status })
+      expect(h.rec.updates).toHaveLength(0)
+      expect(h.record).not.toHaveBeenCalled()
+    },
+  )
+
   it('takes no lock at all for a role that may not archive', async () => {
     vi.mocked(lockSessionActor).mockClear()
     await expect(makeHarness([]).service.archive('p1', hr)).rejects.toBeInstanceOf(
@@ -222,7 +254,7 @@ describe('ProjectArchiveService.archive', () => {
   })
 
   it('with no active juniors writes only the project row and the single archive audit row', async () => {
-    const h = makeHarness([[{ id: 'p1', archivedAt: null }], []])
+    const h = makeHarness([[{ id: 'p1', archivedAt: null }], [{ id: 'p1', archivedAt: null }], []])
     await h.service.archive('p1', admin)
     expect(h.rec.updates).toHaveLength(1)
     expect(h.record).toHaveBeenCalledTimes(1)
@@ -407,7 +439,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
     expect.objectContaining({ response: expect.objectContaining({ code }) })
 
   it('archives his own live project, checked on the project row FOR UPDATE', async () => {
-    const h = makeHarness([[{ ...mine, archivedAt: null }], []])
+    const h = makeHarness([[{ ...mine, archivedAt: null }], [{ ...mine, archivedAt: null }], []])
     await expect(h.service.archive('p1', mgr)).resolves.toBe(FOUND)
     expect(h.rec.updates).toHaveLength(1)
     expect(h.rec.locks).toEqual(['update'])
@@ -448,7 +480,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
     async (write) => {
       const row = { ...mine, archivedAt: write === 'archive' ? null : archivedAt }
       const answers = {
-        archive: [[row], []],
+        archive: [[row], [row], []],
         unarchive: [[row], [{ ...sen, archivedAt: null }], [row]],
       }
       const h = makeHarness(answers[write])

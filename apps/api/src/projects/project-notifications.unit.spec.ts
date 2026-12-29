@@ -295,7 +295,7 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
             name: 'Acme',
             // ORCH-3 (fix-round 7): различается от `name` намеренно — иначе
             // регрессия на `project.name` в производителе не ловилась бы.
-            companyName: 'Acme Corp',
+            companyName: 'Acme before the lock',
             seniorId: SENIOR_ID,
             senior: null,
             drop: null,
@@ -309,11 +309,9 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
-          // What `addMember` reads again under its row locks: the user, the project, its members.
+          // The project `addMember` reads again under its row lock: the notification names this one.
           select: () => ({
-            from: () => ({
-              where: () => ({ for: async () => [{ role: memberRole, archivedAt: null }] }),
-            }),
+            from: () => ({ where: () => ({ for: async () => [{ companyName: 'Acme Corp' }] }) }),
           }),
           query: {
             projectMembers: { findFirst: async () => undefined, findMany: async () => [] },

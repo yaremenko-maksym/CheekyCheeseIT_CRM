@@ -25,6 +25,7 @@ import {
   jobDirtyWork,
   notifications,
   projectAuditLog,
+  projectFinanceSettings,
   projectMembers,
   projects,
   teamAuditLog,
@@ -59,7 +60,9 @@ const MEMBER_ID = uid(7)
 /** On no team: nobody's until a race puts them on a team of the MANAGER. */
 const LONE_SENIOR_ID = uid(8)
 const LONE_DROP_ID = uid(9)
-const USER_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(uid)
+/** A MANAGER of nothing here. */
+const OTHER_MANAGER_ID = '20280000-0000-4000-aa00-0000000000aa'
+const USER_IDS = [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(uid), OTHER_MANAGER_ID]
 /** LIVE has the JUNIOR member, FREE has none, OLD is archived with its senior and his team. */
 const LIVE_ID = pid(1)
 const FREE_ID = pid(2)
@@ -84,12 +87,14 @@ const as = (id: string, role: string) => ({ id, role }) as SessionUser
 const ADMIN = as(ADMIN_ID, 'ADMIN')
 const MANAGER = as(MANAGER_ID, 'MANAGER')
 const HR = as(HR_ID, 'HR')
+const OTHER_MANAGER = as(OTHER_MANAGER_ID, 'MANAGER')
 const AS_MANAGER = { ...MANAGER, impersonatorId: ADMIN_ID } as SessionUser
 
 let pool: Pool
 let raw: Pool
 let svc: DatabaseService
 let service: ProjectsService
+let teamsService: TeamsService
 let race: ReturnType<typeof lockRace>
 
 function build(db: DatabaseService): ProjectsService {
@@ -97,6 +102,7 @@ function build(db: DatabaseService): ProjectsService {
   const approvalsService = buildApprovalsService(db, { notifications: notify })
   const projectAudit = new ProjectAuditLogService(db)
   const teamAudit = new TeamAuditLogService(db)
+  teamsService = new TeamsService(db, {} as never, teamAudit, notify)
   const usersService = new UsersService(
     db,
     new UsersAccessService(db),
@@ -104,7 +110,7 @@ function build(db: DatabaseService): ProjectsService {
     new TosService(db),
     teamAudit,
     projectAudit,
-    new TeamsService(db, {} as never, teamAudit, notify),
+    teamsService,
     {} as never,
     approvalsService,
     notify,
@@ -190,6 +196,7 @@ async function seed(): Promise<void> {
     .values([
       user(ADMIN_ID, 'ADMIN', 'admin'),
       user(HR_ID, 'HR', 'hr'),
+      user(OTHER_MANAGER_ID, 'MANAGER', 'other-manager'),
       user(SENIOR_ID, 'SENIOR', 'senior'),
       user(OLD_SENIOR_ID, 'SENIOR', 'old-senior', { archivedAt }),
       user(JOINER_ID, 'JUNIOR', 'joiner', { createdById: MANAGER_ID }),
@@ -416,6 +423,116 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       const { answer } = await changeUser(`display_name = 'New'`, HR_ID, () => writes[name].run(HR))
       expect(answer).toBe('ok')
       expect(await writes[name].done()).toBe(true)
+    })
+  })
+
+  it('create by an HR off the team, whose senior is archived meanwhile: told of his scope only', async () => {
+    const { first, answer } = await runAgainst(
+      `WITH gone AS (UPDATE users SET archived_at = now() WHERE id = $3 RETURNING 1)
+       UPDATE team_members SET left_at = now() WHERE team_id = $2 AND user_id = $1`,
+      [HR_ID, TEAM_ID, SENIOR_ID],
+      () => writes.create.run(HR),
+    )
+    expect({ first, answer }).toEqual({ first: 'queued', answer: 'PROJECT_NOT_IN_YOUR_TEAMS' })
+    await expectNothingWritten()
+  })
+
+  it('the finance settings of a project created under impersonation name the ADMIN behind it', async () => {
+    await service.create({ ...NEW_PROJECT, seniorSharePercentOverride: 35 }, AS_MANAGER)
+    const [created] = await createdProjects()
+    const settings = await svc.db
+      .select({ updatedBy: projectFinanceSettings.updatedBy })
+      .from(projectFinanceSettings)
+      .where(eq(projectFinanceSettings.projectId, created!.id))
+    expect(settings).toEqual([{ updatedBy: ADMIN_ID }])
+  })
+
+  it('the new member is told the company name the project has when he joins', async () => {
+    const { first, answer } = await runAgainst(
+      `UPDATE projects SET company_name = 'Renamed' WHERE id = $1`,
+      [FREE_ID],
+      () => writes.addMember.run(ADMIN),
+    )
+    expect({ first, answer }).toEqual({ first: 'queued', answer: 'ok' })
+    const told = await svc.db
+      .select({ data: notifications.data })
+      .from(notifications)
+      .where(eq(notifications.userId, JOINER_ID))
+    expect(told).toEqual([{ data: expect.objectContaining({ projectName: 'Renamed' }) }])
+  })
+
+  it.each([
+    ['archive', LIVE_ID],
+    ['unarchive', OLD_ID],
+  ] as const)('%s by a MANAGER of another project waits for no locked row', async (name, id) => {
+    const { first } = await runAgainst(
+      `SELECT 1 FROM projects p, users u WHERE p.id = $1 AND u.id = ANY($2) FOR UPDATE`,
+      [id, USER_IDS],
+      () => writes[name].run(OTHER_MANAGER),
+    )
+    expect(first).toBe('MANAGER_PROJECT_OUT_OF_SCOPE')
+    await expectNothingWritten()
+  })
+
+  // An ADMIN gives a team or a project to another MANAGER whatever else its people are on
+  // (`TeamsService.update`, `ProjectsService.update`), so a person may end up with ties to two of them.
+  // Done during the MANAGER's write it leaves what it leaves when done right after it.
+  describe('an ADMIN gives a tie of the person to another MANAGER', () => {
+    const giveTeam = () =>
+      teamsService.update(TEAM_ID, 'Locked actor team', undefined, ADMIN, {
+        managerId: OTHER_MANAGER_ID,
+      })
+    const giveProject = () => service.update(LIVE_ID, { managerId: OTHER_MANAGER_ID }, ADMIN)
+    const ties = async (userId: string) =>
+      (
+        await raw.query(
+          `SELECT t.name, t.manager_id FROM team_members m JOIN teams t ON t.id = m.team_id
+            WHERE m.user_id = $1 AND m.left_at IS NULL
+           UNION ALL
+           SELECT p.name, p.manager_id FROM projects p
+            WHERE p.senior_id = $1 OR EXISTS (SELECT 1 FROM project_members m
+                    WHERE m.project_id = p.id AND m.user_id = $1 AND m.left_at IS NULL)
+           ORDER BY 1`,
+          [userId],
+        )
+      ).rows
+
+    it.each([
+      ['addMember', JOINER_ID, 'teams', TEAM_ID, giveTeam],
+      ['create', SENIOR_ID, 'teams', TEAM_ID, giveTeam],
+      ['create', SENIOR_ID, 'projects', LIVE_ID, giveProject],
+    ] as const)('%s: %s, one of the %s', async (name, userId, table, id, giveAfter) => {
+      const joinTeam = () =>
+        svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: JOINER_ID })
+      await joinTeam()
+      const { first } = await runAgainst(
+        `UPDATE ${table} SET manager_id = $1 WHERE id = $2`,
+        [OTHER_MANAGER_ID, id],
+        () => writes[name].run(MANAGER),
+      )
+      expect(first).toBe('ok')
+      const during = await ties(userId)
+
+      await wipe()
+      await seed()
+      await joinTeam()
+      await writes[name].run(MANAGER)
+      await giveAfter()
+
+      expect(during).toEqual(await ties(userId))
+      expect(new Set(during.map((t) => t.manager_id))).toEqual(
+        new Set([MANAGER_ID, OTHER_MANAGER_ID]),
+      )
+    })
+
+    it('unarchive: the team that comes back is locked, so it waits and is refused', async () => {
+      const { first, answer } = await runAgainst(
+        `UPDATE teams SET manager_id = $1 WHERE id = $2`,
+        [OTHER_MANAGER_ID, OLD_TEAM_ID],
+        () => writes.unarchive.run(MANAGER),
+      )
+      expect({ first, answer }).toEqual({ first: 'queued', answer: 'MANAGER_ARCHIVE_OUT_OF_SCOPE' })
+      await expectNothingWritten()
     })
   })
 

@@ -13,7 +13,6 @@ import type {
   DropProjectDto,
   HiredProjectDto,
   PendingSeniorShare,
-  Role,
   SessionUser,
   UpdateProjectDto,
 } from '@crm/shared'
@@ -37,6 +36,7 @@ import {
   assertSeniorShareSettable,
   ProjectAccessService,
   PROJECT_APPROVAL_SUBJECT_TYPE,
+  PROJECT_WRITE_ROLES,
 } from './project-access.service'
 import { ProjectArchiveService } from './project-archive.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
@@ -65,9 +65,6 @@ import {
 } from './project-share.util'
 import type { DrizzleTx } from '../database/types'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
-
-/** Who creates a project: asked of the session, then of the locked caller. */
-const PROJECT_CREATE_ROLES: readonly Role[] = ['ADMIN', 'HR', 'MANAGER']
 
 @Injectable()
 export class ProjectsService {
@@ -194,7 +191,7 @@ export class ProjectsService {
     const role = currentUser.role
     assertWriteFinanceFieldsAllowed(data, role)
 
-    if (!PROJECT_CREATE_ROLES.includes(role)) throw new ForbiddenException()
+    if (!PROJECT_WRITE_ROLES.includes(role)) throw new ForbiddenException()
     // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his. Runs
     // before any lookup (review round 2, SO-4): an id outside his scope is a 403, never a 404 / 400.
     await this.access.assertManagerMayStaff([data.seniorId, data.dropId], currentUser)
@@ -294,9 +291,9 @@ export class ProjectsService {
       // The caller, with everyone `lockProjectStaff` locks below as strongly, in one pass.
       const seniorLock = [data.seniorId, role === 'MANAGER' ? 'update' : 'no key update'] as const
       const dropLock = resolvedDropId === null ? [] : [[resolvedDropId, 'update'] as const]
-      await lockSessionActor(tx, currentUser, [seniorLock, ...dropLock], PROJECT_CREATE_ROLES)
-      await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
-      // An HR's team scope again: a removal from the team this create waited for counts.
+      await lockSessionActor(tx, currentUser, [seniorLock, ...dropLock], PROJECT_WRITE_ROLES)
+      // An HR's team scope again: a removal from the team this create waited for counts. Before the
+      // staff checks: out of his scope he is told nothing about the senior.
       if (role !== 'MANAGER') {
         await this.access.assertHrCanManageProject(
           { seniorId: data.seniorId, dropId: null },
@@ -304,6 +301,7 @@ export class ProjectsService {
           { db: tx },
         )
       }
+      await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
       // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
       // drop's team (none or two different ones: NULL, ADMIN assigns). Read after the locks: a team
       // write this create waited for counts.
@@ -353,7 +351,7 @@ export class ProjectsService {
         await this.shareChange.syncFinanceSettingsOverride(
           inserted.id,
           override,
-          currentUser.id,
+          currentUser.impersonatorId ?? currentUser.id,
           tx,
         )
       }

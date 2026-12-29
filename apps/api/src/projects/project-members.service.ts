@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { Role, SessionUser } from '@crm/shared'
+import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { lockSessionActor } from '../common/lock-session-actor'
@@ -11,7 +11,7 @@ import { projectMembers, projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NotificationsService } from '../notifications/notifications.service'
 import type { CreateNotificationInput } from '../notifications/notifications.service'
-import { ProjectAccessService } from './project-access.service'
+import { PROJECT_WRITE_ROLES, ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
 import {
   assertCanAddMember,
@@ -19,9 +19,6 @@ import {
   assertNoActiveJunior,
   type MemberRowSlice,
 } from './project-members.util'
-
-/** Who adds and removes project members: asked of the session, then of the locked caller. */
-const MEMBER_WRITE_ROLES: readonly Role[] = ['ADMIN', 'HR', 'MANAGER']
 
 /**
  * Who may join / leave a project: ADMIN/HR gate, HR cross-team scoping,
@@ -37,7 +34,7 @@ export class ProjectMembersService {
   ) {}
 
   async addMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (!MEMBER_WRITE_ROLES.includes(currentUser.role)) throw new ForbiddenException()
+    if (!PROJECT_WRITE_ROLES.includes(currentUser.role)) throw new ForbiddenException()
 
     const project = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, projectId),
@@ -58,7 +55,7 @@ export class ProjectMembersService {
     //
     // The membership and its notification are one transaction, so they roll back together.
     const addAndNotify = async (tx: DrizzleTx): Promise<void> => {
-      await this.lockAndRecheck(tx, projectId, userId, currentUser)
+      const { companyName } = await this.lockAndRecheck(tx, projectId, userId, currentUser)
       await tx.insert(projectMembers).values({ projectId, userId })
       // SR-H-2 (security-review round 2): the whole producer runs in a nested transaction
       // (SAVEPOINT), so a notification that fails to build does not undo the membership.
@@ -73,8 +70,8 @@ export class ProjectMembersService {
                   title: NOTIFICATION_TITLES.PROJECT_MEMBER_ADDED,
                   subjectType: 'PROJECT',
                   subjectId: projectId,
-                  // ORCH-3 (fix-round 7): companyName, не projects.name.
-                  data: { projectName: project.companyName },
+                  // ORCH-3 (fix-round 7): companyName, not projects.name.
+                  data: { projectName: companyName },
                 },
               ]
         await this.notifications.createManyInTx(sp, notify)
@@ -98,14 +95,20 @@ export class ProjectMembersService {
     projectId: string,
     userId: string,
     currentUser: SessionUser,
-  ): Promise<void> {
+  ): Promise<{ companyName: string }> {
     const db = { db: tx }
     const strength = currentUser.role === 'MANAGER' ? 'update' : 'no key update'
-    const locked = await lockSessionActor(tx, currentUser, [[userId, strength]], MEMBER_WRITE_ROLES)
+    const locked = await lockSessionActor(
+      tx,
+      currentUser,
+      [[userId, strength]],
+      PROJECT_WRITE_ROLES,
+    )
     const user = locked.find((u) => u.id === userId.toLowerCase())
-    const members = await this.lockProjectMembers(tx, projectId, currentUser)
+    const project = await this.lockProjectMembers(tx, projectId, currentUser)
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    await this.assertMayJoin(db, { id: projectId, members }, user, currentUser)
+    await this.assertMayJoin(db, project, user, currentUser)
+    return project
   }
 
   /**
@@ -119,16 +122,18 @@ export class ProjectMembersService {
         dropId: projects.dropId,
         managerId: projects.managerId,
         archivedAt: projects.archivedAt,
+        companyName: projects.companyName,
       })
       .from(projects)
       .where(eq(projects.id, projectId))
       .for('no key update')
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     await this.assertProjectOpen({ db: tx }, project, currentUser)
-    return tx.query.projectMembers.findMany({
+    const members = await tx.query.projectMembers.findMany({
       where: and(eq(projectMembers.projectId, projectId), isNull(projectMembers.leftAt)),
       with: { user: { columns: { role: true } } },
     })
+    return { id: projectId, companyName: project.companyName, members }
   }
 
   /** The actor's scope over the project. Asked before the user is read, so nothing leaks of him. */
@@ -189,7 +194,7 @@ export class ProjectMembersService {
   }
 
   async removeMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (!MEMBER_WRITE_ROLES.includes(currentUser.role)) throw new ForbiddenException()
+    if (!PROJECT_WRITE_ROLES.includes(currentUser.role)) throw new ForbiddenException()
 
     // HR cross-team scoping: load project early to check seniorId.
     const projectForScope = (await this.db.db.query.projects.findFirst({
@@ -231,9 +236,9 @@ export class ProjectMembersService {
     currentUser: SessionUser,
   ): Promise<void> {
     const target = [userId, 'no key update'] as const
-    const locked = await lockSessionActor(tx, currentUser, [target], MEMBER_WRITE_ROLES)
+    const locked = await lockSessionActor(tx, currentUser, [target], PROJECT_WRITE_ROLES)
     const user = locked.find((u) => u.id === userId.toLowerCase())
-    const members = await this.lockProjectMembers(tx, projectId, currentUser)
+    const { members } = await this.lockProjectMembers(tx, projectId, currentUser)
     const member = members.find((m) => m.userId === user?.id)
     if (!member) throw apiError('ACTIVE_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
     assertCanRemoveMember(user, members)

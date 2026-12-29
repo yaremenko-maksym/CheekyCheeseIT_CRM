@@ -517,6 +517,8 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
       await expect(h.service.create(DTO, session('HR', 'hr-1'))).rejects.toThrow(ForbiddenException)
       expect(h.values()).toBeUndefined()
       expect(resolveTeamManagerId).not.toHaveBeenCalled()
+      // Refused before the staff is read, so the answer says nothing about the senior.
+      expect(h.lockedReads).toEqual([])
       access.mockRestore()
     },
   )
@@ -530,6 +532,16 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     )
     expect(values()).toMatchObject({ seniorSharePercentOverride: 35, dropSharePercentOverride: 7 })
     expect(mirror()).toMatchObject({ seniorSharePercentOverride: 35, updatedBy: MGR })
+  })
+
+  it('the settings of a project created under impersonation name the operator', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const { service, mirror } = buildProjects()
+    await service.create(
+      { ...DTO, seniorSharePercentOverride: 35 },
+      { ...session('MANAGER', MGR), impersonatorId: 'real-admin' },
+    )
+    expect(mirror()).toMatchObject({ updatedBy: 'real-admin' })
   })
 
   it('owner OQ-2: a MANAGER create with paymentType → 403, nothing inserted', async () => {
