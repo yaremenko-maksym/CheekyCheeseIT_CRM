@@ -1346,13 +1346,16 @@ describe('the heartbeat, the deadline and the end of a run', () => {
   })
 
   it('a heartbeat that cannot reach the database is not a fence, and is not an unhandled error', async () => {
+    let failed = 0
     const w = world({
       heartbeat: async () => {
+        failed += 1
         throw new Error('db down')
       },
       deps: { transport: async () => 'ok' },
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async (_c, ctx) => {
-        await sleep(60)
+        await vi.waitFor(() => expect(failed).toBeGreaterThanOrEqual(2), { timeout: 2_000 })
         await ctx.fetchText({ url: 'https://h.example/x' })
         return batch('EXHAUSTED')
       },
@@ -1522,12 +1525,19 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
         },
       },
     })
-    await w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(10)
-    const started = Date.now()
-    await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(4_000)
-    expect(closed).toBe(1)
+    vi.useFakeTimers()
+    try {
+      await w.worker.startDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(10)
+      const stop = w.worker.onModuleDestroy()
+      await vi.advanceTimersByTimeAsync(49)
+      expect(closed).toBe(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(closed).toBe(1)
+      await stop
+    } finally {
+      vi.useRealTimers()
+    }
     expect(w.finishes).toHaveLength(0)
   })
 
@@ -1652,12 +1662,19 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
         },
       },
     })
-    void w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(5)
-    const started = Date.now()
-    await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(4_000)
-    expect(closed).toBe(1)
+    vi.useFakeTimers()
+    try {
+      void w.worker.startDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(5)
+      const stop = w.worker.onModuleDestroy()
+      await vi.advanceTimersByTimeAsync(49)
+      expect(closed).toBe(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(closed).toBe(1)
+      await stop
+    } finally {
+      vi.useRealTimers()
+    }
     expect(warns).toEqual([
       'run worker shutdown: 1 run(s) or claim(s) did not finish within 50 ms; start-up recovery ends them',
     ])
@@ -1793,14 +1810,26 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
 
   it('fix round 1: a shutdown with nothing in flight closes at once and warns nothing', async () => {
     const warns: string[] = []
+    let closed = 0
     const w = world({
       options: { shutdownBudgetMs: 60_000 },
-      deps: { logger: { warn: (m: string) => warns.push(m), error: () => undefined } },
+      deps: {
+        logger: { warn: (m: string) => warns.push(m), error: () => undefined },
+        close: async () => {
+          closed += 1
+        },
+      },
     })
     await w.worker.runDue({ cycleId: uuid(1) })
-    const started = Date.now()
-    await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(4_000)
+    vi.useFakeTimers()
+    try {
+      const stop = w.worker.onModuleDestroy()
+      await vi.advanceTimersByTimeAsync(0) // no time passes
+      expect(closed).toBe(1)
+      await stop
+    } finally {
+      vi.useRealTimers()
+    }
     expect(warns).toEqual([])
   })
 
