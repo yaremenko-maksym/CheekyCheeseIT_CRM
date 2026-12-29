@@ -235,6 +235,17 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - An HR cancel archives the card only while it is still in `SUBMITTED` (owner decision 2026-11-19).
   `ARCHIVED` does not record who archived a card, so an HR re-submit restores a card the senior archived
   themselves (backlog 468).
+- **Interview recordings are kept 12 months, then purged** (owner decision 2026-12-27, backlog 280), counted
+  from their arrival in the CRM, never from the recorder's clock. Deleting the interview purges them at
+  once. A purge clears the transcript, notes, analysis, title, meeting link, media files and file names; the
+  emptied row stays, so the CRM refuses the same recording (recorder source + recording id) when it is sent
+  again, through a second connection too. A copy already live in another connection is a recording of its own:
+  it stays until its own purge; if it is not linked, an ADMIN purges it through the API (the unmatched list in
+  the web app has no button for it). A recorder whose CRM destination was deleted and created again has a new source and new ids: what it sends counts as a
+  new recording.
+  Media that never got a recording row expires 12 months after its upload. The nightly job works in batches
+  and logs counts only. `meeting_recorder_audit_log` never holds a meeting link, only that it was set, changed
+  or cleared, so it is not pruned.
 
 ### 4.4. Finance
 

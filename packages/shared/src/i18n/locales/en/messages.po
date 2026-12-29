@@ -14052,6 +14052,10 @@ msgstr "Filter projects by status"
 msgid "Зобов’язання"
 msgstr "Obligation"
 
+#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+msgid "Показано найновіші записи ({MEETING_RECORDER_UNMATCHED_LIMIT}). Старіші з’являться тут, коли ви прив’яжете частину цих."
+msgstr "Showing the newest recordings ({MEETING_RECORDER_UNMATCHED_LIMIT}). Older ones appear here as you link these."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "На сторінці знайдено накладання або обрізаний текст. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Overlapping or cut-off text was found on the page. Shorten the fields in the list or choose another template."
