@@ -27,21 +27,28 @@ FAKE_INDEX="$WORK/fake-index"
 : > "$FAKE_INDEX"
 cat > "$WORK/fake-apt-cache" << 'FAKE'
 #!/usr/bin/env bash
-# argv: show <pkg>=<ver>
-want="${2:-}"
+# argv: show [--] <pkg>=<ver>...
+# Like apt: unknown names among the arguments are skipped, and it fails only
+# when NONE matched. Every call is recorded, one line each.
+printf '%s\n' "$*" >> "$FAKE_INDEX.calls"
+shift
+[ "${1:-}" = "--" ] && shift
 found=0
-while IFS=' ' read -r spec sha arch; do
-  [ -n "$spec" ] || continue
-  if [ "$spec" = "$want" ]; then
-    [ "$found" -eq 0 ] || echo ""
-    echo "Package: ${spec%%=*}"
-    echo "Architecture: ${arch:-amd64}"
-    echo "SHA256: ${sha}"
-    found=1
-  fi
-done < "$FAKE_INDEX"
+for want in "$@"; do
+  while IFS=' ' read -r spec sha arch; do
+    [ -n "$spec" ] || continue
+    if [ "$spec" = "$want" ]; then
+      [ "$found" -eq 0 ] || echo ""
+      echo "Package: ${spec%%=*}"
+      echo "Architecture: ${arch:-amd64}"
+      echo "Version: ${spec#*=}"
+      echo "SHA256: ${sha}"
+      found=1
+    fi
+  done < "$FAKE_INDEX"
+done
 [ "$found" -eq 1 ] && exit 0
-echo "N: Unable to locate package ${want}" >&2
+echo "E: No packages found" >&2
 exit 100
 FAKE
 chmod +x "$WORK/fake-apt-cache"
@@ -78,7 +85,7 @@ run_subject() {
   # the production path; a case that names one is testing the hash side.
   APT_SUDO="${APT_SUDO_FOR_CASE-}" APT_ARCHIVES_DIR="$archives" \
     APT_CONF_DIR="${APT_CONF_DIR_FOR_CASE:-$WORK/apt.conf.d-empty}" \
-    FAKE_INDEX="$FAKE_INDEX" APT_SHOW_CMD="$WORK/fake-apt-cache show" \
+    FAKE_INDEX="$FAKE_INDEX" APT_SHOW_CMD="${APT_SHOW_CMD_FOR_CASE:-$WORK/fake-apt-cache show}" \
     SHA256_CMD="${SHA256_CMD_FOR_CASE-}" \
     bash "$SUBJECT" "$@"
 }
@@ -413,6 +420,137 @@ else
     --not-contains "libnosha" \
     --not-contains "libother" \
     -- ls "$WORK/archives-nosha"
+fi
+
+# ── 15. ONE apt-cache call, however many files there are ────────────────────
+# One call per file cost 5 minutes for 228 files against an incomplete index.
+mkdir -p "$WORK/cache-many" "$WORK/archives-many"
+: > "$FAKE_INDEX"
+for n in one two three four five six; do
+  echo "$n-payload" > "$WORK/cache-many/lib${n}_1.0_amd64.deb"
+  echo "lib$n=1.0 $(sha_of "$WORK/cache-many/lib${n}_1.0_amd64.deb")" >> "$FAKE_INDEX"
+done
+: > "$FAKE_INDEX.calls"
+assert_green "six files are verified and restored" \
+  --contains "verified 6 file(s) against apt's index, deleted 0" \
+  --contains "restored 6 file(s)" \
+  -- run_subject "$WORK/archives-many" restore "$WORK/cache-many"
+
+assert_contract "six files cost ONE apt-cache call, with every name behind '--'" \
+  --contains "calls=1" \
+  --contains "show -- " \
+  -- sh -c 'echo "calls=$(wc -l < "$1" | tr -d " ")"; cat "$1"' _ "$FAKE_INDEX.calls"
+
+# ── 16. one call, many verdicts: nothing borrows another file's answer ──────
+mkdir -p "$WORK/cache-mix" "$WORK/archives-mix"
+for n in good altered march oldver unknown swapped other; do
+  echo "$n-payload" > "$WORK/cache-mix/lib${n}_1.0_amd64.deb"
+done
+zero=0000000000000000000000000000000000000000000000000000000000000000
+{
+  echo "libgood=1.0 $(sha_of "$WORK/cache-mix/libgood_1.0_amd64.deb")"
+  echo "libaltered=1.0 $zero"
+  echo "libmarch=1.0 $(sha_of "$WORK/cache-mix/libmarch_1.0_amd64.deb") i386"
+  echo "liboldver=2.0 $(sha_of "$WORK/cache-mix/liboldver_1.0_amd64.deb")"
+  # libswapped's bytes are what the index lists for libother, and for another
+  # version of libswapped that the same call asks about.
+  echo "libother=1.0 $(sha_of "$WORK/cache-mix/libswapped_1.0_amd64.deb")"
+  echo "libswapped=2.0 $(sha_of "$WORK/cache-mix/libswapped_1.0_amd64.deb")"
+  echo "libswapped=1.0 $zero"
+} > "$FAKE_INDEX"
+echo "swapped-payload" > "$WORK/cache-mix/libswapped_2.0_amd64.deb"
+assert_red_signal "in one batch only the file its own stanza vouches for survives" \
+  --contains "verified 2 file(s) against apt's index, deleted 6" \
+  -- run_subject "$WORK/archives-mix" restore "$WORK/cache-mix"
+
+assert_contract "altered, wrong-arch, old-version, unknown and borrowed-hash files are gone" \
+  --contains "libgood_1.0_amd64.deb" \
+  --contains "libswapped_2.0_amd64.deb" \
+  --not-contains "libaltered" \
+  --not-contains "libmarch" \
+  --not-contains "liboldver" \
+  --not-contains "libunknown" \
+  --not-contains "libother" \
+  --not-contains "libswapped_1.0" \
+  -- ls "$WORK/cache-mix" "$WORK/archives-mix"
+
+# ── 17. a FAILED lookup deletes, even if it printed matching stanzas ────────
+cat > "$WORK/broken-apt-cache" << 'FAKE'
+#!/usr/bin/env bash
+"${0%/*}/fake-apt-cache" "$@"
+echo "E: The package cache file is corrupted" >&2
+exit 100
+FAKE
+cat > "$WORK/silent-apt-cache" << 'FAKE'
+#!/usr/bin/env bash
+exit 0
+FAKE
+chmod +x "$WORK/broken-apt-cache" "$WORK/silent-apt-cache"
+for kind in broken silent; do
+  mkdir -p "$WORK/cache-$kind" "$WORK/archives-$kind"
+  echo "payload" > "$WORK/cache-$kind/libfoo_1.0_amd64.deb"
+  echo "libfoo=1.0 $(sha_of "$WORK/cache-$kind/libfoo_1.0_amd64.deb")" > "$FAKE_INDEX"
+  APT_SHOW_CMD_FOR_CASE="$WORK/$kind-apt-cache show"
+  assert_red_signal "a $kind apt-cache lookup ends in deletion, never in keeping" \
+    --contains "verified 0 file(s) against apt's index, deleted 1" \
+    --not-contains "restored 1 file(s)" \
+    -- run_subject "$WORK/archives-$kind" restore "$WORK/cache-$kind"
+done
+unset APT_SHOW_CMD_FOR_CASE
+
+# ── 18. a hostile file name is never an option, a command or a lookup ───────
+# Names come from a cache entry a PR can influence.
+mkdir -p "$WORK/cache-hostile" "$WORK/archives-hostile" "$WORK/cwd-hostile"
+for n in '--option=x_1_amd64.deb' '-oAPT::Foo=1_1_amd64.deb' \
+  '$(touch pwned)_1_amd64.deb' 'lib a b_1_amd64.deb' 'libv_1 ;touch pwned_amd64.deb' \
+  'libq_1_am*64.deb' '.hidden_1_amd64.deb' 'libgood_1.0_amd64.deb'; do
+  echo "payload" > "$WORK/cache-hostile/$n"
+done
+mkdir -p "$WORK/cache-hostile/libdir_1_amd64.deb"
+echo "libgood=1.0 $(sha_of "$WORK/cache-hostile/libgood_1.0_amd64.deb")" > "$FAKE_INDEX"
+: > "$FAKE_INDEX.calls"
+cd "$WORK/cwd-hostile" || exit 1
+assert_red_signal "every hostile name is deleted and the good file is still restored" \
+  --contains "verified 1 file(s) against apt's index, deleted 8" \
+  --contains "restored 1 file(s)" \
+  -- run_subject "$WORK/archives-hostile" restore "$WORK/cache-hostile"
+cd - > /dev/null || exit 1
+
+assert_contract "only the well-formed name reached apt-cache" \
+  --contains "show -- libgood=1.0" \
+  --not-contains "option" \
+  --not-contains "APT::" \
+  --not-contains "pwned" \
+  --not-contains "hidden" \
+  --not-contains "libq" \
+  -- cat "$FAKE_INDEX.calls"
+
+assert_contract "no name was run as a command, and no hostile entry is left" \
+  --contains "libgood_1.0_amd64.deb" \
+  --not-contains "pwned" \
+  --not-contains "option" \
+  --not-contains "hidden" \
+  --not-contains "libdir" \
+  -- ls -A "$WORK/cwd-hostile" "$WORK/cache-hostile" "$WORK/archives-hostile"
+
+# ── 19. a hung lookup is cut, and then nothing is kept ──────────────────────
+if command -v timeout > /dev/null 2>&1; then
+  cat > "$WORK/hung-apt-cache" << 'FAKE'
+#!/usr/bin/env bash
+"${0%/*}/fake-apt-cache" "$@"
+exec sleep 20
+FAKE
+  chmod +x "$WORK/hung-apt-cache"
+  mkdir -p "$WORK/cache-hung" "$WORK/archives-hung"
+  echo "payload" > "$WORK/cache-hung/libfoo_1.0_amd64.deb"
+  echo "libfoo=1.0 $(sha_of "$WORK/cache-hung/libfoo_1.0_amd64.deb")" > "$FAKE_INDEX"
+  APT_SHOW_CMD_FOR_CASE="$WORK/hung-apt-cache show"
+  export APT_SHOW_TIMEOUT_SECONDS=1
+  assert_red_signal "a lookup that passes its time limit is cut and the file is deleted" \
+    --contains "exited 124" \
+    --contains "verified 0 file(s) against apt's index, deleted 1" \
+    -- run_subject "$WORK/archives-hung" restore "$WORK/cache-hung"
+  unset APT_SHOW_CMD_FOR_CASE APT_SHOW_TIMEOUT_SECONDS
 fi
 
 guard_test_summary "test-apt-deb-cache.sh"
