@@ -40,8 +40,9 @@ import { StagePicker } from './components/StagePicker'
 import { StateBlock } from './components/StateBlock'
 
 // `seniorId=all` (or no param) is every board the viewer can open; a uuid is one senior's board.
+// `guid` is the shape the API accepts; a cut id is dropped, so the page opens every board.
 const searchSchema = z.object({
-  seniorId: z.string().optional(),
+  seniorId: z.guid().or(z.literal(ALL_SENIORS)).optional().catch(undefined),
 })
 
 // task-sources-07c (owner, 2026-11-19): the board has NO entry point into the

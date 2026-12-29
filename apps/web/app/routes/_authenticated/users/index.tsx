@@ -36,10 +36,10 @@ import { UnarchiveButton } from '@/components/users/UnarchiveButton'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { PageHeader } from '@/components/crm/StickyPageHeader'
 
-// `archived` may arrive as a query-string ("true"/"false") for deep-links —
-// `z.coerce.boolean()` accepts both `boolean` and string forms safely.
+// The router has already parsed `?archived=true` into a boolean. Any other value is dropped: a
+// coerced one would open the archive for `?archived=abc` too.
 const searchSchema = z.object({
-  archived: z.coerce.boolean().optional(),
+  archived: z.boolean().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/users/')({
