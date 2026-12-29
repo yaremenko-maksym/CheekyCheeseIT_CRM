@@ -221,13 +221,13 @@ describe('ProjectArchiveService.archive', () => {
 
   const manager: SessionUser = { ...admin, id: 'mgr-1', role: 'MANAGER' }
 
-  it("takes no lock at all for a MANAGER on another's project", async () => {
+  it("locks only the caller for a MANAGER on another's project", async () => {
     vi.mocked(lockSessionActor).mockClear()
     const h = makeHarness([[{ id: 'p1', archivedAt: null, managerId: 'mgr-2' }]])
     await expect(h.service.archive('p1', manager)).rejects.toMatchObject({
       response: { code: 'MANAGER_PROJECT_OUT_OF_SCOPE' },
     })
-    expect(lockSessionActor).not.toHaveBeenCalled()
+    expect(vi.mocked(lockSessionActor).mock.calls).toEqual([[h.tx, manager, [], ARCHIVE_ROLES]])
     expect(h.cancelPendingOfProjectsInTx).not.toHaveBeenCalled()
     expect(h.rec.locks).toEqual([])
   })
@@ -475,6 +475,23 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
     },
   )
 
+  it.each([
+    ['archive', 'his', [mine]],
+    ['archive', "another manager's", [foreign]],
+    ['archive', 'unknown', []],
+    ['unarchive', 'his', [mine]],
+    ['unarchive', "another manager's", [foreign]],
+    ['unarchive', 'unknown', []],
+  ] as const)(
+    '%s refused on the locked caller answers that refusal, the project %s',
+    async (write, _l, row) => {
+      const h = makeHarness([[...row]])
+      const refused = new ForbiddenException()
+      vi.mocked(lockSessionActor).mockRejectedValueOnce(refused)
+      await expect(h.service[write]('p1', mgr, true)).rejects.toBe(refused)
+    },
+  )
+
   it.each(['archive', 'unarchive'] as const)(
     '%s reads its answer after the commit',
     async (write) => {
@@ -518,7 +535,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
     expect(moved.unarchivePairTx).not.toHaveBeenCalled()
   })
 
-  it("unarchive answers a missing or another manager's project from the unlocked pre-read, taking no lock", async () => {
+  it("unarchive answers a missing or another manager's project from the unlocked pre-read, locking only the caller", async () => {
     vi.mocked(lockSessionActor).mockClear()
     const missing = makeHarness([[]])
     await expect(missing.service.unarchive('p1', mgr)).rejects.toMatchObject({ status: 404 })
@@ -528,7 +545,10 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
       scopeErr('MANAGER_PROJECT_OUT_OF_SCOPE'),
     )
     expect(other.rec.locks).toEqual([])
-    expect(lockSessionActor).not.toHaveBeenCalled()
+    expect(vi.mocked(lockSessionActor).mock.calls).toEqual([
+      [missing.tx, mgr, [], ARCHIVE_ROLES],
+      [other.tx, mgr, [], ARCHIVE_ROLES],
+    ])
   })
 
   it('unarchives his project with nothing to cascade: no scope read for an active senior', async () => {

@@ -68,6 +68,7 @@ const LIVE_ID = pid(1)
 const FREE_ID = pid(2)
 const OLD_ID = pid(3)
 const PROJECT_IDS = [LIVE_ID, FREE_ID, OLD_ID]
+const UNKNOWN_ID = pid(9)
 const TEAM_ID = tid(1)
 const OLD_TEAM_ID = tid(2)
 const NEW_TEAM_ID = tid(3)
@@ -464,14 +465,36 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
   it.each([
     ['archive', LIVE_ID],
     ['unarchive', OLD_ID],
-  ] as const)('%s by a MANAGER of another project waits for no locked row', async (name, id) => {
-    const { first } = await runAgainst(
-      `SELECT 1 FROM projects p, users u WHERE p.id = $1 AND u.id = ANY($2) FOR UPDATE`,
-      [id, USER_IDS],
-      () => writes[name].run(OTHER_MANAGER),
-    )
-    expect(first).toBe('MANAGER_PROJECT_OUT_OF_SCOPE')
-    await expectNothingWritten()
+  ] as const)(
+    '%s by a MANAGER of another project waits for no row but his own',
+    async (name, id) => {
+      const { first } = await runAgainst(
+        `SELECT 1 FROM projects p, users u WHERE p.id = $1 AND u.id = ANY($2) FOR UPDATE`,
+        [id, USER_IDS.filter((user) => user !== OTHER_MANAGER_ID)],
+        () => writes[name].run(OTHER_MANAGER),
+      )
+      expect(first).toBe('MANAGER_PROJECT_OUT_OF_SCOPE')
+      await expectNothingWritten()
+    },
+  )
+
+  describe.each(['archive', 'unarchive'] as const)('%s by a caller changed before it', (name) => {
+    it.each([
+      ['a demoted ADMIN', ADMIN, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['an archived ADMIN', ADMIN, `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
+      ['a demoted MANAGER', MANAGER, `role = 'JUNIOR'`, 'ForbiddenException'],
+      [
+        'an archived MANAGER of another project',
+        OTHER_MANAGER,
+        `archived_at = now()`,
+        'FORBIDDEN_INSUFFICIENT_ROLE',
+      ],
+    ])('%s: one answer for a known and an unknown project', async (_l, user, change, refused) => {
+      await raw.query(`UPDATE users SET ${change} WHERE id = $1`, [user.id])
+      const answers = [LIVE_ID, OLD_ID, UNKNOWN_ID].map((id) => answerOf(service[name](id, user)))
+      expect(await Promise.all(answers)).toEqual([refused, refused, refused])
+      await expectNothingWritten()
+    })
   })
 
   // An ADMIN gives a team or a project to another MANAGER whatever else its people are on
