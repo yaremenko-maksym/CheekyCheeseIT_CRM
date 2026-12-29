@@ -23,7 +23,7 @@ export class AdminController {
   constructor(@Inject(AdminSummaryService) private readonly svc: AdminSummaryService) {}
 
   // GET /api/admin/summary — ADMIN ONLY. KPI counters + actionable transaction
-  // pipeline behind the «центр действий» dashboard. Returns `adminSummarySchema`.
+  // pipeline behind the "action center" dashboard. Returns `adminSummarySchema`.
   @Get('summary')
   @Roles('ADMIN')
   getSummary(@CurrentUser() user: SessionUser) {

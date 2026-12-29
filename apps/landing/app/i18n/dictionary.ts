@@ -109,8 +109,8 @@ export interface Dictionary {
      * affordance (a visitor reads it as a copyable address, the click takes
      * them somewhere else). This is the link's visible CTA text now instead
      * of the raw address — the real `mailto:` fallback lives ONLY under the
-     * contact form itself (owner decision §4 in the task file: "ТОЛЬКО
-     * здесь"), this link's job is purely to get a visitor TO that form.
+     * contact form itself (owner decision §4 in the task file: "ONLY
+     * here"), this link's job is purely to get a visitor TO that form.
      */
     writeToUs: string
     rights: string
@@ -171,7 +171,7 @@ export interface Dictionary {
     /**
      * task-landing-contact-and-hiring-strip.md — the "Start a project"
      * contact form rendered inline in the `#contact` section (owner decision
-     * §1: "форма прямо на странице", replacing the previous mailto CTAs).
+     * §1: "a form right on the page", replacing the previous mailto CTAs).
      * `contactH2`/`contactP` above stay the section heading/intro copy.
      */
     contactForm: {

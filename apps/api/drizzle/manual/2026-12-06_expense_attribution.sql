@@ -1,5 +1,5 @@
 -- =============================================================================
--- Expense attribution and the junior salary override flag
+-- Expense attribution
 -- (manager-role plan PR 5c, design §4.4 / §4.5)
 -- =============================================================================
 --
@@ -16,8 +16,8 @@
 -- ORDER
 --   After 2026-12-03_manager_share_snapshot.sql and
 --   2026-12-03_transactions_period_month_not_null.sql. Before the container swap: the API of PR 5c
---   selects these columns (whole-row reads of transactions) and writes them on every expense and
---   junior salary insert. The API below PR 5c ignores them (all nullable, no default), so a row the
+--   selects these columns (whole-row reads of transactions) and writes them on every expense
+--   insert. The API below PR 5c ignores them (all nullable, no default), so a row the
 --   old image writes between this file and the swap carries none of them (a legacy-shaped row).
 --
 -- WHAT
@@ -28,12 +28,13 @@
 --   2. Adds, each only while it is missing (information_schema.columns):
 --        transactions.expense_category          expense_category, nullable
 --        transactions.expense_scope             expense_scope, nullable
---        transactions.salary_override_conflict  boolean, nullable
 --   3. Re-creates the `SELECT *` view non_deleted_transactions only while it lacks a new column:
 --      Postgres freezes a view's column list at CREATE time.
---   4. Fails loud if either type, any of the three columns or the three view columns is missing.
+--   4. Fails loud if either type, either column or either view column is missing.
 --   No data migration: every new column stays NULL on existing rows (no backfill). Legacy expense
 --   rows keep their free-text category in receiver_label.
+--   Until 2026-12-28 this file also added transactions.salary_override_conflict;
+--   2026-12-28_drop_salary_override_columns.sql drops it.
 --
 -- LOCKS
 --   CREATE TYPE takes no lock on a table. ADD COLUMN / CREATE OR REPLACE VIEW take strong locks,
@@ -54,8 +55,7 @@
 --   Dropping them needs the dependent view dropped first and the grants re-applied:
 --     DROP VIEW non_deleted_transactions;
 --     ALTER TABLE transactions DROP COLUMN IF EXISTS expense_category,
---       DROP COLUMN IF EXISTS expense_scope,
---       DROP COLUMN IF EXISTS salary_override_conflict;
+--       DROP COLUMN IF EXISTS expense_scope;
 --     DROP TYPE IF EXISTS expense_category; DROP TYPE IF EXISTS expense_scope;
 --     then re-apply 2026-08-03_non_deleted_transactions_view.sql and 2026-10-18_db_grants.sql.
 -- =============================================================================
@@ -99,14 +99,6 @@ BEGIN
   ) THEN
     ALTER TABLE transactions ADD COLUMN IF NOT EXISTS expense_scope expense_scope;
   END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'transactions' AND column_name = 'salary_override_conflict'
-  ) THEN
-    ALTER TABLE transactions ADD COLUMN IF NOT EXISTS salary_override_conflict boolean;
-  END IF;
 END
 $$;
 
@@ -117,11 +109,12 @@ $$;
 --    a target (see TARGET).
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
+  IF (
+    SELECT count(*) FROM information_schema.columns
     WHERE table_schema = current_schema()
-      AND table_name = 'non_deleted_transactions' AND column_name = 'salary_override_conflict'
-  ) THEN
+      AND table_name = 'non_deleted_transactions'
+      AND column_name IN ('expense_category', 'expense_scope')
+  ) < 2 THEN
     CREATE OR REPLACE VIEW non_deleted_transactions AS
     SELECT * FROM transactions WHERE deleted_at IS NULL;
   END IF;
@@ -147,10 +140,8 @@ BEGIN
   FROM (VALUES
     ('transactions', 'expense_category'),
     ('transactions', 'expense_scope'),
-    ('transactions', 'salary_override_conflict'),
     ('non_deleted_transactions', 'expense_category'),
-    ('non_deleted_transactions', 'expense_scope'),
-    ('non_deleted_transactions', 'salary_override_conflict')
+    ('non_deleted_transactions', 'expense_scope')
   ) AS e(rel, col)
   WHERE NOT EXISTS (
     SELECT 1 FROM information_schema.columns c

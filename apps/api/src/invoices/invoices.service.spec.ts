@@ -44,6 +44,7 @@ const u = (id: string, role: SessionUser['role'], name = id): SessionUser => ({
   displayName: name,
   email: `${id}@x.com`,
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 26,
 })
 
@@ -1068,7 +1069,7 @@ describe('InvoicesService', () => {
 
       h.ctrl.findTxId = 'tx-1'
       h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY']
-      h.findByIdInternal.mockResolvedValueOnce(undefined)
+      h.findByIdInternal.mockResolvedValueOnce(undefined as never)
 
       await expect(h.svc.signInvoice(SENIOR, 'tx-1', mkReq())).rejects.toMatchObject({
         response: { code: 'INVOICE_DOCUMENT_NOT_FOUND', statusCode: 409 },

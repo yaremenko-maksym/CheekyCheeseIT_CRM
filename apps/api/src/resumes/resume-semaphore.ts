@@ -5,7 +5,7 @@
  * SAME reason — a bounded working set of expensive, attacker-triggerable work:
  *   - `ResumeTextExtractionService`: bounds peak memory held by parsers;
  *   - `ResumeTypstService`: bounds how many child processes may compete with
- *     the API for CPU (task §2, "не более одного-двух рендеров одновременно").
+ *     the API for CPU (task §2, "no more than one or two renders at a time").
  *
  * Lifted out of the extraction service rather than copied into the renderer:
  * the queue is four lines and both copies would have needed the same fix if

@@ -46,7 +46,6 @@ import { withPeriodMonth } from './period-month.util'
 const A_WALLET = '0xA11CE00000000000000000000000000000000A11'
 const FORMER_WALLET = '0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0'
 const COMPANY_WALLET = '0xc0ffee0000000000000000000000000000000abc'
-const POST_CUTOFF = '2026-12'
 
 const base = {
   avatarUrl: null,
@@ -146,6 +145,7 @@ interface Seeded {
   requestId: string
   payoutTxId: string
   payable: number
+  periodMonth: string | null
 }
 
 describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (real DB)', () => {
@@ -205,7 +205,12 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
     const payout = await dbSvc.db.query.transactions.findFirst({
       where: and(eq(transactions.payoutRequestId, pr.id), eq(transactions.type, 'PAYOUT')),
     })
-    return { requestId: pr.id, payoutTxId: payout!.id, payable: parseFloat(pr.payableAmount) }
+    return {
+      requestId: pr.id,
+      payoutTxId: payout!.id,
+      payable: parseFloat(pr.payableAmount),
+      periodMonth: income!.periodMonth,
+    }
   }
 
   /** HOLDING per test user, in USDT (every row here is USDT): the shared received/paid sets. */
@@ -538,7 +543,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
         managerSharePercentSource: payout.managerSharePercentSource,
         txDate: payout.txDate,
       })
-      expect(payout.periodMonth).toBe(POST_CUTOFF)
+      expect(payout.periodMonth).toBe(s.periodMonth)
       expect(payout.managerId).toBe(MANAGER.id)
       expect(payout.projectId).toBe(PROJECT_ID)
       expect((await requestOf(s)).status).toBe('PAID')

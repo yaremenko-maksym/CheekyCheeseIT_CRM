@@ -16,7 +16,7 @@ import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 export type TxWithRelations = Transaction & {
   // task-counterparty-role-masking: `role` is joined so mapTx can tell whether
-  // a party is an ADMIN partner (Максим/Константин) and mask their identity for
+  // a party is an ADMIN partner (one of the two) and mask their identity for
   // non-privileged viewers. Nullable to stay resilient if a legacy row points
   // at a since-deleted user (the relation resolves to null).
   sender: { displayName: string; role: string } | null
@@ -190,11 +190,13 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     deletedBy: tx.deletedBy ?? null,
     deletionReason: tx.deletionReason ?? null,
     // Manager-role plan PR 5c (AC 2, AC 4). ADMIN only, null for every other viewer: the expense
-    // classification and the salary override conflict flag are management data. A MANAGER also
+    // classification is management data. A MANAGER also
     // gets null through the `mapTxForManager` allowlist.
     expenseCategory: privileged ? (tx.expenseCategory ?? null) : null,
     expenseScope: privileged ? (tx.expenseScope ?? null) : null,
-    salaryOverrideConflict: privileged ? (tx.salaryOverrideConflict ?? null) : null,
+    // The dialog that changes them shows what is stored now (backlog 587).
+    managerId: privileged ? (tx.managerId ?? null) : null,
+    managerSharePercent: privileged ? (tx.managerSharePercent ?? null) : null,
   }
 }
 
@@ -233,14 +235,17 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
   // Fix round 5 (QA-LOW-5, Master A1): his own handover names both parties, himself and the ADMIN
   // he picked in the form; ids stay masked.
   const ownHandover = isManager && tx.type === 'ADMIN_TRANSFER' && tx.senderId === viewer.id
-  // Fix round 6 (QA-LOW-7): an expense he authored and paid himself names him as its creator and
-  // keeps its category (the receiver label); every other expense stays as masked as before.
+  // Fix round 6 (QA-LOW-7): an expense he authored and paid himself names him as its sender and
+  // keeps its category (the receiver label); every other expense hides both the payer and the category.
   const ownExpense =
     isManager &&
     tx.type === 'EXPENSE' &&
     tx.deletedAt === null &&
     tx.createdBy === viewer.id &&
     tx.senderId === viewer.id
+  const adminPaidExpense =
+    tx.type === 'EXPENSE' &&
+    isInternalCompanySide(tx.senderId, tx.senderLabel, tx.sender?.role, tx.fundingSource)
   const hideProject = isSalaryProjectHidden(facts, viewer.id)
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
     [K in keyof typeof full]: null
@@ -259,6 +264,8 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     projectName: hideProject ? null : full.projectName,
     senderId: ownExpense ? viewer.id : null,
     senderName: ownHandover || ownExpense ? (tx.sender?.displayName ?? null) : null,
+    // Owner 2026-12-27: an expense an ADMIN paid names the company, never the person.
+    senderLabel: isManager && adminPaidExpense ? 'CheekyCheeseIT' : null,
     receiverLabel: ownExpense ? full.receiverLabel : null,
     // Owner D-PAYEE / D-PAY-SCOPE: the receiver of a salary he may pay.
     receiverName:
@@ -301,7 +308,7 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
  * null; the `mapTxForManager` base fields are copied back, plus only what he saw as an ADMIN and
  * needs to read the row: both parties (ids, labels and names, unmasked, read from the row itself), the
  * notes, the hash and the receipt (document or external link). Audit and management data (`txFromAddress`, `validatedBy`,
- * `createdBy`, the expense classification, the override conflict, the cascade origin) stays null,
+ * `createdBy`, the expense classification, the cascade origin) stays null,
  * and a field added to `mapTx` later reaches him as null until it is named here.
  */
 export function mapTxForFormerPartnerHistory(tx: TxWithRelations, viewer: SessionUser) {

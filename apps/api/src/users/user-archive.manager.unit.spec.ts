@@ -10,10 +10,12 @@ import { sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { managerSnapshotScope } from '../finance/manager-money-scope.util'
+import { lockTeamsOf } from './archive-scope-lock.util'
 import * as writes from './manager-user-writes'
 import { UserArchiveService } from './user-archive.service'
 import { loadUserById } from './user-read.util'
 
+vi.mock('./archive-scope-lock.util')
 vi.mock('./manager-user-writes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./manager-user-writes')>()),
   assertArchiveCascadeInScope: vi.fn(),
@@ -27,6 +29,7 @@ const archiveGate = vi.mocked(writes.assertArchiveCascadeInScope)
 const unarchiveGate = vi.mocked(writes.assertUnarchiveCascadeInScope)
 
 const mgr = { id: 'm-1', role: 'MANAGER' } as unknown as SessionUser
+const teamsLock = vi.mocked(lockTeamsOf)
 const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
 
 function service(lockedUser: unknown = undefined) {
@@ -52,6 +55,7 @@ function service(lockedUser: unknown = undefined) {
 beforeEach(() => {
   archiveGate.mockReset()
   unarchiveGate.mockReset()
+  teamsLock.mockReset()
   vi.mocked(loadUserById).mockReset()
   vi.mocked(managerSnapshotScope).mockClear()
 })
@@ -100,7 +104,9 @@ describe('UserArchiveService.unarchivePairTx — MANAGER actor', () => {
   it('checks the unarchive cascade under the row lock, before the not-archived 400', async () => {
     unarchiveGate.mockRejectedValue(OUT)
     const { svc, tx } = service({ id: 'u-1', archivedAt: null })
+    teamsLock.mockImplementationOnce(async () => expect(unarchiveGate).not.toHaveBeenCalled())
     await expect(svc.unarchivePairTx(tx as never, 'u-1', 'm-1', mgr)).rejects.toBe(OUT)
+    expect(teamsLock.mock.calls).toEqual([[tx, 'u-1', 'no key update']])
     expect(unarchiveGate).toHaveBeenCalledWith({ db: tx }, 'm-1', 'u-1')
   })
 
@@ -111,6 +117,7 @@ describe('UserArchiveService.unarchivePairTx — MANAGER actor', () => {
       status: 400,
     })
     await expect(svc.unarchivePairTx(tx as never, 'u-1')).rejects.toMatchObject({ status: 400 })
+    expect(teamsLock).not.toHaveBeenCalled()
     expect(unarchiveGate).not.toHaveBeenCalled()
   })
 })

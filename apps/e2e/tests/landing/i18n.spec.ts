@@ -6,7 +6,7 @@
  * external-server contract as `responsive.spec.ts`: `LANDING_BASE_URL`
  * (default `:3002`).
  *
- * The A3 "без моргания" test specifically requires the server to be serving
+ * The A3 "no flicker" test specifically requires the server to be serving
  * the PRERENDERED static build (`pnpm --filter @crm/landing build:prerender`
  * then `pnpm --filter @crm/landing start` — `vite preview`, NOT `vite dev`):
  * only the prerendered `dist/` actually contains the final text in the raw
@@ -135,7 +135,7 @@ test.describe('plan §1/§2/§4 A6 — language switcher', () => {
     await gotoStable(page, '/')
 
     // Both the header AND footer render their own <LanguageSwitcher> (plan
-    // §2 "видимый в шапке и футере") — scope to the header (`<header>` ==
+    // §2 "visible in the header and the footer") — scope to the header (`<header>` ==
     // the `banner` landmark) to avoid a strict-mode double-match.
     const nav = page.getByRole('banner')
     const switcherButton = nav.getByRole('button', { name: 'Language' })
@@ -265,7 +265,7 @@ test.describe('orchestrator finding — vacancy DETAIL pages render the DETAIL c
 })
 
 // ---------------------------------------------------------------------------
-// plan §3/A10, round-4 "дорезка" — a locale with NO real translation for a
+// plan §3/A10, round-4 "final trim" — a locale with NO real translation for a
 // given vacancy must NEVER advertise that vacancy's URL as an hreflang
 // alternate (duplicate-content guard: the untranslated locale page shows the
 // SAME `en` copy verbatim, so telling Google "this is the ru/uk/es/pt
@@ -316,7 +316,7 @@ test.describe('plan §3/A10 — hreflang omits locales with no real translation 
     const res = await page.goto(`/ru/careers/${UNTRANSLATED_VACANCY_SLUG}/`)
     expect(res?.status()).toBe(200)
     await page.waitForSelector('footer', { state: 'visible' })
-    // No `ru` translation exists — plan §3 "непереведённая — оригинал":
+    // No `ru` translation exists — plan §3 "untranslated: show the original":
     // the page shows the EN title verbatim, not an error/empty state.
     await expect(
       page.locator(`h1[data-vacancy-slug="${UNTRANSLATED_VACANCY_SLUG}"]`),

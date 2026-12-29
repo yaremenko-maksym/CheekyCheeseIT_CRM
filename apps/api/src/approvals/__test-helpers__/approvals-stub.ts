@@ -1,26 +1,25 @@
 /**
- * Двойник `ApprovalsService.proposeInTx` для спек, конструирующих
- * сервисы-производители напрямую.
+ * A stand-in for `ApprovalsService.proposeInTx`, for specs that construct the
+ * producer services directly.
  *
- * QA-H-1 (manual-qa круг 3, #664). До этого круга двойники писались как
- * `vi.fn(async () => [])` или даже `async () => undefined` — возврат никого не
- * интересовал, и двойник врал про базу бесплатно. Теперь производитель берёт
- * из возврата идентификатор ОТКРЫВШЕЙСЯ строки согласования и кладёт его в
- * уведомление, поэтому двойник обязан отвечать тем же, чем отвечает Postgres:
- * по строке на каждого подтверждающего, в том же порядке
+ * QA-H-1 (manual-qa round 3, #664). Before that round the stand-ins were written as
+ * `vi.fn(async () => [])` or even `async () => undefined`: nobody looked at the
+ * return value, so a stand-in could misreport the database at no cost. Now the
+ * producer takes the id of the approval row that was just OPENED from the return
+ * value and puts it into the notification. So the stand-in must answer with what
+ * Postgres answers with: one row per approver, in the same order
  * (`insert(...).values(approverUserIds.map(...)).returning()`).
  *
- * Держится рядом с самим сервисом по той же причине, что и
- * `notifications-stub.ts`: следующая правка поверхности правится в одном
- * месте, а не в десяти спеках.
+ * It lives next to the service for the same reason as `notifications-stub.ts`:
+ * the next change to this surface is made in one place, not in ten specs.
  */
 import { vi } from 'vitest'
 
 export type ProposeInTxStubInput = { approverUserIds: string[] }
 
 /**
- * `idPrefix` — чтобы спека, которой важен КОНКРЕТНЫЙ идентификатор в данных
- * уведомления, могла его назвать, а не угадывать.
+ * `idPrefix` lets a spec that cares about a SPECIFIC id in the notification data
+ * name that id instead of guessing it.
  */
 export function makeProposeInTxStub(idPrefix = 'approval') {
   return vi.fn(async (_tx: unknown, input: ProposeInTxStubInput) =>

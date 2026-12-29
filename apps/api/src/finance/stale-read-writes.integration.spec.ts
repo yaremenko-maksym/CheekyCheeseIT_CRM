@@ -237,6 +237,23 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       })
     })
 
+    it.each([
+      ['alone', {}],
+      ['with the amount and the currency as they were read', { amount: 100, currency: 'USD' }],
+    ])('a new note %s: the amount an ADMIN just wrote stays', async (_what, fields) => {
+      expect(
+        await afterCommitOf('UPDATE transactions SET amount = 175 WHERE id = $1', [TX_ID], () =>
+          resubmit({ ...fields, notes: 'by the author' }),
+        ),
+      ).toBe('ok')
+      expect(await stored()).toEqual({
+        status: 'PENDING',
+        amount: '175',
+        currency: 'USD',
+        notes: 'by the author',
+      })
+    })
+
     it('a new amount is not booked in a currency its author never saw', async () => {
       expect(
         await afterCommitOf(

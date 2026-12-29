@@ -7,8 +7,9 @@ import {
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { isAssignableManager } from '../common/manager-assign'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
-import { transactionAuditLog, transactions, users } from '../database/schema'
+import { transactionAuditLog, transactions } from '../database/schema'
 import type { ManagerShareSnapshot } from './manager-share-snapshot.util'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
@@ -50,9 +51,10 @@ export function assertAttributionEditable(row: AttributionRow, managerId: string
  * `transaction_audit_log`. The route carries `@Roles('ADMIN')`; this service refuses every other
  * role again, before the body is read.
  *
- * Concurrency design (#1578): one lock, the transactions row `FOR UPDATE`, taken first and re-read
- * under it, so `before` holds until the update and its audit row commit. The manager row is a plain
- * READ COMMITTED read (best effort, as on every snapshot writer); nothing else is locked.
+ * Concurrency design (#1578): the new manager's users row `FOR SHARE`, then the transactions row
+ * `FOR UPDATE` (users before transactions, `common/lock-order`), re-read under it. So `before` holds
+ * until the update and its audit row commit, and so do the manager's role and archive state: a role
+ * change or an archive waits for this commit, or is seen here and refused.
  */
 @Injectable()
 export class TransactionManagerAttributionService {
@@ -69,6 +71,10 @@ export class TransactionManagerAttributionService {
     const actorId = actor.impersonatorId ?? actor.id
 
     return this.db.db.transaction(async (tx) => {
+      const [manager] = await lockUserRowsFirst(
+        tx,
+        managerId === null ? [] : [[managerId, 'share']],
+      )
       // Relational `query.*` cannot lock, so the lock is a core select (`lockAndReread` pattern).
       const locked = await tx
         .select({ id: transactions.id })
@@ -98,14 +104,8 @@ export class TransactionManagerAttributionService {
         throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
       }
       assertAttributionEditable(row, managerId)
-      if (managerId !== null) {
-        const manager = await tx.query.users.findFirst({
-          where: eq(users.id, managerId),
-          columns: { role: true, archivedAt: true },
-        })
-        if (!isAssignableManager(manager)) {
-          throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
-        }
+      if (managerId !== null && !isAssignableManager(manager)) {
+        throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
       }
 
       const after: ManagerShareSnapshot = {
@@ -120,22 +120,23 @@ export class TransactionManagerAttributionService {
         managerSharePercent: row.managerSharePercent,
         managerSharePercentSource: source.success ? source.data : null,
       }
-      const unchanged =
+      // The same manager and percent is no choice of the ADMIN: the row keeps where its percent came from.
+      if (
         before.managerId === after.managerId &&
-        before.managerSharePercent === after.managerSharePercent &&
-        before.managerSharePercentSource === after.managerSharePercentSource
-      if (!unchanged) {
-        await tx
-          .update(transactions)
-          .set({ ...after, updatedAt: new Date() })
-          .where(eq(transactions.id, id))
-        await tx.insert(transactionAuditLog).values({
-          actorId,
-          targetId: id,
-          action: 'MANAGER_ATTRIBUTION_CHANGE',
-          metadata: { managerShare: { before, after } },
-        })
+        before.managerSharePercent === after.managerSharePercent
+      ) {
+        return { id, ...before }
       }
+      await tx
+        .update(transactions)
+        .set({ ...after, updatedAt: new Date() })
+        .where(eq(transactions.id, id))
+      await tx.insert(transactionAuditLog).values({
+        actorId,
+        targetId: id,
+        action: 'MANAGER_ATTRIBUTION_CHANGE',
+        metadata: { managerShare: { before, after } },
+      })
       return { id, ...after }
     })
   }

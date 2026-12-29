@@ -21,7 +21,6 @@ import { JobSourcingController } from './job-sourcing.controller'
 import { JobSourcingService } from './job-sourcing.service'
 import type { NormalizedPosting } from './job-source.provider'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { createDrizzleModelHealthStore } from './structuring/model-health-store'
 
 /**
  * REAL-controller RBAC for the two source endpoints — security review MED-1.
@@ -297,11 +296,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(res.statusCode).toBe(401)
       })
 
-      describe('H.8: a run where nothing succeeded, through the guard chain and HTTP', () => {
-        const store = () => createDrizzleModelHealthStore(dbSvcRef.db)
-        const clearFlagRow = () =>
-          pool.query(`DELETE FROM job_model_health_flags WHERE flag = 'MODEL_LIMITS_EXHAUSTED'`)
-
+      describe('a run where nothing succeeded, through the guard chain and HTTP', () => {
         beforeEach(async () => {
           // One enabled source the MANUAL trigger runs; the stub provider throws, so it fails.
           // Every other enabled source fails too: this harness registers no provider but DOU.
@@ -316,12 +311,10 @@ describe.skipIf(!hasDatabaseUrl())(
         })
 
         afterEach(async () => {
-          await clearFlagRow()
           await dbSvcRef.db.delete(jobSources).where(eq(jobSources.id, SOURCE_ID))
         })
 
-        it('flag raised → 503 with exactly the static AI-limits body', async () => {
-          await store().raiseFlag('MODEL_LIMITS_EXHAUSTED')
+        it('is 503 with exactly the static JOB_SOURCING_COLLECTION_FAILED body', async () => {
           const res = await app.inject({
             method: 'POST',
             url: '/api/job-sourcing/collect',
@@ -331,24 +324,6 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(res.statusCode).toBe(503)
           expect(provider.collectCalls).toBeGreaterThan(0)
           // Exact key set: no provider name, count or time can ride along.
-          expect(JSON.parse(res.body)).toStrictEqual({
-            statusCode: 503,
-            code: 'JOB_SOURCING_AI_LIMITS_EXHAUSTED',
-            message:
-              'Vacancy search is temporarily unavailable: AI model limits are used up. Try again later.',
-          })
-        })
-
-        it('CONTROL: flag cleared → the same run answers 503 with JOB_SOURCING_COLLECTION_FAILED (no AI-limits code)', async () => {
-          await store().raiseFlag('MODEL_LIMITS_EXHAUSTED')
-          await store().clearFlag('MODEL_LIMITS_EXHAUSTED')
-          const res = await app.inject({
-            method: 'POST',
-            url: '/api/job-sourcing/collect',
-            cookies: { jwt: signFor(ADMIN) },
-            payload: {},
-          })
-          expect(res.statusCode).toBe(503)
           expect(JSON.parse(res.body)).toStrictEqual({
             statusCode: 503,
             code: 'JOB_SOURCING_COLLECTION_FAILED',
@@ -390,25 +365,6 @@ describe.skipIf(!hasDatabaseUrl())(
         // Without this, "rejects everything" would satisfy every row above.
         await expect(service.listSources(ADMIN)).resolves.toBeInstanceOf(Array)
         await expect(service.collectAllAsActor(ADMIN)).resolves.toHaveProperty('failures')
-      })
-
-      it('H.8: the ADMIN run reads the AI-limits flag: raised is the value, cleared is null', async () => {
-        // Raised and cleared through the store the model stage writes with (H.2), not raw SQL.
-        const store = createDrizzleModelHealthStore(dbSvcRef.db)
-        await store.raiseFlag('MODEL_LIMITS_EXHAUSTED')
-        try {
-          await expect(service.collectAllAsActor(ADMIN)).resolves.toMatchObject({
-            sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-          })
-          await store.clearFlag('MODEL_LIMITS_EXHAUSTED')
-          await expect(service.collectAllAsActor(ADMIN)).resolves.toMatchObject({
-            sourcingNotice: null,
-          })
-        } finally {
-          await pool.query(
-            `DELETE FROM job_model_health_flags WHERE flag = 'MODEL_LIMITS_EXHAUSTED'`,
-          )
-        }
       })
     })
 

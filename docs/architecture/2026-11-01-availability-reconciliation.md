@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed — 2026-11-01. Docs-only; no code, no DDL applied. Supersedes nothing; extends the
+Accepted — 2026-11-01; slices S8a–S8f are built and wired. Supersedes nothing; extends the
 vacancy-sourcing r5 plan (Task 4.6, "Availability reconciliation") and sits beside
 `docs/architecture/2026-10-25-source-fetch-strategy.md` (the collection layer this ADR consumes).
 
@@ -205,6 +205,28 @@ change, and the snapshot on each run records which thresholds were in force.
   it were actually full sweeps, which is the entire validity condition.
 - _Let a >50% drop advance counters for the survivors._ Rejected: a mass drop is a collection fault;
   advancing would mass-close real jobs. It parks the source for review instead.
+
+## Which source's runs count (owner decision 2026-12-27, backlog 346 v)
+
+Sources of one type and namespace can share a record. **Absence** is judged by the runs of the
+record's own source (`job_source_records.source_id`). **Presence** counts from any source: a listing
+refreshes `last_observed_at`, so the record does not expire, and reopens a closed or expired one.
+This replaces the owner-only reopen of 2026-12-15.
+
+A source that is deleted, switched off, paused by an ADMIN or retired has no runs, so nobody would
+judge its records. The same holds for a source that waits for an ADMIN reset: it is at the failure cap
+with `ACCESS_POLICY`, or its last error is `UPSTREAM_GONE`. Such a record passes to the next source
+that lists it, or to the source whose run reopens it, in the same statement (`ownerAfterListing`). A
+source that runs again by itself keeps its records, also while it cools down or waits for its next
+probe.
+
+**Limit.** The miss counter (Decision 3) reads only the owner's runs. An owner that reports
+`FULL_INVENTORY` closes a record it no longer lists even while another source lists it; the next
+listing by that source reopens it. No pair of sources in the manifest can reach this today: it needs
+two that share a type and namespace, one of them reading whole lists. Before adding such a pair, make
+the counter look at the other source's listings. Decide also what a new owner does with old misses:
+they are stored by record, board and config version, not by source, so a miss chain carries over when
+the owner changes.
 
 ## Decision 4 — reopen preserves claims and dismissals
 

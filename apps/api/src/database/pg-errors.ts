@@ -38,7 +38,7 @@ export function isUniqueViolation(err: unknown): boolean {
  * Security-review PR #438 (MED): a blanket `isUniqueViolation` catch inside a
  * multi-write transaction reports whichever message the author had in mind,
  * whatever actually collided — e.g. a payout cascade that trips the
- * receipt-uniqueness index would tell the user «этот хеш уже использован».
+ * receipt-uniqueness index would tell the user "this hash has already been used".
  * Callers that write to several constrained tables should switch on the
  * constraint and rethrow anything they did not anticipate, so an unexpected
  * collision surfaces as a real error instead of a plausible-sounding lie.

@@ -26,7 +26,7 @@ import { ERROR_MESSAGES, searchSchema } from '../login'
 describe("login route searchSchema — invited param survives the router's JSON-superset parsing", () => {
   it('accepts the router-parsed shape for ?invited=1 (number 1, not string "1")', () => {
     const result = searchSchema.parse({ invited: 1 })
-    expect(result.invited).toBe(true)
+    expect(result.invited).toBe(1)
   })
 
   it('leaves invited undefined when the query param is absent (plain /login)', () => {
@@ -34,9 +34,15 @@ describe("login route searchSchema — invited param survives the router's JSON-
     expect(result.invited).toBeUndefined()
   })
 
-  it('rejects an unknown error code', () => {
-    const bad = searchSchema.safeParse({ error: 'not_a_real_code' })
-    expect(bad.success).toBe(false)
+  it('an unknown error code is dropped, the page opens', () => {
+    expect(searchSchema.parse({ error: 'not_a_real_code', invited: 1 })).toStrictEqual({
+      error: undefined,
+      invited: 1,
+    })
+  })
+
+  it.each([0, 2, true, false, 'abc', '1', null])('invited=%j shows no banner', (invited) => {
+    expect(searchSchema.parse({ invited })).toStrictEqual({ invited: undefined })
   })
 
   // Mutation gate: each array element in the `error` enum was previously a

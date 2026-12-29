@@ -41,6 +41,12 @@ concurrency:
   group: labels-sync${{ github.ref != 'refs/heads/main' && '-refused' || inputs.dry-run && '-dry-run' || '' }}
   cancel-in-progress: false
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # Without this job a start from another branch would end with every job skipped and no word why.
   only-from-main:

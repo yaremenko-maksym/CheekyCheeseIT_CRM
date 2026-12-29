@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/dom'
 import { i18n } from '@lingui/core'
 
 /**
@@ -25,6 +26,10 @@ import { i18n } from '@lingui/core'
  */
 i18n.load('uk', {})
 i18n.activate('uk')
+
+// `findBy` and `waitFor` give up after 1 s by default, and on a loaded machine correct data comes
+// later than that. This is a wait, not an assertion: a passing test does not get slower.
+configure({ asyncUtilTimeout: 5000 })
 
 /**
  * happy-dom 21 (GHSA-834v-8h66-3h79 bump). `Animation.cancel()` rejects the

@@ -232,6 +232,10 @@ export class JwtAuthGuard implements CanActivate {
    * and cache-MISS — the archivedAt flag is stored in the cache entry so
    * revocation-by-archive takes effect within TTL, not only on cache expiry.
    *
+   * An impersonated session also depends on the ADMIN behind it: `impersonatorId` must still be an
+   * active ADMIN and the `impersonatorUserEmailId` row, if the token names one, must still allow a
+   * login. Both lookups use the same caches.
+   *
    * The `!this.usersService` branch below is reachable ONLY from direct
    * construction (`new JwtAuthGuard(jwt, reflector)` in unit/integration
    * specs). In the running application it is unreachable by construction:
@@ -252,8 +256,8 @@ export class JwtAuthGuard implements CanActivate {
     // `user_emails` row this session was opened through — see
     // `JwtPayload.userEmailId`'s own doc (`@crm/shared`) for the full
     // rationale and `CachedUserEmail`'s doc above for why this is a
-    // SEPARATE cache from `userCache` below. `undefined` here skips this
-    // check entirely (governed by the archived-check below alone,
+    // SEPARATE cache from `userCache` below. An undefined `userEmailId`
+    // skips its check entirely (governed by the archived-check below alone,
     // unchanged) — see that same doc for the exact, EXHAUSTIVE enumeration
     // of the three cases this covers (SR-M-15, round 6: an earlier version
     // of this comment named only "admin-minted (impersonate /
@@ -261,57 +265,51 @@ export class JwtAuthGuard implements CanActivate {
     // also lands here, and is closed by its OWN `exp` claim, not by this
     // guard). Do not re-add a two-case summary here; it drifts from the
     // schema doc exactly the way this one did.
-    if (jwtUser.userEmailId) {
-      const cachedEmail = this.userEmailCache.get(jwtUser.userEmailId)
-      let canLogin: boolean
-      if (cachedEmail && cachedEmail.expiresAt > Date.now()) {
-        canLogin = cachedEmail.canLogin
-      } else {
-        const emailRow = await this.usersService.findUserEmailById(jwtUser.userEmailId)
-        canLogin = emailRow?.canLogin === true
-        this.userEmailCache.set(jwtUser.userEmailId, {
-          canLogin,
-          expiresAt: Date.now() + CACHE_TTL_MS,
-        })
-      }
-      if (!canLogin) {
+    // `impersonatorUserEmailId` is checked the same way: see the doc block above.
+    for (const emailId of [jwtUser.userEmailId, jwtUser.impersonatorUserEmailId]) {
+      if (emailId && !(await this.emailCanLogin(this.usersService, emailId))) {
         throw new UnauthorizedException()
       }
     }
 
-    // Check in-memory cache first.
-    const cached = this.userCache.get(jwtUser.id)
-    if (cached && cached.expiresAt > Date.now()) {
-      // Cache hit — still check archivedAt so archive-revocation works within TTL.
-      if (cached.archivedAt) {
-        throw new UnauthorizedException()
-      }
-      return { ...jwtUser, role: cached.role, locale: cached.locale }
+    const user = await this.currentState(this.usersService, jwtUser.id)
+    if (!user || user.archivedAt) throw new UnauthorizedException()
+
+    // The same condition as `AuthController.stopImpersonating`.
+    if (jwtUser.impersonatorId) {
+      const admin = await this.currentState(this.usersService, jwtUser.impersonatorId)
+      if (admin?.role !== 'ADMIN' || admin.archivedAt) throw new UnauthorizedException()
     }
 
-    // Cache miss or expired — query DB.
-    const dbUser = await this.usersService.findById(jwtUser.id)
+    return { ...jwtUser, role: user.role, locale: user.locale }
+  }
 
-    if (!dbUser) {
-      // User was deleted after token was issued.
-      throw new UnauthorizedException()
-    }
+  /** Whether the `user_emails` row still allows a login, at most CACHE_TTL_MS old. */
+  private async emailCanLogin(usersService: UsersService, emailId: string): Promise<boolean> {
+    const cached = this.userEmailCache.get(emailId)
+    if (cached && cached.expiresAt > Date.now()) return cached.canLogin
 
-    // Populate cache with fresh role, archivedAt AND locale so the cache-HIT
-    // path can enforce archive-revocation and hydrate locale without a
-    // second DB round-trip.
-    this.userCache.set(jwtUser.id, {
+    const emailRow = await usersService.findUserEmailById(emailId)
+    const canLogin = emailRow?.canLogin === true
+    this.userEmailCache.set(emailId, { canLogin, expiresAt: Date.now() + CACHE_TTL_MS })
+    return canLogin
+  }
+
+  /** The user's role, archive state and locale, at most CACHE_TTL_MS old; null for a deleted user. */
+  private async currentState(usersService: UsersService, id: string): Promise<CachedUser | null> {
+    const cached = this.userCache.get(id)
+    if (cached && cached.expiresAt > Date.now()) return cached
+
+    const dbUser = await usersService.findById(id)
+    if (!dbUser) return null
+
+    const state: CachedUser = {
       role: dbUser.role as JwtPayload['role'],
       archivedAt: dbUser.archivedAt ?? null,
       locale: dbUser.locale,
       expiresAt: Date.now() + CACHE_TTL_MS,
-    })
-
-    if (dbUser.archivedAt) {
-      // User was archived — revoke session immediately.
-      throw new UnauthorizedException()
     }
-
-    return { ...jwtUser, role: dbUser.role as JwtPayload['role'], locale: dbUser.locale }
+    this.userCache.set(id, state)
+    return state
   }
 }

@@ -370,16 +370,14 @@ describe('DocumentRow — virtual contract name (PR2)', () => {
   it('uk: renders the catalog name by nameKind, not the server marker', async () => {
     renderRow(contractDoc())
     const row = await screen.findByTestId('document-row')
-    expect(row).toHaveTextContent('Трудовий договір CHK-11-2025')
+    expect(row).toHaveTextContent('Контракт співробітника CHK-11-2025')
     expect(row.textContent).not.toContain('employee-contract')
   })
 
   it('en: same entry renders the English catalog name', async () => {
     await loadCatalog('en')
     renderRow(contractDoc({ nameKind: 'CONTRACT_DRAFT', contractNumber: null }))
-    expect(await screen.findByTestId('document-row')).toHaveTextContent(
-      'Employment contract (draft)',
-    )
+    expect(await screen.findByTestId('document-row')).toHaveTextContent('Employee contract (draft)')
   })
 
   it('a real upload still shows its filename', async () => {

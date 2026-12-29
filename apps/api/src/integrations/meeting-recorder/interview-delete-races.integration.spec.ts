@@ -107,9 +107,13 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     recorder.linkRecording(RECORDING_ID, { interviewId }, admin(LINKER_ID))
 
   /** The first delivery of a new recording whose meeting is the one of `CARD_ID`. */
-  function firstWebhook(connectionId = CONNECTION_ID) {
+  function firstWebhook(
+    connectionId = CONNECTION_ID,
+    externalId = READY_FIXTURE.data.recording.id,
+  ) {
     const event = structuredClone(READY_FIXTURE)
     event.id = 'event-interview-delete-races'
+    event.data.recording.id = externalId
     return recorder.ingestWebhookEvent(connectionId, event, CIPHERTEXT)
   }
 
@@ -364,7 +368,29 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     expect(await recordingRow(READY_FIXTURE.data.recording.id, NEW_CONNECTION_ID)).toEqual(
       NEVER_LINKED,
     )
-    expect(await recordingRow()).toMatchObject({ snapshot: {}, purged: true })
+    expect(await recordingRow()).toEqual(expect.objectContaining({ snapshot: {}, purged: true }))
+  })
+
+  it('refuses the recording through another connection while the delete that purges it is running', async () => {
+    await insertConnection(NEW_CONNECTION_ID)
+    let ended!: PromiseSettledResult<void>[]
+    // The delete queues on the recording first, the webhook of the other connection behind it.
+    await whileHolding(
+      'SELECT 1 FROM interview_recordings WHERE id = $1 FOR UPDATE',
+      [RECORDING_ID],
+      async (release) => {
+        const deletion = deleteCard()
+        await untilQueued(1)
+        const resend = firstWebhook(NEW_CONNECTION_ID, EXTERNAL_ID)
+        const both = Promise.allSettled([deletion, resend])
+        await untilQueued(2)
+        await release()
+        ended = await both
+      },
+    )
+    expect(outcomes(ended)).toEqual(['ok', 'ok'])
+    expect(await recordingRow()).toEqual(expect.objectContaining({ snapshot: {}, purged: true }))
+    expect(await recordingRow(EXTERNAL_ID, NEW_CONNECTION_ID)).toBeUndefined()
   })
 
   it('ends without a deadlock when a webhook holds the connection the delete waits for', async () => {
@@ -381,7 +407,7 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     const ingest = await Promise.allSettled([firstWebhook()])
     expect(outcomes([...ingest, ...(await deletion)])).toEqual(['ok', 'ok'])
     expect(await recordingRow(READY_FIXTURE.data.recording.id)).toEqual(NEVER_LINKED)
-    expect(await recordingRow()).toMatchObject({ snapshot: {}, purged: true })
+    expect(await recordingRow()).toEqual(expect.objectContaining({ snapshot: {}, purged: true }))
   })
 
   it('ends without a deadlock when a media cleanup of the same recording is finishing', async () => {

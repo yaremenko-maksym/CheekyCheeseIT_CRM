@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID } from '@crm/shared'
+import { MAKSYM_ID, updateProjectFinanceSettingsSchema } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects, transactions, users } from '../database/schema'
@@ -125,16 +125,12 @@ describe.skipIf(!hasDatabaseUrl())(
         .from(projects)
         .where(eq(projects.id, PROJECT_ID))
       const [settings] = await dbSvc.db
-        .select({
-          share: projectFinanceSettings.seniorSharePercentOverride,
-          junior: projectFinanceSettings.juniorSalaryOverride,
-        })
+        .select({ share: projectFinanceSettings.seniorSharePercentOverride })
         .from(projectFinanceSettings)
         .where(eq(projectFinanceSettings.projectId, PROJECT_ID))
       return {
         projectShare: project?.share,
         settingsShare: settings?.share,
-        junior: settings?.junior,
       }
     }
 
@@ -232,16 +228,8 @@ describe.skipIf(!hasDatabaseUrl())(
         { seniorSharePercentOverride: 30 },
         ADMIN,
       )
-      await settingsSvc.upsertProjectFinanceSettings(
-        PROJECT_ID,
-        { juniorSalaryOverride: 500 },
-        ADMIN,
-      )
-      expect(await bothRows()).toMatchObject({
-        projectShare: 30,
-        settingsShare: 30,
-        junior: '500.00',
-      })
+      await settingsSvc.upsertProjectFinanceSettings(PROJECT_ID, {}, ADMIN)
+      expect(await bothRows()).toMatchObject({ projectShare: 30, settingsShare: 30 })
       expect(await incomeShare()).toEqual({ percent: 30, source: 'PROJECT' })
     })
 
@@ -260,34 +248,19 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await incomeShare()).toEqual({ percent: 26, source: 'USER_DEFAULT' })
     })
 
-    it('a junior salary left out keeps the stored salary (was: nulled)', async () => {
-      await settingsSvc.upsertProjectFinanceSettings(
+    // Owner decision 2026-12-27: the junior gets only the salary of the profile, so nothing sets a project one.
+    it('an old client that still sends a junior salary saves only the share', async () => {
+      const saved = await settingsSvc.upsertProjectFinanceSettings(
         PROJECT_ID,
-        { juniorSalaryOverride: 500 },
+        updateProjectFinanceSettingsSchema.parse({
+          seniorSharePercentOverride: 35,
+          juniorSalaryOverride: 500,
+        }),
         ADMIN,
       )
-      await settingsSvc.upsertProjectFinanceSettings(
-        PROJECT_ID,
-        { seniorSharePercentOverride: 35 },
-        ADMIN,
-      )
-      expect(await bothRows()).toEqual({ projectShare: 35, settingsShare: 35, junior: '500.00' })
-      expect(await incomeShare()).toEqual({ percent: 35, source: 'PROJECT' })
-    })
-
-    it('an explicit null junior salary clears it and leaves the share alone', async () => {
-      await settingsSvc.upsertProjectFinanceSettings(
-        PROJECT_ID,
-        { seniorSharePercentOverride: 30, juniorSalaryOverride: 500 },
-        ADMIN,
-      )
-      await settingsSvc.upsertProjectFinanceSettings(
-        PROJECT_ID,
-        { juniorSalaryOverride: null },
-        ADMIN,
-      )
-      expect(await bothRows()).toEqual({ projectShare: 30, settingsShare: 30, junior: null })
-      expect(await incomeShare()).toEqual({ percent: 30, source: 'PROJECT' })
+      expect(saved).toMatchObject({ seniorSharePercentOverride: 35 })
+      expect(saved).not.toHaveProperty('juniorSalaryOverride')
+      expect(await bothRows()).toEqual({ projectShare: 35, settingsShare: 35 })
     })
   },
 )

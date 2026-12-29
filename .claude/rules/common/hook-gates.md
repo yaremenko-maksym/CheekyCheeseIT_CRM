@@ -98,7 +98,7 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   match a ledger name is refused: a quoted pattern (`find -name '.cross-agent-w*'`), `**`,
   a variable, `cd -`, or a second command on the line. Any redirect operator counts (`<>` too). A heredoc body is data and is not read. Fail closed:
   a segment the parser cannot read that mentions `cross-agent`, too many brace alternatives, or a brace left over
-  next to `cross-agent`. A sed program is not a path, unless it names `cross-agent` (`w <file>`) or the command holds an unquoted glob or expansion. A word made only of `*` is not refused (dotglob is a stated gap). Also stated gaps: writes from an
+  next to `cross-agent`. A sed program is not a path, unless it names `cross-agent` (`w <file>`) or the command holds an unquoted glob, brace, `~`, `<`, backtick or `$(…)` (a `$VAR` operand is fine here; `FOREIGN-WORKTREE` still reads the program then). A word made only of `*` is not refused (dotglob is a stated gap). Also stated gaps: writes from an
   interpreter, a path held in a variable, and the Write/Edit tools.
 - **Windows scratchpad (422).** A scratch root is `/tmp/claude-<x>/<slug>/<session>`, its Git Bash spelling
   `/tmp/claude/<slug>/<session>`, or `/<drive>/…/AppData/Local/Temp/claude/<slug>/<session>`. The `/tmp/claude`
@@ -110,8 +110,12 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   and the ledger section of `test-pre-bash-cross-agent-blast.sh`. The owner removes what nobody can:
   `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14). The script refuses when any
   agent marker is set (`AGENT_MARKERS` in the script), and **`OWNER-SWEEP`** refuses running it from an agent's
-  Bash tool (in command position, as a shell's script argument, or by a glob; a lone `*` in command position is a doc-comment line and passes, and `\*` is a literal star; other glob words such as `s*` in the text of a file the same command runs later stay refused: write that file with Edit or Write), because `env -i` clears every
-  marker. Reading, linting or staging the script stays allowed.
+  Bash tool, because `env -i` clears every marker. A command that names the script as a word (also by a glob or a brace
+  list) is refused unless the program that gets the word only reads, moves or edits files (`READERS` in the analyzer;
+  `bash -n`; `perl` only with `-e`). It also reads the code of `trap`, `eval`, `-c` and `ssh`, and refuses a word the shell fills in
+  (`$S`, `$1`, the `{}` of `find -exec` or `xargs -I`) as a program or script when the command names the sweep. A lone `*` in
+  command position is a doc-comment line and passes, and `\*` is a literal star; other glob words such as `s*` in the text of
+  a file the same command runs later stay refused: write that file with Edit or Write. What stays open: gap 6 in the hook's header.
 
 ### Shared refs, shared directories, junctions (backlog 143, 312, 400)
 

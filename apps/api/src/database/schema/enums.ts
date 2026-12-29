@@ -78,8 +78,8 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   // computed-on-demand balances. Migration 0023 adds these enum values; legacy
   // flows do not emit them and getSummary continues to ignore them.
   //
-  // TOV_INCOME            — corporate (ТОВ) account receives money.
-  // SENIOR_PENDING_PAYOUT — TOВ owes a senior; logged separately in
+  // TOV_INCOME            — corporate (TOV) account receives money.
+  // SENIOR_PENDING_PAYOUT — TOV owes a senior; logged separately in
   //                          pending_obligations and DOES NOT move the senior
   //                          balance until closed by a SENIOR_PAID row.
   // SENIOR_PAID           — closes a pending obligation; credits the senior's
@@ -87,8 +87,8 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   // ADMIN_INCOME_CASH     — admin received cash on personal balance.
   // ADMIN_INCOME_CRYPTO   — admin received USDT on personal crypto wallet.
   // SENIOR_INCOME_CRYPTO  — senior received USDT on personal crypto wallet.
-  // DIVIDEND_TO_ADMIN     — distribution from TOВ to an admin's balance.
-  // DIVIDEND_TAX          — 6.5% tax on dividends; debits TOВ balance only.
+  // DIVIDEND_TO_ADMIN     — distribution from TOV to an admin's balance.
+  // DIVIDEND_TAX          — 6.5% tax on dividends; debits TOV balance only.
   'TOV_INCOME',
   'SENIOR_PENDING_PAYOUT',
   'SENIOR_PAID',
@@ -163,7 +163,7 @@ export const transactionStatusEnum = pgEnum('transaction_status', [
   'PAID', // Completed/paid
   'LOCKED', // Junior salary locked until senior has validated income for the month
   // Drop role - phase 4-B round 2. Cash channel placeholder — set on the PAYOUT
-  // row when DROP clicks «Я передал нал админу». No income transactions exist
+  // row when DROP clicks "I handed the cash to the admin". No income transactions exist
   // for the cascade until ADMIN confirms which admin received the
   // cash via /confirm-cash. See migration 0024_pending_cash_confirm.sql.
   'PENDING_CASH_CONFIRM',
@@ -362,7 +362,7 @@ export const telemetryEventTypeEnum = pgEnum('telemetry_event_type', [
   'main_thread_stall',
 ])
 
-// task-csp-reports-and-flip — Часть A. Latest occurrence's disposition on an
+// task-csp-reports-and-flip — Part A. Latest occurrence's disposition on an
 // aggregated CSP violation row (see `cspReports` below).
 export const cspDispositionEnum = pgEnum('csp_disposition', ['report', 'enforce'])
 

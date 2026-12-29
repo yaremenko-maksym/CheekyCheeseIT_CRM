@@ -373,7 +373,7 @@ export function buildDescription(tx: InvoiceTransactionInfo, t: Translate): stri
 }
 
 /**
- * "2026-05" -> "травень 2026" / "May 2026" (month name from the catalog, the
+ * "2026-05" -> "May 2026" or its Ukrainian form (month name from the catalog, the
  * month-year order from the `period` message). Fallback to the raw string on
  * parse failure or an out-of-range month — never "undefined 2026".
  */

@@ -373,12 +373,10 @@ describe('computeContentHash: version and date status', () => {
     expect(computeContentHash(base)).not.toBe(computeContentHash(base, ''))
   })
 
-  it('the same instant with a different status hashes differently', () => {
-    const flagged = {
-      ...base.dates[0]!,
-      status: 'FUTURE',
-    } as unknown as HashableFields['dates'][number]
-    expect(hash({ dates: [flagged] })).not.toBe(hash())
+  it('two dates without a value but with a different status hash differently', () => {
+    const refused = (status: 'FUTURE' | 'INVALID') =>
+      hash({ dates: [{ ...base.dates[0]!, value: null, status }] })
+    expect(refused('FUTURE')).not.toBe(refused('INVALID'))
   })
 
   it('an empty application URL is not the same as none', () => {

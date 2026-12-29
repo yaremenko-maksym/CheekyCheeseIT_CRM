@@ -35,13 +35,13 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPage }: P
   const window = pageWindow(page, totalPages)
 
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
+    <div className="flex max-lg:flex-wrap items-center justify-between max-lg:gap-2 px-4 py-3 border-t border-border text-xs text-muted-foreground">
       <span>
         <Trans>
           {from}–{to} з {totalItems}
         </Trans>
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex max-lg:flex-wrap items-center gap-1 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11">
         <Button
           variant="ghost"
           size="icon"

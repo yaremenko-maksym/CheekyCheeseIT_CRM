@@ -134,7 +134,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
       setError(t`Прикріпіть чек або вкажіть посилання на підтвердження`)
       return
     }
-    const linkError = txLinkError(nextReceiptExternalUrl)
+    const linkError = txLinkError(nextReceiptExternalUrl, isExplorerOnly)
     if (linkError) {
       setError(linkError)
       scrollToReceiptError()

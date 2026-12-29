@@ -44,12 +44,10 @@ export const users = pgTable(
     // Google / dicebear fallback URL — used when the user has no custom upload.
     // Renamed from `avatar` in migration 0013 for semantic clarity.
     avatarUrl: varchar('avatar_url', { length: 1000 }),
-    // FK to documents (category = AVATAR). When set, takes priority over
-    // `avatarUrl` everywhere on the front-end. ON DELETE SET NULL so a hard-
-    // deleted document naturally reverts to the Google fallback. The actual
-    // FK constraint is declared in migration 0013 — keeping the Drizzle column
-    // metadata-only here avoids the circular import with `documents` (defined
-    // further down in this file).
+    // Id of a document (category = AVATAR). When set, takes priority over
+    // `avatarUrl` everywhere on the front-end. No foreign key:
+    // `assertAvatarDocument` checks the file, and its permanent delete clears
+    // this column (`clearShownFile`) → the Google fallback.
     avatarDocumentId: uuid('avatar_document_id'),
     role: roleEnum().notNull().default('JUNIOR'),
     // task-i18n-stage2 (Task 3) — interface language. Every existing user gets
@@ -120,7 +118,7 @@ export const users = pgTable(
     // Set by ADMIN at user creation / edit. Used in MSA contract instead of displayName.
     // NULL = not set → renderContractTemplate falls back to displayName.
     legalFullName: text('legal_full_name'),
-    // ФОП registration address (адреса реєстрації ФОП).
+    // FOP registration address.
     // Used in contract templates via {{registrationAddress}}. Nullable.
     registrationAddress: text('registration_address'),
     // Soft delete (archived users hidden from main UI, restorable)
@@ -249,8 +247,8 @@ export const userEmails = pgTable(
 
 /**
  * task-user-emails-invite (position 2, continued): one-time invite token for
- * a PERSONAL `user_emails` row — see spec §5 ("Приглашение вместо экрана
- * верификации"). Only a PERSONAL row ever gets one (WORK is already a login
+ * a PERSONAL `user_emails` row — see spec §5 ("An invitation instead of a
+ * verification screen"). Only a PERSONAL row ever gets one (WORK is already a login
  * method, unconditionally, from the moment it is created).
  *
  * Stores a HASH of the token, never the token itself (mirrors
@@ -261,7 +259,7 @@ export const userEmails = pgTable(
  *
  * One row per `user_email_id` (unique index below): resending an invite
  * OVERWRITES `tokenHash`/`expiresAt`/`usedAt` in place rather than
- * appending a new row — "новый токен гасит старый" (task spec) means the
+ * appending a new row — "a new token kills the old one" (task spec) means the
  * OLD raw token, wherever it is (an old email, a browser tab left open),
  * can never match anything in the DB again the instant a new one is
  * issued, not just "eventually, once it expires".

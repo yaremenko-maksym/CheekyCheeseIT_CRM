@@ -5,7 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Locale, ReleaseOnChainHashDto } from '@crm/shared'
-import { extractOnChainTxHash, formatDate, ZOD_ERROR_MESSAGES } from '@crm/shared'
+import { extractTypedTxHash, formatDate, namesTwoTransfers, ZOD_ERROR_MESSAGES } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -52,6 +52,17 @@ function FreeHash({ hash }: { hash: OnChainHashFree }) {
   )
 }
 
+/** After a release the transfer went to another project income that names it. */
+function HeldByOther() {
+  const { t, i18n } = useLingui()
+  const kind = i18n._(TYPE_LABEL_MESSAGES.ADMIN_INCOME)
+  return (
+    <p className="text-sm text-muted-foreground">
+      {t`Тепер цей переказ закріплено за іншим записом: ${kind}`}
+    </p>
+  )
+}
+
 function ClaimedHash({ claim }: { claim: OnChainHashClaimed }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -85,11 +96,14 @@ function ClaimedHash({ claim }: { claim: OnChainHashClaimed }) {
       </dl>
       <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-400">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
-        <p>
-          {live
-            ? t`За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге`
-            : t`Запис видалено, хеш можна звільнити`}
-        </p>
+        <div className="space-y-1">
+          <p>
+            {live
+              ? t`За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге`
+              : t`Запис видалено, хеш можна звільнити`}
+          </p>
+          <p>{t`Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом`}</p>
+        </div>
       </div>
     </>
   )
@@ -115,7 +129,12 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   const release = useMutation({
     mutationFn: (data: ReleaseOnChainHashDto) => financeApi.releaseOnChainHash(data),
     // On the mutation itself, so the outcome is reported even if the window was closed.
-    onSuccess: () => toast.success(t`Хеш звільнено`),
+    onSuccess: ({ heldBy }) =>
+      toast.success(
+        heldBy
+          ? t`Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано`
+          : t`Хеш звільнено`,
+      ),
     onError: (err) => {
       releasingRef.current = false
       toast.error(getApiErrorMessage(err, t`Не вдалося звільнити хеш`))
@@ -139,7 +158,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   }
   const find = () => {
     clearResult()
-    const hash = extractOnChainTxHash(text)
+    const hash = extractTypedTxHash(text)
     if (!hash) {
       setMalformed(true)
       return
@@ -154,6 +173,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
     ? { txHash: release.variables.txHash, claimed: false }
     : lookup.data
   const claim = result?.claimed ? result : null
+  const heldByOther = Boolean(release.data?.heldBy)
   const reasonTooShort = reason.trim().length < 3
   const showReasonHint = reason.length > 0 && reasonTooShort
 
@@ -208,7 +228,11 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
             </div>
             {malformed && (
               <p id="check-hash-error" className="text-xs text-destructive">
-                {i18n._(ZOD_ERROR_MESSAGES.TX_HASH_FORMAT)}
+                {i18n._(
+                  namesTwoTransfers(text)
+                    ? ZOD_ERROR_MESSAGES.TX_LINK_TWO_TRANSFERS
+                    : ZOD_ERROR_MESSAGES.TX_HASH_FORMAT,
+                )}
               </p>
             )}
           </form>
@@ -217,7 +241,13 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
             {result && (
               <>
                 <p className="font-mono text-xs break-all">{result.txHash}</p>
-                {result.claimed ? <ClaimedHash claim={result} /> : <FreeHash hash={result} />}
+                {result.claimed ? (
+                  <ClaimedHash claim={result} />
+                ) : heldByOther ? (
+                  <HeldByOther />
+                ) : (
+                  <FreeHash hash={result} />
+                )}
               </>
             )}
           </div>

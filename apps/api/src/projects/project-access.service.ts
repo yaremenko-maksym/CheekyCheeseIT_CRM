@@ -46,6 +46,24 @@ export function isManagersProject(
 }
 
 /**
+ * 403 unless `projectId` is a live project of the manager (`isManagersLiveProject`). An unknown
+ * project gets the same 403 as a foreign one: no existence oracle.
+ */
+export async function assertManagersLiveProject(
+  db: ScopeDb,
+  managerId: string,
+  projectId: string,
+): Promise<void> {
+  const [project] = await db.db
+    .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+  if (!project || !isManagersLiveProject(project, { id: managerId, role: 'MANAGER' })) {
+    throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+}
+
+/**
  * Owner OQ-4: a MANAGER who is the project's senior never proposes, approves, rejects or withdraws a
  * senior-share change on it: the proposal is for himself. An ADMIN handles it.
  */
@@ -180,8 +198,8 @@ export class ProjectAccessService {
   }
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {
-    // task-project-draft-status, item 4 ("узкий путь к черновику") + decision
-    // Д1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
+    // task-project-draft-status, item 4 ("the narrow path to the draft") + decision
+    // D1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
     // ADMIN and the invited approvers (senior + drop, per the `approvals`
     // rows this.approvals.propose created in the SAME transaction as the
     // insert — see `create()`). A drop replaced while the project was a DRAFT was asked once and is

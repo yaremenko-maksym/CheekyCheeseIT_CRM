@@ -81,14 +81,25 @@ describe('SalaryPaymentService.paySalary — on-chain hash claim (#1697)', () =>
     ['a short hash', `0x${'a'.repeat(63)}`],
     ['a synthetic marker', '0xMANUAL-1'],
     ['any other text', 'h'],
-  ])('%s → 400 FINANCE_TX_HASH_INVALID before any write', async (_case, txHash) => {
+    ['a Tron link with 0x', `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`],
+  ])('%s → 400 FINANCE_ETHEREUM_TX_HASH_INVALID before any write', async (_case, txHash) => {
     const h = make()
     await expect(pay(h, txHash)).rejects.toMatchObject({
       status: 400,
-      response: { code: 'FINANCE_TX_HASH_INVALID' },
+      response: { code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' },
     })
     expect(h.transaction).not.toHaveBeenCalled()
     expect(h.setCalls).toHaveLength(0)
+  })
+
+  it('a typed link with two transfers → 400 in its own words, before any write', async () => {
+    const h = make()
+    const txHash = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`
+    await expect(pay(h, txHash)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_LINK_TWO_TRANSFERS' },
+    })
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   // Issue #1697: the pay dialog sends the receipt link only, so the hash it carries is the claim.

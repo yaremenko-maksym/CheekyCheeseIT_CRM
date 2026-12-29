@@ -84,7 +84,7 @@ export const telemetryEvents = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// CSP violation reports (task-csp-reports-and-flip, Часть A) — aggregated
+// CSP violation reports (task-csp-reports-and-flip, Part A) — aggregated
 // PUBLIC browser CSP violation reports (POST /api/public/csp-report).
 // ---------------------------------------------------------------------------
 //
@@ -95,7 +95,7 @@ export const telemetryEvents = pgTable(
 // (apps/api/src/csp-reports/csp-reports.service.ts) for the normalize +
 // sanitize + upsert pipeline. Retention: 90 days since last_seen, via
 // TelemetryRetentionCronService (reuses the existing retention cron, per task
-// §Часть A item 5).
+// §Part A item 5).
 
 export const cspReports = pgTable(
   'csp_reports',

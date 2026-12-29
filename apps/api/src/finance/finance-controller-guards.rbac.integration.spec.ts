@@ -78,6 +78,7 @@ const ADMIN: SessionUser = {
   email: 'fcg-admin@test.spec',
   displayName: 'FCG Admin',
   avatarUrl: null,
+  locale: 'uk',
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,

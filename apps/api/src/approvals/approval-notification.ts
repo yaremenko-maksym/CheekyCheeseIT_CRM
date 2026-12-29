@@ -1,35 +1,39 @@
 /**
- * task-notification-types-producers (позиция 6) — два типа «админу»:
- * «сотрудник подтвердил» и «сотрудник отклонил, с причиной». Без них об отказе
- * узнают, только зайдя посмотреть (§7.2).
+ * task-notification-types-producers (position 6) — two notification types for the
+ * admin: "the employee confirmed" and "the employee rejected, with a reason".
+ * Without them, a rejection is learned only by going to look (§7.2).
  *
- * ПОЧЕМУ ЗДЕСЬ, а не в вызывающих модулях. `ApprovalsService` заводился как
- * основание, которое «не знает про проекты и доли», и этот файл эту границу
- * слегка сдвигает: ниже перечислены три вида объектов. Обмен сознательный.
- * Иначе производителя пришлось бы дописывать в ШЕСТЬ мест —
- * `approveDraft` / `rejectDraft`, `approve|rejectSeniorShareChange` в
- * `ProjectsService` и их близнецов в `UsersService`, — а спека §10 прямо
- * называет это главным риском позиции: «объём, на котором „обнови везде“
- * теряет одно место». Один шов на оба решения и на все виды объектов дешевле
- * и проверяется целиком.
+ * WHY HERE and not in the calling modules. `ApprovalsService` was created as a
+ * foundation that "knows nothing about projects and shares", and this file moves
+ * that boundary a little: three kinds of subject are listed below. The trade is
+ * deliberate. Otherwise the producer would have to be added in SIX places —
+ * `approveDraft` / `rejectDraft` in `ProjectDraftService`,
+ * `approve|rejectSeniorShareChange` in `ProjectShareChangeService` and their twins
+ * in `SeniorShareChangeService` — and spec §10 names exactly this as the main risk
+ * of the position: the volume at which "update everywhere" loses one place. One
+ * seam for both decisions and for every kind of subject is cheaper, and it can be
+ * tested as a whole.
  *
- * Граница сдвинута минимально: знание сведено к ДВУМ чистым функциям в этом
- * файле — какому виду уведомления соответствует вид согласования и нужно ли
- * ему название объекта. Сам сервис остаётся без `if (subjectType === …)`.
+ * The boundary moves as little as possible: the knowledge is reduced to TWO pure
+ * functions in this file — which notification kind matches an approval kind, and
+ * whether it needs the subject's name. The service itself still has no
+ * `if (subjectType === …)`.
  */
 import type { NotificationSubjectType } from '@crm/shared'
 
-/** Вид объекта в терминах уведомления. `null` = такой вид описать нечем. */
+/** The kind of subject in notification terms. `null` = there is no way to describe this kind. */
 export type ApprovalNotificationKind = 'PROJECT' | 'PROJECT_SHARE' | 'BASE_SHARE'
 
 /**
- * Виды согласований, заведённые позициями 4 и 5. Значения совпадают с
- * `ProjectsService.APPROVAL_SUBJECT_TYPE` / `SENIOR_SHARE_SUBJECT_TYPE` и
- * `SENIOR_SHARE_SUBJECT_TYPE` из `user-profile.service.ts` — это те же три строки.
+ * The approval kinds introduced by positions 4 and 5. The values match
+ * `PROJECT_APPROVAL_SUBJECT_TYPE` / `PROJECT_SENIOR_SHARE_SUBJECT_TYPE` from
+ * `project-access.service.ts` and `SENIOR_SHARE_SUBJECT_TYPE` from
+ * `user-profile.service.ts` — they are the same three strings.
  *
- * Неизвестный вид даёт `null`, и уведомление НЕ создаётся. Это честнее
- * подстановки «проект»: сказать администратору про объект, вид которого мы не
- * понимаем, — значит сказать неправду о том, что он подтвердил.
+ * An unknown kind gives `null`, and the notification is NOT created. That is more
+ * honest than falling back to "project": telling the admin about a subject whose
+ * kind we do not understand means telling them something untrue about what they
+ * confirmed.
  */
 export function approvalNotificationKind(subjectType: string): ApprovalNotificationKind | null {
   if (subjectType === 'PROJECT') return 'PROJECT'
@@ -39,9 +43,9 @@ export function approvalNotificationKind(subjectType: string): ApprovalNotificat
 }
 
 /**
- * Куда ведёт кнопка администратора и нужно ли для подписи название объекта.
- * У базовой доли объект — сам сотрудник, и название ему не нужно: подпись
- * читается «базовая доля».
+ * Where the admin's button leads, and whether the caption needs the subject's name.
+ * For a base share the subject is the employee, and no name is needed: the caption
+ * reads "base share".
  */
 export function approvalNotificationSubject(kind: ApprovalNotificationKind): {
   subjectType: NotificationSubjectType

@@ -59,9 +59,10 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // forwardRef guards against potential circular import chains through
     // InvoicesModule → DocumentsModule → … paths.
     forwardRef(() => DocumentsModule),
-    // task-notification-types-producers (позиция 6). TransactionsService —
-    // производитель двух типов уведомлений. NotificationsModule зависит только
-    // от DatabaseModule, поэтому цикла здесь нет и forwardRef не нужен.
+    // task-notification-types-producers (position 6). The finance services produce
+    // notifications. NotificationsModule imports only DatabaseModule, TelemetryModule and
+    // MailerModule, and none of them leads back here, so there is no cycle and no
+    // forwardRef is needed.
     NotificationsModule,
     TelemetryModule,
   ],

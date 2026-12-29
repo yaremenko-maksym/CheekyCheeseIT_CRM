@@ -9,10 +9,10 @@
  *
  * Mocked at the boundaries only (axios, `onHire`); react-query is real.
  */
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { HiredProjectDto, InterviewDto } from '@crm/shared'
+import type { HiredProjectDto, InterviewDto, ItDomain } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const USERS = [
@@ -59,7 +59,11 @@ type OnHire = (project: HiredProjectDto) => Promise<InterviewDto | null>
 const hiredWith = (createdProjectId: string | null) =>
   vi.fn<OnHire>(() => Promise.resolve({ createdProjectId } as InterviewDto))
 
-function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
+function renderDialog(
+  onClose = vi.fn(),
+  onHire = hiredWith('project-1'),
+  props: { domain?: ItDomain | null; canAddMembers?: boolean } = {},
+) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -71,6 +75,8 @@ function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
         onClose={onClose}
         seniorName="Senior One"
         companyName="Acme"
+        domain={props.domain ?? null}
+        canAddMembers={props.canAddMembers ?? true}
         onHire={onHire}
       />
     </QueryClientProvider>,
@@ -93,6 +99,90 @@ const submit = () => {
 }
 
 const projectPosts = () => vi.mocked(api.post).mock.calls.filter(([url]) => url === '/projects')
+
+describe('CreateProjectFromHiredDialog — a SENIOR hires (backlog 569)', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.get).mockClear()
+    vi.mocked(api.post).mockClear()
+  })
+
+  it('no team pickers and no read of the users; the rate he typed is what the hire carries', async () => {
+    const { onHire } = renderDialog(undefined, undefined, { canAddMembers: false })
+    expect(screen.queryByRole('option', { name: '— додати —' })).not.toBeInTheDocument()
+    submit()
+    await waitFor(() => expect(onHire).toHaveBeenCalledTimes(1))
+    expect(onHire.mock.calls[0]?.[0]).toMatchObject({ rate: 4200 })
+    expect(
+      vi.mocked(api.get).mock.calls.filter(([url]) => String(url).startsWith('/users')),
+    ).toEqual([])
+  })
+
+  // CP-M-1, CP-L-1: the confirmation dialog that said this is gone, and a SENIOR has no pickers.
+  it.each([
+    [
+      'uk',
+      true,
+      'Заповніть дані нового проєкту та доберіть склад.',
+      'Після збереження картка перейде на стадію «Найнято».',
+      'Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться.',
+    ],
+    [
+      'uk',
+      false,
+      'Заповніть дані нового проєкту.',
+      'Після збереження картка перейде на стадію «Найнято».',
+      'Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться.',
+    ],
+    [
+      'en',
+      false,
+      'Fill in the details of the new project.',
+      'When you save, the card moves to the “Hired” stage.',
+      'This creates a project that waits for the senior’s decision. You can move the card back to “Offer” later, but the project stays.',
+    ],
+  ] as const)(
+    'says what the hire does (%s, team pickers: %s)',
+    async (locale, canAddMembers, task, move, project) => {
+      await loadCatalog(locale)
+      renderDialog(undefined, undefined, { canAddMembers })
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(`${task} ${move} ${project}`)
+      const hidden = screen.getByText(task)
+      expect(hidden).toHaveClass('sr-only')
+      // Only its own sentence, and the space that keeps it apart from the next one.
+      expect(hidden.textContent).toBe(`${task} `)
+    },
+  )
+
+  it('without a rate nothing is sent', async () => {
+    const { onHire } = renderDialog(undefined, undefined, { canAddMembers: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+    await act(async () => {})
+    expect(onHire).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the domain of the card', 'FinTech', 'FinTech'],
+    ['no domain on the card', null, 'Other'],
+  ] as const)('%s is what the form starts from', async (_l, domain, sent) => {
+    const { onHire } = renderDialog(undefined, undefined, { domain })
+    submit()
+    await waitFor(() => expect(onHire).toHaveBeenCalledTimes(1))
+    expect(onHire.mock.calls[0]?.[0].domain).toBe(sent)
+  })
+
+  it('starts on the Kyiv day, also while it is still the day before in UTC', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-30T22:30:00Z') })
+    try {
+      const { onHire } = renderDialog()
+      submit()
+      await waitFor(() => expect(onHire).toHaveBeenCalledTimes(1))
+      expect(onHire.mock.calls[0]?.[0].startDate).toBe('2026-07-01T00:00:00.000Z')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('CreateProjectFromHiredDialog — team pickers', () => {
   beforeEach(async () => {
@@ -402,5 +492,41 @@ describe('CreateProjectFromHiredDialog — fields', () => {
     fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
     await waitFor(() => expect(caption).not.toHaveAttribute('for'))
     expect(caption).toBeInTheDocument()
+  })
+
+  it.each([
+    ['HR', ['hr-1', 'hr-2'], 'Olena HR', ['hr-2', 'jun-1', 'jun-2']],
+    ['junior', ['jun-1', 'jun-2'], 'Ivan Junior', ['hr-1', 'hr-2', 'jun-2']],
+  ])('a removed %s is offered again and is not added', async (_role, own, name, added) => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: [
+        ...USERS,
+        { ...USERS[0], id: 'hr-2', displayName: 'Second HR' },
+        { ...USERS[1], id: 'jun-2', displayName: 'Second Junior' },
+      ],
+    })
+    const { onClose } = renderDialog()
+    await screen.findByRole('option', { name: 'Second HR' })
+    for (const [option, id] of [
+      ['Olena HR', 'hr-1'],
+      ['Second HR', 'hr-2'],
+      ['Ivan Junior', 'jun-1'],
+      ['Second Junior', 'jun-2'],
+    ] as const) {
+      fireEvent.change(pickerOf(option), { target: { value: id } })
+    }
+    expect(screen.queryByRole('option', { name })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: `Прибрати: ${name}` }))
+    expect(within(pickerOf(name)).getAllByRole('option')).toHaveLength(own.length)
+
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(
+      vi
+        .mocked(api.post)
+        .mock.calls.filter(([url]) => url === '/projects/project-1/members')
+        .map(([, body]) => (body as { userId: string }).userId),
+    ).toEqual(added)
   })
 })

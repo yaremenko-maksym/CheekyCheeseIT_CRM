@@ -8,12 +8,12 @@ import { cspReports, telemetryErrors, telemetryEvents } from '../database/schema
 
 /**
  * TelemetryRetentionCronService — task-telemetry-api contract
- * ("Retention cron ... ежесуточно, fail-loud лог количеств"), mirrors
+ * ("Retention cron ... daily, fail-loud log of the counts"), mirrors
  * `VacanciesRetentionCronService`'s error-handling pattern (outer try/catch,
  * never rethrow from the `@Cron` handler — an unhandled rejection there
  * would silently kill the scheduler for every OTHER cron in the process).
  *
- * Three independent cleanup rules:
+ * Four independent cleanup rules:
  *   - `telemetry_events` older than `EVENTS_RETENTION_DAYS` (90) — deleted.
  *   - `telemetry_errors` with `last_seen` older than `ERRORS_RETENTION_DAYS`
  *     (180) — deleted REGARDLESS OF STATUS (not-repeated-in-6-months is
@@ -39,8 +39,8 @@ import { cspReports, telemetryErrors, telemetryEvents } from '../database/schema
  * their `lt()` predicate, so a pure unit test of `cutoffDate()` pins the
  * real boundary without needing a live Postgres.
  *
- * task-csp-reports-and-flip §Часть A item 5 ("Ретеншн: 90 дней, через
- * существующий retention-крон"): a fourth cleanup rule reuses this SAME
+ * task-csp-reports-and-flip §Part A item 5 ("Retention: 90 days, through the
+ * existing retention cron"): a fifth cleanup rule reuses this SAME
  * cron/class rather than a new one — `csp_reports` rows with `last_seen`
  * older than `CSP_REPORTS_RETENTION_DAYS` are deleted, same
  * cutoffDate()/`lt()` idiom as the other two age-based rules above.
@@ -48,9 +48,12 @@ import { cspReports, telemetryErrors, telemetryEvents } from '../database/schema
 
 export const EVENTS_RETENTION_DAYS = 90
 export const ERRORS_RETENTION_DAYS = 180
-/** task-csp-reports-and-flip §Часть A item 5: "Ретеншн: 90 дней" — same window as telemetry_events. */
+/**
+ * task-csp-reports-and-flip §Part A item 5: "Retention: 90 days" — same window as
+ * telemetry_events.
+ */
 export const CSP_REPORTS_RETENTION_DAYS = 90
-/** Contract: "если telemetry_events превысила 1 млн строк → удалять старейшие сверх капа". */
+/** Contract: "if telemetry_events exceeds 1M rows → delete the oldest beyond the cap". */
 export const EVENTS_ROW_CAP = 1_000_000
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -137,7 +140,10 @@ export class TelemetryRetentionCronService {
     return deleted.length
   }
 
-  /** task-csp-reports-and-flip §Часть A item 5 — same `last_seen`-based cutoff idiom as `deleteErrorsOlderThan`. */
+  /**
+   * task-csp-reports-and-flip §Part A item 5 — same `last_seen`-based cutoff idiom as
+   * `deleteErrorsOlderThan`.
+   */
   async deleteCspReportsOlderThan(cutoff: Date): Promise<number> {
     const deleted = await this.db.db
       .delete(cspReports)

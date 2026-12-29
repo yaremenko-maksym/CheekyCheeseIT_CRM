@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { InterviewsService } from './interviews.service'
 import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { ProjectsService } from '../projects/projects.service'
@@ -165,6 +166,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ProjectsService stub whose createFromInterview ALWAYS throws — simulates a
       // failure of the HIRED side-effect mid-transaction.
       const failingProjects = {
+        assertMayCreateFromInterview: async () => undefined,
         createFromInterview: () => {
           throw new Error('simulated project-creation failure')
         },
@@ -176,9 +178,9 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       // move() into HIRED must reject…
-      await expect(svc.move(CARD_FAIL_ID, { stage: 'HIRED', position: 0 }, ADMIN)).rejects.toThrow(
-        /simulated project-creation failure/,
-      )
+      await expect(
+        svc.move(CARD_FAIL_ID, { stage: 'HIRED', position: 0, project: HIRED_PROJECT }, ADMIN),
+      ).rejects.toThrow(/simulated project-creation failure/)
 
       // …and the interview must REMAIN in its old stage (transaction rolled back).
       const row = await dbSvc.db.query.interviews.findFirst({
@@ -197,6 +199,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Real createFromInterview behavior, scoped to what move() needs: insert a
       // project row inside the SAME tx it is handed (proving tx is threaded).
       const okProjects = {
+        assertMayCreateFromInterview: async () => undefined,
         createFromInterview: async (
           interview: { companyName: string; seniorId: string },
           _user: SessionUser,
@@ -222,7 +225,11 @@ describe.skipIf(!hasDatabaseUrl())(
       } as unknown as ProjectsService
       const svc = new InterviewsService(dbSvc, okProjects, new InterviewAccessPolicyService(dbSvc))
 
-      const result = await svc.move(CARD_OK_ID, { stage: 'HIRED', position: 0 }, ADMIN)
+      const result = await svc.move(
+        CARD_OK_ID,
+        { stage: 'HIRED', position: 0, project: HIRED_PROJECT },
+        ADMIN,
+      )
       expect(result.stage).toBe('HIRED')
       expect(result.createdProjectId).toBeTruthy()
 

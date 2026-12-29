@@ -113,8 +113,10 @@ PR #1715, fix round 1
 38. In "Edit transaction" and "Edit income" a malformed transaction link does not disable the save
     button. A click shows the reason under the field, announces it, and sends nothing. An E2E asserts
     the viewport at 320x568, 375x667, 768x1024 and 1440x900.
-39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled only when the replaced receipt link carried the
-    recorded hash. Replacing a file, or a link without a hash, journals nothing.
+39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled when the replaced or removed link named a transfer
+    the row still holds, whether the hash is recorded on the row or stands only in the link.
+    Replacing a file, or a link without a hash, journals nothing. A new link that names ANOTHER
+    transfer journals it whenever the row still holds the old one.
 
 PR #1715, fix round 2
 
@@ -123,7 +125,7 @@ PR #1715, fix round 2
     every form that uses `ReceiptInput`.
 41. An Etherscan answer that says "rate limit" in `message` with an empty `result` is "verifier
     unavailable", never "not found" or "pending", also when the one repeat is already spent.
-42. A link field refuses a bare hash locally and asks for the full transaction link, in uk and en. No raw
+42. A link field refuses bare hashes and malformed transaction links locally and asks for the full transaction link, in uk and en. No raw
     server text is shown. Hash fields still accept a bare hash.
 43. The refusal panel does not ask to check the hash when the hash is right: not in a block yet, too few
     confirmations, or reverted. An ADMIN still sees the hint about manual confirmation.
@@ -220,7 +222,7 @@ The sole ADMIN lookup runs for a drop project only, so `confirmPayout` can now a
 - `paySalary` claims the hash and changes the status in one transaction. The partial unique index on
   active claims decides a race; `23505` maps to `FINANCE_TX_HASH_ALREADY_CONSUMED`.
 
-**Accepted best-effort.**
+**Accepted best-effort** (issue #1721).
 
 - CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged,
   and `InvoiceRetryCronService` prints the missing invoice of a payout, a salary or a senior's
