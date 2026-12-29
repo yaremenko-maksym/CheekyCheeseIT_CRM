@@ -506,7 +506,7 @@ describe.skipIf(!hasDatabaseUrl())(
           txHash: '0xabcdef0123456789',
         }),
       ).rejects.toMatchObject({
-        response: expect.objectContaining({ code: 'FINANCE_TX_HASH_INVALID' }),
+        response: expect.objectContaining({ code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' }),
       })
 
       const pr = await dbSvc.db.query.payoutRequests.findFirst({

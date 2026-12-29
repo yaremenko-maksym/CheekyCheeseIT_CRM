@@ -37,8 +37,8 @@ export const externalHttpsUrlSchema = z
   .max(2048)
   // `.url()` alone is NOT enough: `javascript:alert(1)` and `data:text/html,…`
   // are structurally valid URLs and would sail through it. The scheme check is
-  // what actually blocks them. Regex rather than `new URL()` because this
-  // package is DOM/Node-agnostic (no `URL` global in its tsconfig lib).
+  // what actually blocks them. Regex rather than `new URL()`, which repairs what
+  // it reads (`https:host` becomes `https://host/`): the raw text is stored.
   //
   // The authority — everything up to the first `/`, `?` or `#` — must be
   // non-empty and free of `@`. A path, query or fragment may follow and MAY

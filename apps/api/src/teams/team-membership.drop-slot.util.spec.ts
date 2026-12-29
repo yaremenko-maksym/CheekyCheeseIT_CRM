@@ -12,16 +12,156 @@ import {
   render,
   team,
 } from '../test/__test-helpers__/team-membership-deps'
+import { lockTiesOf } from '../users/archive-scope-lock.util'
+import { lockTeamActor } from './team-access.util'
 import { addTeamMember } from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+// The first lock is proven in team-access.util.spec, the ties' in users/archive-scope-lock.util.spec.
+vi.mock('./team-access.util', async (original) => ({
+  ...(await original<typeof import('./team-access.util')>()),
+  lockTeamActor: vi.fn(),
+}))
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('../users/archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 
 // Moved from team-membership.util.spec.ts (review round 6, CR6-L-1): the DROP-team slot guard.
 describe('addTeamMember', () => {
   // The team row the drop guard reads under its lock: live, the MANAGER's (round 5, SO-R4-2).
   const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1' }
+
+  const ROSTER = [
+    { userId: 'd0', role: 'DROP' },
+    { userId: 'd-left', role: 'DROP', leftAt: LEFT },
+    { userId: 'hr-2', role: 'HR' },
+    { userId: 'gone', role: null },
+  ]
+  const hr = { id: 'hr-2', role: 'HR' } as typeof admin
+  const WITH_SENIOR = [
+    ...ROSTER,
+    { userId: 's0', role: 'SENIOR' },
+    { userId: 's-left', role: 'SENIOR', leftAt: LEFT },
+  ]
+  it.each([
+    ['a JUNIOR, a regular team', 'JUNIOR', admin, team(ROSTER), [['u1', 'share']]],
+    ['a DROP, a regular team', 'DROP', admin, team(ROSTER), [['u1', 'share']]],
+    ['a SENIOR, a regular team', 'SENIOR', admin, team(ROSTER), [['u1', 'no key update']]],
+    [
+      'a JUNIOR, a drop team',
+      'JUNIOR',
+      admin,
+      dropTeam(ROSTER),
+      [
+        ['d0', 'update'],
+        ['u1', 'share'],
+      ],
+    ],
+    [
+      'a DROP, a drop team',
+      'DROP',
+      admin,
+      dropTeam(ROSTER),
+      [
+        ['d0', 'update'],
+        ['u1', 'update'],
+      ],
+    ],
+    [
+      'a JUNIOR added by a MANAGER',
+      'JUNIOR',
+      manager,
+      team(ROSTER, 'Team A', 'mgr-1'),
+      [['u1', 'update']],
+    ],
+    // The notification of the add names the team's senior: an HR and a MANAGER take his row here.
+    [
+      'a JUNIOR added by an HR, a team with a senior',
+      'JUNIOR',
+      hr,
+      team(WITH_SENIOR),
+      [
+        ['s0', 'key share'],
+        ['u1', 'share'],
+      ],
+    ],
+    [
+      'a JUNIOR added by a MANAGER, a drop team with a senior',
+      'JUNIOR',
+      manager,
+      dropTeam(WITH_SENIOR, 'mgr-1'),
+      [
+        ['d0', 'update'],
+        ['s0', 'key share'],
+        ['u1', 'update'],
+      ],
+    ],
+    [
+      'a JUNIOR added by an ADMIN, a team with a senior',
+      'JUNIOR',
+      admin,
+      team(WITH_SENIOR),
+      [['u1', 'share']],
+    ],
+  ])(
+    'the first lock takes the session user with every user row of the add: %s',
+    async (_l, role, actor, target, others) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const refused = new Error('refused under the lock')
+      vi.mocked(lockTeamActor).mockReset().mockRejectedValueOnce(refused)
+      const m = makeDeps({ team: target, user: { role } })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toBe(refused)
+      expect(vi.mocked(lockTeamActor).mock.calls).toEqual([
+        [m.tx, actor, others, ['ADMIN', 'HR', 'MANAGER']],
+      ])
+      expect(m.txSelects).toEqual([])
+      expect(m.inserts).toEqual([])
+    },
+  )
+
+  it.each([
+    ['a drop to a drop team', dropTeam([], 'mgr-1'), 'DROP'],
+    ['a drop to a regular team', team([], 'Team A', 'mgr-1'), 'DROP'],
+  ])(
+    'a MANAGER adds %s: the ties are locked after the team row, before the exclusivity check',
+    async (_l, target, role) => {
+      let tied = false
+      vi.mocked(isExclusivelyMine)
+        .mockReset()
+        .mockImplementation(async () => !tied)
+      const m = makeDeps({
+        team: target,
+        user: { role, displayName: 'D' },
+        txRows: [[{ archivedAt: null }], [LIVE_TEAM]],
+      })
+      vi.mocked(lockTiesOf)
+        .mockReset()
+        .mockImplementationOnce(async () => {
+          expect(m.txSelects.map((r) => r.table)).toEqual([users, teams])
+          tied = true
+        })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+        refusal(403, 'MANAGER_USER_NOT_EXCLUSIVE'),
+      )
+      expect(vi.mocked(lockTiesOf).mock.calls).toEqual([[m.tx, ['u1']]])
+      expect(m.inserts).toHaveLength(0)
+    },
+  )
+
+  it('an ADMIN adds a drop to a drop team: no ties locked', async () => {
+    vi.mocked(lockTiesOf).mockReset()
+    const m = makeDeps({
+      team: dropTeam([]),
+      user: { role: 'DROP', displayName: 'D' },
+      txRows: [[{ archivedAt: null }], [LIVE_TEAM]],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.inserts).toHaveLength(1)
+    expect(lockTiesOf).not.toHaveBeenCalled()
+  })
 
   // Review round 3 on PR #1559 (SO-R2-1 / CR3-M-1): a regular team (his manager's, OQ-7) takes any
   // number of drops; the one-drop guard is for DROP teams only, so it never reads the drops there.

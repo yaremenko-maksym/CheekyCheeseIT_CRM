@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common'
 import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import { extractTypedTxHash, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
@@ -21,6 +21,7 @@ import {
   releaseConsumedTxHash,
   settlementConsumesTransfer,
   txHashOrRefuse,
+  txHashRefusal,
 } from './onchain-tx'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 
@@ -134,15 +135,15 @@ export class OnChainClaimService {
     if (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') {
       await this.assertIncomeLinkFree(nextExternalUrl, currentUser, tx)
     }
+    const nextHash =
+      nextExternalUrl === tx.receiptExternalUrl
+        ? normalizeOnChainTxHash(nextExternalUrl)
+        : txHashOrRefuse(nextExternalUrl)
     if (tx.type !== 'ADMIN_INCOME' && tx.type !== 'SALARY') {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
     const currentHash = normalizeOnChainTxHash(tx.txHash)
-    const nextHash =
-      nextExternalUrl === tx.receiptExternalUrl
-        ? normalizeOnChainTxHash(nextExternalUrl)
-        : txHashOrRefuse(nextExternalUrl)
 
     const rowConsumesTransfer = settlementConsumesTransfer(
       tx.type === 'SALARY'
@@ -273,9 +274,9 @@ export class OnChainClaimService {
   }> {
     if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
 
-    const normalized = normalizeOnChainTxHash(txHash)
+    const normalized = extractTypedTxHash(txHash)
     if (!normalized) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHash)
     }
     const trimmedReason = reason.trim()
     if (trimmedReason.length === 0) {
@@ -376,9 +377,9 @@ export class OnChainClaimService {
     if (currentUser.role !== 'ADMIN') {
       throw new ForbiddenException()
     }
-    const normalized = normalizeOnChainTxHash(txHash)
+    const normalized = extractTypedTxHash(txHash)
     if (!normalized) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHash)
     }
 
     const claim = await describeTxHashClaim(this.db.db, normalized)

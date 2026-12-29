@@ -133,6 +133,8 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   owed shares that the ADMIN pays together, also after an edit reopened one; expenses with nothing but expenses.
   `PAYOUT_CONFIRMED` and `PAYOUT_ADMIN` only repeat the transfer of their payout: they are not counted and carry no
   warning, the payout does. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
+  A tronscan.org link counts too (`extractTransferHash`, 64 hex without 0x): its transfer is claimed and marked,
+  never verified on-chain. The typed hash of a payout or a salary stays 0x-only.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

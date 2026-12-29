@@ -10,7 +10,8 @@ import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import { lockTiesOf } from '../users/archive-scope-lock.util'
+import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam, lockTeamActor } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
 import {
   addTeamMembers,
@@ -65,8 +66,8 @@ export async function addTeamMember(
   // POST /teams/:id/members is the same BOLA class as the create() vector —
   // HR gains getHrScope-based scope over a senior they had no prior
   // relationship with. The legitimate way to assign a SENIOR to a team is
-  // via POST /api/teams (create, ADMIN-only) or rotateSenior. Restrict
-  // SENIOR additions through addMember to ADMIN-only; HR may still add
+  // via POST /api/teams (create) or rotateSenior, both closed to an HR. So
+  // an HR adds no SENIOR here either; HR may still add
   // JUNIOR / HR members (their established recruiting workflow).
   // A MANAGER may (design §5 "Add a user to a team"): the target must be exclusively his, below,
   // and on no other active team (`assertSeniorOnNoActiveTeam`, every caller).
@@ -162,18 +163,44 @@ export async function addTeamMember(
   // Round 6 (SO-R5-1/2): so do the MANAGER checks, on every add of his, under the same two locks.
   // SR-R11-M-1: on a DROP team the notification insert takes KEY SHARE on the team's DROP user row,
   // which drop archive locks first, then the team row. So every other add to a DROP team locks
-  // that drop row up front, before the team row and the membership insert (the added user's own row
-  // before it). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
+  // that drop row up front, before the team row and the membership insert. A DROP joining a DROP team
+  // locks itself in `assertDropTeamSlot`.
   // Round 12 (SO-R12-F-1), reworded for R13-SR-L-1: the ADMIN/HR DROP-team add takes no FOR UPDATE
   // on the team row, only `lockJoinedTeam` (PR #1690 SR-L-5), on both branches, to repeat the
   // archived-team refusal and, for a SENIOR, the one-senior refusal. On a DROP team
-  // the add serialises on the drop's user row (the added user before the drop), which the archive
-  // locks first too.
+  // the add serialises on the drop's user row, which the archive locks first too.
   // PR #1690 (SR-L-1): every path locks the added user's row first and repeats the archived refusal
   // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
+  // The guards below lock users one by one, so one ascending pass takes them all first, each in the
+  // strength its guard uses, together with the session user, whose role is decided there.
+  // An HR or a MANAGER holds the team row in a lock that the archive of the team's senior waits for,
+  // and that archive holds the senior's row, which the notification insert needs. So these adds take
+  // the senior here too, in the strength of that insert.
   const onDropTeam = team.type === 'DROP'
+  const dropIds = team.members
+    .filter((m) => onDropTeam && m.leftAt === null && m.user?.role === 'DROP')
+    .map((m) => m.userId)
+  const seniorIds = team.members
+    .filter((m) => currentUser.role !== 'ADMIN' && m.leftAt === null && m.user?.role === 'SENIOR')
+    .map((m) => m.userId)
+  const joinLock =
+    currentUser.role === 'MANAGER' || (user.role === 'DROP' && onDropTeam)
+      ? 'update'
+      : user.role === 'SENIOR'
+        ? 'no key update'
+        : 'share'
   /** Returns the active members as the transaction sees them under the team lock. */
   const guardAdd = async (tx: DrizzleTx): Promise<TeamWithMembers['members']> => {
+    await lockTeamActor(
+      tx,
+      currentUser,
+      [
+        ...dropIds.map((id) => [id, 'update'] as const),
+        ...seniorIds.map((id) => [id, 'key share'] as const),
+        [userId, joinLock],
+      ],
+      ['ADMIN', 'HR', 'MANAGER'],
+    )
     if (user.role === 'DROP' && onDropTeam) {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
     } else if (currentUser.role === 'MANAGER') {
@@ -187,14 +214,14 @@ export async function addTeamMember(
         // SR-H-2: the check made above, binding here under the senior's row lock.
         if (!onDropTeam) await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
       } else {
-        await lockJoinedTeam(tx, teamId)
+        await lockJoinedTeam(tx, teamId, currentUser.role === 'HR' ? 'share' : 'key share')
       }
       // The check made above, repeated under the junior's row lock, as a MANAGER add does.
       if (user.role === 'JUNIOR') await assertJuniorHasNoActiveProject(tx, userId)
     }
-    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list holds
-    // FOR UPDATE until it commits. An HR whom that edit removed, while this add waited or before
-    // its retry, is refused as in `loadWritableTeam`, and nobody who left is told.
+    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list and a
+    // removal hold until they commit. An HR removed while this add waited or before its retry is
+    // refused as in `loadWritableTeam`, and nobody who left is told.
     const members = await tx.query.teamMembers.findMany({
       where: and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)),
       with: { user: true },
@@ -270,6 +297,7 @@ async function assertDropTeamSlot(
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (lockedTeam.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+  if (currentUser.role === 'MANAGER') await lockTiesOf(tx, [dropId])
   await assertManagerStillMayAdd(tx, lockedTeam, dropId, currentUser)
   const [drop] = await tx
     .select({ userId: teamMembers.userId })
@@ -310,11 +338,11 @@ async function assertDropTeamSlot(
  * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
  * are refused. That FOR UPDATE is taken on an add by two paths only: a MANAGER add (this function, any
  * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of a
- * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An ADMIN / HR add of any
- * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share: the members read after it say
- * who is told and whether the acting HR is still on the team, and a second active row of one user is
- * refused by the write itself, by the unique index or by `reactivateTeamMember`. A JUNIOR is
- * re-checked for an active project there too.
+ * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An add of any other user
+ * takes KEY SHARE by an ADMIN, SHARE by an HR (`lockJoinedTeam`), which two adds share: the members
+ * read after it say who is told and whether the acting HR is still on the team, and a second active
+ * row of one user is refused by the write itself, by the unique index or by `reactivateTeamMember`. A
+ * JUNIOR is re-checked for an active project there too.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
@@ -343,6 +371,7 @@ async function assertManagerAddUnderLock(
     .where(eq(teams.id, teamId))
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  await lockTiesOf(tx, [userId])
   await assertManagerStillMayAdd(tx, lockedTeam, userId, currentUser)
   const active = await tx
     .select({ userId: teamMembers.userId, role: users.role })
@@ -377,7 +406,7 @@ async function assertJuniorHasNoActiveProject(
 /**
  * Review round 11 on PR #1559 (SR-R11-M-1): lock the active DROP user row of a DROP team, the row
  * drop archive (`UserArchiveService.archive` / `archiveDrop`, then `archiveDropTeam`) locks before
- * the team row. Same order here: user rows (senior before drop), then the team row.
+ * the team row. Same order here: user rows, then the team row.
  */
 async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
   await tx
@@ -393,8 +422,8 @@ async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
 /**
  * The MANAGER checks made before the transaction, made again under the locks: the team is a live one
  * of his, and the added user is still exclusively his (a tie to another senior or manager may have
- * appeared since). No-op for every other actor. Also the MANAGER gate of `TeamsService.rotateSenior`
- * (#1615 group 4), on the team row it locks.
+ * appeared since; the caller holds those rows by `lockTiesOf`). No-op for every other actor. Also the
+ * MANAGER gate of `TeamsService.rotateSenior` (#1615 group 4), on the team row it locks.
  */
 export async function assertManagerStillMayAdd(
   tx: DrizzleTx,
