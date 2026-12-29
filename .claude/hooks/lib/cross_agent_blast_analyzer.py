@@ -4,7 +4,12 @@
 # on stdout. It is not a `python3 -c` argument because Windows caps a whole command
 # line at 32767 characters: the body outgrew that, failed to launch (bash rc 126)
 # and the fail-closed branch of the hook refused every Bash call.
-import fnmatch, importlib.util, os, posixpath, re, shlex, subprocess, sys
+import fnmatch, functools, importlib.util, itertools, os, posixpath, re, shlex, signal, subprocess, sys, types
+
+# A hook that runs out of its time (600 s, the default) lets the command run unread. So the signal
+# ends this process long before, and the hook refuses when the analyzer did not finish.
+if hasattr(signal, "setitimer"):
+    signal.setitimer(signal.ITIMER_REAL, float(os.environ.get("CROSS_AGENT_BLAST_DEADLINE") or 45))
 
 # The hook reads the reasons below as UTF-8. On Windows a pipe gets the locale code
 # page (cp1251/cp1252) instead, and -I makes python ignore PYTHONIOENCODING /
@@ -139,7 +144,7 @@ reasons = []
 # heredoc or a here-string on stdin (`bash <<EOF`, `cat <<EOF | sh`) runs that body, so
 # the body is scanned as code. Bounded: 64 scans; past it, or past the cmdscan depth,
 # the code was not read and the command is refused as NESTED-OPAQUE.
-REDIRECT_TOKEN = re.compile(r"^\d*(?:<<<|<<-?|<>|>>?|<|>&|&>>?)")
+REDIRECT_TOKEN = cmdscan.STDIN_REDIRECT_RE
 FD_PATH = re.compile(r"^(?:/dev/fd/|/proc/self/fd/)(\d+)$")
 SCRIPT_WORD = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(\S+)")
 
@@ -221,32 +226,66 @@ def heredoc_pass_through(p):
 # judge (`echo x | bash`, `bash <(curl ..)`, `echo x | bash 3<<EOF`). Its own heredoc is
 # one it opened on that fd (`bash <<EOF`), or, for a pipe, one the segment before it
 # opened on stdin (`cat <<EOF | sh`). A shell with nothing on stdin reads nothing.
-scanned, work, opaque, runs_file = [], [cmd], False, False
-for _ in range(64):
-    if not work:
-        break
-    sc = cmdscan.scan(work.pop())
-    opaque = opaque or sc.truncated
-    shell_reads = blind = False
-    prev = {}  # depth -> the segment before, at that depth
-    for g in sc.segments:
-        scanned.append(g)
-        reads, strings, runs, fd = stdin_reader(g)
-        if reads:
-            shell_reads = True
-            feed = stdin_feed(g.argv, fd)
-            if feed == "redir" or (feed is None and fd != 0):
-                blind = True
-            elif feed is None and g.piped and not strings:
-                p = prev.get(g.depth)
-                blind = blind or p is None or not heredoc_pass_through(p)
-        runs_file = runs_file or runs
-        work += strings
-        prev[g.depth] = g
-    if shell_reads:
-        work += [b for g in sc.segments for b in g.heredocs]
-    opaque = opaque or blind
-opaque = opaque or bool(work)
+# The first operand of `trap` is code the shell runs later, so it is scanned as code too.
+def trap_code(g):
+    ops = g.argv[1:] if g.argv[:1] == ["--"] else g.argv
+    return [ops[0]] if g.name == "trap" and len(ops) > 1 and ops[0][:1] != "-" else []
+
+
+SSH_VALUE_FLAGS = "BbcDEeFIiJLlmOoPpQRSWw"
+
+
+def ssh_command(args):
+    """The command line ssh hands to the shell of the host, "" when it opens a login shell, in two
+    readings: `h '>/dev/null bash x'` is one quoted word, and looks like a redirection."""
+    plain = cmdscan._strip_redirects(args)[0]
+    quoted = any(re.search(r"[\s;&|()`$]", re.sub(r"^\d*&?[<>]+[&|]?", "", a)) for a in args if a not in plain)
+    return [_ssh_command(a) for a in ([args, plain] if quoted else [plain])]
+
+
+def _ssh_command(args):
+    for word in ("host", "command"):  # options may stand on both sides of the host
+        while args and args[0][:1] == "-" and args[0] != "--":
+            at = next((k for k, ch in enumerate(args[0]) if k and ch in SSH_VALUE_FLAGS), 0)
+            args = args[2 if at and at == len(args[0]) - 1 else 1:]
+        args = args[1:] if args[:1] == ["--"] else args
+        args = args[1:] if word == "host" else args
+    return " ".join(args)
+
+
+def scan_all(work, over_ssh=False):
+    """(segments, opaque, runs_file) of these command lines and of the code they nest."""
+    scanned, opaque, runs_file = [], False, False
+    for _ in range(64):
+        if not work:
+            break
+        sc = cmdscan.scan(work.pop())
+        opaque = opaque or sc.truncated
+        shell_reads = blind = False
+        prev = {}  # depth -> the segment before, at that depth
+        for g in sc.segments:
+            scanned.append(g)
+            reads, strings, runs, fd = stdin_reader(g)
+            if reads:
+                shell_reads = True
+                feed = stdin_feed(g.argv, fd)
+                if feed == "redir" or (feed is None and fd != 0):
+                    blind = True
+                elif feed is None and g.piped and not strings:
+                    p = prev.get(g.depth)
+                    blind = blind or p is None or not heredoc_pass_through(p)
+            runs_file = runs_file or runs
+            work += strings + trap_code(g)
+            if over_ssh and cmd_name(g.name) == "ssh":
+                work += ssh_command(g.argv)
+            prev[g.depth] = g
+        if shell_reads:
+            work += [b for g in sc.segments for b in g.heredocs]
+        opaque = opaque or blind
+    return scanned, opaque or bool(work), runs_file
+
+
+scanned, opaque, runs_file = scan_all([cmd])
 
 # ---- split into command segments --------------------------------------------
 # Decisions are made on the FIRST TOKEN of a segment, so a pattern quoted as an
@@ -261,6 +300,11 @@ opaque = opaque or bool(work)
 DATA_SINKS = {"cat", "tee", "gh", "git", "jq", "grep", "wc", "head", "tail", "sort"}
 
 
+def git_subs(argv):
+    """The git subcommand, read with and without the redirections (`git 2>&1 apply`)."""
+    return {git_sub(argv), git_sub(cmdscan._strip_redirects(argv)[0])}
+
+
 def git_sub(argv):
     """The git subcommand: the first word after the global options (-C / -c take a value)."""
     i = 1 if argv[:1] == ["git"] else 0
@@ -272,19 +316,9 @@ def git_sub(argv):
 def written_file_named_again(g):
     """The body goes to a file (`> f`, `>> f`, `tee f`) whose name the command uses again:
     `cat > deploy <<EOF ...; sudo ./deploy` may run it, so the body is not data."""
-    files, i = [], 0
-    while i < len(g.argv):
-        a = g.argv[i]
-        m = re.match(r"^\d*(?:>>?|&>>?)(?!&)", a)
-        if m:
-            if a[m.end():]:
-                files.append(a[m.end():])
-            elif i + 1 < len(g.argv):
-                i += 1
-                files.append(g.argv[i])
-        elif cmd_name(g.name) == "tee" and not a.startswith("-"):
-            files.append(a)
-        i += 1
+    files = cmdscan.write_targets(g.argv)
+    if cmd_name(g.name) == "tee":
+        files += [a for a in g.argv if not a.startswith("-") and not REDIRECT_TOKEN.match(a)]
     rest = cmd
     for body in g.heredocs:
         rest = rest.replace(body, "", 1)
@@ -312,7 +346,7 @@ for g in scanned:
     # opened counts real openers, so a quoted `\x27<<X\x27` argument does not count
     if cmd_name(g.name) not in DATA_SINKS or g.opened != len(g.heredocs):
         continue
-    if runs_file or g.depth > 0 or (cmd_name(g.name) == "git" and git_sub(g.argv) in ("apply", "am")):
+    if runs_file or g.depth > 0 or (cmd_name(g.name) == "git" and git_subs(g.argv) & {"apply", "am"}):
         continue
     if written_file_named_again(g):
         continue
@@ -348,7 +382,7 @@ def quotes_are_data(g):
     if g.depth or g.wrappers or g.dynamic:
         return False
     if n == "git":
-        return git_sub(g.argv) in QUOTE_DATA_GIT and not any(
+        return git_subs(g.argv) <= set(QUOTE_DATA_GIT) and not any(
             a.startswith(("-c", "--config", "--exec")) for a in g.argv)
     if n == "sed" and sed_may_exec(g.argv):
         return False
@@ -386,7 +420,8 @@ VALUE_FLAGS = {"-I", "-i", "-n", "-P", "-d", "-E", "-s", "-L", "-a", "-u", "-p"}
 # token is `do` and EVERY predicate below misses — verified 2026-09-02 for
 # pkill, killall and git worktree remove alike. The 2026-09-02 incident was
 # written exactly this way: `for w in $(...); do git worktree remove "$w"; done`.
-KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "time"}
+# `}` alone closes a group and is no program: `{ x; } > f`.
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "time", "}"}
 
 
 def first_token(seg):
@@ -395,7 +430,7 @@ def first_token(seg):
         return "", []
     seg = seg.lstrip("(){ \t")
     # bash runs ANSI-C quoted `$(q)pkill(q)` as pkill; shlex leaves `$pkill` (round 3 of #1294).
-    seg = cmdscan._ansi_c_alt(seg) or seg
+    seg = cmdscan.redirects_last(cmdscan._ansi_c_alt(seg) or seg)
     try:
         parts = shlex.split(seg, comments=True)
     except ValueError:
@@ -403,9 +438,7 @@ def first_token(seg):
 
     for _ in range(4):  # bounded: `sudo env xargs rm` and the like
         # drop leading env assignments (FOO=bar cmd) and shell keywords (do cmd)
-        while parts and (
-            re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", parts[0]) or parts[0] in KEYWORDS
-        ):
+        while parts and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", parts[0]) or parts[0] in KEYWORDS):
             parts.pop(0)
         if not parts or cmd_name(parts[0]) not in WRAPPERS:
             break
@@ -500,9 +533,17 @@ def first_token(seg):
     return cmd_name(parts[0]), parts[1:]
 
 
-toks = [first_token(s) for s in segments]
+# The split cuts `sed 's/a: /b: /; s/c/d/' f` at the quoted `;`, and `/` looks like a path. The
+# half of a sed that cmdscan read whole is left out; its whole words follow below.
+seds = [g.raw.strip() for g in scanned if cmd_name(g.name) == "sed"]
+# The split cuts the escaped `;` that ends a `find -exec` too: the backslash left is no path.
+toks = [first_token(re.sub(r"(?<=\s)\\$", "", s)) for s in segments
+        if not any(r != s.strip() and s.strip() and r.startswith(s.strip()) for r in seds)]
 toks += [first_token(g.raw) for g in scanned]
 toks += [(cmd_name(g.name), list(g.argv)) for g in scanned if g.name]
+# `git worktree 2>&1 remove x`: a redirection may stand between any two words. Added, not
+# replaced: a quoted `'>'` is an ordinary word, and the ledger predicate reads the targets.
+toks += [(n, plain) for n, a in toks for plain in [cmdscan._strip_redirects(a)[0]] if plain != a]
 if opaque:
     reasons.append(
         "NESTED-OPAQUE|the command nests code (bash -c, $( ), eval, a heredoc for a shell) "
@@ -561,28 +602,221 @@ for name, args in toks:
 # own `git worktree remove` runs inside the script, where no hook sees it). The script
 # refuses on an agent marker in its environment, but `env -i` / `env -u` clears those,
 # so it is also refused here. Every caller of this hook is an agent: the owner runs the
-# script from a plain terminal. Decided on the NAME, as BROADCAST-KILL: the script in
-# command position, or as an argument of a shell that runs it; a glob that matches the
-# name counts. A path held in a variable is not read (the script's own check remains).
+# script from a plain terminal. Decided on the NAME, as BROADCAST-KILL. A command that names
+# the script as a word of its own (a glob or a brace list that gives the name counts) is
+# refused unless it only reads the word (READERS), and so is a command line handed to ssh, a
+# reader piped into a shell, and a program or script word the shell fills in (`$S`, `$1`,
+# `{}`) from a value that names the script. The limits are in the hook's header.
 # A command name made only of `*` runs the first file of its directory, which is not this
 # script: it is not refused (backlog 582), since every doc-comment line of a program in a
 # heredoc starts with one. `bash *` stays refused.
 OWNER_SWEEP = ("sweep-orphan-worktrees.sh", "sweep-orphan-worktrees")
 SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
+# The last form is `${S#./}` after its directory part was cut off.
+FILLED_IN = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_]\w*|\$[0-9@*]|`[^`]*`|\{\}|^[^{]*\}")
+FIND_NAME_TESTS = ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename")
+# What only reads, moves or edits the files it is given, or keeps the word in a variable.
+READERS = (cmdscan.UNDERSTOOD - cmdscan.INTERPRETERS - {"alias"}) | set(
+    "sed awk sort less more bat vi vim nano code shellcheck shfmt [ [[ let declare typeset "
+    "local readonly read mapfile readarray pushd popd trap "  # trap: its code is read as commands
+    "nvim tac hexdump md5sum cksum cmp sdiff envsubst dos2unix fd rsync tar graphify codegraph ast-grep "
+    "command".split())
+GIT_RUNS = {"rebase", "submodule", "config", "filter-branch", "clone", "difftool"}  # git subcommands that run a command
+# A reader's option that takes a command, or a line of the editor's own commands.
+# Short options may be joined (`-tC`), and git takes a long one cut short (`--upl`).
+RUNS_OPTION = dict.fromkeys(("vi", "vim"), r"-\w*[cSs]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
+    "sort": "--co", "bat": "--pager", "mapfile": r"-\w*C", "readarray": r"-\w*C",
+    "git": r"-\w*O|--op|--up?(=|$)|--upl|--rec(e|=|$)|--e(x(ec?)?)?(=|$)"}
+# The same for programs whose option takes a command that need not name the file (`fd <name> -x bash`).
+RUNS_ANYTHING = {"fd": r"-\w*[xX]|--exec", "rsync": r"-\w*[eM]|--rs|--rem", "sdiff": "--d",
+                 "nvim": r"-\w*[cSsl]|--cmd|\+(?!/)",
+                 "tar": r"-\w*[IF]|[ctxru][a-z]*[IF][a-z]*$|--(to-c|us|ch|inf|new|rsh)"}
+PKG_EXEC = {"pnpm", "npm", "npx", "yarn", "bunx", "exec", "dlx"}
+
+
+def spellings(word):
+    """The words a brace list in `word` gives (`{a,b}.sh`), without its directory; any name when
+    there are too many to read."""
+    # a basename may have cut a list: `{bash,a/b.sh}` arrives as `b.sh}`
+    return [posixpath.basename(x) for w in cmdscan.brace_alternatives(word) or ["*"] for x in re.split("[{},]", w) + [w]]
 
 
 def names_owner_sweep(word):
     # `\*` is a literal star (a regex cut at its `|` leaves `\* `); an escape that eval or
     # bash -c removes is gone from the segments cmdscan read. `\\*` keeps its glob.
     word = re.sub(r"\\(\\|[*?\[])", lambda m: m.group(0) if m.group(1) == "\\" else "[%s]" % m.group(1), word or "")
-    base = posixpath.basename(to_posix(word))
-    return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
+    # macOS opens the file in any letter case, and `find -iname` finds it
+    return any(b and fnmatch.fnmatchcase(n, b.lower()) for b in spellings(to_posix(word)) for n in OWNER_SWEEP)
 
 
-for name, args in toks:
-    if (names_owner_sweep(name) and posixpath.basename(name).strip("*")) or (
-        name in SCRIPT_RUNNERS and any(names_owner_sweep(a) for a in args)
-    ):
+def parses_only(args):
+    """`bash -n <script>` checks the syntax and runs nothing, unless a later word is `+n`: so
+    the script must be a literal, or a filled-in word with nothing behind it that cannot hold
+    a `+n` itself (`$@`, an array, or any variable of a command that spells a `+` option)."""
+    args = cmdscan._strip_redirects(args)[0]
+    if args[:1] != ["-n"] or len(args) < 2 or re.search(r"^[-+]|\{.*(,|\.\.)", args[1]):
+        return False
+    if not re.search(r"[$`{]", args[1]):
+        return True
+    return len(args) == 2 and not re.search(r"\$\{?[@*]|\[[@*]\]", args[1]) and not re.search(r"\+[A-Za-z$`{'\"\\]", cmd)
+
+
+def only_reads(g):
+    """Does the command of this segment do no more than read, move or edit the files it names?"""
+    name, args = cmd_name(g.name), list(g.argv)
+    if re.match(cmdscan.KEYWORDS_RE + r"(?!(for|select)\s+\w+\s+do\s)(for|select|case|\[\[)\s", g.raw):
+        return True  # cmdscan leaves the keyword out, and the next word looks like the command
+    if name in PKG_EXEC:  # an option may take the next word: only the ones known here may stand before the program
+        args = args[next((i + 1 for i, a in enumerate(args) if a in ("exec", "dlx")), 0):]
+        args = list(itertools.dropwhile(re.compile("-y|--yes|--no|--no-install|-s|--silent|--").fullmatch, args))
+        name, args = args[0] if args else "", args[1:]
+        if name in ("rg", "ag") and any(re.match(r"--(pre|hostname-bin|pager)(=|$)", a) for a in args):
+            return False  # cmdscan reads the command of these options only without the package runner
+    if {"LESSOPEN", "TAR_OPTIONS"}.intersection(g.env):
+        return False  # a program that less or tar starts
+    option = RUNS_OPTION.get(name)
+    if option and any(re.match(option, a) and any(map(names_sweep, words_of((a if a[0] == "+" else a + " " + b).replace("!", " "))))
+                      for a, b in zip(args, args[1:] + [""])):
+        return False
+    if name in RUNS_ANYTHING and any(re.match(RUNS_ANYTHING[name], a) for a in args):
+        return False
+    if name == "sg":  # ast-grep; on Linux another `sg` runs a command: `sg [-l] group [-c] command`
+        own = " ".join(itertools.takewhile(lambda a: not names_sweep(a), args))
+        return bool(re.match(r"scan --|(run )?(?=-).*(?<!\S)(-p|--pattern)", own)) and not re.search(r"(?<!\S)(-c|--command|-(?!\S))", own)
+    if name == "open":  # in the text editor; plain `open` starts what the Mac has for the file
+        return args[:1] in (["-t"], ["-e"]) and not any(re.match(r"-\w*[ab]", a) for a in args[1:])
+    if name == "git":
+        return not GIT_RUNS.intersection(args) and not {"bisect", "run"}.issubset(args) and not any(
+            names_sweep(w) for f, a in zip(args, args[1:]) if f == "-c" for w in words_of(a))
+    if name == "perl":  # without a program of its own it starts the shell of the script's first line
+        flag = r"-[acnlpstuwTUW0-9]*"  # an option not known here may take the next word: no reader
+        words = itertools.dropwhile(lambda a: re.fullmatch(flag + r"(i.*)?|-M[\w:=,]+", a), args)
+        return bool(re.match(flag + "[eE]", next(words, "")))
+    return name in READERS or not name or (name in SCRIPT_RUNNERS and parses_only(args))
+
+
+def words_of(text):
+    return re.split(r"[\s;&|()<>`\x22\x27=]+", text or "")
+
+
+@functools.lru_cache(maxsize=None)
+def names_sweep(word):
+    """Is this word the script, or a glob that is about it?
+
+    `*.sh` alone is any directory's scripts: it is this one's in `devops`. A glob in another
+    literal directory (`scripts/devops/tests/*sweep*`) is not."""
+    if not names_owner_sweep(word):
+        return False
+    base, folder = posixpath.basename(word), posixpath.basename(posixpath.dirname(word)).lower()
+    if not re.search(r"[*?\[{]", base):
+        return True
+    if re.fullmatch(r"\w[\w.-]*", folder) and folder != "devops":
+        return False
+    return bool(re.sub(r"\[[^]]*\]|[*?]|\.\w*$", "", base)) or folder == "devops" or (in_devops and "/" not in word)
+
+
+def variable(filled):
+    """The variable a filled-in part reads, None when it is no plain variable (`$1`, `{}`, `$(...)`)."""
+    m = re.match(r"\$\{?([A-Za-z_]\w*)", filled)
+    return m.group(1) if m and "__CMDSCAN" not in filled else None
+
+
+def can_be_sweep(word, runs=False):
+    """Can the shell turn `word` into the script? A value nobody can know counts where it runs."""
+    if names_owner_sweep(word) if runs else names_sweep(word):
+        return True
+    parts = [variable(m.group()) for m in FILLED_IN.finditer(word)] if named else []
+    return any(v in carriers or (runs and v is None) for v in parts) and names_owner_sweep(FILLED_IN.sub("*", word))
+
+
+def runs_sweep(g):
+    """Does this segment hand the script to anything but a reader?"""
+    name, args = cmd_name(g.name), list(g.argv)
+    if g.name[:1] == "<" or re.match(r"\s*(done|fi|esac|\}|\))\s*0?<", g.raw):
+        # `done < script`, `} <script`: the commands of the loop or group read it
+        body = everything[:everything.index(g)]
+        if re.match(r"\s*done", g.raw):  # the reader leaves out where a group starts
+            body = list(itertools.dropwhile(lambda s: not re.match(
+                r"[\s!{(]*((do|then|else|elif|if|while|until|time)[\s!{(]+)*(while|until|for|select)\b", s.raw), body)) or body
+        if any("__CMDSCAN_SUBST__" in s.raw for s in body):  # what it runs is listed after them
+            body += [s for s in everything if s.depth > g.depth]
+        return any(map(can_be_sweep, words_of(g.raw))) and any(map(reads_program, body))
+    if can_be_sweep(g.name, runs=True):
+        return bool(posixpath.basename(g.name).strip("*"))
+    if name in SCRIPT_RUNNERS or name == "eval":
+        program = cmdscan.shell_program(args)[0] if name in cmdscan.INTERPRETERS else " ".join(args)
+        return not parses_only(args) and (
+            any(names_owner_sweep(a) or can_be_sweep(a) for a in [x.lstrip("0<") for x in args])
+            or any(can_be_sweep(w, runs=True) for w in (program or "").split()[:1]))
+    if name == "ssh":  # its command line is read with the other commands
+        args = [a for f, a in zip([""] + args, args) if f[:1] == "<" or a[:1] == "<" or "Command=" in a]
+    elif only_reads(g):
+        return False
+    return any(can_be_sweep(w) for a in args + list(g.env.values()) for w in [a] + words_of(a))
+
+
+def reads_program(g):
+    """Does this segment run what it is given on standard input? `xargs -I` keeps it from its command."""
+    if "xargs" in map(cmd_name, g.wrappers) and xargs_holes(g.raw) and not re.search(r"\s(-a|--arg-file)", g.raw):
+        return False
+    if cmd_name(g.name) != "ssh":
+        return cmdscan.stdin_program(g)[0]
+    return any(not c or any(map(reads_program, cmdscan.scan(c).segments)) for c in ssh_command(g.argv))
+
+
+def xargs_holes(raw):
+    """The words `xargs -I%` / `-J %` / `-iX` / `--replace=X` replaces in this segment."""
+    try:
+        words = shlex.split(raw)
+    except ValueError:
+        words = raw.split()
+    found = []
+    while "xargs" in map(cmd_name, words):
+        words = words[[cmd_name(w) for w in words].index("xargs") + 1:]
+        for k, w in enumerate(words):
+            m = re.match(r"-[A-Za-z0-9]*?[IJ](.*)|-[A-Za-z0-9]*?i(.+)|--r[a-z]*=(.+)", w, re.S)
+            if m:
+                found.append(m.group(1) or m.group(2) or m.group(3) or "".join(words[k + 1:k + 2]))
+    return found
+
+
+remote, far_opaque, _ = scan_all(
+    [c for g in scanned if cmd_name(g.name) == "ssh" for c in ssh_command(g.argv)], over_ssh=True)
+everything = scanned + remote
+in_devops = any(
+    posixpath.basename(a.rstrip("/")).lower() == "devops"
+    for g in everything if g.name in ("cd", "pushd", "find") for a in g.argv
+)
+values = []  # (variable, a text it gets); cmdscan leaves the words of an array out, so they come from the text
+for name, body in re.findall(r"(\w+)\+?=\(([^()]*)\)", cmd):
+    values.append((name, re.sub(r"[\x22\x27]", "", body)))
+for g in everything:
+    values += list(g.env.items()) + re.findall(r"\$\{(\w+):?=([^}]*)\}", g.raw)
+    values += [(m.group(1), m.group(2)) for a in g.argv for m in [re.match(r"(\w+)\+?=(.*)", a, re.S)] if m]
+    loop = re.match(cmdscan.KEYWORDS_RE + r"(?:for|select)\s+(\w+)(\s+in\b)?", g.raw)
+    if loop:
+        values.append((loop.group(1), " ".join(g.argv[1:]) if loop.group(2) else "$1"))  # without `in` it takes the arguments
+    if g.name in ("read", "mapfile", "readarray") or (g.name == "printf" and "-v" in g.argv):
+        values += [(a, "$1") for a in g.argv]
+finds_any = any(
+    g.name == "find" and re.search(r"-(exec|ok)", " ".join(g.argv)) and not any(a in FIND_NAME_TESTS for a in g.argv)
+    for g in everything)  # it runs a command on every file under the start path
+named = finds_any or any(names_sweep(w) for g in everything for a in g.argv for w in [a] + words_of(a)) or any(
+    names_sweep(w) for _, text in values for w in [text] + words_of(text))
+carriers = {"REPLY", "MAPFILE", "reply", "_"} | {  # `$_`: the last word of the command before
+    v for v, text in values for w in [text] + words_of(text)
+    if names_sweep(w) or (FILLED_IN.search(w) and names_owner_sweep(FILLED_IN.sub("*", w)))}
+# The word `xargs -I` replaces is a hole like the `{}` of find, also in the code of a `sh -c` under it.
+holes = [re.escape(h) for h in {h for g in everything for h in xargs_holes(g.raw)} if h]
+if holes and named:
+    fill = lambda w: w if names_owner_sweep(w) else re.sub("|".join(holes), "{}", w)
+    everything += [
+        types.SimpleNamespace(name=n, argv=[fill(a) for a in g.argv], env={}, raw=g.raw, piped=False, wrappers=[], depth=g.depth)
+        for g in [s for s in scanned if s.depth or xargs_holes(s.raw)] + remote for n in {g.name, fill(g.name)}]
+
+seen = False  # a command before this one names the script
+for g in everything:
+    if runs_sweep(g) or (seen and g.piped and reads_program(g)) or (named and far_opaque):
         reasons.append(
             "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
             "checkouts of EVERY session, live siblings included. It is the owner's, run from "
@@ -591,6 +825,7 @@ for name, args in toks:
             "Use the Edit or Write tool."
         )
         break
+    seen = seen or any(names_sweep(w) for a in g.argv for w in [a] + words_of(a))
 
 # git -c alias.x=... x / --config-env: the alias, not the word after it, is what runs
 # (`git -c alias.wr="worktree remove" wr <tree>`, `git -c alias.x="!sh" x`)
@@ -802,14 +1037,14 @@ def is_mutating(name, args):
     return False
 
 
-def sed_programs(name, args):
+def sed_programs(name, args, live=r"[*?\[{(~$`<]"):
     """Indexes of the words of a `sed` that are its program, not a file (backlog 582): the
     word after `-e`, or the first operand when no option before it could carry a program.
     Only a word that is a program in GNU and in BSD sed. They differ in two ways: BSD takes the
     word after a bare `-i` as its suffix (`-i -e FILE`), and reads no option after an operand
     (`p a -e FILE`). Any option shape not listed ends the reading. An unquoted glob or expansion
     anywhere in the command exempts nothing: it may put a file in the program's place."""
-    if name != "sed" or re.search(r"[*?\[{(~$`<]", unquoted(cmd)):
+    if name != "sed" or re.search(live, unquoted(cmd)):
         return set()
     found, first, suffix_empty = set(), None, False
     for i, a in enumerate(args):
@@ -823,7 +1058,15 @@ def sed_programs(name, args):
         elif a and not a.startswith("-"):
             # After a bare `-i` it is GNU's program and BSD's suffix, a file in neither. After
             # `-i ''` it is BSD's program but GNU's first file: exempt only when it is no path out.
-            if not suffix_empty or not re.search(r"^[/.~]|\.\.", a):
+            # `/^msgid/d` is none: nothing opens a path whose first folder does not exist. Python on
+            # Windows does not see Git Bash's `/tmp` or `/c`: there a plain name counts as a folder.
+            # `5a\` and a line of text: a `..` in the text is a word of it. So it is in a whole
+            # `s#../a#b#`; there Windows is left out, it takes `x/..` away without a look at `x`.
+            text = re.match(r"[^/\n]*[aic]\\\n[^/]*" + (
+                r"|s([#|,@!%:;+])(?=(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gpIi\d]*\Z)[^/]*/" if os.name == "posix" else ""), a)
+            top = re.match("/([^/]*)", a)
+            missing = top and not os.path.lexists(top.group()) and (os.name == "posix" or re.search(r"[^\w.-]", top[1]))
+            if not suffix_empty or text and not os.path.lexists(text.group()) or not re.search(r"(^|/)\.\.(/|$)" if missing else r"^[/.~]|(^|/)\.\.(/|$)", a):
                 first = i
             break
         elif not a:
@@ -835,10 +1078,20 @@ def sed_programs(name, args):
     return {i for i in found if i < len(args) and not args[i].startswith("-")}
 
 
+def opens_no_path(word):
+    """A quoted `/^msgid "a b"$/d`: an address, whatever else the command holds. No folder has the
+    name of its first part, and nothing in it can expand or climb to another folder."""
+    top = re.match("/([^/]*[^/\w.-][^/]*)", word)
+    return bool(top) and not os.path.lexists(top.group()) and word not in unquoted(cmd) and any(q + word + q in cmd for q in "\x22\x27") and not re.search(
+        r"\$[\w{(]|\x60|(^|/)\.\.(/|$)", word)
+
+
 def path_words(name, args):
     """The words of a mutator that may name a path. A sed program may write a file itself
     (`w <file>`, `s/a/b/w <file>`): the text after each `w` of it is judged as that file."""
     skip = sed_programs(name, args)
+    if name == "sed":
+        skip |= {i for i, x in enumerate(args) if opens_no_path(x)}
     return [x for i, x in enumerate(args) if i not in skip and not x.startswith("-")] + [
         m for x in args if name == "sed" for m in re.findall(r"(?=[wW][ \t]*(\S*\w[^\n]*))", x)]
 
@@ -853,7 +1106,7 @@ mutating = any(is_mutating(n, a) for n, a in toks)
 
 
 redirect_targets = re.findall(
-    r">>?\s*([^\s;|&()]+)", "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
+    r">>?(?:&?[|!]|&(?![\d-]))?[^\S\n]*([^\s;|&()]+)", "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
 
 # ---- predicate 4: writing the ownership ledger by hand (backlog 423) ---------
 # The ledger and the pending snapshots sit in the session scratchpad, which every
@@ -864,40 +1117,6 @@ redirect_targets = re.findall(
 # stated gaps (lib/worktree_ledger.py).
 LEDGER_WORD = re.compile(r"(?:^|[/=])\.cross-agent-(?:worktree-owners|pending)(?:/|$)", re.I)  # APFS folds case
 LEDGER_NAMES = (".cross-agent-worktree-owners", ".cross-agent-pending")
-
-
-def _brace_alternatives(w, cap=256):
-    """Brace-expand the WHOLE word as the shell does (nested groups, a `/` inside a group).
-    An unmatched `{` or a group without a top-level comma stays literal and the scan moves
-    past it, as in bash (`{/x/.cross-agent-worktree-{owners,y}` still expands its 2nd group).
-    None when there are more than `cap` alternatives (the caller fails closed)."""
-    i = 0
-    while True:
-        i = w.find("{", i)
-        if i < 0:
-            return [w]
-        depth, commas, j = 0, [], i
-        while j < len(w):
-            if w[j] == "{":
-                depth += 1
-            elif w[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            elif w[j] == "," and depth == 1:
-                commas.append(j)
-            j += 1
-        if j >= len(w) or not commas:
-            # bash: an unmatched `{` or a comma-less `{x}` is literal; groups after it still expand
-            i += 1
-            continue
-        out, bounds = [], [i] + commas + [j]
-        for a, b in zip(bounds, bounds[1:]):
-            sub = _brace_alternatives(w[:i] + w[a + 1:b] + w[j + 1:], cap)
-            if sub is None or len(out) + len(sub) > cap:
-                return None
-            out += sub
-        return out
 
 
 NONLITERAL_CD = re.compile(r"[$`*?\[{]")
@@ -952,7 +1171,7 @@ def names_ledger(word, bases):
     has_var = bool(var.search(w)) or "`" in w
     # a parameter expansion may hold any text: read it as `*` (`${X}.cross-agent-w*` matches)
     w = var.sub("*", w)
-    alts = _brace_alternatives(w)
+    alts = cmdscan.brace_alternatives(w)
     if alts is None:
         return True  # more alternatives than this expands: fail closed
     for alt in alts:
@@ -998,8 +1217,9 @@ def _shlex_redirect_targets(g):
     except ValueError:
         flat = re.sub(r"[\x22\x27\\]", "", text)
         return [".cross-agent-pending/"] if ".cross-agent-" in flat.lower() else []
-    return [words[i + 1] for i in range(len(words) - 1)
-            if ">" in words[i] and not words[i].strip("<>|&;()")]
+    # shlex leaves the `!` of zsh's `>!` as a word, or on the file name
+    return [w for i in range(len(words) - 1) if ">" in words[i] and not words[i].strip("<>|&;()")
+            for w in [words[i + 1].lstrip("!")] + (words[i + 2:i + 3] if words[i + 1] == "!" else []) if w]
 
 
 raw_targets = [t for g in scanned for t in _shlex_redirect_targets(g)]
@@ -1023,6 +1243,7 @@ for n, a in [first_token(g.raw) for g in scanned] if glob_bases else ():
 UNQ = "\n".join([unquoted(cmd)] + [unquoted(g.raw) for g in scanned])
 
 
+@functools.lru_cache(maxsize=None)  # one word can stand in a command thousands of times
 def bases_for(word):
     hit = re.search(r"(?:^|[\s=;|&(<>])" + re.escape(word) + r"(?=$|[\s;|&)<>])", UNQ, re.M)
     return glob_bases if hit else None
@@ -1032,8 +1253,10 @@ ledger_hits = [t.strip("\x22\x27") for t in redirect_targets + raw_targets
                if names_ledger(t, bases_for(t))]
 for n, a in toks:
     if is_mutating(n, a):
-        # a sed program may write a file itself (`w <file>`): one that names the ledger stays
-        skip = {i for i in sed_programs(n, a) if "cross-agent" not in a[i].lower()}
+        # a sed program may write a file itself (`w <file>`): one that names the ledger stays.
+        # `sed '11s/.*/x/' $F`: a `$F` can make the program a file, but with no unquoted glob in the
+        # command its quoted `*` stays a plain character, so it names no ledger file
+        skip = {i for i in sed_programs(n, a, r"[*?\[{(~`<]") if "cross-agent" not in a[i].lower()}
         ledger_hits += [x for i, x in enumerate(a) if i not in skip and names_ledger(x, bases_for(x))]
 if ledger_hits:
     reasons.append(
@@ -1080,6 +1303,8 @@ if mutating or redirect_targets:
     if in_t3 and not foreign:
         # T3 keeps every worktree of a project side by side, so a directory above
         # mine (`rm -rf ~/.t3/worktrees`, `rm -rf ..`) holds the trees of others too.
+        # A relative path is read from cwd, also after a `cd`: the `cd` can fail, and then the
+        # command runs here. After a `cd` out of the worktree, write such a path in full.
         cand = [t.strip("\x22\x27") for t in redirect_targets]
         for n, a in toks:
             if is_mutating(n, a):
@@ -1094,6 +1319,9 @@ if mutating or redirect_targets:
         up = []
         for c, w in [(c, y) for c in cand for y in braces(c)]:
             # `~+` is $PWD and `~-` is $OLDPWD; expanduser leaves both alone.
+            # An escaped character is that character (`\\n`, a backtick): to_posix would read its
+            # backslash as a separator, and one in front as the root directory.
+            w = re.sub(r"^\\+(?=\.|[^\\/]*$)|\\(?=\x60)", "", w)
             w = re.sub(r"^~\+(?=/|$)", cwd, re.sub(r"^~-(?=/|$)", "$OLDPWD", w))
             p = to_posix(os.path.expandvars(os.path.expanduser(w) if w.startswith("~") else w))
             # A glob or an unknown variable (`../*`, `$X/y`) is judged by the directory
@@ -1150,16 +1378,18 @@ def git_runs():
             continue
         if name != "git":
             continue
-        args = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
-        gdirs, i = list(bases), 0
-        while i < len(args) and args[i].startswith("-"):
-            if args[i] == "-C" and i + 1 < len(args):
-                gdirs = [None if d is None or NONLITERAL.search(args[i + 1]) else resolve(args[i + 1], d)
-                         for d in gdirs]
-            elif args[i].startswith(("--git-dir", "--work-tree")):
-                gdirs = [None]
-            i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
-        out.append((gdirs, args[i] if i < len(args) else "", args[i + 1:]))
+        whole = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
+        plain = cmdscan._strip_redirects(g.argv)[0]  # also without the word after `> `
+        for args in [whole] + [plain] * (plain != whole):
+            gdirs, i = list(bases), 0
+            while i < len(args) and args[i].startswith("-"):
+                if args[i] == "-C" and i + 1 < len(args):
+                    gdirs = [None if d is None or NONLITERAL.search(args[i + 1]) else resolve(args[i + 1], d)
+                             for d in gdirs]
+                elif args[i].startswith(("--git-dir", "--work-tree")):
+                    gdirs = [None]
+                i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+            out.append((gdirs, args[i] if i < len(args) else "", args[i + 1:]))
     return out
 
 

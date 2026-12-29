@@ -5,15 +5,18 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
+  consumeTxHash,
   describeTxHashClaim,
   findConsumedTxHash,
+  namedTransferHash,
+  namesTransferIn,
   normalizeOnChainTxHash,
   releaseConsumedTxHash,
   settlementConsumesTransfer,
@@ -103,15 +106,18 @@ export class OnChainClaimService {
    * Returns what the caller must apply:
    *   • `txHashPatch` — the recorded-hash column change (may be empty),
    *   • `claimHash`   — a hash to claim inside the caller's transaction,
-   *   • `staleClaim`  — the old receipt link named the recorded hash and the new
-   *                     evidence dropped it while the claim stands; the claim is
+   *   • `staleClaim`  — this row holds the claim of the transfer its old receipt link
+   *                     named (the recorded one, if the row records a hash) and the
+   *                     new evidence dropped it; the claim is
    *                     KEPT (the transfer really was consumed by this credit) and
    *                     the divergence is recorded. False when the hash was typed
-   *                     separately from the old receipt: that receipt never named it.
+   *                     separately and the new evidence names none: the old receipt
+   *                     never named it. A new hash replaces the recorded one, so then
+   *                     only the claim decides.
    *
    * Throws 400 when the new evidence points at a transfer owned by a DIFFERENT
-   * row. Ownership, not value: re-attaching this row's own receipt is fine
-   * (MED-G — the value-only comparison rejected honest users on their own data).
+   * row, unless both are incomes (`consumeTxHash`). Ownership, not value: re-attaching this row's
+   * own receipt is fine (MED-G — the value-only comparison rejected honest users on their own data).
    *
    * Throws 400 FINANCE_TX_HASH_INVALID when a NEW link names a malformed hash: read as "no hash"
    * it would be stored with no claim. The link the row already stores is no new evidence.
@@ -147,39 +153,52 @@ export class OnChainClaimService {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
-    if (nextHash === currentHash) {
+    if (nextHash && nextHash === currentHash) {
       // Unchanged evidence (including re-attaching the same link) — no-op.
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
+    const linkHash = normalizeOnChainTxHash(tx.receiptExternalUrl)
     if (!nextHash) {
       // LOW (round 4): the new receipt carries no hash. The old claim STAYS —
       // that transfer really did fund this credit and must not become
-      // re-spendable — so the recorded hash stays too (column and registry
-      // agree). The evidence/hash divergence is what gets recorded, if the old link carried
-      // the hash. currentHash is non-null here: the equal-hash case returned above.
-      const staleClaim = normalizeOnChainTxHash(tx.receiptExternalUrl) === currentHash
+      // re-spendable — so the recorded hash stays too. The divergence is recorded only for a
+      // transfer the old link named and this row still holds: another income may hold it, or an
+      // ADMIN may have released it. A row with no recorded hash may hold the claim of its link:
+      // the claim backfill (#1688) and a restore from the trash write one.
+      const staleClaim =
+        (!currentHash || linkHash === currentHash) && (await this.holdsTransfer(tx.id, linkHash))
       return { txHashPatch: {}, claimHash: null, staleClaim }
     }
 
     const consumed = await findConsumedTxHash(this.db.db, nextHash)
-    if (consumed && consumed.referenceId !== tx.id) {
+    const own = consumed?.referenceId === tx.id
+    const sharedIncome = tx.type === 'ADMIN_INCOME' && consumed?.purpose === 'ADMIN_INCOME'
+    if (consumed && !own && !sharedIncome) {
       throw await this.consumedRefusal(nextHash, currentUser)
     }
 
+    const oldHash = currentHash ?? linkHash
     return {
       txHashPatch: { txHash: nextHash },
       // Already ours (referenceId === tx.id) → nothing to claim again.
-      claimHash: consumed ? null : nextHash,
-      staleClaim: false,
+      claimHash: own ? null : nextHash,
+      // The row holds two transfers from now on, and its receipt names only the new one.
+      staleClaim: oldHash !== nextHash && (await this.holdsTransfer(tx.id, oldHash)),
     }
+  }
+
+  private async holdsTransfer(transactionId: string, txHash: string | null): Promise<boolean> {
+    return (await findConsumedTxHash(this.db.db, txHash))?.referenceId === transactionId
   }
 
   /**
    * Issue #1721: a SENIOR or DROP income names the client's transfer but never claims it, because
    * the payout of that same income may be paid with it. So a NEW link is refused when its hash is
-   * malformed, or when another record holds the transfer. The income's own payout is no other
-   * record. The link `row` already stores is no new evidence; `validateTransaction` checks it.
+   * malformed, or when a payout, a salary or a deposit holds the transfer. The income's own payout
+   * does not count, and neither does another income (owner decision 2026-12-27): the ADMIN sees a
+   * warning instead (`sharedTransferIds`). The link `row` already stores is no new evidence;
+   * `validateTransaction` checks it.
    */
   async assertIncomeLinkFree(
     nextExternalUrl: string | null | undefined,
@@ -189,7 +208,8 @@ export class OnChainClaimService {
     if (row && nextExternalUrl === row.receiptExternalUrl) return
     const txHash = txHashOrRefuse(nextExternalUrl)
     const holder = await findConsumedTxHash(this.db.db, txHash)
-    if (!holder || (row?.payoutRequestId && holder.referenceId === row.payoutRequestId)) return
+    if (!holder || holder.purpose === 'ADMIN_INCOME') return
+    if (row?.payoutRequestId && holder.referenceId === row.payoutRequestId) return
     throw await this.consumedRefusal(txHash, currentUser)
   }
 
@@ -248,6 +268,8 @@ export class OnChainClaimService {
      * never entered the pool. Read both fields.
      */
     referent: ClaimReferent
+    /** The other live income that names this transfer and holds the claim now; null = free. */
+    heldBy: string | null
   }> {
     if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
 
@@ -275,6 +297,16 @@ export class OnChainClaimService {
       // without ever crediting the pool.
       const referent = await this.describeReferent(dbtx, released.purpose, released.referenceId)
 
+      const heldBy = await this.findOtherIncome(dbtx, normalized, released.referenceId)
+      if (heldBy) {
+        await consumeTxHash(dbtx, {
+          txHash: normalized,
+          purpose: 'ADMIN_INCOME',
+          referenceId: heldBy,
+          consumedByUserId: currentUser.id,
+        })
+      }
+
       // Journal INSIDE the same transaction — a release without its record must
       // be impossible. `targetId` points at the row that held the claim when
       // known, else at the actor (the audit table takes a bare uuid, no FK).
@@ -288,10 +320,11 @@ export class OnChainClaimService {
           referenceId: released.referenceId,
           reason: trimmedReason,
           referent,
+          heldBy,
         },
       })
 
-      return { ...released, referent }
+      return { ...released, referent, heldBy }
     })
 
     // LOW (round 5): log AFTER the commit. Logging inside the transaction
@@ -303,10 +336,31 @@ export class OnChainClaimService {
         `purpose=${result.purpose} referenceId=${result.referenceId ?? 'none'} ` +
         `referentSettled=${result.referent.settled} ` +
         `referentCreditsCompanyAccount=${result.referent.creditsCompanyAccount}. ` +
-        `The transfer can be settled again.`,
+        (result.heldBy
+          ? `The claim moved to income ${result.heldBy}.`
+          : `The transfer can be settled again.`),
     )
 
     return result
+  }
+
+  /** Another live income that names the transfer: it credits the same money, so it keeps the claim. */
+  private async findOtherIncome(
+    dbtx: DrizzleTx,
+    txHash: string,
+    exceptId: string | null,
+  ): Promise<string | null> {
+    const rows = await dbtx.query.transactions.findMany({
+      where: and(
+        eq(transactions.type, 'ADMIN_INCOME'),
+        isNull(transactions.deletedAt),
+        exceptId ? ne(transactions.id, exceptId) : undefined,
+        namesTransferIn([txHash]),
+      ),
+      orderBy: [transactions.createdAt],
+      columns: { id: true, txHash: true, receiptExternalUrl: true },
+    })
+    return rows.find((row) => namedTransferHash(row) === txHash)?.id ?? null
   }
 
   /**
@@ -510,8 +564,8 @@ export class OnChainClaimService {
   }
 
   /**
-   * LOW (security-review round 4) — the receipt on a crediting row lost its
-   * hash while the old claim stands.
+   * LOW (security-review round 4) — the receipt on a crediting row no longer
+   * names a transfer the row still holds.
    *
    * The claim is deliberately KEPT (that transfer really did fund this credit;
    * releasing it automatically would make it re-spendable), so evidence and
@@ -529,47 +583,13 @@ export class OnChainClaimService {
       action: 'RECEIPT_DROPPED_ONCHAIN_HASH',
       metadata: {
         path: params.path,
-        reason: 'new-receipt-carries-no-tx-hash-existing-claim-kept',
+        reason: 'new-receipt-does-not-name-the-held-transfer-claim-kept',
       },
     })
     this.logger.warn(
-      `[onchain-registry] receipt replaced with one carrying NO tx hash on a crediting row — ` +
+      `[onchain-registry] receipt of a crediting row no longer names a transfer the row holds — ` +
         `path=${params.path} transactionId=${params.transactionId} actorId=${params.actorId}. ` +
         `The previous claim is kept; use releaseOnChainHash if it was wrong.`,
-    )
-  }
-
-  /**
-   * MED-1 (security-review PR #438) — make an UNCLAIMED credit observable.
-   *
-   * A company-account credit whose on-chain evidence carries no usable hash
-   * (an `…/address/0x…` explorer link, a non-Ethereum explorer) is legitimate
-   * legacy behaviour, so it is allowed — but it has the exact SHAPE of the
-   * HIGH-1 bug ("money moved, registry untouched"). Silent tolerance means an
-   * auditor cannot tell a legacy link from a bypass, so every occurrence is
-   * recorded in `transaction_audit_log` (and logged at WARN) with the row id.
-   */
-  async recordUnclaimedCredit(
-    dbtx: DrizzleTx,
-    params: { path: string; transactionId: string; actorId: string },
-  ): Promise<void> {
-    // LOW (round 3): a WARN line drowns in a busy log and cannot be queried, so
-    // the fact is ALSO persisted — in the SAME transaction as the credit, so
-    // the trail can never disagree with the ledger.
-    await dbtx.insert(transactionAuditLog).values({
-      actorId: params.actorId,
-      targetId: params.transactionId,
-      action: 'CREDIT_WITHOUT_ONCHAIN_CLAIM',
-      metadata: {
-        path: params.path,
-        reason: 'receipt-link-carries-no-tx-hash',
-      },
-    })
-    this.logger.warn(
-      `[onchain-registry] company-account credit WITHOUT an on-chain claim — ` +
-        `path=${params.path} transactionId=${params.transactionId} actorId=${params.actorId}. ` +
-        `The receipt link carries no 0x+64hex tx hash, so the transfer stays spendable ` +
-        `by another settlement path. Verify the receipt.`,
     )
   }
 }

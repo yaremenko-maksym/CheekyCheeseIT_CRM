@@ -16,7 +16,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
-import { CrmDialogContent, Dialog, DialogTitle } from '../crm-dialog'
+import { CrmDialogContent, CrmDialogHeader, Dialog, DialogTitle } from '../crm-dialog'
 
 function renderDialog() {
   return render(
@@ -41,6 +41,14 @@ describe('CrmDialogContent — Close button aria-label (CR-M-4)', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 
+  it('a press leaves the focus in the field, so an error line that moves it cannot lose the click', async () => {
+    await loadCatalog('uk')
+    renderDialog()
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    screen.getByTestId('dialog-close').dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+  })
+
   it('never falls back to the pre-migration Russian literal', async () => {
     await loadCatalog('uk')
     renderDialog()
@@ -58,5 +66,10 @@ describe('CrmDialogContent — placement in the v2 shell', () => {
       'max-h-[min(90dvh,calc(var(--modal-height)-1rem))]',
       'sm:max-w-md',
     )
+  })
+
+  it('the header leaves the corner of the X free, so a long title does not run under it', () => {
+    render(<CrmDialogHeader data-testid="header" />)
+    expect(screen.getByTestId('header')).toHaveClass('pr-12', 'pl-6')
   })
 })

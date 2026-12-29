@@ -5,14 +5,14 @@
 > file and `assets/`. Frames: `assets/interviews/*.png`, rendered by `assets/src/render.mjs`. This file
 > replaces the October design (`kanban.md` and its PNGs), which predated foundation v2.
 
-| Field              | Value                                                                                              |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| Screen             | `interviews`                                                                                       |
-| Route / trigger    | `/interviews` (`interviews/index.tsx`), `/interviews/unmatched` (`interviews/unmatched.tsx`)       |
-| Roles              | `ADMIN`, `SENIOR`, `HR` (`route-access.ts`); unmatched recordings: `ADMIN`; `MANAGER` default-deny |
-| Plan task          | Task 6.3: status-segmented list on the phone; the board stays on desktop                           |
-| Status             | `captured`                                                                                         |
-| Last synced commit | `origin/main` at branch creation of `docs/design-w6-recruiting`                                    |
+| Field              | Value                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Screen             | `interviews`                                                                                 |
+| Route / trigger    | `/interviews` (`interviews/index.tsx`), `/interviews/unmatched` (`interviews/unmatched.tsx`) |
+| Roles              | `ADMIN`, `SENIOR`, `HR`, `MANAGER` (`route-access.ts`); unmatched recordings: `ADMIN`        |
+| Plan task          | Task 6.3: status-segmented list on the phone; the board stays on desktop                     |
+| Status             | `captured`                                                                                   |
+| Last synced commit | `origin/main` at branch creation of `docs/design-w6-recruiting`                              |
 
 ## Assumptions
 
@@ -24,12 +24,12 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
 - A1-2. Moving an interview on phone and tablet goes through «Дії > Перемістити» (a stage list sheet / dialog);
   drag and drop stays desktop only. A move saves at once with a snackbar «Перенесено на стадію «Технічна»» and
   «Скасувати» (6 s) (owner R1: the foundation snackbar, one line, no icon, bottom centre on every width with 16 px gutters, above the tab bar on the phone; the FAB moves up above it; no timeout while focused or hovered). Today the board saves on drop with a toast and no undo. The first move to «Найнято»
-  (the card has no linked project) is the exception: it asks to confirm first and has no undo (§5), because
+  (the card has no linked project) is the exception: it opens the project form first and has no undo (§5), because
   it creates other records.
 - A1-3. The detail sheet becomes a read view with a «Стадія» row that opens the same stage list, a primary
   «Приєднатися до дзвінка» (when `callUrl` exists) and «Редагувати» (opens today's edit form). The unsaved
   changes dialog («Незбережені зміни») stays with the form.
-- A1-4. The card shows company, senior (ADMIN, HR), HR, the date, and «Дзвінок» when a call link exists.
+- A1-4. The card shows company, senior (ADMIN, HR, MANAGER), HR, the date, and «Дзвінок» when a call link exists.
 - A1-5. The unmatched page is a pushed screen on the phone and a breadcrumb page on desktop; the action
   «Прив’язати» sits under the row content so a long meeting title never shares its line with a button.
 
@@ -41,17 +41,17 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   HR_SCREEN, ENGLISH_CHECK, TECH_INTERVIEW, FINAL_INTERVIEW, CLIENT_INTERVIEW, OFFER_RECEIVED, HIRED,
   REJECTED; labels in `interviews/constants.ts`), drag and drop (`DndContext`, `DragOverlay`), a card per
   interview (company, HR, call link, vacancy link).
-- **Header**: senior selector (ADMIN with seniors, HR), «Профіль», «Нова співбесіда», ADMIN «Неприв'язані
+- **Header**: senior selector (ADMIN with seniors, HR, MANAGER), «Профіль», «Нова співбесіда», ADMIN «Неприв'язані
   записи».
 - **Dialogs**: `InterviewDetailSheet` (Основне, Компанія, Вакансія, Дзвінок, Стадія, Домен, Стек технологій, Тип
   оплати, Розмір команди, Бенефіти, Корпоративна техніка, Перегляд зарплати, Нотатки сеньйора, Загальні
   нотатки; «Зберегти»; «Видалити співбесіду?»), `CreateInterviewDialog`, `CreateProjectFromHiredDialog`
-  («Створити проєкт?»), `LinkRecordingDialog`, `RecordingDetailDialog`, `RejoinTeamDialog`.
+  («Створити проєкт — {senior}»), `LinkRecordingDialog`, `RecordingDetailDialog`, `RejoinTeamDialog`.
 - **Move to HIRED** (`interviews.service.ts` `move()`, BIZ-07, `project-interview-seed.service.ts`): for any
-  role that may move, the move to HIRED creates a DRAFT project (rate 0) and opens a senior approval in the
-  same transaction (idempotent: a card that already has `created_project_id` creates nothing new). After the
-  move, ADMIN and HR also see the prompt «Створити проєкт?»; «Так, перейти» opens the project flow, «Ні»
-  closes the prompt. The project and the approval exist either way.
+  role that may move, the move to HIRED carries the project (name, client, rate) and creates it as a DRAFT with
+  a senior approval in the same transaction. The rate is required and is never saved as 0 (owner,
+  2026-12-27); a first hire without the project is refused. A card that already has `created_project_id`
+  creates nothing new.
 - **Teamless SENIOR**: «У вас немає активної команди» + «Створити або обрати команду».
 - **Unmatched** (`unmatched.tsx`, ADMIN): lead text, recording rows with transcript and analysis status,
   «Можливий збіг» / «Збіг не знайдено», «Прив'язати»; empty «Неприв'язаних записів немає»; error with
@@ -59,16 +59,16 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
 
 ### 1.2 RBAC (API guards and the web constants)
 
-| Action                                                      | ADMIN       | HR          | SENIOR              |
-| ----------------------------------------------------------- | ----------- | ----------- | ------------------- |
-| See the board                                               | all seniors | all seniors | own interviews only |
-| Senior selector, «Профіль»                                  | yes         | yes         | no                  |
-| Create, edit, move (incl. terminal)                         | yes         | yes         | yes                 |
-| Drag on desktop                                             | yes         | yes         | no (menu only)      |
-| Delete                                                      | yes         | yes         | no                  |
-| Move to «Найнято» (creates a draft project and an approval) | yes         | yes         | yes                 |
-| Prompt «Створити проєкт?» after «Найнято»                   | yes         | yes         | no                  |
-| Unmatched recordings                                        | yes         | no          | no                  |
+| Action                                                      | ADMIN       | HR          | SENIOR              | MANAGER          |
+| ----------------------------------------------------------- | ----------- | ----------- | ------------------- | ---------------- |
+| See the board                                               | all seniors | all seniors | own interviews only | seniors in scope |
+| Senior selector, «Профіль»                                  | yes         | yes         | no                  | yes              |
+| Create, edit, move (incl. terminal)                         | yes         | yes         | yes                 | where `canWrite` |
+| Drag on desktop                                             | yes         | yes         | no (menu only)      | where `canWrite` |
+| Delete                                                      | yes         | yes         | no                  | no               |
+| Move to «Найнято» (creates a draft project and an approval) | yes         | yes         | yes                 | where `canWrite` |
+| Team pickers (HR, juniors) in the project form of a hire    | yes         | yes         | no                  | yes              |
+| Unmatched recordings                                        | yes         | no          | no                  | no               |
 
 Masked keys (checked): HR never renders `unmatched`; SENIOR never renders `unmatched`, `seniorAll`, `profile`,
 `delete`, `kSenior`; the teamless SENIOR also never renders `add`.
@@ -84,7 +84,7 @@ yellow accent.
 ### 3.1 Phone (< 640)
 
 - Tab screen, large title «Співбесіди» (h1), FAB «+» = «Нова співбесіда» (not for a teamless SENIOR).
-- ADMIN / HR: a chip row «Сеньйор: усі» (listbox) and ADMIN «Неприв’язані записи 3» (link).
+- ADMIN / HR / MANAGER: a chip row «Сеньйор: усі» (listbox) and ADMIN «Неприв’язані записи 3» (link).
 - Stage chips: one scrollable row of nine chips, 44 px, the selected one yellow-subtle.
 - Row grid `40px | 1fr | 96px | 44px` (`36 | 1fr | 88 | 44` under 360): company initial tile, company
   (wraps), date and time on the right track, «Дії». Line 2: senior and HR as a wrapping group, «Дзвінок» on
@@ -93,7 +93,7 @@ yellow accent.
 ### 3.2 Tablet (640–1023)
 
 Rail + one pane (max 640) with the phone layout. The detail and the form are the 400 px side panel; the stage
-list, the confirm and the «Створити проєкт?» prompt are centred dialogs.
+list, the delete confirm and the project form of a hire are centred dialogs.
 
 ### 3.3 Desktop (≥ 1024)
 
@@ -105,7 +105,7 @@ cards stacked, the board scrolls horizontally inside its region. The detail open
 ## 4. Detail
 
 Heading = company (h2, wraps). Action row: «Приєднатися до дзвінка» (primary, grows; hidden without
-`callUrl`), «Редагувати». Grid: Стадія (button, opens the stage list), Сеньйор (ADMIN, HR), HR, Вакансія
+`callUrl`), «Редагувати». Grid: Стадія (button, opens the stage list), Сеньйор (ADMIN, HR, MANAGER), HR, Вакансія
 («Відкрити вакансію» link), Домен, Стек технологій, Тип оплати, Розмір команди, Створено. «Нотатки сеньйора»
 (fade clamp, «Читати повністю»). Footer: «Видалити співбесіду» (ADMIN, HR) → confirm with the grid Компанія /
 Сеньйор / Стадія.
@@ -115,20 +115,20 @@ Heading = company (h2, wraps). Action row: «Приєднатися до дзв�
 - Stage list: nine rows, the current one marked «зараз» with a check. Picking another stage moves at once
   and shows the snackbar, except the first move to «Найнято» (no linked project yet).
 - Picking «Найнято» for a card with no linked project (`createdProjectId` is null; any role, menu or desktop
-  drop) first asks «Перемістити на стадію «Найнято»?»
-  (`hired-confirm-*`): the text says a draft project and an approval request for the senior are created, the
-  grid Компанія / Сеньйор / Стадія, «Перемістити» / «Скасувати». «Скасувати» (or a dropped card) returns the
-  card to its stage; nothing is sent. No snackbar undo after the move: reverting the stage would leave the
+  drop) first opens the project form (`CreateProjectFromHiredDialog`; it replaces the plain confirm drawn in
+  `hired-confirm-*`, owner 2026-12-27). «Створити проєкт» sends the one move that carries the project;
+  «Скасувати» returns the card to its stage and nothing is sent. The domain starts from the card's note. A
+  SENIOR gets no team pickers: a SENIOR cannot list users, so ADMIN, MANAGER or HR adds the members. No snackbar undo after the move: reverting the stage would leave the
   project and the approval behind.
 - A card that already has a linked project (`createdProjectId` set, e.g. HIRED → REJECTED → HIRED): `move()`
-  creates nothing (BIZ-07 is idempotent), so «Найнято» is an ordinary move: no confirm, the snackbar with
+  creates nothing (BIZ-07 is idempotent), so «Найнято» is an ordinary move: no form, the snackbar with
   «Скасувати» (6 s).
 - A move out of «Найнято» is an ordinary move: `move()` only changes the stage; the linked project, its
   members and the approval stay as they are, and `createdProjectId` stays set. Its «Скасувати» moves the card
   back to «Найнято», which creates nothing (the project is already linked), so the undo is safe.
-- After the move, ADMIN and HR get today's prompt «Створити проєкт?» (`hired-*`) with the grid Компанія /
-  Сеньйор / Стадія; «Так, перейти» opens the project flow (owned by the projects screen), «Ні» closes the
-  prompt. The draft project and the approval already exist either way.
+- The form says, for every role, that saving moves the card to «Найнято», that the project waits for the
+  senior's decision, and that it stays when the card goes back to «Оффер». There is no prompt after the move:
+  the «Створити проєкт?» prompt drawn in `hired-*` is gone.
 
 ## 6. Unmatched recordings (ADMIN)
 
@@ -150,8 +150,8 @@ transcript and analysis states, the match line («Можливий збіг» pi
 ## 8. Role variants
 
 ADMIN (`list` and every overlay), HR (`hr`: no unmatched link), SENIOR (`senior`, `senior-detail`: own rows,
-no senior line, no selector, no delete), teamless SENIOR (`senior-no-team`). No MANAGER frame (#1530 not
-merged); when it lands, the board needs a MANAGER scope decision (§12).
+no senior line, no selector, no delete), teamless SENIOR (`senior-no-team`). MANAGER has no frame: the HR variant,
+with only the boards in scope and writes only where `canWrite` is set (§12).
 
 ## 9. Accessibility
 
@@ -170,6 +170,9 @@ also fails when any child of a dialog, sheet or popover sits outside the contain
 (`_foundation/assets/src/overlay-fit.mjs`).
 
 ## 10. Strings (`uk` / `en`)
+
+`hiredTitle` to `hcText` exist only in the drawn frames `hired` and `hired-confirm`: the app opens the project
+form instead (§5).
 
 | Key                | uk                                                                                                       | en                                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -262,16 +265,16 @@ also fails when any child of a dialog, sheet or popover sits outside the contain
 
 ## 12. Open points (owner: money / RBAC / data)
 
-- MANAGER: the interviews API admits ADMIN, SENIOR, HR. When the MANAGER scope PRs land, decide what MANAGER
-  sees. Recommendation: the HR variant scoped to the MANAGER's teams.
-- «Найнято» creates a DRAFT project (rate 0) and a senior approval at once, for every role that may move
-  (SENIOR included). Drawn as today plus a confirm before the move; no API change. The money confirm (rate,
-  share) stays in the project and approval flows. Recommendation: keep it so.
+- MANAGER: decided. The interviews API admits ADMIN, SENIOR, HR and MANAGER. A MANAGER reads the boards of the
+  seniors in scope, and creates, edits and moves only on those that are the MANAGER's alone (`canWrite`).
+  Deleting stays with ADMIN and HR.
+- «Найнято»: decided by the owner 2026-12-27. Whoever hires, SENIOR included, enters the project rate in the
+  form.
 
 ## 13. For the coder
 
 - One layout mounted per class: the board under `lg` is not rendered (no hidden board on the phone).
 - One query for the board; the phone list is a `select` by stage on the same key.
 - Stage moves: optimistic, snackbar undo calls the inverse move within 6 s. Not for the first move to
-  «Найнято» (`createdProjectId` null): confirm first, no optimistic move, no undo. A re-hire with a linked
+  «Найнято» (`createdProjectId` null): the project form first, no optimistic move, no undo. A re-hire with a linked
   project and a move out of «Найнято» keep the undo (§5).

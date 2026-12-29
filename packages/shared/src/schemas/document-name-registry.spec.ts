@@ -23,27 +23,27 @@ describe('CONTRACT_NAME_MESSAGES', () => {
 
   it('renders every kind in uk (contract number substituted untouched)', () => {
     expect(renderMessage(UK, CONTRACT_NAME_MESSAGES.CONTRACT_SIGNED, params)).toBe(
-      'Трудовий договір CHK-11-2025',
+      'Контракт співробітника CHK-11-2025',
     )
-    expect(renderMessage(UK, CONTRACT_NAME_MESSAGES.CONTRACT)).toBe('Трудовий договір')
+    expect(renderMessage(UK, CONTRACT_NAME_MESSAGES.CONTRACT)).toBe('Контракт співробітника')
     expect(renderMessage(UK, CONTRACT_NAME_MESSAGES.CONTRACT_TO_SIGN)).toBe(
-      'Трудовий договір (очікує підпису)',
+      'Контракт співробітника (очікує підпису)',
     )
     expect(renderMessage(UK, CONTRACT_NAME_MESSAGES.CONTRACT_DRAFT)).toBe(
-      'Трудовий договір (чернетка)',
+      'Контракт співробітника (чернетка)',
     )
   })
 
   it('renders every kind in en as a second original (not the uk text)', () => {
     expect(renderMessage(EN, CONTRACT_NAME_MESSAGES.CONTRACT_SIGNED, params)).toBe(
-      'Employment contract CHK-11-2025',
+      'Employee contract CHK-11-2025',
     )
-    expect(renderMessage(EN, CONTRACT_NAME_MESSAGES.CONTRACT)).toBe('Employment contract')
+    expect(renderMessage(EN, CONTRACT_NAME_MESSAGES.CONTRACT)).toBe('Employee contract')
     expect(renderMessage(EN, CONTRACT_NAME_MESSAGES.CONTRACT_TO_SIGN)).toBe(
-      'Employment contract (awaiting signature)',
+      'Employee contract (awaiting signature)',
     )
     expect(renderMessage(EN, CONTRACT_NAME_MESSAGES.CONTRACT_DRAFT)).toBe(
-      'Employment contract (draft)',
+      'Employee contract (draft)',
     )
   })
 })

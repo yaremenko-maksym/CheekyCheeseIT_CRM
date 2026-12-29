@@ -227,9 +227,6 @@ export const transactions = pgTable(
     // written before the columns existed (legacy rows keep their category in `receiverLabel`).
     expenseCategory: expenseCategoryEnum('expense_category'),
     expenseScope: expenseScopeEnum('expense_scope'),
-    // PR 5c (AC 2): true on a junior SALARY row whose active projects carry differing
-    // `juniorSalaryOverride` values; the row was written with `monthlySalary` and needs ADMIN.
-    salaryOverrideConflict: boolean('salary_override_conflict'),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the
     // distribution deterministic (changing users.dropSharePercent later does not
@@ -447,8 +444,9 @@ export const transactions = pgTable(
     //                       its derived balance); always USDT.
     //   'ADMIN_PERSONAL'  — paid from an admin partner's personal account; does
     //                       NOT touch the company balance.
-    // NULL on every non-SALARY row (and on legacy SALARY rows, treated as
-    // admin-personal for balance purposes). varchar (not a pg enum) to keep the
+    // Paid shares (SENIOR_INCOME, PAYOUT_DROP) and expenses carry it too, and a retained share has
+    // a value of its own. New rows of any other type leave it NULL. A legacy SALARY row
+    // with NULL counts as admin-personal for balance purposes. varchar (not a pg enum) to keep the
     // additive migration push-friendly and the nullable semantics simple.
     fundingSource: varchar('funding_source', { length: 16 }),
     /**

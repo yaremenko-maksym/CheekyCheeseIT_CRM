@@ -1,5 +1,5 @@
 /**
- * The monthly salary accrual: one PENDING SALARY per HR and per JUNIOR on an active project, claimed
+ * The monthly salary accrual: one PENDING SALARY per HR and per JUNIOR, on a project or not, claimed
  * per receiver and month. Built by `SalaryPaymentService`, which hands it its own collaborators
  * and logger; the cron and the ADMIN backfill reach it through that service.
  */
@@ -20,9 +20,7 @@ import type { TransactionLifecycleService } from './transaction-lifecycle.servic
 
 type AutomaticSalary = {
   amount: string
-  projectId?: string
-  /** PR 5c, AC 2: juniors only; HR rows carry no flag (null). */
-  salaryOverrideConflict?: boolean
+  projectId?: string | null
 }
 
 export class SalaryAccrualService {
@@ -46,15 +44,11 @@ export class SalaryAccrualService {
    *   NOTHING` returns zero rows for those) is attributed to that real actor
    *   and gets a `transactionAuditLog` CREATE entry, exactly like every other
    *   user-facing creation entry point (`TransactionEntryService.createSalary` etc.).
-   *   CR-M-1: it also limits the run to people who worked in `month`, exactly whom the gap list
-   *   (`resolveSalaryMonthGap`) shows that ADMIN; the cron checks only that the account is not
-   *   younger than `month`.
    * @param cronDayStart passed by the CRON only: the start of the day whose ticks retry each
    *   other. A salary one of them created and an ADMIN then moved to another month is not
    *   created again. An ADMIN backfill omits it and may still fill the freed month.
    */
   async createMonthlySalaries(month: string, actor?: SessionUser, cronDayStart?: Date) {
-    const workedOnly = !!actor
     // Create PENDING salary for HR
     const hrReceivers = await this.salaryService.resolveHrSalaryReceivers(month)
 
@@ -170,7 +164,6 @@ export class SalaryAccrualService {
               // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
               txDate: resolveTransactionDate(null),
               ...attribution,
-              salaryOverrideConflict: values.salaryOverrideConflict ?? null,
             }),
           )
           .returning({ id: transactions.id })
@@ -208,10 +201,10 @@ export class SalaryAccrualService {
       )
     }
 
-    // Create PENDING salary for JUNIORs on active projects.
+    // Create PENDING salary for JUNIORs, on a project or not (owner decision 2026-12-27).
     const { receivers: juniorReceivers, withoutSalary } =
-      await this.salaryService.resolveJuniorSalaryPopulation(month, undefined, workedOnly)
-    // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
+      await this.salaryService.resolveJuniorSalaryPopulation(month)
+    // SO2-1 / SR-L-3 (PR #1598): a junior with no salary amount gets no row (owner decision
     // 2026-12-06). The gap report lists them for an ADMIN who opens it; the skip is logged too.
     // Ids only: logs are not a PII sink.
     // Repeats on every run (cron and each ADMIN backfill) by design: it reads no salary rows.
@@ -227,11 +220,10 @@ export class SalaryAccrualService {
         const created = await createAutomaticSalary(jr.id, async (dbtx) => {
           const {
             receivers: [now],
-          } = await this.salaryService.resolveJuniorSalaryPopulation(
-            month,
-            { dbtx, receiverId: jr.id },
-            workedOnly,
-          )
+          } = await this.salaryService.resolveJuniorSalaryPopulation(month, {
+            dbtx,
+            receiverId: jr.id,
+          })
           return now && { ...now, amount: now.monthlySalary }
         })
         if (created) {

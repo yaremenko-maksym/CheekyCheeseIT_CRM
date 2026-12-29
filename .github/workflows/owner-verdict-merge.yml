@@ -37,6 +37,12 @@ permissions:
   actions: write
   checks: read
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   merge:
     name: Merge on Owner Verdict
@@ -217,7 +223,7 @@ jobs:
           LAND_SECONDS: '10'
         run: |
           # The merge call gets 60 s, so one that was on its way is read for about that long.
-          for try in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             sleep "$LAND_SECONDS"
             STATE=$(timeout -k 5 10 gh pr view "$PR_NUMBER" --repo "$REPO" --json state -q .state) || STATE=unknown
             case "$STATE" in MERGED | CLOSED) break ;; esac

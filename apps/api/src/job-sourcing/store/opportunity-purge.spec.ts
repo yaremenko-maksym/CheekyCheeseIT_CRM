@@ -73,6 +73,12 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+/**
+ * Backlog 470: 60 days, or 30 without closure proof: a list read in the last 30 days, and in the
+ * last 60 no proof (the two types are those whose WINDOW proves nothing).
+ */
+const AGE_LIMITS = [60, 30, 30, 60, 'ARBEITNOW_API', 'THEIRSTACK_API']
+
 describe('isGoneAvailability', () => {
   it('is true only for CLOSED and EXPIRED', () => {
     expect(isGoneAvailability('CLOSED')).toBe(true)
@@ -273,7 +279,7 @@ describe('purgeOpportunity', () => {
     expect(lock.sql).toMatch(
       /\(EXISTS \(SELECT 1 FROM job_queue_actions WHERE opportunity_id = o\.id\)\s+OR EXISTS \(SELECT 1 FROM tailored_resumes WHERE job_opportunity_id = o\.id\)\) AS retained/,
     )
-    expect(lock.params).toEqual([60, OPP])
+    expect(lock.params).toEqual([...AGE_LIMITS, OPP])
   })
 
   it('SKIPPED: a tombstone something still keeps (a log row or a tailored resume) is left alone', async () => {
@@ -591,17 +597,24 @@ describe('purgeClosedOwners', () => {
 describe('retiredOpportunityPredicate', () => {
   it('selects non-manual, unsuppressed opportunities past 60 days by publication date, or closed/expired; a tombstone only once nothing keeps it', () => {
     const q = dialect.sqlToQuery(retiredOpportunityPredicate)
-    expect(q.params).toEqual([60])
+    expect(q.params).toEqual(AGE_LIMITS)
+    expect(q.sql).toContain('AND run.received > 0)')
+    expect(q.sql).toMatch(
+      /run\.coverage = 'FULL_INVENTORY' OR \(run\.coverage = 'WINDOW'\s+AND NOT EXISTS \(SELECT 1 FROM job_sources src/,
+    )
+    expect(q.sql).toMatch(/src\.type IN \(\$\d+, \$\d+\)/)
     expect(q.sql).toContain(
       'o.manual_team_id IS NULL AND NOT EXISTS (SELECT 1 FROM job_queue_actions sup',
     )
-    // SR-M-1: no link-row test, so an opportunity that lost its last link is still swept; the
+    // SR-M-1: no link row is required, so an opportunity that lost its last link is still swept; the
     // tombstone is recognised by its marker instead, and an ADMIN takedown is never selected.
-    expect(q.sql).not.toContain('job_opportunity_sources')
+    expect(q.sql).toMatch(/COALESCE\(\(SELECT bool_and\([\s\S]+\), FALSE\)/)
+    // the closure proof is asked about the source of the linked record, in both of its reads
+    expect(q.sql.match(/WHERE run\.source_id = mr\.source_id AND/g)).toHaveLength(2)
     expect(q.sql).toContain("sup.opportunity_id = o.id AND sup.kind = 'SUPPRESSED')")
     // SR-M-4: a tombstone is selected by its keep reason alone, never by age or availability.
     expect(q.sql).toMatch(
-      /CASE WHEN \(o\.field_revisions @> '\{"retention":"TOMBSTONE"\}'::jsonb\) THEN NOT \(EXISTS \(SELECT 1 FROM job_queue_actions WHERE opportunity_id = o\.id\)\s+OR EXISTS \(SELECT 1 FROM tailored_resumes WHERE job_opportunity_id = o\.id\)\)\s+ELSE COALESCE\(o\.published_at, o\.first_seen_at\)/,
+      /CASE WHEN \(o\.field_revisions @> '\{"retention":"TOMBSTONE"\}'::jsonb\) THEN NOT \(EXISTS \(SELECT 1 FROM job_queue_actions WHERE opportunity_id = o\.id\)\s+OR EXISTS \(SELECT 1 FROM tailored_resumes WHERE job_opportunity_id = o\.id\)\)\s+ELSE \(COALESCE\(o\.published_at, o\.first_seen_at\)/,
     )
     expect(q.sql).toMatch(/OR o\.availability IN \('CLOSED', 'EXPIRED'\) END\)$/)
   })
@@ -610,11 +623,12 @@ describe('retiredOpportunityPredicate', () => {
 describe('retiredRecordPredicate', () => {
   it('selects unretired records with no ACTIVE link, past 60 days by revision date, or closed/expired', () => {
     const q = dialect.sqlToQuery(retiredRecordPredicate)
-    expect(q.params).toEqual(['retired:%', 60])
+    expect(q.params).toEqual(['retired:%', ...AGE_LIMITS])
     expect(q.sql).toContain('r.namespace NOT LIKE')
     expect(q.sql).toContain('s.source_record_id = r.id AND s.unlinked_at IS NULL')
     expect(q.sql).toContain("r.availability IN ('CLOSED', 'EXPIRED')")
     expect(q.sql).toContain('v.id = r.latest_revision_id), r.first_seen_at)')
+    expect(q.sql).toContain('WHERE run.source_id = r.source_id AND')
   })
 })
 
@@ -713,7 +727,7 @@ describe('purgeRetiredOpportunities', () => {
       skipped: 1,
     })
     expect(selects).toHaveLength(3)
-    expect(selects[0]?.params).toEqual([60, 2])
+    expect(selects[0]?.params).toEqual([...AGE_LIMITS, 2])
     expect(selects[0]?.sql).toContain('ORDER BY o.id LIMIT')
     expect(isolation).toEqual(
       Array.from({ length: 4 }, () => ({ isolationLevel: 'read committed' })),
@@ -728,8 +742,8 @@ describe('purgeRetiredOpportunities', () => {
     )
     await purgeRetiredOpportunities(db, { batchSize: 2 })
     expect(selects[0]?.sql).not.toContain('o.id >')
-    expect(selects[1]?.sql).toContain('o.id > $2::uuid')
-    expect(selects[1]?.params).toEqual([60, ids[1], 2])
+    expect(selects[1]?.sql).toContain('o.id > $7::uuid')
+    expect(selects[1]?.params).toEqual([...AGE_LIMITS, ids[1], 2])
   })
 
   it('a row that throws is counted and reported, and the sweep goes on with the next one', async () => {
@@ -763,7 +777,7 @@ describe('purgeRetiredOpportunities', () => {
   it('defaults to batches of 200', async () => {
     const { db, selects } = sweepDb([[]], () => 'DELETED')
     expect(await purgeRetiredOpportunities(db)).toEqual(zero)
-    expect(selects[0]?.params).toEqual([60, 200])
+    expect(selects[0]?.params).toEqual([...AGE_LIMITS, 200])
   })
 
   it('defaults to at most 50 batches', async () => {
@@ -790,7 +804,7 @@ describe('purgeRetiredOpportunities', () => {
       skipped: 1,
     })
     expect(recordSelects[0]?.sql).toContain('ORDER BY r.id LIMIT')
-    expect(recordSelects[0]?.params).toEqual(['retired:%', 60, 10])
+    expect(recordSelects[0]?.params).toEqual(['retired:%', ...AGE_LIMITS, 10])
     // The free record is the one purged; the locked one wrote nothing.
     expect(writes.find((q) => q.sql.includes('DELETE FROM job_source_records'))?.params).toEqual([
       recs[0],
@@ -805,8 +819,8 @@ describe('purgeRetiredOpportunities', () => {
     })
     await purgeRetiredOpportunities(db, { batchSize: 2 })
     expect(recordSelects[0]?.sql).not.toContain('r.id >')
-    expect(recordSelects[1]?.sql).toContain('AND r.id > $3::uuid')
-    expect(recordSelects[1]?.params).toEqual(['retired:%', 60, recs[1], 2])
+    expect(recordSelects[1]?.sql).toContain('AND r.id > $8::uuid')
+    expect(recordSelects[1]?.params).toEqual(['retired:%', ...AGE_LIMITS, recs[1], 2])
   })
 
   it('a record that throws is counted and reported as RECORD, and the next one still goes', async () => {

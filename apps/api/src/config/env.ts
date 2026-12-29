@@ -214,12 +214,13 @@ const envSchema = z
       .default(false),
 
     // VACANCY_RETENTION_ENABLED: kill switch for vacancy retention (owner 2026-11-25): the daily
-    //   60-day sweep, the removal of a CLOSED/EXPIRED vacancy at detection, the intake skip of a
-    //   posting published over 60 days ago, and the 60-day legacy `job_postings` purge. **Default
-    //   true**; "false" (case-insensitive) turns it off, and then closers write CLOSED/EXPIRED as
-    //   before, intake drops nothing for age and the legacy purge keeps its 90 days. Any value
-    //   but "true"/"false" fails boot (SR-M-6). Read directly from the environment by
-    //   `vacancyRetentionEnabled` (job-sourcing/retention.ts) through the same schema.
+    //   age sweep (60 days; 30 for a vacancy listed only by sources that cannot prove a closure,
+    //   owner 2026-12-27), the removal of a CLOSED/EXPIRED vacancy at detection, the intake skip of
+    //   a posting already past the same limit, and the 60-day legacy `job_postings` purge.
+    //   **Default true**; "false" (case-insensitive) turns it off, and then closers write
+    //   CLOSED/EXPIRED as before, intake drops nothing for age and the legacy purge keeps its 90
+    //   days. Any value but "true"/"false" fails boot (SR-M-6). Read directly from the environment
+    //   by `vacancyRetentionEnabled` (job-sourcing/retention.ts) through the same schema.
     VACANCY_RETENTION_ENABLED: VACANCY_RETENTION_ENABLED_SCHEMA,
 
     // JOB_ROLE_AI_ENABLED: switch for the bounded AI role-classification pass (senior roles PR 3):

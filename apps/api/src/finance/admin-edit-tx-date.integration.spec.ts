@@ -428,27 +428,21 @@ describe.skipIf(!HAS_DB_URL)(
       const backdateReason = 'the day on the bank statement'
 
       it('the second journals the row the first left as its `before`', async () => {
-        const id = await seedExpense({
-          status: 'PENDING',
-          receiverLabel: 'stored',
-          salaryMonth: '2026-08',
-        })
+        const id = await seedExpense({ status: 'PENDING', salaryMonth: '2026-08' })
         const second = await editAtOnce(
           id,
-          { txDate: dayAgo(12), category: 'first', salaryMonth: '2026-09' },
-          { txDate: dayAgo(14), category: 'second', salaryMonth: '2026-10' },
+          { txDate: dayAgo(12), salaryMonth: '2026-09' },
+          { txDate: dayAgo(14), salaryMonth: '2026-10' },
         )
         expect(second).toBeNull()
         const changes = await changesOf(id)
         expect(changes).toHaveLength(2)
         expect(changes).toContainEqual({
           txDate: { before: STORED_DAY, after: dayAgo(12) },
-          receiverLabel: { before: 'stored', after: 'first' },
           salaryMonth: { before: '2026-08', after: '2026-09' },
         })
         expect(changes).toContainEqual({
           txDate: { before: dayAgo(12), after: dayAgo(14) },
-          receiverLabel: { before: 'first', after: 'second' },
           salaryMonth: { before: '2026-09', after: '2026-10' },
         })
       })

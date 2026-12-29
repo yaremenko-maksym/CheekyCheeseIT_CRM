@@ -2,12 +2,18 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Sparkles, Users } from 'lucide-react'
 import { useState } from 'react'
-import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
+import type { ApiErrorCode, TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  translateZodCode,
+  translateZodIssue,
+} from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { RetryButton } from '@/components/RetryButton'
 import {
   CrmDialogBody,
   CrmDialogContent,
@@ -29,6 +35,7 @@ import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
+import { useLoadError } from '@/hooks/use-load-error'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 
 /**
@@ -36,10 +43,19 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
  * and the button stays, so it keeps the focus. With no list held react-query is "pending" then, with
  * a held one it still says "error".
  */
-const readState = (query: UseQueryResult) => ({
+const useReadState = (query: UseQueryResult, open: boolean) => ({
   loading: query.isPending || (query.isError && query.isFetching),
-  canRetry: !query.isSuccess && query.errorUpdateCount > 0,
+  canRetry: useLoadError(query, open) !== null,
 })
+
+/** The refusals of `POST /users/me/rejoin-team` that are about the chosen drop team. */
+const TEAM_REFUSAL_CODES: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>([
+  'REJOIN_TEAM_MUST_BE_FORMER_MEMBER',
+  'TEAM_NOT_FOUND',
+  'TEAM_DROP_TEAMS_ONLY',
+  'TEAM_ALREADY_ARCHIVED',
+  'TEAM_ALREADY_HAS_SENIOR',
+])
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -73,8 +89,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
 
-  const hrRead = readState(hrQuery)
-  const dropTeamsRead = readState(dropTeamsQuery)
+  const hrRead = useReadState(hrQuery, open)
+  const dropTeamsRead = useReadState(dropTeamsQuery, open)
 
   // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
   const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
@@ -86,7 +102,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   const rejoin = useMutation({
     mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
       api.post('/users/me/rejoin-team', data),
-    onSuccess: () => {
+    onSuccess: (_, { teamMode }) => {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
       void queryClient.invalidateQueries({ queryKey: ['team'] })
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -94,15 +110,17 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(t`Команду оновлено`)
+      toast.success(teamMode === 'CREATE_NEW' ? t`Команду створено` : t`Команду оновлено`)
       handleClose()
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
       // The refusal may mean that a chosen HR has just been archived.
       void hrQuery.refetch()
-      // The team may have been taken or archived since the list was read: choose from the new list.
-      form.setFieldValue('dropTeamId', '')
+      // The team was taken or archived since the list was read: choose from the new list. Any other
+      // error (no answer, a limit, a server failure) says nothing about the team: the choice stays.
+      const code = getApiErrorCode(err)
+      if (code && TEAM_REFUSAL_CODES.has(code)) form.setFieldValue('dropTeamId', '')
       void dropTeamsQuery.refetch()
     },
   })
@@ -248,16 +266,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                   </label>
                 </RadioGroup>
                 {dropTeamsRead.canRetry && (
-                  <Button
-                    type="button"
-                    variant="outline"
+                  <RetryButton
                     className="min-h-11 justify-self-start lg:min-h-9"
                     aria-describedby="rejoin-drop-teams-status"
                     // With a held list a plain refetch cancels the running read and sends another.
                     onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
                   >
                     <Trans>Спробувати ще раз</Trans>
-                  </Button>
+                  </RetryButton>
                 )}
               </Field>
             )}
@@ -318,16 +334,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                           )}
                         </span>{' '}
                         {hrRead.canRetry && (
-                          <Button
-                            type="button"
-                            variant="outline"
+                          <RetryButton
                             className="min-h-11 lg:min-h-9"
                             aria-describedby="rejoin-hr-status"
                             // As above: an empty list can be held too.
                             onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
                           >
                             <Trans>Спробувати ще раз</Trans>
-                          </Button>
+                          </RetryButton>
                         )}
                       </>
                     }

@@ -10,7 +10,17 @@ import {
   previewContractPdfSchema,
   signContractSchema,
   signedContractSchema,
+  contractTargetRoleSchema,
+  contractTemplateEditorRoleSchema,
 } from './contracts'
+
+describe('contractTemplateEditorRoleSchema', () => {
+  it('offers every contract role except MANAGER', () => {
+    expect(contractTemplateEditorRoleSchema.options).toEqual(
+      contractTargetRoleSchema.options.filter((role) => role !== 'MANAGER'),
+    )
+  })
+})
 
 describe('CONTRACT_VARIABLE_DESCRIPTIONS', () => {
   it('bare-key form is camelCase only (no braces)', () => {

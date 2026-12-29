@@ -3,7 +3,6 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { HiredProjectDto, SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
-import { DatabaseService } from '../database/database.service'
 import {
   projectMembers,
   projects,
@@ -26,7 +25,6 @@ import { bindLogoDocument } from './project-logo.util'
 @Injectable()
 export class ProjectInterviewSeedService {
   constructor(
-    private readonly db: DatabaseService,
     private readonly approvals: ApprovalsService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -34,12 +32,9 @@ export class ProjectInterviewSeedService {
   /**
    * Create a project from a HIRED interview.
    *
-   * Audit (HIGH): accepts an optional `tx` so the caller (`InterviewsService.move`)
-   * can run this INSIDE the same transaction that flips the interview to HIRED.
-   * Without it, the interview stage update committed before this insert, so a
-   * failure here orphaned the interview in HIRED with no project. With `tx`
-   * threaded through every write, a failure rolls the stage change back too.
-   * When `tx` is omitted, behaviour is unchanged (`this.db.db`).
+   * Audit (HIGH): runs on the caller's `tx` (`InterviewsService.move`), the
+   * transaction that flips the interview to HIRED, so a failure here rolls the
+   * stage change back too.
    *
    * Backlog #136: the HR this seeds onto the new project come from
    * the senior's team membership below — see the `isNull(teamMembers.leftAt)`
@@ -64,27 +59,24 @@ export class ProjectInterviewSeedService {
    *
    * QA-M-40: `project` carries the hire dialog's values, already gated by
    * `ProjectsService.assertMayCreateFromInterview`, so the draft, its approval and the senior's
-   * notice are born with the real name and rate. Without it (SENIOR, MANAGER, a plain move) the
-   * row is seeded from the interview at rate 0, as before.
+   * notice are born with the real name and rate. It is required: `move` refuses a hire without it
+   * (owner decision 2026-12-27), so no project starts at rate 0.
    */
   async createFromInterview(
     interview: Interview & { senior: User | null },
     currentUser: SessionUser,
-    tx?: DrizzleTx,
-    project?: HiredProjectDto,
+    conn: DrizzleTx,
+    project: HiredProjectDto,
   ) {
-    const conn = tx ?? this.db.db
-    const domain = interview.notesDomain ?? 'Other'
-
     const [created] = await conn
       .insert(projects)
       .values({
-        name: project?.name ?? interview.companyName,
-        companyName: project?.companyName ?? interview.companyName,
-        domain: project?.domain ?? domain,
-        logoDocumentId: project?.logoDocumentId ?? null,
-        logoExternalUrl: project?.logoExternalUrl ?? null,
-        startDate: project ? new Date(project.startDate) : new Date(),
+        name: project.name,
+        companyName: project.companyName,
+        domain: project.domain,
+        logoDocumentId: project.logoDocumentId ?? null,
+        logoExternalUrl: project.logoExternalUrl ?? null,
+        startDate: new Date(project.startDate),
         seniorId: interview.seniorId,
         // Manager-role plan PR 3 (AC 6), as `create()` does: a MANAGER's hire is his project
         // (design §5 "a project he creates gets managerId = me", PR 3b); anyone else's gets the
@@ -93,8 +85,8 @@ export class ProjectInterviewSeedService {
           currentUser.role === 'MANAGER'
             ? currentUser.id
             : await resolveTeamManagerId(conn, [interview.seniorId]),
-        rate: project?.rate ?? 0,
-        currency: project?.currency ?? 'USDT',
+        rate: project.rate,
+        currency: project.currency,
         techStack: interview.notesTechStack ?? null,
         teamSize: interview.notesTeamSize ?? null,
         benefits: interview.notesBenefits ?? null,
@@ -112,22 +104,15 @@ export class ProjectInterviewSeedService {
       .returning()
 
     if (!created) return created
-    await bindLogoDocument(conn, project?.logoDocumentId, created.id)
+    await bindLogoDocument(conn, project.logoDocumentId, created.id, currentUser)
     // CR-H-1: a new project with a senior and a client changes that senior's derived exclusions.
     // On `conn`: the caller's transaction (`InterviewsService.move`, the only caller, passes one).
     await markProjectClientDirty(conn, created.id, 'project.create')
 
-    // security-review round 2 (SR-H-6). Open the approval proposal in the
-    // SAME connection as the insert above — when the caller passed a `tx`
-    // (the only real caller, `InterviewsService.move`, always does), this is
-    // the SAME transaction, so a DRAFT project without its approval row
-    // stays impossible here too (decision Д1's own invariant, see `create()`
-    // above). `conn` is `DrizzleTx | NodePgDatabase` depending on whether a
-    // `tx` was passed; `proposeInTx` only ever calls query-builder methods
-    // both share, so the cast is the same shape already used elsewhere in
-    // this codebase for the identical mismatch (e.g.
-    // `transactions.service.ts`'s `this.db.db as unknown as DrizzleTx`).
-    const [approval] = await this.approvals.proposeInTx(conn as unknown as DrizzleTx, {
+    // security-review round 2 (SR-H-6). The approval is opened in the SAME transaction as the
+    // insert above, so a DRAFT project without its approval row stays impossible (decision D1,
+    // see `create()` above).
+    const [approval] = await this.approvals.proposeInTx(conn, {
       subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
       subjectId: created.id,
       approverUserIds: [interview.seniorId],
@@ -152,7 +137,7 @@ export class ProjectInterviewSeedService {
     // HIRED вместе с созданием проекта и записью `created_project_id` (BIZ-07).
     // Теперь путь производителя идёт во вложенной транзакции (SAVEPOINT):
     // ошибка откатывает ровно её, а событие живёт.
-    await this.notifications.emitInTx(conn as unknown as DrizzleTx, async (sp) => {
+    await this.notifications.emitInTx(conn, async (sp) => {
       if (interview.seniorId !== (currentUser.impersonatorId ?? currentUser.id)) {
         await this.notifications.createInTx(sp, {
           userId: interview.seniorId,
@@ -199,10 +184,8 @@ export class ProjectInterviewSeedService {
       //     question "may this person be seated on a project" belongs to the
       //     second one — the same split spelled out on `addMember`.
       //
-      // No money moves through this today (only the JUNIOR branch of
-      // `createMonthlySalaries` mints from project membership, and it re-reads
-      // `user.archivedAt`; HR salaries come from a separate query
-      // that already filters archived). This is about the invariant being true
+      // No money moves through this (`createMonthlySalaries` does not take its people
+      // from project memberships, and it leaves out archived ones). This is about the invariant being true
       // wherever it is stated, not about a live leak.
       const teammates = await conn.query.teamMembers.findMany({
         where: and(inArray(teamMembers.teamId, teamIds), isNull(teamMembers.leftAt)),

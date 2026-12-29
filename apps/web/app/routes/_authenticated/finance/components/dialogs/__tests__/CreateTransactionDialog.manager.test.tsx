@@ -48,9 +48,10 @@ function renderDialog() {
 
 // The last `enabled` the dialog passed for a query key.
 function enabledFor(key: string): unknown {
-  const calls = vi
-    .mocked(useQuery)
-    .mock.calls.filter(([opts]) => (opts as { queryKey: unknown[] }).queryKey[0] === key)
+  const calls = vi.mocked(useQuery).mock.calls.filter(([opts]) => {
+    const { queryKey } = opts as { queryKey: unknown[] }
+    return queryKey.length === 1 && queryKey[0] === key
+  })
   return (calls.at(-1)?.[0] as { enabled?: unknown } | undefined)?.enabled
 }
 
@@ -287,6 +288,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
 
   it('a failed recipients load says so and offers a retry; the alert is absent otherwise', () => {
     const refetch = vi.fn()
+    const offline = new Error('offline')
     let failed = true
     vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) => {
       const isRecipients = opts.queryKey[0] === 'finance-salary-recipients'
@@ -295,7 +297,8 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
         isLoading: false,
         isFetching: false,
         isError: isRecipients && failed,
-        error: null,
+        isSuccess: !(isRecipients && failed),
+        error: isRecipients && failed ? offline : null,
         refetch,
       }
     }) as never)

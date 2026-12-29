@@ -27,6 +27,18 @@ import {
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
+/** D-PAYER: an ADMIN credits an active ADMIN only. Asked before the transaction and again in it. */
+function assertActiveAdminRecipient(
+  recipient: Pick<typeof users.$inferSelect, 'role' | 'archivedAt'> | undefined,
+): void {
+  if (recipient?.role !== 'ADMIN') {
+    throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+  }
+  if (recipient.archivedAt) {
+    throw apiError('FINANCE_RECIPIENT_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
+}
+
 /**
  * ADMIN review of income rows and manual payout confirmation:
  * `validateTransaction` (validate / reject a PENDING SENIOR_INCOME or DROP_INCOME)
@@ -135,7 +147,9 @@ export class PayoutConfirmationService {
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
         const txHash = normalizeOnChainTxHash(receiptExternalUrl)
-        if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
+        const holder = txHash && (await findConsumedTxHash(dbtx, txHash))
+        // Another income on the same transfer is accepted; the ADMIN was warned (#1721).
+        if (holder && holder.purpose !== 'ADMIN_INCOME') {
           throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
 
@@ -323,14 +337,7 @@ export class PayoutConfirmationService {
     // D-PAYER: an ADMIN actor keeps the ADMIN-recipient rules. A MANAGER's recipient is
     // proved (himself or an active, non-demoted ADMIN) by the allowed-party assert above and
     // again in the write transaction below, so an archived / former / non-ADMIN party answers 403.
-    if (currentUser.role !== 'MANAGER') {
-      if (recipient.role !== 'ADMIN') {
-        throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      if (recipient.archivedAt) {
-        throw apiError('FINANCE_RECIPIENT_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
-      }
-    }
+    if (currentUser.role !== 'MANAGER') assertActiveAdminRecipient(recipient)
     // task-sender-receiver-invariant (backlog A-2): defense-in-depth. Not
     // reachable today — `payoutTx.senderId` is the SENIOR/DROP who requested
     // the payout and `recipient` must resolve to an ADMIN or the acting
@@ -375,10 +382,9 @@ export class PayoutConfirmationService {
     try {
       const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
-        // party that is not allowed. ADMIN: no read.
-        if (currentUser.role === 'MANAGER') {
-          await lockUserRowsFirst(dbtx, [[recipientAdminId, 'share']])
-        }
+        // party that is not allowed. The lock holds the role and the archive state until the commit.
+        const [locked] = await lockUserRowsFirst(dbtx, [[recipientAdminId, 'share']])
+        if (currentUser.role !== 'MANAGER') assertActiveAdminRecipient(locked)
         await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
         // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
         // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).

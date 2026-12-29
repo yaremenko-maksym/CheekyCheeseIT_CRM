@@ -11,6 +11,7 @@ import {
 } from '../finance/manager-cash-write.policy'
 import { isFormerPartner } from '../finance/manager-money-scope.util'
 import { LEGACY_LAST_PERIOD_MONTH } from '../finance/period-month.util'
+import { assertManagersLiveProject } from '../projects/project-access.service'
 import { assertManagerMayWriteUser } from '../users/manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES } from '../users/users-access.service'
 import { assertCanUpload } from './document-upload-rbac.util'
@@ -30,8 +31,9 @@ import { assertCanUpload } from './document-upload-rbac.util'
  *
  * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4) whose role he reads
  * (#1595 SO-1: never a document he could not see afterwards); a RECEIPT of his own for a cash row he
- * may bind it to (owner D-RECEIPT, PR 7b: `isManagerReceiptBindable`); every other upload follows the shared matrix, where a
- * MANAGER uploads his own avatar only.
+ * may bind it to (owner D-RECEIPT, PR 7b: `isManagerReceiptBindable`); a LOGO of the manager's own,
+ * for a live project they manage or for one not created yet (owner 2026-12-27); every other upload
+ * follows the shared matrix, where a MANAGER uploads an own avatar only.
  */
 export type ManagerDocumentScope = { userIds: string[]; projectIds: string[] }
 
@@ -98,7 +100,8 @@ export function managerSeesDocument(
 /**
  * Upload RBAC for a MANAGER; 403 when refused, except a RECEIPT for his payable salary that carries
  * a receipt he did not bind (409 `FINANCE_MANAGER_RECEIPT_CHANGED`). `transactionId`: the cash row
- * a RECEIPT is for; `projectId`: the project the upload names (a RECEIPT's must be that row's own).
+ * a RECEIPT is for; `projectId`: the project the upload names (a RECEIPT's must be that row's own, a
+ * LOGO's a live project of the manager).
  */
 export async function assertManagerMayUpload(
   db: DatabaseService,
@@ -131,6 +134,12 @@ export async function assertManagerMayUpload(
     if (!owner || !MANAGER_READABLE_TARGET_ROLES.has(owner.role)) {
       throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
     }
+    return
+  }
+  if (category === 'LOGO' && ownerId === managerId) {
+    // The create and hire forms upload before the project exists, so they name none.
+    if (!projectId) return
+    await assertManagersLiveProject(db, managerId, projectId)
     return
   }
   assertCanUpload('MANAGER', managerId, category, ownerId)

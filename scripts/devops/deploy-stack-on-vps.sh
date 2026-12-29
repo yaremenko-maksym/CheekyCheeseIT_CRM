@@ -3088,8 +3088,7 @@ echo "==> manager share snapshot applied successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
 # Creates the enum types expense_category and expense_scope and adds the nullable columns
-# transactions.expense_category / expense_scope / salary_override_conflict (manager-role plan
-# PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
+# transactions.expense_category / expense_scope (manager-role plan PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
 # MUST follow the manager share snapshot step and precede the container swap: the new API reads
 # and writes these columns. One transaction. Idempotent: every step runs only while its object is
 # missing, so a replay takes no lock and changes nothing; fails loud naming anything still missing.
@@ -3110,6 +3109,30 @@ docker compose \
   psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
   < "$EXPENSE_ATTRIBUTION_FILE"
 echo "==> expense attribution applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql
+# Drops project_finance_settings.junior_salary_override and transactions.salary_override_conflict
+# (owner decision 2026-12-27) and creates the `SELECT *` view non_deleted_transactions again with
+# its owner, options and grants. MUST follow the expense attribution step: an older copy of that
+# file adds the flag again. Refuses, with nothing changed, when a row holds a value. One
+# transaction. Idempotent: a replay finds no column and takes no lock on a table.
+DROP_SALARY_OVERRIDE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql"
+
+if [ ! -f "$DROP_SALARY_OVERRIDE_FILE" ]; then
+  echo "ERROR: DDL file not found at $DROP_SALARY_OVERRIDE_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Dropping the salary override columns (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$DROP_SALARY_OVERRIDE_FILE"
+echo "==> salary override columns dropped successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
 # Adds the label MANAGER_PAYOUT to the type transaction_type (manager-role plan PR 7a). MUST
@@ -3974,8 +3997,7 @@ fi
 # filter that fails its canary. "Could not look" must not read as "nothing there", and
 # no request can cause any of them.
 # The window opens at DEPLOY_STARTED_AT, so the old container's history is not
-# this deploy's business (the standing watch, api-permission-denied-watch.yml,
-# owns that). Only metadata is printed, never the matching lines: this log is
+# this deploy's business. Only metadata is printed, never the matching lines: this log is
 # public. Scope: only what the API did while booting and during the health checks.
 # A cron that fires hours later is the standing watch's job, not this scan's.
 # COVERAGE DEPENDS ON THE API LOGGING THE CONTRACT LINE (PR #1042):
@@ -3991,8 +4013,27 @@ PERMISSION_DENIED_CONTRACT_RE='\[DatabasePrivilege\] db_privilege_denied.*sqlsta
 # SR-H-5: the API's Fastify request logger writes `req.url` (query string included) and,
 # for a 404, the requested path into pino JSON records, so an ANONYMOUS request such as
 # `GET /api/health?code=42501` would otherwise fail this deploy. These records are dropped
-# or stripped before matching; see api-permission-denied-remote.sh for the measured
-# reasoning. KEEP THE PYTHON IDENTICAL to that file (the test fails on drift).
+# or stripped before matching: below level 50 dropped, from level 50 up without req/res/reqId.
+# Only a line that STARTS as a JSON object (after docker's `service | timestamp ` prefix) is
+# touched, so an attacker cannot get a genuine text line dropped by echoing `{...}`.
+# FAIL-OPEN IS THE WRONG DIRECTION FOR A FILTER THAT REMOVES ATTACKER TEXT (SR-H-7).
+# Docker's json-file driver splits a log line over 16384 bytes and `--timestamps` stamps
+# EACH chunk, inline: a 16.5 KB pino record arrives with a second timestamp inside it. A
+# stamp that lands between JSON tokens made `json.loads` raise, and the old code kept the
+# line verbatim, `req.url` included; the client chooses where it lands (pino doubles each
+# `"` it escapes, so the byte count is theirs to tune). So:
+#   1. the level is read from the TEXT (`{"level":NN`), never from a parse: below 50 the
+#      record is dropped before json.loads is even tried;
+#   2. a record that will not parse has its embedded stamps stripped and is parsed again
+#      (a split record then parses);
+#   3. one that still will not, but LOOKS like pino (`{"level":`), is DROPPED, never kept,
+#      and counted: the count is written to the file named in argv[1] and printed, so the
+#      discard is visible rather than silent.
+#
+# Fail closed: no python3 (a documented VPS dependency already, see check-backup-freshness.sh),
+# a crash, a python3 that exits 0 and prints nothing, or one that just copies its input
+# (a broken shim or version-manager wrapper) fails the deploy, never "nothing found".
+# The last two are caught by a CANARY pushed through the same invocation (below).
 # --- BEGIN LOGSCAN_REQ_FILTER
 read -r -d '' LOGSCAN_REQ_FILTER <<'PYEOF' || true
 import json, re, sys
@@ -4114,35 +4155,66 @@ fi
 if [ "${PERMISSION_DENIED_HITS:-0}" -gt 0 ]; then
   echo "::warning::[DatabasePrivilege] db_privilege_denied sqlstate=42501 appeared ${PERMISSION_DENIED_HITS} time(s) in the api logs during this deploy: reported, NOT gating (a log line can be forged by a request; the standing watch reports it to the owner). If it is real, a grant is missing or a table is misclassified: read the container logs on the VPS (docker compose logs api); this log deliberately does not repeat them."
 fi
-# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file inside its
-# own container (privilege-denied-reporter.ts). A request can write a log line but not a file, so
-# an entry is genuine and fails the deploy. The time filter covers a container this deploy did not
-# recreate. No file = an image older than the journal (a rollback), or the API could not create it:
-# said out loud, not fatal, so a rollback cannot go red on it. A failed read IS fatal: "could not look" is not "nothing there".
+# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file on this
+# host, mounted into its container (privilege-denied-reporter.ts). A request can write a log line
+# but not a file, so an entry is genuine and fails the deploy. The file outlives the container, so
+# the time filter starts when the running container STARTED: until then the OLD one may write to it,
+# also after the new one was created. A crash and a restart move that start: then it is the creation.
+# "No entry" counts only next to a `writer alive` record of the running process: the API writes one
+# at its start and every 15 minutes. Without it (the server steps in the runbook are not done, a
+# full disk, or a rollback to an image from before the journal) this gate did not look: said out
+# loud, not fatal, so a rollback still goes through, and the standing watch is red on it. A failed
+# read, or a file the API may not write to, IS fatal.
 if ! PRIVILEGE_JOURNAL="$(docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
   exec -T api \
-  sh -c 'if [ -e /tmp/crm-db-privilege-denied.jsonl ]; then echo present; cat /tmp/crm-db-privilege-denied.jsonl; else echo absent; fi' </dev/null)"; then
-  echo "ERROR: could not read the api container's privilege journal; refusing to pass the 42501 check unread"
+  sh -c 'f=/var/lib/crm-privilege-journal/journal.jsonl; [ -e "$f" ] || { echo idle; exit; }; [ -w "$f" ] || exit 1; if [ -n "$(find "$f" -mmin -45)" ]; then echo written; else echo idle; fi; cat "$f"' </dev/null)"; then
+  echo "ERROR: the api container's privilege journal cannot be read or written; refusing to pass the 42501 check unread"
   exit 1
 fi
 case "$PRIVILEGE_JOURNAL" in
-  present*) ;;
-  absent) echo "::warning::the api container has no privilege journal (an image older than the journal, or the file could not be created: see "privilege journal not writable" in the api logs): the 42501 gate did not run" ;;
+  written* | idle*) ;;
   *)
     echo "ERROR: unexpected answer while reading the privilege journal; refusing to pass the 42501 check unread"
     exit 1 ;;
 esac
-# A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
-# start and an older time is skipped; any other line, an empty or cut-off one too, counts.
-PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="${DEPLOY_STARTED_AT%Z}" 'NR > 1 && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
-if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
-  echo "::error::the API was refused by Postgres (sqlstate 42501) ${PRIVILEGE_JOURNAL_HITS} time(s) since this deploy started, per its privilege journal. A grant is missing or a table is misclassified. The new containers are already running; read /tmp/crm-db-privilege-denied.jsonl in the api container for the tables."
+PRIVILEGE_JOURNAL_CONTAINER="$(docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  ps -q api | xargs docker inspect -f '{{.RestartCount}} {{.Created}} {{.State.StartedAt}}' || true)"
+case "$PRIVILEGE_JOURNAL_CONTAINER" in
+  [0-9]*\ 20[0-9][0-9]-*T*Z\ 20[0-9][0-9]-*T*Z) ;;
+  *)
+    echo "ERROR: could not read when the api container started; refusing to pass the 42501 check unread"
+    exit 1 ;;
+esac
+read -r PRIVILEGE_JOURNAL_RESTARTS PRIVILEGE_JOURNAL_SINCE PRIVILEGE_JOURNAL_STARTED <<<"$PRIVILEGE_JOURNAL_CONTAINER"
+# To the millisecond without the Z, as in a record: Docker prints up to nine digits and drops
+# trailing zeros ("31.5Z", "31Z"), and times of unequal length do not compare as text.
+journal_time() { local t="${1%Z}"; [[ "$t" == *.* ]] || t="$t."; t="${t}000"; printf %s "${t:0:23}"; }
+PRIVILEGE_JOURNAL_STARTED="$(journal_time "$PRIVILEGE_JOURNAL_STARTED")"
+PRIVILEGE_JOURNAL_SINCE="$(journal_time "$PRIVILEGE_JOURNAL_SINCE")"
+[ "$PRIVILEGE_JOURNAL_RESTARTS" != 0 ] || PRIVILEGE_JOURNAL_SINCE="$PRIVILEGE_JOURNAL_STARTED"
+# A container this deploy did not recreate is older; its older entries are not this deploy's.
+[[ "$PRIVILEGE_JOURNAL_SINCE" > "$DEPLOY_STARTED_AT" ]] || PRIVILEGE_JOURNAL_SINCE="$(journal_time "$DEPLOY_STARTED_AT")"
+# "<refusals> <other lines>". Characters 8-30 of a record are its time to the millisecond. A line of another
+# shape (a full disk cut it off) is no refusal: it is said apart, and the standing watch is red on it.
+PRIVILEGE_JOURNAL_COUNTS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR == 1 { next } !/^[{]"ts":"[0-9-]+T[0-9:.]+Z","line":"(writer alive|db_privilege_denied sqlstate=42501 [^"]+)"[}]$/ { odd++; next } !/"writer alive"[}]$/ && substr($0, 8, 23) >= since { n++ } END { print n + 0, odd + 0 }')"
+if [ "${PRIVILEGE_JOURNAL_COUNTS% *}" -gt 0 ]; then
+  echo "::error::the API was refused by Postgres (sqlstate 42501): ${PRIVILEGE_JOURNAL_COUNTS% *} record(s) in its privilege journal since ${PRIVILEGE_JOURNAL_SINCE}Z. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
   exit 1
 fi
-echo "No permission denied / 42501 gate passed: no journal entry since the deploy started (unless a warning above says there is no journal). The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
+if [ "${PRIVILEGE_JOURNAL_COUNTS#* }" -gt 0 ]; then
+  echo "::warning::${PRIVILEGE_JOURNAL_COUNTS#* } line(s) in the privilege journal are not records the API writes, so the 42501 gate cannot say it passed. Usually a full disk cut a record off. Clear them as api-permission-denied-runbook.md says; the standing watch is red until then."
+elif printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v started="$PRIVILEGE_JOURNAL_STARTED" 'NR == 1 && $0 != "written" { exit } /"line":"writer alive"[}]$/ && substr($0, 8, 23) >= started { ok = 1 } END { exit !ok }'; then
+  echo "No permission denied / 42501 gate passed: the running API writes its privilege journal, no refusal in it since ${PRIVILEGE_JOURNAL_SINCE}Z."
+else
+  echo "::warning::the 42501 gate DID NOT LOOK: the running api container wrote no mark into its privilege journal. The server steps of api-permission-denied-runbook.md are not done, it cannot write the file (see 'privilege journal not writable' in its logs), or its image is from before the journal (a rollback)."
+fi
+echo "The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
 
 # task-infra-locale-edge (security-review round 1, HIGH-2 follow-up;
 # hardened in round 2, LOW-3): unlike the CRM API check above (kept
@@ -4425,6 +4497,39 @@ else
       < "$CASH_MANAGER_BACKFILL_FILE" 2>&1
   } | tee -a /opt/crm/.last-ddl-summary.txt
   echo "==> cash manager snapshot backfill applied successfully"
+fi
+
+# ── on-chain claim backfill, ONE-TIME data-fix (#1688) ──
+# Source: apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql
+# Writes the missing consumed_tx_hashes claims of old settled incomes and salaries. After the
+# container swap and the health check, with the other one-time data-fixes. One transaction; any
+# other set of rows than the approved one raises and rolls everything back: the new code is live by
+# then, and later deploys stop here too until it is solved ("WHEN IT REFUSES" in the file). A replay
+# writes nothing. SKIPPED on a rollback deploy. De-wire into KNOWN_NOT_WIRED after the prod run.
+ONCHAIN_CLAIM_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::on-chain claim backfill SKIPPED: rollback deploy (image_tag=${IMAGE_TAG})."
+  echo "=== on-chain claim backfill — SKIPPED (rollback deploy) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$ONCHAIN_CLAIM_BACKFILL_FILE" ]; then
+    echo "ERROR: data-fix file not found at $ONCHAIN_CLAIM_BACKFILL_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying on-chain claim backfill (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== on-chain claim backfill, one-time data-fix (2026-12-27_onchain_claim_backfill.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$ONCHAIN_CLAIM_BACKFILL_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> on-chain claim backfill applied successfully"
 fi
 
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──

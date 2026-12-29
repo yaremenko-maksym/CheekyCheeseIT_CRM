@@ -11,15 +11,16 @@
  * gate rejects.
  *
  * WHY THE GUARD IS HERE AT ALL. A `project_members` row with `left_at IS NULL`
- * is an accrual subscription: `createMonthlySalaries` walks exactly that set
- * and mints a fresh PENDING salary for the junior on it every month. Adding a
- * dismissed junior back is therefore not a bookkeeping detail, it is a standing
- * order to pay them.
+ * is live access to the project, and it decides which project a junior's salary
+ * is booked on and which manager is charged. It does not decide whether they are
+ * paid: that reads only their own `archivedAt`, role and `monthlySalary`. A
+ * dismissed junior must not get either back.
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import type { ProjectsService } from './projects.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectMembers } from '../database/schema'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
@@ -107,7 +108,7 @@ function makeService(userRow: unknown): ProjectsService {
 }
 
 describe('AC1 — addMember refuses an archived user', () => {
-  it('refuses, and never reaches the INSERT that opens the accrual subscription', async () => {
+  it('refuses, and never reaches the INSERT that opens the membership', async () => {
     const svc = makeService({ ...juniorRow, archivedAt: new Date('2026-01-31T00:00:00.000Z') })
 
     await expect(svc.addMember(PROJECT_ID, USER_ID, ADMIN)).rejects.toMatchObject({
@@ -176,8 +177,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
       },
     }))
 
-    const db = { db: { query: { teamMembers: { findMany } }, insert } } as never
-    return { db, findManyArgs, seatedUserIds }
+    const tx = { query: { teamMembers: { findMany } }, insert } as never
+    const db = { db: tx } as never
+    return { db, tx, findManyArgs, seatedUserIds }
   }
 
   const interview = {
@@ -209,12 +211,12 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
   }
 
   it('seats the active teammate and skips the archived one', async () => {
-    const { db, seatedUserIds } = makeInterviewDb([
+    const { db, tx, seatedUserIds } = makeInterviewDb([
       teammate(ACTIVE_HR, null),
       teammate(ARCHIVED_HR, new Date('2026-01-31T00:00:00.000Z')),
     ])
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     expect(seatedUserIds).toEqual([ACTIVE_HR])
   })
@@ -226,9 +228,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
     // filters on `role` and inserts `id`. So the WHOLE projection is pinned,
     // not just the column this task added: each of the three is a silent
     // failure of a different kind if it goes missing.
-    const { db, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
+    const { db, tx, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     const teammateQuery = findManyArgs[1] as
       { with?: { user?: { columns?: Record<string, boolean> } } } | undefined
@@ -242,9 +244,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
   it('asks the DB only for OPEN memberships (`left_at is null`)', async () => {
     // The other half of the fix, and the one an outcome assertion cannot see:
     // a closed membership is filtered in SQL, so it never reaches the loop.
-    const { db, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
+    const { db, tx, findManyArgs } = makeInterviewDb([teammate(ACTIVE_HR, null)])
 
-    await makeService(db).createFromInterview(interview, ADMIN)
+    await makeService(db).createFromInterview(interview, ADMIN, tx, HIRED_PROJECT)
 
     const teammateQuery = findManyArgs[1] as { where?: unknown } | undefined
     expect(compileWhere(teammateQuery?.where).sql).toContain('"left_at" is null')

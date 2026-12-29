@@ -200,6 +200,7 @@ Python 3.9+ (macOS system python3 and ubuntu-latest runners both satisfy it).
 """
 
 import fnmatch
+import functools
 import os
 import re
 import shlex
@@ -264,13 +265,14 @@ WRAPPER_SPEC = {
     "builtin": _w(),
     "exec": _w(value_flags=("-a",)),
     "time": _w(value_flags=("-f", "--format", "-o", "--output")),
-    "timeout": _w(
+    **dict.fromkeys(("timeout", "gtimeout"), _w(  # with a g: Homebrew's coreutils
         value_flags=("-s", "--signal", "-k", "--kill-after"), operands="duration",
-    ),
+    )),
     "xargs": _w(value_flags=(
-        "-I", "-i", "--replace", "-L", "--max-lines", "-n", "--max-args",
-        "-P", "--max-procs", "-s", "--max-chars", "-a", "--arg-file",
-        "-E", "-e", "--eof", "-d", "--delimiter",
+        # -i, -e, -l and their long forms take a value only when it is attached (GNU);
+        # -J, -R and -S are the macOS ones
+        "-I", "-J", "-R", "-S", "-L", "-n", "--max-args", "-P", "--max-procs",
+        "-s", "--max-chars", "-a", "--arg-file", "-E", "-d", "--delimiter",
     )),
     "npx": _w(value_flags=("-p", "--package", "--node-arg"), code_flags=("-c", "--call")),
     "bunx": _w(),
@@ -328,12 +330,12 @@ INTERPRETERS = {"sh", "bash", "zsh", "dash", "ksh", "ash"}
 
 
 def _is_code_flag(tok):
-    # Deliberately BROAD: any dash-led token containing "c" (-c, -ec, -xc, --command, and
-    # also --rcfile). Over-matching only hands one more operand to nested scanning, which is
+    # Deliberately BROAD: any `-` or `+` token containing "c" (-c, -ec, --command, `+c`, which
+    # every shell runs as `-c`, and also --rcfile). Over-matching only hands one more operand to nested scanning, which is
     # the safe direction; the list that would be exact is a taxonomy of every interpreter
     # option, and a known-incomplete list that never hides a payload beats a complete-looking
     # one that does.
-    return tok.startswith("-") and "c" in tok[1:]
+    return tok[:1] in ("-", "+") and "c" in tok[1:]
 
 
 def _interpreter_code_payloads(tokens):
@@ -409,8 +411,156 @@ def shell_program(tokens):
 
 # Backlog 266 / 241: a redirection word, as the tokenizer leaves it (`<<EOF`, `<<<body`, `>`,
 # `2>&1`). The same reading as the cross-agent-blast analyzer's REDIRECT_TOKEN, which scanned a
-# shell-fed body first; this is the shared copy every consumer of scan() now gets.
-STDIN_REDIRECT_RE = re.compile(r"^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>?|>\||<)")
+# shell-fed body first; this is the shared copy every consumer of scan() now gets. zsh adds
+# `>!`, `>&!` and `>&|`.
+_REDIRECT_FD = r"(?:\d+|\{\w+\})?"
+_REDIRECT_OP = r"(?:<<<|<<-?|<>|<&|<|&>>?[|!]?|>>?&?[|!]?)"
+REDIRECT_OP_RE = re.compile(_REDIRECT_OP)
+STDIN_REDIRECT_RE = re.compile("^" + _REDIRECT_FD + _REDIRECT_OP)
+_WRITE_REDIRECT_RE = re.compile("^" + _REDIRECT_FD + r"(?:&>>?[|!]?|>>?&?[|!]?)")
+# `<1-9>` is a zsh glob, not two redirections.
+_ZSH_RANGE_RE = re.compile(r"<\d*-\d*>")
+_REDIRECT_RE = re.compile("(?!" + _ZSH_RANGE_RE.pattern + ")" + _REDIRECT_FD + _REDIRECT_OP + "[ \t\n]*")
+_BLANKS = " \t\n"  # a shell splits words at these only: a carriage return stays in the word
+# In a quoted `${x#'a}'}` the quotes count, in a quoted `${x:-it's}` they are text.
+_PATTERN_EXPANSION_RE = re.compile(r"\$\{!?(?:\w+|[@*])(?:\[[^\]]*\])?[#%/^,]")
+# One whose quotes are all closed in front of its `}`: bash and dash end it there. zsh reads a `'` in
+# it as text, so a `"` between two of them ends the outer quotes there (`unmatched "`): not read here.
+# Of any other (`"${v%it's}"`), and of one that may hold a substitution or a `$'`, the quotes stay
+# text. zsh ends one with a `}` in a quote at that `}`: scan() reads such a line that way too.
+_CLOSED_PATTERN_RE = re.compile(
+    r"""(?s)(?<!\$)\$\{!?\w+(?:\[[\w@*]+\])?[#%/^,](?:\\.|'(?=[^'{}(]*'|[^'\s$]*')[^'`]*'"""
+    r"""|"(?=(?:\\.|[^"\\{}(])*"|[^"\\\s$]*")(?:\\.|[^"\\`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
+
+
+def _flat_defaults(text):
+    """`text` without the apostrophes that bash and dash read as text in `"${v:-"it's"}"`.
+
+    To the scanner such an apostrophe opens a quote and hides what follows. In a `$( )` or backticks
+    inside the default it is a real quote and stays."""
+    out, stack, skip = list(text), [], 0  # stack: the open `"`, "`", "(" and "{"
+    for m in re.finditer(r"""\\.|\$[{(]|["'`()}]""", text):
+        t, top = m[0], stack[-1] if stack else ""
+        if m.start() < skip:
+            continue
+        if t in ('"', "`"):
+            stack.pop() if t == top else stack.append(t)
+        elif t in ("${", "$(") or t == top == "(":
+            stack.append(t[-1])
+        elif top + t in ("{}", "()"):
+            stack.pop()
+        elif t == "'" and top != '"':
+            skip = text.find("'", m.end()) + 1
+            if top == "{":  # nor may the `"` in `'it"s'` open one
+                out[m.start():skip] = "_" * (skip - m.start())
+        elif t == "'" and "{" in stack:
+            out[m.start()] = ""
+    return "".join(out)
+
+
+_CLOSER = {"{": "}", "[": "]", "(": ")"}
+
+
+def _word_end(text, i):
+    """Where the shell word at `i` ends, or None when a quote or a `${` in it never closes.
+
+    A quoted part and `${...}`, `$[...]`, `$(...)` may hold blanks and each other. `$'` is a
+    plain quote here, as in dash: scan() reads a bash one in a pass of its own (_ansi_c_alt)."""
+    n, inside = len(text), []  # (what closes it, is a single quote plain text there?)
+    while i < n:
+        ch, after = text[i], text[i + 1:i + 2]
+        closer, plain = inside[-1] if inside else ("", False)
+        if ch == closer:
+            inside.pop()
+        elif ch == "\\" or (ch == "$" and after == "$"):
+            i += 1
+        elif ch == "$" and after in _CLOSER:
+            inside.append((_CLOSER[after], plain and after != "(" and not _PATTERN_EXPANSION_RE.match(text, i)))
+            i += 1
+        elif ch + closer in ("()", "[]"):
+            inside.append((closer, plain))
+        elif ch == '"':
+            inside.append(('"', True))
+        elif ch == "'" and not plain:
+            i = text.find("'", i + 1)
+            if i < 0:
+                return None
+        elif not inside:
+            m = _ZSH_RANGE_RE.match(text, i) if ch == "<" else None
+            if m:
+                i = m.end() - 1
+            elif ch in _BLANKS or ch in "<>" or (ch == "&" and after == ">"):
+                return i
+        i += 1
+    return None if inside else min(i, n)
+
+
+def brace_alternatives(w, cap=256):
+    """Brace-expand the WHOLE word as the shell does (nested groups, a `/` inside a group).
+    An unmatched `{` or a group without a top-level comma stays literal and the scan moves
+    past it, as in bash (`{/x/.cross-agent-worktree-{owners,y}` still expands its 2nd group).
+    None when there are more than `cap` alternatives (the caller fails closed)."""
+    i = 0
+    while True:
+        i = w.find("{", i)
+        if i < 0:
+            return [w]
+        depth, commas, j = 0, [], i
+        while j < len(w):
+            if w[j] == "{":
+                depth += 1
+            elif w[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif w[j] == "," and depth == 1:
+                commas.append(j)
+            j += 1
+        if j >= len(w) or not commas:
+            # bash: an unmatched `{` or a comma-less `{x}` is literal; groups after it still expand
+            i += 1
+            continue
+        out, bounds = [], [i] + commas + [j]
+        for a, b in zip(bounds, bounds[1:]):
+            sub = brace_alternatives(w[:i] + w[a + 1:b] + w[j + 1:], cap)
+            if sub is None or len(out) + len(sub) > cap:
+                return None
+            out += sub
+        return out
+
+
+def redirects_last(text, cut=False):
+    """`text` (one command) with its redirections cut off and moved behind the other words.
+
+    A shell takes a redirection anywhere (`exec 2>&1 rm x`, `bash -c >f 'code'`) and runs the
+    words without it, also when it touches a word (`rm -rf ~&>f`, `bash x>f`). Every reader takes
+    them at the end, as words of their own, so none of them can mistake one for a flag's value, a
+    program, the command's name or a part of a word. `cut`: only the other words, as written."""
+    if "<" not in text and ">" not in text:
+        return text
+    kept, moved, i, whole, behind = [], [], 0, True, False
+    while i < len(text):
+        if text[i] in _BLANKS:
+            kept.append(text[i])
+            i += 1
+            continue
+        op = _REDIRECT_RE.match(text, i)
+        start = op.end() if op else i
+        end = _word_end(text, start) if whole else None
+        if end is None:  # no shell runs this text, so a blank ends each word from here on
+            whole = False
+            end = re.compile("[" + _BLANKS + "]|$").search(text, start).start()
+        end = max(end, i + 1)
+        (moved if op else kept).append(text[i:end])
+        if op:
+            kept.append(" ")
+        behind = behind or bool(moved and not op or op and i and text[i - 1] not in _BLANKS)
+        i = end
+    if cut:
+        return "".join(kept)
+    return " ".join(["".join(kept)] + moved) if behind else text
+
+
 # Shells whose stdin may be their program. Wider than INTERPRETERS (whose `-c` parse every
 # consumer relies on): only stdin_program() reads it, and a name here only fails closed.
 STDIN_SHELLS = INTERPRETERS | {"mksh", "oksh", "ksh93", "pdksh", "yash", "posh", "fish",
@@ -424,6 +574,16 @@ STDIN_SHELL_STARTERS = {"su", "runuser", "login", "sg", "newgrp", "ssh", "script
                         "doas", "pkexec", "machinectl", "unshare", "nsenter", "chroot",
                         "systemd-run", "systemd-nspawn", "flatpak-spawn", "lxc-attach",
                         "toolbox", "distrobox", "distrobox-enter"}
+
+
+def write_targets(words):
+    """The files these words write through a redirection, glued (`>f`) or as the next word."""
+    out = []
+    for i, w in enumerate(words):
+        m = _WRITE_REDIRECT_RE.match(w)
+        if m:
+            out += [w[m.end():]] if w[m.end():] else words[i + 1:i + 2]
+    return out
 
 
 def _strip_redirects(words):
@@ -448,8 +608,53 @@ def _strip_redirects(words):
 
 def _names_shell(word, shells, command=True):
     """Does `word` name one of `shells`, in any spelling the shell runs (fix round 3, F1)."""
+    if not command and "{" in word and SUBST_MARKER not in word and not re.search(r"\.\.|[*?[`]|[@+!]\(", word):
+        # A brace group gives the word's own characters in their order: `{ba,z}sh` can be a
+        # shell, the program of `awk '{print $1,$2}'` cannot.
+        low = word.lower()
+        return any(all(ch in rest for ch in shell) for shell in shells for rest in [iter(low)])
+    if not command and "/" not in word and re.match(r"[^\[{(]*\^", word):
+        return False  # the anchor of a pattern (`grep '^[+-]'`, `grep 'a\|^[b]'`): no shell's name has it
     return _command_name(word) in shells or (
         is_glob_word(word, command) and bool(glob_names(word, shells)))
+
+
+# Programs that start no other one: not by an option, a config file or the environment. So no `grep`
+# (ugrep has --filter), `diff` (a pager), `find` (-exec) or `gh` (git and a pager).
+READERS = {"ls", "cat", "head", "tail", "wc", "cut", "ps", "echo", "cd"}
+LITERAL_FILE = re.compile(r"[\w./][\w./-]*")
+
+
+def _only_reads(seg):
+    """`ls *`, `head -3 a.txt`, `bash -n <literal file>`: starts no file."""
+    cname, argv = _command_name(seg.name), _strip_redirects(list(seg.argv))[0]
+    if list(seg.payload or ())[:1] != [cname] or seg.wrappers or seg.env:
+        return False  # `sudo -s </tmp/cat`, `PATH=/x ls`, `$(…)/cat`, `./ls`: maybe not that program
+    return cname in READERS or (
+        cname in INTERPRETERS and len(argv) == 2 and argv[0] == "-n" and bool(LITERAL_FILE.fullmatch(argv[1])))
+
+
+def _text_is_data(segs):
+    """Is every heredoc of this command only written to a file (`cat > a.sh <<'E'`, `tee a.sh <<'E'`),
+    and does nothing here start one? An allow list: the ways to start a file cannot be listed. So each
+    delimiter is quoted, each command is one that starts none, and each written file is spelled out."""
+    written = []
+    for g in segs:
+        # `$'…'` hides where a word ends, and `<>` writes unseen by write_targets. `g.raw` is without the text.
+        quoted = re.findall(r"<<-?[ \t]*['\"\\]", g.raw)
+        if len(quoted) != g.opened or g.raw.count("<<") != g.opened or "$'" in g.raw or "<>" in g.raw:
+            return False
+        if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in g.argv):
+            return False  # `"${(e):-\$(./a.sh)}"`, `< "$x[\$(./a.sh)]"`: escaped, and run all the same
+        cname, words = _command_name(g.name), list(g.payload or ()) + list(g.argv)
+        written += write_targets(words)
+        if g.opened and cname in ("cat", "tee") and words[:1] == [cname] and not (g.wrappers or g.env):
+            written += [w for w in _strip_redirects(list(g.argv))[0] if w not in ("-", "-a")]  # `tee -a a.sh`
+        elif g.opened or not _only_reads(g):
+            return False
+    # `cat > bin/ls <<'E' … ls *`: a file with the name of a command of the line may be that command
+    return all(LITERAL_FILE.fullmatch(f) for f in written) and not (
+        {_command_name(f) for f in written} & {_command_name(g.name) for g in segs})
 
 
 def stdin_program(seg):
@@ -466,6 +671,8 @@ def stdin_program(seg):
     scan() feeds every body of a command to such a segment, not only its own: a body on
     another line may be the file the shell reads (accepted false refusal, safety header).
     """
+    if seg.text_is_data:
+        return False, []
     name, argv = seg.name, list(seg.argv)
     # `sudo -s <<EOF` / `sudo -s <<<'…'`: the name came from a redirect word (as its basename)
     word = [w for w in seg.payload or () if name and STDIN_REDIRECT_RE.match(w)
@@ -626,6 +833,13 @@ SHELL_KEYWORDS = {
     "coproc", "[[", "]]",
 }
 
+# `;; a | "b c")`: the words of a case pattern. `;; esac | x)` is none, nor is zsh `;; } | x)`,
+# nor a text with a comment or an expansion.
+_PATTERN_WORD = r"""(?:[^\s;&|()'"\\#{}$`]|'[^']*'|"[^"]*"|\\.)+"""
+CASE_PATTERN_RE = re.compile(r"\s*\(?\s*(?!esac\b)%s(?:\s*\|\s*%s)*\s*" % (_PATTERN_WORD, _PATTERN_WORD))
+KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
+CASE_IN_RE = re.compile(r"\s*" + KEYWORDS_RE + r"case\s+\S+\s+in\s*$")
+
 # A command name, as opposed to punctuation, a number, or a fragment of syntax.
 COMMAND_WORD_RE = re.compile(r"^[A-Za-z0-9_@.+:^%~/-][A-Za-z0-9_@.+:^%~/,-]*$")
 
@@ -734,7 +948,7 @@ def glob_names(word, names):
 class Segment:
     __slots__ = (
         "name", "argv", "payload", "wrappers", "dynamic", "raw", "depth",
-        "env", "confident", "why", "heredocs", "opened", "piped",
+        "env", "confident", "why", "heredocs", "opened", "piped", "text_is_data",
     )
 
     def __init__(self, name, argv, payload, wrappers, dynamic, raw, depth,
@@ -754,6 +968,7 @@ class Segment:
         # how many heredoc openers this segment holds (set by scan from _split_segments)
         self.opened = 0
         self.piped = False  # stdin is the previous segment of a `|` pipeline
+        self.text_is_data = False  # set by scan from _text_is_data
 
     def positionals(self, value_flags=()):
         """argv minus flags and the values consumed by `value_flags`."""
@@ -1115,11 +1330,44 @@ def _span_end(i, spans):
     return None
 
 
+# The shell runs an `a[$(cmd)]` it finds in a value, so a `$x` or a command's output is no plain
+# arithmetic: only a count and the clock are always numbers.
+_COUNT_RE = re.compile(r"\$\{#\w+(?:\[(?:[@*]|\d+)\])?\}")
+_ARITHMETIC_RE = re.compile(r"(?:[\w \t+*/%<>=!&|^~?:,.()-]|" + _COUNT_RE.pattern + "|"
+                            + re.escape(SUBST_MARKER) + r")*")
+_CLOCK_RE = re.compile(r"[ \t]*date[ \t]+\+%s[ \t]*")
+
+
+def _arithmetic_code(inner):
+    """The code inside `$(<inner>)` when that is the arithmetic `$(( ... ))`, else None. Every
+    shell takes the first `(` to close at the last `)`, so `$((a) | (b))` is a command. zsh falls
+    back to a command for text it cannot read as numbers, so only plain arithmetic counts."""
+    if SUBST_MARKER in inner or not (inner.startswith("(") and inner.endswith(")")):
+        return None
+    bare, subs = _extract_substitutions(inner[1:-1])
+    if not _ARITHMETIC_RE.fullmatch(bare) or not all(map(_CLOCK_RE.fullmatch, subs)):
+        return None
+    depth = 0
+    for ch in bare:
+        depth += (ch == "(") - (ch == ")")
+        if depth < 0:
+            return None
+    return subs if depth == 0 else None
+
+
+_INDEX_CODE_RE = re.compile(r"\[[^\[\]]*(?:\$\(|`[^`]*`)")
+_ASSIGNED_RE = re.compile(r"(?:^|[\s;&|(])\w+\+?=$")
+
+
 def _extract_substitutions(text, protected=()):
+    """(`text` with a marker for each substitution, the code of each). A `'` is a character like
+    any other in double quotes, in a comment and in a heredoc body: `echo "it's $(cmd) it's"`
+    runs cmd."""
     out = []
     inners = []
     i = 0
     n = len(text)
+    in_double, pending, body_end, math_end = False, [], 0, 0
     while i < n:
         ch = text[i]
         if protected:
@@ -1131,9 +1379,34 @@ def _extract_substitutions(text, protected=()):
                 out.append(text[i:end])
                 i = end
                 continue
-        if ch == "'":  # single quotes suppress substitution entirely
+        plain = not in_double and i >= body_end
+        m = _CLOSED_PATTERN_RE.match(text, i) if in_double else None
+        if m:
+            out.append(m[0])
+            i = m.end()
+            continue
+        if ch == '"' and i >= body_end:
+            in_double = not in_double
+        elif plain and ch == "#" and _STRIP_COMMENTS and _starts_word(text, i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(text[i:j])
+            i = j
+            continue
+        elif plain and text.startswith("((", i) and i >= math_end:
+            math_end = _math_end(text, i) or 0  # a `<<` in there is a shift
+        elif plain and i >= math_end and _heredoc_opener(text, i):
+            pending.append(_heredoc_opener(text, i))
+            out.append(text[i:i + pending[-1][0]])
+            i += pending[-1][0]
+            continue
+        elif ch == "\n" and plain and pending:
+            body_end, pending = _bodies_end(text, i, pending) or n, []
+        if ch == "'" and plain:  # single quotes suppress substitution entirely
             j = text.find("'", i + 1)
             j = n - 1 if j < 0 else j
+            if _INDEX_CODE_RE.search(text, i, j) and _ASSIGNED_RE.search(text[max(0, i - 64):i]):
+                inners += _extract_substitutions(text[i + 1:j])[1]  # `x='a[$(cmd)]'`: `$((x))` runs cmd
             out.append(text[i:j + 1])
             i = j + 1
             continue
@@ -1142,27 +1415,22 @@ def _extract_substitutions(text, protected=()):
             i += 2
             continue
         if text.startswith("$(", i):
-            depth = 1
-            j = i + 2
-            while j < n and depth:
-                if text[j] == "(":
-                    depth += 1
-                elif text[j] == ")":
-                    depth -= 1
-                j += 1
-            inners.append(text[i + 2:j - 1] if depth == 0 else text[i + 2:])
-            out.append(SUBST_MARKER)
-            i = j
+            end = _paren_end(text, i + 1)
+            inner = text[i + 2:end]
+            code = None if end is None else _arithmetic_code(inner)
+            inners += _behind_early_end(text, i + 1, end)
+            inners += [inner] if code is None else code  # of arithmetic only what it substitutes runs
+            j = n if end is None else end + 1
+        elif ch == "`":
+            j = text.find("`", i + 1) + 1 or n + 1
+            inners.append(text[i + 1:j - 1])
+        else:
+            out.append(ch)
+            i += 1
             continue
-        if ch == "`":
-            j = text.find("`", i + 1)
-            j = n if j < 0 else j
-            inners.append(text[i + 1:j])
-            out.append(SUBST_MARKER)
-            i = j + 1
-            continue
-        out.append(ch)
-        i += 1
+        # one left open in a heredoc body ends with the body
+        out.append(text[i:body_end] if i < body_end < j else SUBST_MARKER)
+        i = body_end if i < body_end < j else j
     return "".join(out), inners
 
 
@@ -1253,15 +1521,16 @@ def _ansi_c_escape(text, j):
     return "\\" + nx, j + 2
 
 
-def _ansi_c_alt(text):
+def _ansi_c_alt(text, bodies=False):
     """bash reads `$'...'` with backslash escapes, so `\\'` does not close it; every
     other reader here closes it there (SR-H-25: `echo $'\\' '; rm -rf /etc #'` hid the
     rm). Returns the text with each `$'...'` re-spelled in plain quoting, or None
     when there is no `$'...'`. Decoded even with no backslash inside: the other
-    readers keep the `$`, so `pnpm $'dev'` read as `pnpm $dev` (round 3 of #1294)."""
+    readers keep the `$`, so `pnpm $'dev'` read as `pnpm $dev` (round 3 of #1294).
+    `bodies`: copy the text of a heredoc as it is, so its `don't` opens no quote."""
     if "$'" not in text:
         return None
-    out = []
+    out, opened = [], []
     i, n, q, hit = 0, len(text), None, False
     while i < n:
         ch = text[i]
@@ -1276,6 +1545,19 @@ def _ansi_c_alt(text):
             q = None if ch == '"' else q
             out.append(ch)
             i += 1
+        elif bodies and _heredoc_opener(text, i):
+            size, delim, _tabs, _literal = _heredoc_opener(text, i)
+            opened.append(delim)
+            out.append(text[i:i + size])
+            i += size
+        elif ch == "\n" and opened:
+            while i < n and opened:
+                j = text.find("\n", i + 1)
+                j = n if j < 0 else j
+                if text[i:j].strip() == opened[0]:
+                    opened.pop(0)
+                out.append(text[i:j])
+                i = j
         elif text.startswith("$'", i):
             j, val, hit, nul = i + 2, [], True, False
             while j < n and text[j] != "'":
@@ -1423,30 +1705,150 @@ def join_continuations(text):
 ASSIGN_WORD_OPEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=\Z")
 
 
-def _array_literal_end(text, i):
-    """Index of the `)` that closes the array literal opened at `text[i]`, or None."""
-    depth, quote, j = 0, None, i
+def _bodies_end(text, i, pending, in_paren=False):
+    """Index behind the last delimiter of the heredocs opened on the line that ends at `text[i]`;
+    None when one is missing. In `$( )` a line `EOF)` serves when no line `EOF` follows."""
+    for _length, delimiter, strip_tabs, _literal in pending:
+        tabs = "\t*" if strip_tabs else ""
+        line = r"\n%s%s" % (tabs, re.escape(delimiter))
+        m = re.compile(line + r"(?=\n|\Z)").search(text, i)
+        if m is None and in_paren:
+            m = re.compile(line + r"(?=\))").search(text, i)
+        if m is None:
+            return None
+        i = m.end()
+    return i
+
+
+_EARLY_ENDS = set()
+
+
+def _behind_early_end(text, i, end):
+    """What follows the `(` group at `text[i]` for a bash that does not see heredocs when it looks
+    for the `)` (3.2, the one of macOS), when that is not `end`: judged as code too. Each such rest
+    is given once, so many groups on a line stay cheap."""
+    early = _paren_end(text, i, heredocs=False) if "<<" in text[i:end] else None
+    if early is None or end is not None and early >= end:
+        return []
+    rest = (text[early + 1:], _STRIP_COMMENTS, _ANSI_ALT)
+    if rest in _EARLY_ENDS:
+        return []
+    _EARLY_ENDS.add(rest)
+    return [rest[0]]
+
+
+def _math_end(text, i):
+    """Index behind the `))` when the `((` at `text[i]` is arithmetic, else None. As in the
+    shells: the inner `(` is matched without comments, heredocs or `case`, and a `)` must follow."""
+    end = _paren_end(text, i + 1, math=True)
+    return end + 2 if end is not None and text.startswith("))", end) else None
+
+
+def _math_quotes_off(text):
+    """`text` with a blank for each quote that does not pair up inside its `((...))` or `$[...]`.
+    For zsh a quote in there is a character like any other: `(( 1" )); rm -rf /etc` runs the rm.
+    `'` hides no `$( )` in there from any shell: `(( a['$(cmd)'] ))` runs cmd."""
+    opened, last = [], None
+    spans = [m.span() for m in re.finditer(r"\$\[(?:[^][]|\[[^][]*\])*\]", text)]
+    for m in re.finditer("[()]", text):
+        if m.group() == "(":
+            opened.append(m.start())
+        elif opened:
+            start = opened.pop()
+            if last == (start + 1, m.start() - 1):
+                spans.append((start, m.start()))
+            last = (start, m.start())
+    for q in "'\"":
+        out, at = [], 0
+        lifts = q == "'" and ("$(" in text or "`" in text)
+        for a, b in sorted(s for s in spans if text.count(q, *s) % 2 or lifts and q in text[slice(*s)]):
+            if b > at:
+                a = max(a, at)
+                out += [text[at:a], text[a:b].replace(q, " ")]
+                at = b
+        text = "".join(out) + text[at:]
+    return text
+
+
+_COMMAND_WORD_RE = re.compile(r"[^\s;&|()<>'\"\\$`]+(?=[\s;&|()]|\Z)")
+_BEFORE_COMMAND = frozenset(("do", "then", "else", "elif", "if", "while", "until", "time", "{", "!"))
+
+
+def _paren_end(text, i, stop="", math=False, cases=True, heredocs=True):
+    """Index of the `)` that closes the `(` at `text[i]`; None without one, or after a `stop`.
+
+    A `)` in quotes, in a comment, in a heredoc body or behind a `case` pattern closes nothing. An
+    end inside one of them would leave the rest in the wrong quoting, and `; rm -rf /etc` would
+    read as a string."""
+    return _find_paren_end(text, i, stop, math, cases, heredocs, _STRIP_COMMENTS)
+
+
+@functools.lru_cache(maxsize=4096)
+def _find_paren_end(text, i, stop, math, cases, heredocs, comments):
+    # One count of open `case` words per open paren.
+    opened, quote, j, pending, command = [], None, i, [], False
     while j < len(text):
         c = text[j]
         if quote:
-            if c == "\\" and quote == '"':
+            if c == "\\" and quote != "'":
                 j += 1
-            elif c == quote:
+            elif quote == '"' and text.startswith("$(", j):
+                j = _paren_end(text, j + 1, heredocs=heredocs)
+                if j is None:
+                    break
+            elif c == quote[-1]:
                 quote = None
-        elif c in "'\"":
-            quote = c
-        elif c == "\\":
             j += 1
+            continue
+        opener = _heredoc_opener(text, j) if heredocs and not math else None
+        word = _COMMAND_WORD_RE.match(text, j) if command and not (c == "#" and comments) else None
+        if c == "\n" and pending:
+            j, pending = _bodies_end(text, j, pending, True), []
+            if j is None:
+                break
+            command = True
+            continue
+        if word:
+            opened[-1] += (word.group() == "case") - (word.group() == "esac" and opened[-1] > 0)
+            command = word.group() in _BEFORE_COMMAND
+            j = word.end()
+            continue
+        if c in ";&|\n()":
+            command = cases and not math
+        elif not c.isspace():
+            command = False
+        if c in "'\"":
+            quote = c
+        elif text.startswith("$'", j):
+            quote = "$'"
+            j += 1
+        elif c == "\\" or text.startswith("$$", j):
+            j += 1
+        elif c == "#" and not math and comments and _starts_word(text, j):
+            j = text.find("\n", j) - 1
+            if j < 0:
+                break
+        elif opener:
+            pending.append(opener)
+            j += opener[0] - 1
         elif c == "(":
-            depth += 1
+            end = None if math or not text.startswith("((", j) else _math_end(text, j)
+            if end is not None:
+                if not opened:
+                    return end - 1
+                j = end
+                continue
+            opened.append(0)
         elif c == ")":
-            depth -= 1
-            if depth == 0:
-                return j
-        elif c in ";&|\n":
+            if opened[-1] == 0:
+                opened.pop()
+                if not opened:
+                    return j
+        elif c in stop:
             return None
         j += 1
-    return None
+    # `case` as a plain word is never closed: read the text once more without it.
+    return _paren_end(text, i, stop, math, False, heredocs) if cases and not math else None
 
 
 def _glob_group_end(text, i):
@@ -1478,7 +1880,7 @@ def _glob_group_end(text, i):
     return None
 
 
-def _split_segments(text, glob_words=False):
+def _split_segments(text, glob_words=False, math=True):
     segs = []
     # fix round 6: a space-preceded glob group seen (`command (r)m`); see the branch below
     spaced_group = False
@@ -1491,6 +1893,11 @@ def _split_segments(text, glob_words=False):
     code = []
     pending = []
     extra = []  # the text inside a glob group glued to a word, scanned as commands too
+    both = []  # where in `cur` a `&>` stands: dash ends the command there, bash does not
+    substituted = []  # the segments inside `<(...)`, `>(...)` and `=(...)`
+    unclosed = 0
+    bangs = []  # where in `cur` a `>!` stands: for bash `!` is the file, for zsh the next word is
+    branch = branch_segs = None  # where the text, and `segs`, stood behind the last `;;` or `case x in`
     quote = None
     i = 0
     n = len(text)
@@ -1500,6 +1907,16 @@ def _split_segments(text, glob_words=False):
         if raw or cur_heredocs:
             segs.append((raw, list(cur_heredocs), opened[0], piped[0]))
             piped[0] = False
+            for at in bangs:
+                cur[at] = cur[at][:-1] + " '!'"
+            other = ["".join(cur[at:end]) for at, end in zip(both, [b - 1 for b in both[1:]] + [None])]
+            if bangs:
+                other.append("".join(cur))
+            # `$[` is arithmetic for bash, blanks and all, and two plain characters for dash
+            other += [o.replace("$[", "$\\[") for o in [raw] + other if "$[" in o]
+            segs.extend((o.strip(), list(cur_heredocs), opened[0], False) for o in other)
+        del both[:]
+        del bangs[:]
         del cur[:]
         del cur_heredocs[:]
         opened[0] = 0
@@ -1508,6 +1925,11 @@ def _split_segments(text, glob_words=False):
         ch = text[i]
 
         if quote is not None:
+            m = _CLOSED_PATTERN_RE.match(text, i) if quote == '"' else None
+            if m:
+                cur.append(m[0])
+                i = m.end()
+                continue
             cur.append(ch)
             if ch == "\\" and quote == '"' and i + 1 < n:
                 cur.append(text[i + 1])
@@ -1560,6 +1982,40 @@ def _split_segments(text, glob_words=False):
             flush()
             continue
 
+        # `((...))` in the place of a command: bash and zsh compute it, so a `<<` in it opens no
+        # heredoc. dash runs it as a command, and a variable in it can hold code: it is read as
+        # commands too. A count is a number.
+        if math and text.startswith("((", i) and all(w == "for" or w in SHELL_KEYWORDS for w in "".join(cur).split()):
+            end = _math_end(text, i)
+            if end is not None:
+                inside, inner_code = _split_segments(_COUNT_RE.sub("0", text[i + 2 : end - 2]), glob_words)
+                substituted += inside
+                code.append("((%s))" % inner_code)
+                i = end
+                continue
+
+        # `<(cmd)`, `>(cmd)` and zsh `=(cmd)` are one word, a file the shell makes: the words
+        # behind it are still arguments (`rm -rf <(true) /etc`), and cmd runs.
+        if (ch in "<>=" and text[i + 1:i + 2] == "(" and unclosed < 50
+                and (ch != "=" or i and text[i - 1].isspace())):
+            # an open heredoc in it ends the search: then the `)` that bash 3.2 finds counts
+            end = _paren_end(text, i + 1) or _paren_end(text, i + 1, heredocs=False)
+            if end is None:
+                unclosed += 1
+            else:
+                inside, inner_code = _split_segments(text[i + 2:end], glob_words)
+                for rest in _behind_early_end(text, i + 1, end):
+                    inside += _split_segments(rest, glob_words)[0]
+                if ch == ">" and inside:
+                    inside[0] = inside[0][:3] + (True,)  # it reads what the command writes
+                substituted += inside
+                # The path bash puts there, behind a `<`: a shell that reads its program from
+                # it is still seen.
+                cur.append((">" if ch == ">" else "<") + "/dev/fd/63")
+                code.append("%s ( %s ) " % (ch, inner_code))
+                i = end + 1
+                continue
+
         # CR-M-10 (#1294): `arr=("$x" b)` is a compound assignment, not a subshell, and
         # its elements are values that run nothing ($( ) and backticks were lifted out in
         # stage 1). The literal is kept as an empty `()`. Only a word that starts an
@@ -1567,7 +2023,7 @@ def _split_segments(text, glob_words=False):
         # Any `(` inside the literal (`<(`, `>(`, `=(`, nesting) keeps the subshell reading.
         if (ch == "(" and cur and text[i - 1] == "="
                 and ASSIGN_WORD_OPEN_RE.match(("".join(cur).split() or [""])[-1])):
-            end = _array_literal_end(text, i)
+            end = _paren_end(text, i, ";&|\n")
             if end is not None and "(" not in text[i + 1:end]:
                 cur.append("()")
                 code.append("()")
@@ -1609,6 +2065,8 @@ def _split_segments(text, glob_words=False):
         # and $( ) was already lifted out in stage 1)
         if ch in "()":
             flush()
+            if ch == ")" and branch is not None and CASE_PATTERN_RE.fullmatch(text, branch, i):
+                del segs[branch_segs:]  # `;; *)`: the pattern of the next branch is compared, never run
             code.append(" %s " % ch)
             i += 1
             continue
@@ -1625,8 +2083,27 @@ def _split_segments(text, glob_words=False):
             if text.startswith(cand, i):
                 op = cand
                 break
+        # `2>&1`, `>|f`, `&>f`: the words behind a redirection are still arguments
+        # (`rm 2>&1 -rf /etc`). `code` sets its `&` and `|` apart, for the callers that ask
+        # whether a line holds more than one command.
+        redirect = REDIRECT_OP_RE.match(text, i) if ch in "<>&" else None
+        if redirect:
+            word, i = redirect.group(), redirect.end()
+            if ch == "&":
+                cur.append("&")
+                code.append(" & ")
+                both.append(len(cur))
+                word = word[1:]
+            if word[-1] == "!" and not text[i:i + 1].strip():
+                bangs.append(len(cur))
+            cur.append(word)
+            code.append(re.sub("[&|]", r" \g<0> ", word))
+            continue
         if op is not None:
+            opens_branch = op == ";;" or CASE_IN_RE.match("".join(cur))
             flush()
+            if opens_branch:
+                branch, branch_segs = i + len(op), len(segs)
             # `a | (b)`: the paren flushes nothing, so b keeps the pipe; `a |& b` too
             piped[0] = op == "|" or (op == "&" and code[-1:] == [" | "])
             code.append(" %s " % op)
@@ -1649,6 +2126,7 @@ def _split_segments(text, glob_words=False):
         i += 1
 
     flush()
+    segs.extend(substituted)
     for inner in extra:
         segs.extend(_split_segments(inner, glob_words)[0])
     if spaced_group:
@@ -1661,6 +2139,10 @@ def _tokenize(raw):
     try:
         return shlex.split(raw, comments=False), False
     except ValueError:
+        # shlex ends `"${v%'"'}"` at its second `"`: the quotes in the pattern go first.
+        flat = _CLOSED_PATTERN_RE.sub(lambda m: re.sub("['\"]", "", m[0]), raw)
+        if flat != raw:
+            return _tokenize(flat)[0], True
         # Unbalanced quote / stray backslash. Fall back to a naive split and SAY
         # SO — a caller that treats a degraded parse as a clean "nothing found"
         # is how a guard goes quiet without anyone noticing.
@@ -1669,8 +2151,12 @@ def _tokenize(raw):
 
 def _strip_keywords(tokens):
     i = 0
-    while i < len(tokens) and tokens[i] in SHELL_KEYWORDS:
-        i += 1
+    while i < len(tokens) and (tokens[i] in SHELL_KEYWORDS or tokens[i] == "repeat"):
+        if tokens[i] in ("for", "select") and tokens[i + 2:i + 3] == ["do"]:
+            i += 1  # `for s do rm x`: no `;` stands between the name and the body
+        elif tokens[i] == "case" and tokens[i + 2:i + 3] == ["in"]:
+            return []  # `case $x in *)`: word and pattern are compared, never run
+        i += 2 if tokens[i] == "repeat" else 1  # zsh: `repeat 3 rm x`
     return tokens[i:]
 
 
@@ -1753,6 +2239,9 @@ def _unwrap(tokens, assigns):
     wrappers = []
     inexact = None
     nested_code = []
+    if "]]" in tokens[:-1]:  # zsh: `if [[ a = b ]] rm x` needs no `then`
+        rest = tokens[tokens.index("]]") + 1:]
+        nested_code.append(" ".join([rest[0], shlex.join(rest[1:])]))
     for _ in range(MAX_DEPTH):
         tokens = _strip_keywords(tokens)
         while tokens:
@@ -1831,6 +2320,8 @@ def _unwrap(tokens, assigns):
         spec = WRAPPER_SPEC.get(base)
         if spec is None:
             break
+        if base == "command" and re.match(r"-p?[vV]", tokens[1] if tokens[1:] else ""):
+            break  # `command -v X` prints where X is and runs nothing
         wrappers.append(base)
         tokens.pop(0)
         if not spec["exact"] and inexact is None:
@@ -1902,7 +2393,9 @@ def _find_exec_commands(argv):
         if argv[i] in FIND_EXEC_FLAGS:
             body = []
             i += 1
-            while i < len(argv) and argv[i] not in (";", "+"):
+            # `\;>f` with no other end behind it: the `>` is a redirection that touches the end
+            while i < len(argv) and argv[i] not in (";", "+") and not (
+                    re.match("[;+]&?>", argv[i]) and not {";", "+"}.intersection(argv[i:])):
                 body.append(argv[i])
                 i += 1
             if body:
@@ -2271,6 +2764,8 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
 
     word = toks[0]
     name = os.path.basename(word)
+    if name == "chdir":  # the same builtin in zsh and dash
+        name = "cd"
     argv = toks[1:]
     # A glob or brace in the command word is expanded at run time too (fix round 3, F1).
     dynamic = SUBST_MARKER in word or "$" in word or is_glob_word(word)
@@ -2503,7 +2998,9 @@ def candidates(seg, code=False):
 
 
 def scan(command_line, depth=0, env=None):
-    global _STRIP_COMMENTS, _ANSI_ALT, _NAIVE_JOIN
+    global _STRIP_COMMENTS, _ANSI_ALT, _NAIVE_JOIN, _CLOSED_PATTERN_RE
+    if depth == 0:
+        _EARLY_ENDS.clear()
     original = command_line or ""
     command_line = join_continuations(command_line or "")
     spans = _heredoc_literal_spans(command_line)
@@ -2523,11 +3020,15 @@ def scan(command_line, depth=0, env=None):
     if spans:
         captured = set()
         for _raw, _heredocs, _opened, _piped in raw_segments:
-            captured.update(_heredocs)
+            captured.update(body.strip("\n") for body in _heredocs)
         for start, end in spans:
             if command_line[start:end].strip("\n") not in captured:
                 _unused, extra = _extract_substitutions(command_line[start:end])
                 inners.extend(extra)
+    # dash runs `((cat <<E))` with the lines below as the body. Read behind the check above: a
+    # body only dash sees is code for bash.
+    if "<<" in text.partition("((")[2]:
+        raw_segments += _split_segments(text, math=False)[0]
 
     segments = []
     assigns = {}
@@ -2542,8 +3043,15 @@ def scan(command_line, depth=0, env=None):
         return sub.code_view, sub.degraded, sub.truncated
 
     level = []  # this line's own segments, without the nested ones
-    for raw, heredocs, opened, piped in raw_segments:
-        tokens, deg = _tokenize(raw)
+    # A redirection between the words: both readings, so a word end this module misjudged can
+    # only add a segment, never hide one.
+    readings = [(raw, moved, heredocs, opened, piped) for raw, heredocs, opened, piped in raw_segments
+                for moved in dict.fromkeys((raw, redirects_last(raw)))]
+    seen = set()  # the code both readings nest is scanned once
+    for raw, moved, heredocs, opened, piped in readings:
+        tokens, deg = _tokenize(moved)
+        if moved is raw and tokens and STDIN_REDIRECT_RE.match(tokens[0]) and redirects_last(raw) != raw:
+            continue  # `> f cmd` starts with no command: only the other reading names one
         degraded = degraded or deg
         seg, nested, exports = _build_segment(
             raw, tokens, heredocs, running_env, depth, deg,
@@ -2557,6 +3065,10 @@ def scan(command_line, depth=0, env=None):
         running_env.update(exports)
         if depth < MAX_DEPTH:
             for inner in nested:
+                key = (raw, inner, tuple(sorted(seg.env.items())))
+                if key in seen:
+                    continue
+                seen.add(key)
                 # `DATABASE_URL=… sh -c '<launch>'` really does hand the prefix
                 # to the inner command, so the inner scan inherits seg.env.
                 view, deg2, trunc2 = recurse(inner, seg.env)
@@ -2572,7 +3084,10 @@ def scan(command_line, depth=0, env=None):
     # segment of its line whoever opened it (`bash <<EOF; echo x` gives the body to echo,
     # `cat <<EOF | sh` to sh). A body no shell reads stays data (`cat > f <<'EOF'`).
     fed = {}  # body -> the environment of the first shell that reads it
+    # No substitution, and not inside one: a command in it may start the file, or stand around it.
+    text_is_data = depth == 0 and not inners and _text_is_data(segments)
     for seg in level:
+        seg.text_is_data = text_is_data
         if stdin_program(seg)[0]:
             # Every here-string and heredoc on the line: a pipe can carry one to the
             # shell from another segment (`cat <<<'…' | sh`).
@@ -2635,8 +3150,32 @@ def scan(command_line, depth=0, env=None):
             _merge(result, scan(original.replace("\\\n", ""), 0, env))
         finally:
             _NAIVE_JOIN = False
-    ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
-    if ansi is not None:
+    bare = original if depth else _math_quotes_off(original)
+    if bare != original:
+        _merge(result, scan(bare, 0, env))
+    closed = _CLOSED_PATTERN_RE
+    if any("}" in m[0][:-1] for m in closed.finditer(command_line)):
+        _CLOSED_PATTERN_RE = re.compile("(?!)")
+        try:
+            # `zsh -c` runs nothing of a text that ends in an open quote. Asked only when shlex can tell:
+            # no `$( )`, backtick or `$'…'`, and no quote in a `${ }` but one last pattern (`${v%'"}'}`).
+            rest = re.sub(r"""\$\{[^}'"]*'[^']*'\}""", "", command_line)
+            if depth or re.search(r"""`|\$['(]|\\\s*\Z""", command_line) or re.search(r"""\$\{[^}]*["']""", rest) or not any(
+                _tokenize(s[0])[1] for s in _split_segments(command_line)[0]
+            ):
+                _merge(result, scan(command_line, depth, env))
+        finally:
+            _CLOSED_PATTERN_RE = closed
+    flat = _flat_defaults(command_line)
+    if flat != command_line:
+        # This reading is the right one, so its order counts: `cd /` in front of `rm -rf *`.
+        first = scan(flat, depth, env)
+        _merge(first, result)
+        result = first
+    # Twice: a quote in the text of a heredoc shifts the first, a `<<` that opens none the second.
+    for ansi in () if _ANSI_ALT else dict.fromkeys((_ansi_c_alt(command_line), _ansi_c_alt(command_line, True))):
+        if ansi is None:
+            continue
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one
         # above, so it can add segments to judge and never removes one.
         _ANSI_ALT = True

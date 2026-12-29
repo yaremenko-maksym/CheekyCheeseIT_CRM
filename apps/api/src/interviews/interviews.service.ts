@@ -43,8 +43,9 @@ import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/m
  * each other in opposite orders.
  * S18-2: the locked senior must still be a SENIOR, as `getManagerSeniorIds` admitted him; otherwise
  * the caller's own pre-check refusal.
- * SR-L-1 (#1746): a move that creates a project from the hire dialog (`createsProject`) refuses a
- * MANAGER an archived senior, as `lockProjectStaff` does for `POST /projects`.
+ * SR-L-1 (#1746), owner decision 2026-12-27: a move that creates a project from the hire dialog
+ * (`createsProject`) refuses an archived senior to every role, as `lockProjectStaff` does for
+ * `POST /projects`; read once the senior's row is locked, so it holds until the commit.
  */
 async function lockBoardForWrite(
   tx: DrizzleTx,
@@ -55,10 +56,17 @@ async function lockBoardForWrite(
 ): Promise<LockedBoardCard[]> {
   const senior = await lockExclusiveForManager(tx, actor, seniorId)
   if (senior !== undefined && senior.role !== 'SENIOR') throw refusal()
-  if (createsProject && senior?.archivedAt) {
-    throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
+  const cards = await lockSeniorBoard(tx, seniorId)
+  if (createsProject) {
+    const [row] = await tx
+      .select({ archivedAt: users.archivedAt })
+      .from(users)
+      .where(eq(users.id, seniorId))
+    if (row?.archivedAt) {
+      throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
+    }
   }
-  return lockSeniorBoard(tx, seniorId)
+  return cards
 }
 
 /**
@@ -455,14 +463,18 @@ export class InterviewsService {
       // CR6-L-2: the card was deleted between the read above and the lock.
       if (lockedStage === undefined) throw apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
       // CR-M-2 (#1746): the dialog's values are for a project this move creates. A card that has
-      // one (another hire won, or a stale re-hire) refuses them before anything is written.
-      if (dto.project) {
+      // one (another hire won, or a stale re-hire) refuses them before anything is written. A card
+      // that has none cannot be hired without them: its project would start at rate 0.
+      if (newStage === 'HIRED') {
         const [card] = await tx
           .select({ createdProjectId: interviews.createdProjectId })
           .from(interviews)
           .where(eq(interviews.id, interview.id))
-        if (card?.createdProjectId) {
+        if (dto.project && card?.createdProjectId) {
           throw apiError('INTERVIEW_PROJECT_ALREADY_EXISTS', HttpStatus.CONFLICT)
+        }
+        if (!dto.project && !card?.createdProjectId) {
+          throw apiError('INTERVIEW_HIRE_PROJECT_REQUIRED', HttpStatus.BAD_REQUEST)
         }
       }
       // The value is read from the `stage` enum column itself, so the narrowing is exact.
@@ -527,7 +539,7 @@ export class InterviewsService {
       // The unique index `uq_interviews_created_project_id` (WHERE IS NOT NULL)
       // is the DB-level backstop for concurrent races.
       let projectId: string | null = refreshed.createdProjectId ?? null
-      if (newStage === 'HIRED' && projectId === null) {
+      if (dto.project && projectId === null) {
         // QA-M-40: decided under the board lock; a linked project is never overwritten.
         const project = await this.projects.createFromInterview(
           refreshed,
