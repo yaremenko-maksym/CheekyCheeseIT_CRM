@@ -10,7 +10,12 @@ import { payoutRequests, transactionAuditLog, transactions, users } from '../dat
 import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
+import {
+  consumeTxHash,
+  findConsumedTxHash,
+  normalizeOnChainTxHash,
+  txHashRefusal,
+} from './onchain-tx'
 import {
   CLAIMED_REQUEST_COLUMNS,
   bookPayoutCredit,
@@ -287,7 +292,7 @@ export class PayoutConfirmationService {
     // transfer, so the input must BE one. The normalised hash is what is stored and claimed.
     const recordedTxHash = method === 'CRYPTO' ? extractOnChainTxHash(txHashRaw) : null
     if (method === 'CRYPTO' && !recordedTxHash) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHashRaw, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
 
     const payoutTx = await this.db.db.query.transactions.findFirst({

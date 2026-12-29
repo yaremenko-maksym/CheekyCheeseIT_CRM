@@ -89,7 +89,10 @@ const DEPOSIT_ID = `${PREFIX}-aa00-000000000001`
 const DROP_SHARE = '1000' // obligation amount, always booked USDT
 const FIXED_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260812' }
 
-const EXPLORER_RECEIPT = { receiptExternalUrl: 'https://etherscan.io/tx/0xdroppayoutcurrencyspec' }
+const EXPLORER_RECEIPT = {
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x32872991e4ccc54e910267bc9c172ccafd75f31709ffc3d5aa0e6e0b0ac3b74c',
+}
 const FILE_RECEIPT = { receiptExternalUrl: 'https://drive.google.com/file/droppayoutcurrencyspec' }
 
 const stubInvoices = {

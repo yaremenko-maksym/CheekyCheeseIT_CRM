@@ -4532,6 +4532,36 @@ else
   echo "==> on-chain claim backfill applied successfully"
 fi
 
+# ── Tron claim backfill, ONE-TIME data-fix (#1721) ──
+# Source: apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill_tron.sql
+# The same step for the transfers that a tronscan.org link names: same rules, same refusal, same
+# replay. Its own file, because its set of rows is approved on its own.
+TRON_CLAIM_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill_tron.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::Tron claim backfill SKIPPED: rollback deploy (image_tag=${IMAGE_TAG})."
+  echo "=== Tron claim backfill — SKIPPED (rollback deploy) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$TRON_CLAIM_BACKFILL_FILE" ]; then
+    echo "ERROR: data-fix file not found at $TRON_CLAIM_BACKFILL_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying Tron claim backfill (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== Tron claim backfill, one-time data-fix (2026-12-27_onchain_claim_backfill_tron.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$TRON_CLAIM_BACKFILL_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> Tron claim backfill applied successfully"
+fi
+
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──
 # WHY THIS IS IN THE DEPLOY LOG: role_status is derived, and bumping
 # ROLE_CLASSIFIER_VERSION (apps/api/src/job-sourcing/funnel/role-classifier.ts)

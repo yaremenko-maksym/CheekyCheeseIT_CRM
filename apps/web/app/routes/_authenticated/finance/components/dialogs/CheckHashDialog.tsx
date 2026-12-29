@@ -5,7 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Locale, ReleaseOnChainHashDto } from '@crm/shared'
-import { extractOnChainTxHash, formatDate, ZOD_ERROR_MESSAGES } from '@crm/shared'
+import { extractTypedTxHash, formatDate, namesTwoTransfers, ZOD_ERROR_MESSAGES } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -158,7 +158,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   }
   const find = () => {
     clearResult()
-    const hash = extractOnChainTxHash(text)
+    const hash = extractTypedTxHash(text)
     if (!hash) {
       setMalformed(true)
       return
@@ -228,7 +228,11 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
             </div>
             {malformed && (
               <p id="check-hash-error" className="text-xs text-destructive">
-                {i18n._(ZOD_ERROR_MESSAGES.TX_HASH_FORMAT)}
+                {i18n._(
+                  namesTwoTransfers(text)
+                    ? ZOD_ERROR_MESSAGES.TX_LINK_TWO_TRANSFERS
+                    : ZOD_ERROR_MESSAGES.TX_HASH_FORMAT,
+                )}
               </p>
             )}
           </form>

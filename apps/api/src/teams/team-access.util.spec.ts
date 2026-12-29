@@ -1,7 +1,9 @@
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, type HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import type { DrizzleTx } from '../database/types'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
+import { assertAccess, assertManagerOwnsTeam, isHrOfTeam, lockTeamActor } from './team-access.util'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 
 const PAST = new Date('2026-01-02T03:04:05.000Z')
@@ -179,5 +181,95 @@ describe('assertManagerOwnsTeam (manager-role design §5)', () => {
         assertManagerOwnsTeam({ managerId: 'm2', archivedAt: PAST }, actor('m1', role)),
       ),
     ).toBeNull()
+  })
+})
+
+describe('lockTeamActor', () => {
+  const ALLOWED = ['ADMIN', 'MANAGER'] as const
+  const handle = (lock: ReturnType<typeof makeJoinLock>) => lock as unknown as DrizzleTx
+
+  it('locks the session user and the others in one ascending pass and returns their rows', async () => {
+    const lock = makeJoinLock({ m: 'MANAGER' })
+    const rows = await lockTeamActor(
+      handle(lock),
+      actor('m', 'MANAGER'),
+      [
+        ['z', 'no key update'],
+        ['a', 'share'],
+      ],
+      ALLOWED,
+    )
+    expect(lock.locks).toEqual([
+      ['share', 'a'],
+      ['share', 'm'],
+      ['no key update', 'z'],
+    ])
+    expect(rows).toEqual([
+      { id: 'a', role: 'HR', archivedAt: null },
+      { id: 'm', role: 'MANAGER', archivedAt: null },
+      { id: 'z', role: 'SENIOR', archivedAt: null },
+    ])
+  })
+
+  it.each([
+    ['update', 'update'],
+    ['key share', 'share'],
+  ] as const)(
+    'a session user who is one of the others under %s is locked once, under %s',
+    async (other, taken) => {
+      const lock = makeJoinLock({ m: 'MANAGER' })
+      await lockTeamActor(handle(lock), actor('m', 'MANAGER'), [['m', other]], ALLOWED)
+      expect(lock.locks).toEqual([[taken, 'm']])
+    },
+  )
+
+  it('a role outside the allowed ones under the lock: the plain 403 of a forbidden role', async () => {
+    const run = lockTeamActor(
+      handle(makeJoinLock({ m: 'JUNIOR' })),
+      actor('m', 'MANAGER'),
+      [],
+      ALLOWED,
+    )
+    // The exact answer: a refusal with a code would differ.
+    await expect(run.catch((e: HttpException) => e.getResponse())).resolves.toEqual(
+      new ForbiddenException().getResponse(),
+    )
+  })
+
+  it('another allowed role under the lock: 409, the checks before it used the old one', async () => {
+    const lock = makeJoinLock({ m: 'ADMIN' })
+    await expect(
+      lockTeamActor(handle(lock), actor('m', 'MANAGER'), [], ALLOWED),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+  })
+
+  it('an archived session user: 403', async () => {
+    const lock = makeJoinLock({ m: 'MANAGER' })
+    lock.archivedAt = PAST
+    await expect(
+      lockTeamActor(handle(lock), actor('m', 'MANAGER'), [], ALLOWED),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } })
+  })
+
+  it('impersonation: the ADMIN behind it is locked too', async () => {
+    const lock = makeJoinLock({ m: 'MANAGER', op: 'ADMIN' })
+    const user = { ...actor('m', 'MANAGER'), impersonatorId: 'op' }
+    await lockTeamActor(handle(lock), user, [], ALLOWED)
+    expect(lock.locks).toEqual([
+      ['share', 'm'],
+      ['share', 'op'],
+    ])
+  })
+
+  it('impersonation by someone who is no longer an ADMIN: 403', async () => {
+    const lock = makeJoinLock({ m: 'MANAGER', op: 'HR' })
+    const user = { ...actor('m', 'MANAGER'), impersonatorId: 'op' }
+    await expect(lockTeamActor(handle(lock), user, [], ALLOWED)).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+    })
   })
 })
