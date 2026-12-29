@@ -567,4 +567,21 @@ if [ -L "$WORK/cache-link/liblink_1.0_amd64.deb" ]; then
     -- run_subject "$WORK/archives-link" restore "$WORK/cache-link"
 fi
 
+# ── 21. a delete that fails restores nothing ────────────────────────────────
+mkdir -p "$WORK/cache-ro" "$WORK/archives-ro"
+echo "payload" > "$WORK/cache-ro/libbad_1.0_amd64.deb"
+echo "libbad=1.0 0000000000000000000000000000000000000000000000000000000000000000" > "$FAKE_INDEX"
+chmod 555 "$WORK/cache-ro"
+# Root and Git Bash ignore the mode: then the delete cannot be made to fail.
+if ! (: > "$WORK/cache-ro/probe") 2> /dev/null; then
+  assert_red_signal "an altered file that cannot be deleted is not restored" \
+    --contains "could not delete" \
+    --not-contains "restored 1 file(s)" \
+    -- run_subject "$WORK/archives-ro" restore "$WORK/cache-ro"
+  assert_contract "and nothing reached apt's archives" \
+    --not-contains "libbad" \
+    -- ls "$WORK/archives-ro"
+fi
+chmod 755 "$WORK/cache-ro"
+
 guard_test_summary "test-apt-deb-cache.sh"

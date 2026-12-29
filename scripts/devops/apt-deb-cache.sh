@@ -213,8 +213,8 @@ _verify_cached_debs() {
   _resolve_sha256_cmd
   if [ -z "$SHA256_CMD" ]; then
     rm -rf "$dir"/*.deb
-    echo "::warning::apt .deb cache: no sha256 tool (sha256sum or shasum) on this runner, so no restored .deb can be checked against apt's index. All of them were DELETED rather than installed unverified (security review SR-M-1); apt downloads them normally this run."
-    return 0
+    echo "::warning::apt .deb cache: no sha256 tool (sha256sum or shasum) on this runner, so no restored .deb can be checked against apt's index. They are DELETED and none is restored, rather than installed unverified (security review SR-M-1); apt downloads them normally this run."
+    return 1
   fi
   for f in "$dir"/*.deb; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -238,6 +238,11 @@ _verify_cached_debs() {
       continue
     fi
     rm -rf "$f"
+    # A delete that failed leaves the file for the copy: then copy nothing.
+    if [ -e "$f" ] || [ -L "$f" ]; then
+      echo "::warning::apt .deb cache: could not delete an unverified file, so nothing from the cache is restored."
+      return 1
+    fi
     deleted=$((deleted + 1))
     if [ "$shown" -lt 5 ]; then
       shown=$((shown + 1))
@@ -288,7 +293,10 @@ restore)
     exit 0
   fi
   # Before the copy, never after: see _verify_cached_debs (SR-M-1).
-  _verify_cached_debs "$DIR"
+  if ! _verify_cached_debs "$DIR"; then
+    echo "apt .deb cache: miss — apt will download this run."
+    exit 0
+  fi
   have="$(_count_debs "$DIR")"
   if [ "$have" = "0" ]; then
     echo "apt .deb cache: miss — every cached .deb in ${DIR} failed the index check and was deleted, so none were restored. apt will download this run."

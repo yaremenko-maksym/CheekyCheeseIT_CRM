@@ -193,7 +193,7 @@ _verify_lists() {
 
 # Put the runner's own list back and say whether the bytes really match.
 _restore_mirrors() {
-  echo "Rolling back the mirror list to what the runner shipped with, then re-verifying."
+  echo "Rolling back the mirror list to what the runner shipped with."
   # `cp`, not `mv` and not `cp -p`: the live file is root-owned and must stay that
   # way, and both of those would hand it the backup's ownership and mode.
   if ! ${SUDO} cp "$BACKUP" "$MIRRORS_FILE"; then
@@ -301,6 +301,7 @@ if [ "$rewrote" = "0" ]; then
 fi
 
 _restore_mirrors
+echo "Re-verifying with the original mirror list."
 _wait_for_apt_lock_free
 if _verify_lists; then
   echo "Recovered: with the original mirror list ${APT_VERIFY_PKG} is resolvable again. This leg fetches from the runner's own (slow) mirror."
