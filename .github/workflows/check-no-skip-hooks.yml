@@ -68,14 +68,15 @@ jobs:
       # branch-off, including paths that no longer exist on the merge ref
       # (deleted/renamed on main) — prettier errors on missing files and the
       # check went red without any real hook bypass (PR #167, 2026-06-11).
-      # quotepath: by default git quotes a name that is not ASCII, and the file was not checked.
+      # -z: git quotes a name with a quote, a tab, a newline or a letter outside ASCII,
+      # and the quoted name matched no file, so nobody checked it.
       - name: List PR-changed files
         run: |
-          git -c core.quotepath=off diff --name-only --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA" \
-            | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|md|yml|yaml)$' \
-            | while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done \
-            > /tmp/pr-files.txt || true
-          echo "Found $(wc -l < /tmp/pr-files.txt) candidate files."
+          git diff -z --name-only --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA" > /tmp/pr-diff.txt
+          while IFS= read -r -d '' f; do
+            if [[ $f =~ \.(ts|tsx|js|jsx|mjs|cjs|json|md|yml|yaml)$ ]] && [ -f "$f" ]; then printf '%s\0' "$f"; fi
+          done < /tmp/pr-diff.txt > /tmp/pr-files.txt
+          echo "Found $(tr -cd '\0' < /tmp/pr-files.txt | wc -c) candidate files."
 
       # Run prettier --check on those files. lint-staged runs `prettier --write`
       # before commit; if the committed version differs from prettier's expected
@@ -88,7 +89,7 @@ jobs:
             echo "No relevant files changed — skipping format check."
             exit 0
           fi
-          xargs -a /tmp/pr-files.txt pnpm exec prettier --check
+          xargs -0 pnpm exec prettier --check < /tmp/pr-files.txt
 
       # If prettier-check failed, label PR and post a comment.
       - name: Flag hook bypass
