@@ -22,6 +22,7 @@ import {
   Receipt,
 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
+import { transferUrl } from '@/lib/tx-hash'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
@@ -44,6 +45,7 @@ import {
   TYPE_COLORS,
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
@@ -56,8 +58,6 @@ import { canAttachReceipt } from '../receipt-permissions'
 import { AdminPeriodBadge } from '../TransactionRow'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-
-const ETHERSCAN_BASE = 'https://etherscan.io/tx/'
 
 function StatusIcon({ status }: { status: TransactionDto['status'] }) {
   switch (status) {
@@ -132,10 +132,10 @@ function ProjectLink({
   )
 }
 
-function TxHashLink({ hash }: { hash: string }) {
+function TxHashLink({ hash, receiptLink = null }: { hash: string; receiptLink?: string | null }) {
   return (
     <a
-      href={`${ETHERSCAN_BASE}${hash}`}
+      href={transferUrl(hash, receiptLink)}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
@@ -384,7 +384,7 @@ function PayoutContent({ tx }: { tx: TransactionDto }) {
       )}
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} />
+          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         </Row>
       )}
       {tx.notes && (
@@ -414,7 +414,7 @@ function PayoutAdminContent({ tx }: { tx: TransactionDto }) {
       )}
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} />
+          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         </Row>
       )}
     </>
@@ -496,7 +496,7 @@ export function TransactionDetailDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Renamed from bare `t` (pre-existing) — `useLingui()`'s own `t` macro
@@ -557,7 +557,7 @@ export function TransactionDetailDialog({
           }}
         >
           <CrmDialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
+            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base">
               {row && (
                 <span
                   className={cn(

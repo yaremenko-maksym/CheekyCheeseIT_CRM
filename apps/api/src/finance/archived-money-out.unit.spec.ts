@@ -30,7 +30,8 @@ const ADMIN: SessionUser = {
   locale: 'uk',
 }
 const RECEIVER_ID = '11111111-0000-4000-aa00-000000000002'
-const RECEIPT = 'https://etherscan.io/tx/0xarchivedmoneyoutunitspec'
+const RECEIPT =
+  'https://etherscan.io/tx/0x6702ab75c57d343f12d291a6345edba302b510b8c2bf183f3718149a61b40425'
 
 const archivedAdminRow = {
   id: RECEIVER_ID,
@@ -76,6 +77,21 @@ describe('AC3 — partner transfers to an archived ADMIN', () => {
         ADMIN,
       ),
     ).rejects.toThrow(/transfer can't be made/)
+  })
+
+  it('createAdminTransfer refuses a link with a malformed hash', async () => {
+    const svc = makeTransactionsService({ db: makeDb({ ...archivedAdminRow, archivedAt: null }) })
+    await expect(
+      svc.createAdminTransfer(
+        {
+          idempotencyKey: randomUUID(),
+          receiverId: RECEIVER_ID,
+          amount: 50,
+          receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
   })
 
   it('CONTROL: an active ADMIN receiver gets past the archival guard', async () => {

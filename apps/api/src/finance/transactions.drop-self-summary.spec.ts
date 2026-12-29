@@ -364,20 +364,10 @@ describe('getDropSelfSummary — balance & pendingIncomesCount', () => {
   })
 
   /**
-   * task-sender-receiver-invariant (backlog A-2, security-review round 2
-   * follow-up). A self-referential PAYOUT_DROP (senderId === receiverId ===
-   * drop.id — mega-audit wave 2, C-1) is now IMPOSSIBLE to insert at all
-   * (the `ck_transactions_sender_ne_receiver` DB CHECK rejects it), so the
-   * REAL-DB regression that used to prove this (`total-earned.integration
-   * .spec.ts`'s C-1 test) can no longer seed its fixture and was `it.skip`'d
-   * with a note pointing here. This UNIT test keeps the coverage alive the
-   * cheap way — `computeDropAggregate` is pure arithmetic over an in-memory
-   * array, so a mocked query result exercises the SAME "nets to zero" branch
-   * without touching a real Postgres CHECK at all: a self-loop row counts
-   * once as `received` (receiverId=drop.id) and once as `sent`
-   * (senderId=drop.id), and the two cancel exactly — proving the defensive
-   * `received − sent` formula still holds even for the shape the DB now
-   * structurally forbids (belt-and-suspenders, not a redundant check).
+   * A PAYOUT_DROP with senderId === receiverId === drop.id counts once as `received` and once as
+   * `sent`, so `received − sent` is zero (C-1). `ck_transactions_sender_ne_receiver` refuses such a
+   * row today: `sender-receiver-invariant.integration.spec.ts` checks the refusal, and
+   * `ledger-reads-parity.integration.spec.ts` checks how the readers count an old row of this shape.
    */
   it('a self-referential PAYOUT_DROP (senderId===receiverId===drop.id) nets to zero (C-1, unit-level)', async () => {
     const txs: TxStub[] = [

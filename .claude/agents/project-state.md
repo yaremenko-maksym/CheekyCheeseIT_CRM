@@ -102,9 +102,11 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **Removed:** The Muse — vendor removed the API, 404 on 2026-11-23.
 - **Enabling:** new sources keep seeding `enabled = false`; an ADMIN enables one with the enable switch on
   the admin sources page (#1442, which also shows real runs and resets failures).
-- **Availability reconciliation** runs hourly and is switched on in prod (#1426), but its closures do not
-  fire yet: both closure paths need `FULL_INVENTORY` or `WINDOW` coverage and every prod run is `PARTIAL`
-  (backlog 470).
+- **Availability reconciliation** runs hourly and is switched on in prod (#1426). Both closure paths need a
+  run with `FULL_INVENTORY` or `WINDOW` coverage; a source we read only up to a page cap ends every run
+  `PARTIAL` and can never show that a posting is gone (backlog 470).
+- **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
+  first seen); 30 days when only sources that can never show a closure still list the vacancy.
 - **Owner decisions 2026-11-21 (tasks in flight):**
   - HTML sources run **4 times a day** (task sources-15).
   - SmartRecruiters host budget **10 requests a minute** (task sources-15).
@@ -131,6 +133,8 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   owed shares that the ADMIN pays together, also after an edit reopened one; expenses with nothing but expenses.
   `PAYOUT_CONFIRMED` and `PAYOUT_ADMIN` only repeat the transfer of their payout: they are not counted and carry no
   warning, the payout does. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
+  A tronscan.org link counts too (`extractTransferHash`, 64 hex without 0x): its transfer is claimed and marked,
+  never verified on-chain. The typed hash of a payout or a salary stays 0x-only.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

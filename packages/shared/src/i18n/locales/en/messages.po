@@ -3101,6 +3101,11 @@ msgstr "Only senior income can be edited"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ETHEREUM_TX_HASH_INVALID"
+msgstr "Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
 msgstr "A partner records only expenses paid from their own account."
 
@@ -3632,7 +3637,7 @@ msgstr "This hash belongs to a deleted record. You can release it in the “Chec
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
-msgstr "Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters"
+msgstr "Invalid transaction hash — paste the link to the transaction or its full hash"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3658,6 +3663,11 @@ msgstr "Enter the transaction hash"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT"
 msgstr "This transaction hash has already been used for another payout"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_LINK_TWO_TRANSFERS"
+msgstr "The link names two transfers — paste a link that names only one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -11579,6 +11589,11 @@ msgstr "Resume is queued for recognition"
 msgid "Відгук видалено"
 msgstr "Application deleted"
 
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
+msgid "На {0} курс НБУ недоступний — застосовано приблизний курс"
+msgstr "The NBU rate is unavailable for {0} — an approximate rate was applied"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Обмеження швидкості"
 msgstr "Throttled"
@@ -15200,9 +15215,9 @@ msgstr "CheekyCheeseIT owes you {amount}"
 msgid "джерело ще не підключено"
 msgstr "the source is not connected yet"
 
-#. placeholder {0}: fmtYyyymmdd(rateDateParam)
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
 #. placeholder {1}: fmtYyyymmdd(rates.rateDate)
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
 msgid "На {0} курс НБУ недоступний — застосовано курс за {1}"
 msgstr "The NBU rate is unavailable for {0} — the rate for {1} was applied"
 
@@ -16752,7 +16767,7 @@ msgstr "Access lasts no more than 90 days — choose an earlier date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_FORMAT"
-msgstr "Transaction hash: 0x + 64 hex — or an Etherscan link"
+msgstr "Transaction hash: 64 hex with 0x in front (no 0x on Tron), or a link to it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -16763,6 +16778,11 @@ msgstr "Transaction hash: 0x + 64 hex — or an Etherscan link"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_MIN_LENGTH"
 msgstr "Transaction hash or link — at least 10 characters"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.TX_LINK_TWO_TRANSFERS"
+msgstr "The link names two transfers — paste a link that names only one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

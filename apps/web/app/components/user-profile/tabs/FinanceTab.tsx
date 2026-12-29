@@ -25,6 +25,7 @@ import {
   STATUS_LABEL_MESSAGES,
   TYPE_LABEL_MESSAGES,
   typeLabelMessage,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '@/routes/_authenticated/finance/constants'
 import { withLocalizedCompanyLabels } from '@/routes/_authenticated/finance/components/counterparty-label'
@@ -109,7 +110,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   const [search, setSearch] = useState('')

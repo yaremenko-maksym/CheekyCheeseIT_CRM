@@ -11,7 +11,7 @@
  */
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -700,6 +700,8 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
         before.map((user) => (user.id === changedId ? { ...user, ...change } : user)),
       )
       expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+      // Nor the team that `createDrop` makes for the new drop.
+      expect(await svc.db.select().from(teams).where(like(teams.name, '%New'))).toEqual([])
     })
   })
 
