@@ -44,6 +44,14 @@ const ROWS: TransactionDto[] = [
     receiverName: 'Second Admin',
     adminPeriod: true,
   },
+  {
+    ...MANAGER_DTO.ownHandover,
+    id: 'adminPeriodNoReceiver',
+    senderName: 'Earlier Admin',
+    receiverId: null,
+    receiverName: null,
+    adminPeriod: true,
+  },
 ]
 
 const noop = () => undefined
@@ -99,6 +107,7 @@ describe.each(Object.entries(SURFACES))('a MANAGER searches %s', (_name, surface
     ['mia manager', 1],
     ['former admin', 1],
     ['second admin', 1],
+    ['earlier admin', 1],
   ])('"%s" finds %i rows, each with that text', async (text, count) => {
     const rows = await search(text)
     expect(rows).toHaveLength(count)
