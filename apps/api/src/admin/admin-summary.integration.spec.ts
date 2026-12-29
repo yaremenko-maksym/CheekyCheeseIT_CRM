@@ -620,7 +620,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Each active row keeps its real DB currency — NOT a lossy payment-rail bucket
       // (regression: USD/EUR used to be folded into USDT_ERC20 / BANK_UAH_FOP). This
-      // is the exact `TransactionDto['currency']` union the Финансы page shows.
+      // is the exact `TransactionDto['currency']` union the Finance page shows.
       const byId = (id: string) => body.activeTransactions.find((t) => t.id === id)
       const cases: Array<[string, 'USDT' | 'USD' | 'EUR' | 'UAH']> = [
         [TX_PENDING, 'USDT'],

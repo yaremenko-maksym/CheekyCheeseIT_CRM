@@ -1058,7 +1058,7 @@ describe('assertSitemapMatchesDist (AC3/AC4)', () => {
       /sitemap\.xml advertises https:\/\/cheekycheese\.tech\/careers\/ but dist\/careers\/index\.html does not exist/,
     )
 
-    // "fix it and it turns green": adding the missing file turns the gate green.
+    // "remove it and it turns green": adding the missing file turns the gate green.
     const fixedDist = distFrom({
       'index.html': indexableSelfCanonical('https://cheekycheese.tech/'),
       'careers/index.html': indexableSelfCanonical('https://cheekycheese.tech/careers/'),

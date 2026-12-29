@@ -15,7 +15,7 @@
  * `assertProjectActive` (Task 1 `projects`) — the guard's literal Russian
  * message was migrated to the `PROJECT_NOT_ACTIVE` code as part of Task 1,
  * so the assertions here moved from message-matching to `code`/`statusCode`
- * in the same commit, orchestrator decision, recorded under «Допущения».
+ * in the same commit, orchestrator decision, recorded under "Assumptions".
  *
  * The ACTIVE-status happy path for each of these four methods is already
  * exercised end-to-end by admin-income-unified.unit.spec.ts /
