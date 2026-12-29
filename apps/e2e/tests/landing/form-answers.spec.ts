@@ -225,21 +225,28 @@ test.describe('QA-L-2, QA-L-3: no placeholder is cut', () => {
               const style = getComputedStyle(field)
               const context = document.createElement('canvas').getContext('2d')!
               context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-              const room =
-                field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+              // Not `clientWidth`: for an input, Chromium 161 leaves the padding out
+              // of it and Chromium 147 did not.
+              const edges = [
+                style.borderLeftWidth,
+                style.borderRightWidth,
+                style.paddingLeft,
+                style.paddingRight,
+              ]
+              const room = edges.reduce(
+                (left, edge) => left - parseFloat(edge),
+                field.getBoundingClientRect().width,
+              )
               return {
                 name: field.name,
                 placeholder: field.placeholder,
-                room: Math.floor(room),
-                text: Math.ceil(context.measureText(field.placeholder).width),
+                room,
+                text: context.measureText(field.placeholder).width,
               }
             }),
           )
           expect(fields.length).toBeGreaterThan(0)
-          // At 1024 px the sample address of the e-mail field is cut too: an older
-          // cut, outside these two findings, so that width checks LinkedIn only.
-          const checked = width === 1024 ? fields.filter((f) => f.name === 'linkedin') : fields
-          for (const field of checked) {
+          for (const field of fields) {
             if (field.text > field.room) {
               cut.push(`${width}px: "${field.placeholder}" is ${field.text}px in ${field.room}px`)
             }

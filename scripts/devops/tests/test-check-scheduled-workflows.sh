@@ -528,8 +528,9 @@ print(textwrap.dedent(body.split("        run: |\n", 1)[1]))
 PY
 mkdir -p "$WS/fakebin"
 printf '#!/usr/bin/env bash\nprintf %%s "$FAKE_HTTP_CODE"\n' >"$WS/fakebin/curl"
-printf '#!/usr/bin/env bash\necho 2026-12-01\n' >"$WS/fakebin/date" # macOS has no `date -d`
-chmod +x "$WS/fakebin/curl" "$WS/fakebin/date"
+# macOS has no `date -d`. Where it works, the steps run the real one.
+date -u -d '-24 hours' >/dev/null 2>&1 || printf '#!/usr/bin/env bash\necho 2026-12-01\n' >"$WS/fakebin/date"
+chmod +x "$WS/fakebin/"*
 for i in 0 1 2; do
   python3 "$WS/fetch-steps.py" "$WF/telemetry-digest.yml" "$i" >"$WS/fetch-$i.sh" || printf 'exit 99\n' >"$WS/fetch-$i.sh"
   : >"$WS/fetch-out"
