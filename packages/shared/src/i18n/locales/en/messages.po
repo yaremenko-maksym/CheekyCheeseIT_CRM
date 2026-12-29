@@ -5712,7 +5712,7 @@ msgstr "Projects unpaid this month"
 msgid "Введіть {0}"
 msgstr "Enter {0}"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата в USDT"
 msgstr "USDT payout"
 
@@ -6559,7 +6559,7 @@ msgstr "Active projects"
 msgid "Пишіть лише латиницею — резюме англійською"
 msgstr "Use Latin letters only — the resume is in English"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "USDT payout (confirmed manually)"
 
@@ -10657,7 +10657,7 @@ msgstr "General"
 msgid "Немає прикріпленого чека"
 msgstr "No receipt attached"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата готівкою"
 msgstr "Cash payout"
 
@@ -10749,8 +10749,8 @@ msgid "Очікує підпису"
 msgstr "Awaiting signature"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Рахунок компанії"
 msgstr "Company account"
 
@@ -12864,10 +12864,6 @@ msgstr "The “{field}” field is empty or over the limit."
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Іваненко Іван Іванович"
 msgstr "Ivan Ivanenko"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-msgid "Хто створив"
-msgstr "Created by"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Перемістити місце роботи {position} вниз"
@@ -15123,7 +15119,7 @@ msgstr "the source asked us to wait (429)"
 msgid "Попередній перегляд умов"
 msgstr "Terms preview"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Payout"
@@ -15938,6 +15934,7 @@ msgstr "Could not reset the binding"
 msgid "Підписант"
 msgstr "Signatory"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx

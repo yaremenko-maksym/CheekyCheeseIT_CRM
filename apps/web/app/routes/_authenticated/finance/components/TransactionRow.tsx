@@ -31,6 +31,7 @@ import {
 import { settlementSplit } from '../cascade-preview'
 import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
+import { showsPartyPair, withOwnPayoutName } from './transaction-row/shown-parties'
 import { isManagerAttributionRow } from './transaction-row/manager-attribution'
 import { ManagerAttributionAction } from './transaction-row/ManagerAttributionAction'
 import { SharedTransferBadge } from './transaction-row/SharedTransfer'
@@ -215,8 +216,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // Former partner history §2: an ADMIN-era row is read-only — no action at all, restore
     // included. The API rejects these writes itself; this only hides the affordances.
     const locked = isDeleted || !!tx.adminPeriod
-    // The masked MANAGER participant cell, except on an ADMIN-period row (both parties, spec §5.1).
-    const managerLayout = role === 'MANAGER' && !tx.adminPeriod
+    const partyPair = showsPartyPair(tx, role)
 
     // task-cascade-preview-ui (task 5). `null` on every row without a settle
     // accumulator — which is nearly all of them, so the list is unchanged for
@@ -362,26 +362,16 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               sender -> receiver pair would read "<project> → —"; the project link below is the cell.
               PR #1639 QA-LOW-2: an ADMIN-period row reaches a former partner with both parties
               (spec §5.1), so it keeps the ADMIN pair. */}
-          {!managerLayout && <FromTo tx={tx} />}
-          {/* PR #1629 QA-MED-1: his own payout (the API returns him no other) names him as receiver. */}
-          {managerLayout && tx.type === 'MANAGER_PAYOUT' && (
-            <FromTo
-              tx={{
-                ...tx,
-                receiverId: tx.receiverId ?? user?.id ?? null,
-                receiverName: tx.receiverName ?? user?.displayName ?? null,
-              }}
-            />
-          )}
-          {/* D-PAYEE: the mapper unmasks a receiver for a MANAGER only on a salary he may pay. */}
-          {managerLayout && tx.type !== 'MANAGER_PAYOUT' && tx.receiverName && (
+          {partyPair && <FromTo tx={withOwnPayoutName(tx, role, user)} />}
+          {/* D-PAYEE: the receiver the API leaves a MANAGER, of a salary they may pay or a handover they made. */}
+          {!partyPair && tx.receiverName && (
             <p className="text-sm truncate" data-testid="tx-row-manager-payee">
               {tx.receiverName}
             </p>
           )}
           {/* Project link below the pair. ADMIN_INCOME's pair already names the project, so it is
               skipped there — except for a MANAGER, who has no pair (PR #1601 QA-LOW-1). */}
-          {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || managerLayout) && (
+          {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || !partyPair) && (
             <Link
               to="/projects/$projectId"
               params={{ projectId: tx.projectId }}

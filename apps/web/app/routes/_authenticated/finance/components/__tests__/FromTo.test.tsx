@@ -196,26 +196,39 @@ describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
 
   // Task criterion 14: next to the receiver the long label had ~100 px and took four lines. jsdom
   // has no layout, so the classes that give it its own line are pinned here.
-  it('the long label wraps as a unit: it can take its own line, the arrow stays with the receiver', () => {
-    render(
-      <FromTo
-        tx={makeTx({
-          type: 'PAYOUT_CONFIRMED',
-          senderLabel: 'PAYOUT_METHOD:ADMIN_USDT',
-          receiverId: R_ID,
-          receiverName: 'Recv N',
-        })}
-      />,
-      { wrapper: I18nTestProvider },
-    )
-    const label = screen.getByText('Виплата в USDT (підтверджено вручну)')
-    const receiver = screen.getByText('Recv N')
-    /* eslint-disable testing-library/no-node-access */
-    expect(label.parentElement).toHaveClass('flex', 'flex-wrap', 'gap-x-1.5', 'min-w-0')
-    expect(receiver.parentElement).toHaveClass('flex', 'items-center', 'gap-1.5', 'min-w-0')
-    expect(receiver.previousElementSibling?.tagName).toBe('svg')
-    expect(receiver.parentElement?.parentElement).toBe(label.parentElement)
-    /* eslint-enable testing-library/no-node-access */
+  it.each(['PAYOUT_CONFIRMED', 'PAYOUT_ADMIN'] as const)(
+    '%s: the long label can take its own line, the arrow stays with the receiver',
+    (type) => {
+      render(
+        <FromTo
+          tx={makeTx({
+            type,
+            senderLabel: 'PAYOUT_METHOD:ADMIN_USDT',
+            receiverId: R_ID,
+            receiverName: 'Recv N',
+          })}
+        />,
+        { wrapper: I18nTestProvider },
+      )
+      const label = screen.getByText('Виплата в USDT (підтверджено вручну)')
+      const receiver = screen.getByText('Recv N')
+      /* eslint-disable testing-library/no-node-access */
+      expect(label.parentElement).toHaveClass('flex', 'flex-wrap', 'gap-x-1.5', 'min-w-0')
+      expect(receiver.parentElement).toHaveClass('flex', 'items-center', 'gap-1.5', 'min-w-0')
+      expect(receiver.previousElementSibling?.tagName).toBe('svg')
+      expect(receiver.parentElement?.parentElement).toBe(label.parentElement)
+      /* eslint-enable testing-library/no-node-access */
+    },
+  )
+
+  it('the parties of another type stay on one line', () => {
+    render(<FromTo tx={makeTx({ type: 'EXPENSE', receiverLabel: 'Shop' })} />, {
+      wrapper: I18nTestProvider,
+    })
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(screen.getByText('Shop').parentElement).not.toHaveClass('flex-wrap')
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(screen.getByText('Shop').parentElement).toContainElement(screen.getByText('—'))
   })
 
   it('PAYOUT_ADMIN shares the marker mapping', () => {
