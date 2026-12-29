@@ -452,7 +452,7 @@ export async function seedFinance({ db, projects }: SeedCtxWithProjects): Promis
   // ---- 6b. User audit log — salary change events for juniors ----
   // getSalaryMeta (users.service.ts) reads changedAt = createdAt of the latest
   // user_audit_log row where jsonb_exists(changes, 'monthlySalary').
-  // Without these rows changedAt is null and the "Изменена <дата>" UI element
+  // Without these rows changedAt is null and the "Changed <date>" UI element
   // is never visible in UT.
   const salaryAuditRows: schema.NewUserAuditLogEntry[] = [
     // Sofia — initial salary set when onboarded to proj1 (Sep 2025)

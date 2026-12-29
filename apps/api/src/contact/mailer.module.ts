@@ -1,22 +1,22 @@
 /**
- * MailerModule — единственный владелец `ResendMailerService`.
+ * MailerModule — the only owner of `ResendMailerService`.
  *
- * Выделен в позиции 7a, и не ради красоты: `NotificationsModule` понадобился
- * тот же самый отправщик, а импортировать ради него `ContactModule` нельзя —
- * получилось бы кольцо
+ * Split out in position 7a, and not for looks: `NotificationsModule` needed the very
+ * same sender, and it cannot import `ContactModule` to get it, because that would make
+ * the cycle
  * `notifications → contact → vacancies → notifications`
- * (`ContactModule` импортирует `VacanciesModule` ради `TurnstileService`, а
- * `VacanciesModule` импортирует `NotificationsModule` ради отклика на
- * вакансию). Кольцо поймал бы `app.module.container.spec.ts` — ровно так же,
- * как оно поймало лишний импорт `AuthModule` в позиции 6.
+ * (`ContactModule` imports `VacanciesModule` for `TurnstileService`, and
+ * `VacanciesModule` imports `NotificationsModule` for a vacancy application).
+ * `app.module.container.spec.ts` would have caught the cycle, exactly as it caught an
+ * unneeded import of `AuthModule` in position 6.
  *
- * Второй вариант — объявить `ResendMailerService` провайдером ещё и в
- * `NotificationsModule` — дал бы ДВА экземпляра одного HTTP-обёртчика и два
- * предупреждения «RESEND_API_KEY не задан» на старте. Отдельный модуль
- * оставляет один.
+ * The other option, declaring `ResendMailerService` as a provider in
+ * `NotificationsModule` too, would give TWO instances of one HTTP wrapper and two
+ * "RESEND_API_KEY is not configured" warnings at boot. A separate module keeps it at
+ * one.
  *
- * Зависимостей у модуля нет: `ResendMailerService` нужен только
- * `ConfigService`, а он глобальный.
+ * The module has no dependencies: `ResendMailerService` needs only `ConfigService`,
+ * and that one is global.
  */
 import { Module } from '@nestjs/common'
 import { ResendMailerService } from './resend-mailer.service'

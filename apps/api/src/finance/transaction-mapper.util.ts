@@ -16,7 +16,7 @@ import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 export type TxWithRelations = Transaction & {
   // task-counterparty-role-masking: `role` is joined so mapTx can tell whether
-  // a party is an ADMIN partner (Максим/Константин) and mask their identity for
+  // a party is an ADMIN partner (one of the two) and mask their identity for
   // non-privileged viewers. Nullable to stay resilient if a legacy row points
   // at a since-deleted user (the relation resolves to null).
   sender: { displayName: string; role: string } | null

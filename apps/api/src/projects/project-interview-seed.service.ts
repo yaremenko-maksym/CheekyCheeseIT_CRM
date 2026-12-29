@@ -119,24 +119,24 @@ export class ProjectInterviewSeedService {
       // Backlog 177 (3): the real operator under impersonation, as the author filter below reads it.
       proposedByUserId: currentUser.impersonatorId ?? currentUser.id,
     })
-    // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` возвращает `.returning()` по строке на подтверждающего; пустой массив при непустом `approverUserIds` на настоящем Postgres невозможен.
+    // Stryker disable next-line all: defensive-only (both the condition and the message text) — `proposeInTx` returns `.returning()` with one row per approver; an empty array with a non-empty `approverUserIds` is impossible on a real Postgres.
     if (!approval) throw new Error('Failed to open project approval')
 
-    // SR-L-1 (security-review круг 1): ВТОРАЯ дверь в черновик проекта — и
-    // производитель обязан стоять у обеих. `create` выше уже просит синьора
-    // подтвердить; проект, приехавший из нанятого собеседования, открывает
-    // ровно такое же согласование, и без этой строки синьор о нём не узнавал
-    // (кнопка «подтвердить» есть, просьбы нет).
+    // SR-L-1 (security-review round 1): the SECOND door into a project draft, and
+    // the producer must stand at both. `create` above already asks the senior to
+    // confirm; a project that comes from a hired interview opens exactly the same
+    // approval, and without this the senior never learned of it (the "confirm"
+    // button was there, the request was not).
     //
-    // Тот же контур, что и у `create`: получатели — приглашённые
-    // подтверждающие, автор действия исключён (§8.1 — своё подтверждает тост,
-    // а не колокольчик), запись идёт по тому же соединению, что и сам
-    // черновик, поэтому откат события уносит и её.
-    // SR-H-2 (security-review круг 2): именно ЗДЕСЬ вето и поймали
-    // исполнением — `TypeError` на этом пути откатывал переход собеседования в
-    // HIRED вместе с созданием проекта и записью `created_project_id` (BIZ-07).
-    // Теперь путь производителя идёт во вложенной транзакции (SAVEPOINT):
-    // ошибка откатывает ровно её, а событие живёт.
+    // The same perimeter as in `create`: the recipients are the invited approvers,
+    // the author of the action is excluded (§8.1: a toast confirms your own action,
+    // not the bell), and the write goes over the same connection as the draft
+    // itself, so a rollback of the event takes it away too.
+    // SR-H-2 (security-review round 2): exactly HERE the veto was caught by running
+    // the code: a `TypeError` on this path rolled back the interview's move to HIRED
+    // together with the project creation and the `created_project_id` write (BIZ-07).
+    // Now the producer runs in a nested transaction (SAVEPOINT): an error rolls back
+    // only that one, and the event lives on.
     await this.notifications.emitInTx(conn, async (sp) => {
       if (interview.seniorId !== (currentUser.impersonatorId ?? currentUser.id)) {
         await this.notifications.createInTx(sp, {
@@ -145,9 +145,9 @@ export class ProjectInterviewSeedService {
           title: NOTIFICATION_TITLES.PROJECT_CONFIRM_REQUIRED,
           subjectType: 'PROJECT',
           subjectId: created.id,
-          // ORCH-3 (fix-round 7): companyName, не projects.name (здесь равны при
-          // создании из собеседования, но источник — companyName).
-          // QA-H-1 (круг 3): плюс идентификатор открывшейся строки согласования.
+          // ORCH-3 (fix-round 7): companyName, not projects.name (equal here on
+          // creation from an interview, but the source is companyName).
+          // QA-H-1 (round 3): plus the id of the approval row that was opened.
           data: { projectName: created.companyName, approvalId: approval.id },
         })
       }

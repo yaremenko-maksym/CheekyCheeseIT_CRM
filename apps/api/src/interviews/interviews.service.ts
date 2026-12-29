@@ -705,7 +705,7 @@ export class InterviewsService {
   }
 
   /**
-   * HR dashboard / HR-хаб KPI snapshot — `GET /api/interviews/hr-summary`.
+   * HR dashboard / HR hub KPI snapshot — `GET /api/interviews/hr-summary`.
    *
    * RBAC: HR + ADMIN + MANAGER (his seniors, his projects) ONLY. The ForbiddenException is thrown BEFORE any DB
    * access so no team-scoped recruiting figures ever leak to other roles.

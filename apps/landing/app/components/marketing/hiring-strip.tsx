@@ -8,21 +8,21 @@ import type { Dictionary } from '@/i18n/dictionary'
 import { careersRoutePath } from '@/i18n/routes'
 
 /**
- * "Мы нанимаем" announcement strip (task-landing-contact-and-hiring-strip.md
- * Часть B) — rendered as a sibling immediately BEFORE `<MarketingNav>` in
+ * "We're hiring" announcement strip (task-landing-contact-and-hiring-strip.md
+ * Part B) — rendered as a sibling immediately BEFORE `<MarketingNav>` in
  * every `*-page-content.tsx` (NOT inside `MarketingNav` itself): `MarketingNav`
  * is `sticky top-0`, so a strip placed before it in normal document flow
  * scrolls away with the page once the nav reaches the top and starts
  * sticking — the "announcement bar scrolls away, nav bar sticks" pattern the
- * task asks for ("над шапкой"), with zero changes needed inside `nav.tsx`.
+ * task asks for ("above the header"), with zero changes needed inside `nav.tsx`.
  *
- * Returns `null` outright when `count <= 0` (task: "при нуле — не
- * рендерится вовсе") — every caller passes the SAME `PublicVacancy[].length`
+ * Returns `null` outright when `count <= 0` (task: "at zero it is not
+ * rendered at all") — every caller passes the SAME `PublicVacancy[].length`
  * (or an equivalent fetched total) it already has for its page, so this
  * never fires a second network request.
  *
- * No CLS (task: "полоса приходит из пререндера, а не появляется после
- * гидрации"): `count` is synchronous prop data (route-loader / already-
+ * No CLS (task: "the strip comes from the prerender, it does not appear after
+ * hydration"): `count` is synchronous prop data (route-loader / already-
  * fetched list), never learned via a client-only effect — the strip is part
  * of the FIRST render tree, exactly like the rest of the page. `apps/landing`
  * is a plain CSR `createRoot()` app (see `client.tsx` module doc — no
@@ -60,7 +60,7 @@ export function HiringStrip({
   dict: Dictionary
 }) {
   const t = dict.hiringStrip
-  // `храни вместе с числом, а не булев флаг` (task) — storing the DISMISSED
+  // "store it with the number, not as a boolean flag" (task) — storing the DISMISSED
   // count (not `true`) means a later count change makes the strip reappear
   // automatically: the comparison below is `dismissedCount === count`, so any
   // OTHER count no longer matches the stored value.

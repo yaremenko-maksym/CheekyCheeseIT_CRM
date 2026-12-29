@@ -1,8 +1,8 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 
 /**
- * csp-report-content-type-parser.ts — task-csp-reports-and-flip КОНТРАКТ:
- * "поддержать ОБА: application/csp-report (report-uri) и
+ * csp-report-content-type-parser.ts — task-csp-reports-and-flip CONTRACT:
+ * "support BOTH: application/csp-report (report-uri) and
  * application/reports+json (report-to)". Fastify has NO built-in parser for
  * either — its native support is limited to 'application/json' /
  * 'text/plain' (see Fastify's own ContentTypeParser docs) — so both need an
@@ -15,7 +15,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify'
  * with identical bodies.
  *
  * `bodyLimit` here is a SEPARATE, much tighter cap than the rest of the API
- * (task §2: "лимит размера тела (~32 КБ), отдельно от глобального лимита")
+ * (task §2: "body size limit (~32 KB), separate from the global limit")
  * — this is a PUBLIC, unauthenticated endpoint (any browser on the internet),
  * and a real CSP report is always a handful of short URL-shaped strings.
  * Fastify enforces this DURING body collection — an oversized body is
@@ -23,7 +23,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify'
  * ContentTypeParser docs, "bodyLimit" option).
  *
  * On malformed JSON, `done(null, null)` — NOT an error — so a garbage body
- * never surfaces as a 4xx: the contract is "мусор → 204 без записи" (always
+ * never surfaces as a 4xx: the contract is "garbage → 204 with nothing recorded" (always
  * 204). `CspReportsController` treats a non-object/non-array body as nothing
  * to record.
  */

@@ -35,7 +35,7 @@ export class ProjectScopedReadService {
 
     const dropProjects = (await this.db.db.query.projects.findMany({
       // No archivedAt filter: drop sees both active and closed own projects
-      // (Д1 — the drop is an invited approver, so a still-DRAFT or REJECTED
+      // (decision D1 — the drop is an invited approver, so a still-DRAFT or REJECTED
       // project they were asked about belongs on their own list too). status is derived from
       // archivedAt + projects.status in the mapping below.
       where: eq(projects.dropId, currentUser.id),
@@ -81,7 +81,7 @@ export class ProjectScopedReadService {
       // derived it from `archivedAt` ALONE, so a DRAFT or REJECTED project
       // (never archived) showed as 'active', indistinguishable from a
       // confirmed one, on the drop's own finance-facing list. A DRAFT/
-      // REJECTED project cannot yet accept transactions (Д2) — it belongs on
+      // REJECTED project cannot yet accept transactions (decision D2) — it belongs on
       // the SAME "not yet usable" side of this boolean-shaped enum as an
       // archived one, not on the 'active' side.
       status:

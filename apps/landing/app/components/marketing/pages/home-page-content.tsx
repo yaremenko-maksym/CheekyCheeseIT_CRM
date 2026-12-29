@@ -70,7 +70,7 @@ export function HomePageContent({
   // Hero glow + terminal "docking" (§M.1.1) — the ONLY parallax allowed
   // inside the hero: it's an EXIT effect (fires as the visitor scrolls PAST
   // the hero), not an entrance — the hero itself stays visible immediately,
-  // no scroll-reveal (§5.1 contract, unchanged). §M v3.3 п.2 — touch merges
+  // no scroll-reveal (§5.1 contract, unchanged). §M v3.3 point 2 — touch merges
   // into the SAME static fallback as reduced-motion below (ambient effect,
   // no natural one-shot equivalent).
   const { scrollYProgress: heroProgress } = useScroll({
@@ -371,8 +371,8 @@ export function HomePageContent({
         <hr className="h-px border-0 bg-border" />
 
         {/* ── Contact ──────────────────────────────────────────────────────── */}
-        {/* task-landing-contact-and-hiring-strip.md Часть A — owner decision
-            §1 "Открывается форма прямо на странице": the two mailto CTAs are
+        {/* task-landing-contact-and-hiring-strip.md Part A — owner decision
+            §1 "The form opens right on the page": the two mailto CTAs are
             replaced with a real, inline `<ContactForm>` (its own bordered
             Card — no outer card wrapper here anymore, avoiding a card-in-card
             nest). This is the ONE section every "Start a project" CTA on the

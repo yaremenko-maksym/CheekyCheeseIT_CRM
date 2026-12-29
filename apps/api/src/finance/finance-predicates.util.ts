@@ -32,7 +32,7 @@ export function sameStoredTxDate(txDate: Date | null): SQL {
  * MED-Q (security-review round 6) — is THIS unique violation the on-chain
  * registry, or something else entirely?
  *
- * Mapping any 23505 to «хеш уже использован» hands the user a confident,
+ * Mapping any 23505 to "this hash has already been used" hands the user a confident,
  * wrong explanation: an unrelated unique constraint can fail in the same
  * transaction and must not be reported as a tx hash the operator never
  * touched. Same failure the payout cascade already avoids with an
@@ -52,7 +52,7 @@ export function isRegistryConflict(err: unknown): boolean {
  *
  * A transaction "side" (sender or receiver) is an **internal company party**
  * — either the company account pool itself, or a specific ADMIN partner
- * (Максим/Константин) — whose real identity is disclosed ONLY to
+ * (one of the two partners) — whose real identity is disclosed ONLY to
  * ADMIN. For every other role the side is rebranded to
  * «CheekyCheeseIT» with the user id + displayName stripped (see the
  * `senderMasked`/`receiverMasked` branches in `mapTx`), so a

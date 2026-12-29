@@ -30,18 +30,18 @@ export class TransactionLifecycleService {
   ) {}
 
   /**
-   * «Транзакция добавлена» — получателю денег и никому больше.
+   * "Transaction added" — to the recipient of the money and to nobody else.
    *
-   * Кому НЕ уходит и почему (§10, «уведомления о деньгах — это раскрытие»):
-   *   - ОТПРАВИТЕЛЮ. У парных строк раздела (PAYOUT_DROP / PAYOUT_ADMIN)
-   *     отправитель — контрагент, и сумма его строки есть доля другой стороны.
-   *     «Дроп не видит долю синьора и наоборот» — тот же контур, что
+   * Who does NOT get it and why (§10, "Money notifications are a disclosure"):
+   *   - The SENDER. In the paired rows of a split (PAYOUT_DROP / PAYOUT_ADMIN) the
+   *     sender is a counterparty, and the amount of the row is the other side's share.
+   *     "The drop does not see the senior's share and vice versa" — the same perimeter as
    *     `mapTx(viewer)` (#381–#384).
-   *   - САМОМУ АВТОРУ действия. Своё действие подтверждает тост, а не
-   *     колокольчик (§8.1); иначе входящее обесценивается.
+   *   - The AUTHOR of the action. A toast confirms your own action, not the bell
+   *     (§8.1); otherwise the inbox loses its value.
    *
-   * Best-effort, как и аудит рядом: строка денег уже зафиксирована, и сбой
-   * доставки уведомления не имеет права превратить её в 500.
+   * Best-effort, like the audit next to it: the money row is already committed, and a
+   * failed delivery of a notification has no right to turn it into a 500.
    */
   async notifyTransactionAdded(txId: string, currentUser: SessionUser | null): Promise<void> {
     try {
@@ -51,7 +51,7 @@ export class TransactionLifecycleService {
       if (!row) return
       const recipientId = row.receiverId
       if (!recipientId) return
-      // Системное событие (крон) актора не имеет — исключать некого.
+      // A system event (the cron) has no actor, so there is nobody to exclude.
       if (currentUser !== null && recipientId === (currentUser.impersonatorId ?? currentUser.id)) {
         return
       }
@@ -67,8 +67,8 @@ export class TransactionLifecycleService {
           currency: row.currency,
           projectName: await this.loadProjectName(row.projectId),
         },
-        // Событие «эта строка создана» может доехать дважды только повтором —
-        // и второй раз ничего нового не сообщает.
+        // The event "this row was created" can arrive twice only as a repeat, and the
+        // second time it says nothing new.
         dedupeKey: `TRANSACTION_ADDED:${row.id}`,
       })
     } catch (notifyErr) {
@@ -110,10 +110,10 @@ export class TransactionLifecycleService {
   }
 
   /**
-   * «Статус транзакции изменился» — тому, чьи это деньги. Проверка и отклонение
-   * (`validateTransaction`) — единственный переход статуса, которого сотрудник
-   * ЖДЁТ: он внёс доход и не знает, приняли его или нет, а причину отказа иначе
-   * узнать неоткуда.
+   * "Transaction status changed" — to the person whose money it is. Validation and
+   * rejection (`validateTransaction`) is the only status change an employee WAITS for:
+   * they submitted an income and do not know whether it was accepted, and there is
+   * nowhere else to learn the reason of a rejection.
    */
   async notifyTransactionStatusChanged(
     txId: string,
@@ -131,9 +131,10 @@ export class TransactionLifecycleService {
       if (!recipientId) return
       if (recipientId === (currentUser.impersonatorId ?? currentUser.id)) return
 
-      // SR-H-1 (круг 1): причина отказа едет превью, а не целиком — §10
-      // («уведомление несёт суть и ссылку, полный текст читают в CRM»), та же
-      // причина, что и у «сотрудник отклонил». Пустое превью = «без причины».
+      // SR-H-1 (round 1): the rejection reason travels as a preview, not in full — §10
+      // ("the notification carries the gist and a link, the full text is read in the
+      // CRM"), the same reason as for "the employee rejected". An empty preview = "no
+      // reason given".
       const preview = rejectionReason === null ? null : notificationTextPreview(rejectionReason)
       await this.notifications.create({
         userId: recipientId,
@@ -147,8 +148,8 @@ export class TransactionLifecycleService {
           status,
           rejectionReasonPreview: preview === '' ? null : preview,
         },
-        // Статус входит в ключ: проверка и последующее отклонение — два разных
-        // события об одной строке, и второе обязано доехать.
+        // The status is a part of the key: a validation and a later rejection are two
+        // different events about one row, and the second one must arrive.
         // The time of the decision too: a resubmitted income can be rejected again. Taken from the
         // write, because by now a resubmit may have cleared it on the row.
         dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}:${decidedAt.toISOString()}`,
@@ -162,16 +163,16 @@ export class TransactionLifecycleService {
   }
 
   /**
-   * Название проекта снимается В МОМЕНТ события: уведомление живёт дольше
-   * объекта (§7.4), и строка о том, что было, не должна становиться безымянной,
-   * когда проект архивировали.
+   * The project name is taken AT THE MOMENT of the event: a notification lives longer
+   * than its object (§7.4), and a line about what happened must not become nameless when
+   * the project is archived.
    *
-   * ORCH-3 (fix-round 7): `companyName`, не `projects.name` — тот же экран
-   * «Ждут решения» называет проект именем компании (copy r2 на #667), и
-   * попап о деньгах обязан говорить тем же словом. Без фолбэка на `name`:
-   * `companyName` — NOT NULL в схеме и `z.string().min(1)` на обоих путях
-   * `.insert(projects)` (`create`/`createFromInterview`) — пустым не бывает;
-   * фолбэк был бы недостижимой веткой (допущение раунда 7).
+   * ORCH-3 (fix-round 7): `companyName`, not `projects.name`. The "Awaiting decision"
+   * screen calls the project by the company name (copy r2 on #667), and a popup about
+   * money must use the same word. No fallback to `name`: `companyName` is NOT NULL in the
+   * schema and `z.string().min(1)` on both `.insert(projects)` paths
+   * (`create`/`createFromInterview`), so it is never empty; a fallback would be an
+   * unreachable branch (an assumption of round 7).
    */
   async loadProjectName(projectId: string | null): Promise<string | null> {
     if (projectId === null) return null
@@ -215,42 +216,41 @@ export class TransactionLifecycleService {
   }
 
   /**
-   * task-notification-types-producers (позиция 6). ЕДИНСТВЕННАЯ точка, которую
-   * зовут все шесть пользовательских путей создания транзакции плюс зарплатный
-   * крон — то есть ровно тот шов, который уже существовал под аудит. Спека §10
-   * прямо предупреждает: «производители незаметно большие… пять модулей, и в
-   * каждом надо не сломать существующее». Дописать вызов в восьми местах
-   * значило бы принять ровно тот риск — «обнови везде» теряет одно место.
-   * Поэтому здесь один вызов, а восемь мест только переименованы.
+   * task-notification-types-producers (position 6). The one point that the user paths of
+   * creating a transaction call, and the salary cron too: exactly the seam that already existed
+   * for the audit. `declareUsdtProjectIncome` does NOT call it. Spec §10 warns directly:
+   * "Notification producers are quietly large… Five modules, and in each one must not break the
+   * existing". Adding the call at every creation site would mean taking exactly that risk:
+   * "update everywhere" loses one place. So there is one call here, and the creation sites only
+   * got a new name to call.
    *
-   * ПОСЛЕ КОММИТА, а не внутри транзакции — сознательно, и это допустимая по
-   * заданию половина правила («либо после её коммита с явным обоснованием»).
-   * Обоснование: путей создания шесть, и не все они открывают транзакцию
-   * (`createExpense` вне company-funded ветки вставляет на голом соединении).
-   * Требование «уведомление о несостоявшемся событии недопустимо» выполняется
-   * СИЛЬНЕЕ, чем при вставке внутрь: сюда попадают только уже
-   * зафиксированные строки. Обратное — уведомление о событии, которое
-   * откатилось, — структурно невозможно.
+   * AFTER THE COMMIT and not inside the DB transaction. This is deliberate, and it is
+   * the half of the rule the task allows ("or after its commit with an explicit
+   * justification"). The justification: the requirement "a notification about an event
+   * that did not happen is unacceptable" is met MORE STRONGLY than with an insert inside
+   * the transaction, because only committed rows get here. The opposite, a notification
+   * about an event that was rolled back, is structurally impossible. The callers are many
+   * and each opens its own DB transaction, so one call after the commit fits them all.
    */
   async afterTransactionCreated(
     txId: string,
     created: { type: string; amount: string; currency: string },
     currentUser: SessionUser | null,
   ): Promise<void> {
-    // SR-L-2 (security-review круг 1): актор может отсутствовать — зарплатный
-    // крон создаёт строки по расписанию, и сессионного пользователя у него
-    // нет. Две половины этого шва относятся к актору по-разному:
-    //   - ЖУРНАЛ действий пишется про человека; без человека писать в него
-    //     нечего (у строки остаётся `createdBy` — резервный админ);
-    //   - УВЕДОМЛЕНИЕ адресовано получателю денег и от актора не зависит:
-    //     актор нужен ровно для того, чтобы не написать человеку о его же
-    //     действии (§8.1). Нет актора — некого исключать.
+    // SR-L-2 (security-review round 1): there may be no actor. The salary cron creates
+    // rows on a schedule and has no session user. The two halves of this seam treat the
+    // actor differently:
+    //   - the action LOG is written about a person; without a person there is nothing to
+    //     write into it (the row still has `createdBy`, the fallback admin);
+    //   - the NOTIFICATION is addressed to the recipient of the money and does not depend
+    //     on the actor: the actor is needed only so that a person is not told about their
+    //     own action (§8.1). No actor means nobody to exclude.
     if (currentUser !== null) await this.recordCreationAudit(txId, created, currentUser)
     await this.notifyTransactionAdded(txId, currentUser)
   }
 
   /**
-   * task-soft-delete-and-money-audit (AC5): "создание" — every primary
+   * task-soft-delete-and-money-audit (AC5): "creation" — every primary
    * user-facing creation entry point (createAdminIncome / createSeniorIncome
    * / createDropIncome / createExpense / createSalary / createAdminTransfer)
    * calls this right after its `.insert(transactions)...returning()`.

@@ -376,7 +376,7 @@ export async function settleObligationInTx(
       dropSharePercent: null,
       dropSharePercentSource: null,
       // task-settled-amount-snapshot (AC5 + AC4, architecture doc §AC3
-      // "Где хранится «сколько уже выплачено»"). Snapshot what was JUST
+      // 'Where "how much is already paid out" is stored'). Snapshot what was JUST
       // nulled two lines up into its OWN column instead of losing it — a
       // later cascade needs the percent that was in effect at THIS
       // settle to recompute a share once the row returns to PENDING.

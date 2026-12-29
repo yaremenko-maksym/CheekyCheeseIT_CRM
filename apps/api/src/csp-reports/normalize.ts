@@ -1,8 +1,8 @@
 /**
- * normalize.ts — task-csp-reports-and-flip §Часть A: shapes untrusted,
+ * normalize.ts — task-csp-reports-and-flip §Part A: shapes untrusted,
  * client-submitted CSP report fields into the storage-ready aggregation key
- * ("ключ: effective_directive + нормализованный blocked_uri + document_uri-
- * путь без query"). Mirrors `telemetry/route.ts`'s "always store pathname,
+ * ("key: effective_directive + normalized blocked_uri + document_uri
+ * path without the query"). Mirrors `telemetry/route.ts`'s "always store pathname,
  * never the query string" rationale — a `document-uri` is just "the page the
  * browser was on" when the violation fired, and folding two otherwise-
  * identical violations that only differ by query string into ONE aggregate

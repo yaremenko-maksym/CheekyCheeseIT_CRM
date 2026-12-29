@@ -224,7 +224,7 @@ export class JobQueueService {
   }
 
   /**
-   * ADMIN only, in any view scope (SPEC-H-1): what the «Призначити команді…» grant needs. The grant
+   * ADMIN only, in any view scope (SPEC-H-1): what the "Assign to a team…" grant needs. The grant
    * always runs under STUDIO, so both are read for the STUDIO roster even when the ADMIN views one
    * team: the studio-wide policy version it must send back (backlog 425), and whether the grant
    * would accept the item, by the grant's own eligibility fragment (CR-M-1).
