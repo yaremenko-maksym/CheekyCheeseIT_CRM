@@ -378,7 +378,7 @@ describe('admin edit of a paid row: the preview and the save describe one change
   })
 })
 
-describe.each([
+const EDITS = [
   {
     name: 'admin edit',
     Dialog: AdminEditTransactionDialog,
@@ -391,63 +391,107 @@ describe.each([
     send: updateSeniorIncome,
     button: 'edit-senior-income-resubmit',
   },
-])('$name requires a receipt where the row has one', ({ Dialog, send, button }) => {
-  const REQUIRED = 'Чек обов’язковий — додайте файл або посилання'
-  const WITH_FILE = { ...ROW, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
-  const tab = (mode: 'file' | 'url') =>
-    fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
-  const fileButton = () => screen.getByRole('button', { name: /Натисніть, щоб вибрати файл/ })
+]
 
-  async function expectRefusedAt(field: () => HTMLElement) {
-    fireEvent.click(screen.getByTestId(button))
-    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(REQUIRED)
-    await waitFor(() => expect(field()).toHaveFocus())
-    expect(send).not.toHaveBeenCalled()
-  }
+describe.each(EDITS)('$name takes a Tron link by the same rules', ({ Dialog, send, button }) => {
+  const TRON = 'https://tronscan.org/#/transaction/'
+  const HASH = 'ab'.repeat(32)
 
-  it('the amount and its currency are 44 px high below 1024 px', () => {
+  it('a link with a whole hash is sent', async () => {
     open(Dialog, ROW)
-    expect(amountField()).toHaveClass('max-lg:min-h-11')
-    expect(screen.getAllByRole('combobox')[0]).toHaveClass('max-lg:min-h-11')
-  })
-
-  it('File without a file', async () => {
-    open(Dialog, ROW)
-    tab('file')
-    await expectRefusedAt(fileButton)
-    // The refusal belongs to that choice alone.
-    tab('url')
-    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
-  })
-
-  it('Link without a link', async () => {
-    open(Dialog, WITH_FILE)
-    tab('url')
-    await expectRefusedAt(linkField)
-  })
-
-  it('an emptied link', async () => {
-    open(Dialog, ROW)
-    type(linkField(), '')
-    await expectRefusedAt(linkField)
-  })
-
-  it.each(['file', 'url'] as const)('not where the row has none (%s)', async (mode) => {
-    open(Dialog, { ...ROW, receiptExternalUrl: null })
-    tab('url')
-    tab(mode)
-    expect(await saved(send, button)).toStrictEqual({})
-  })
-
-  it('not after the stored file was taken off with its own button', async () => {
-    open(Dialog, WITH_FILE)
-    fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
+    type(linkField(), `${TRON}${HASH}`)
     expect(await saved(send, button)).toStrictEqual({
       receiptDocumentId: null,
-      receiptExternalUrl: null,
+      receiptExternalUrl: `${TRON}${HASH}`,
     })
   })
+
+  it.each([
+    ['a cut hash', `${TRON}abc123`, 'Вкажіть повне посилання на транзакцію'],
+    ['a bare hash', HASH, 'Вкажіть повне посилання на транзакцію'],
+    [
+      'two transfers',
+      `https://tronscan.org/?x=${'cd'.repeat(32)}#/transaction/${HASH}`,
+      'Посилання вказує на два перекази',
+    ],
+  ])('%s is refused at the field, on leaving it and on a save', async (_name, link, text) => {
+    open(Dialog, ROW)
+    type(linkField(), link)
+    fireEvent.blur(linkField())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(text)
+    fireEvent.click(screen.getByTestId(button))
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(text)
+    await waitFor(() => expect(linkField()).toHaveFocus())
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a stored link with a cut hash stays with the row when another field changes', async () => {
+    open(Dialog, { ...ROW, receiptExternalUrl: `${TRON}abc123` })
+    type(notesField(), 'mine')
+    expect(await saved(send, button)).toStrictEqual({ notes: 'mine' })
+  })
 })
+
+describe.each(EDITS)(
+  '$name requires a receipt where the row has one',
+  ({ Dialog, send, button }) => {
+    const REQUIRED = 'Чек обов’язковий — додайте файл або посилання'
+    const WITH_FILE = { ...ROW, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
+    const tab = (mode: 'file' | 'url') =>
+      fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
+    const fileButton = () => screen.getByRole('button', { name: /Натисніть, щоб вибрати файл/ })
+
+    async function expectRefusedAt(field: () => HTMLElement) {
+      fireEvent.click(screen.getByTestId(button))
+      expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(REQUIRED)
+      await waitFor(() => expect(field()).toHaveFocus())
+      expect(send).not.toHaveBeenCalled()
+    }
+
+    it('the amount and its currency are 44 px high below 1024 px', () => {
+      open(Dialog, ROW)
+      expect(amountField()).toHaveClass('max-lg:min-h-11')
+      expect(screen.getAllByRole('combobox')[0]).toHaveClass('max-lg:min-h-11')
+    })
+
+    it('File without a file', async () => {
+      open(Dialog, ROW)
+      tab('file')
+      await expectRefusedAt(fileButton)
+      // The refusal belongs to that choice alone.
+      tab('url')
+      expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    })
+
+    it('Link without a link', async () => {
+      open(Dialog, WITH_FILE)
+      tab('url')
+      await expectRefusedAt(linkField)
+    })
+
+    it('an emptied link', async () => {
+      open(Dialog, ROW)
+      type(linkField(), '')
+      await expectRefusedAt(linkField)
+    })
+
+    it.each(['file', 'url'] as const)('not where the row has none (%s)', async (mode) => {
+      open(Dialog, { ...ROW, receiptExternalUrl: null })
+      tab('url')
+      tab(mode)
+      expect(await saved(send, button)).toStrictEqual({})
+    })
+
+    it('not after the stored file was taken off with its own button', async () => {
+      open(Dialog, WITH_FILE)
+      fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
+      expect(await saved(send, button)).toStrictEqual({
+        receiptDocumentId: null,
+        receiptExternalUrl: null,
+      })
+    })
+  },
+)
 
 it('senior resubmit: the rate line uses the day of the row, and an untouched save sends nothing', async () => {
   const get = vi.mocked(api.get)

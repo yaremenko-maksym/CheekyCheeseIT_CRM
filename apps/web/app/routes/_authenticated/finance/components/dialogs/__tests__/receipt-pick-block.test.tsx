@@ -377,7 +377,7 @@ it('pay salary: a payout day changed while a new file is on its way re-prices th
   })
   fireEvent.click(screen.getByTestId('pay-salary-submit'))
   expect(send).not.toHaveBeenCalled()
-  expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Файл ще завантажується')
+  expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent('Файл ще завантажується')
 
   await finishPreview()
   await waitFor(() => expect(fileInput()).toBeEnabled())
