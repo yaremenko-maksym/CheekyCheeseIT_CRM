@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
@@ -12,6 +12,9 @@ import type { ProjectWithRelations } from './project-map.util'
 
 /** `subjectType` the projects module registers its approvals under. */
 export const PROJECT_APPROVAL_SUBJECT_TYPE = 'PROJECT'
+
+/** Who creates a project and changes its members: asked of the session, then of the locked caller. */
+export const PROJECT_WRITE_ROLES: readonly Role[] = ['ADMIN', 'HR', 'MANAGER']
 
 /**
  * `subjectType` for a PROJECT-level senior-share-override change — distinct from

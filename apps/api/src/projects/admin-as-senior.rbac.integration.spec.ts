@@ -142,10 +142,10 @@ const PERSONA_FULL_NAME = 'Олексій Маринченко'
 const PERSONA_PRESENTED_ROLE = 'Tech Lead'
 
 /** Personas that must NOT appear in JUNIOR responses */
-const ADMIN_REAL_EMAIL = 'yaremenkomaksym99@gmail.com'
-// NOTE: Do NOT hardcode displayName — the seed value is queried in beforeAll
+// NOTE: Do NOT hardcode displayName or email — the row's values are queried in beforeAll
 // to stay in sync with the canonical seed row (H1b: stale constant regressions).
 let ADMIN_REAL_DISPLAY_NAME = ''
+let ADMIN_REAL_EMAIL = ''
 
 const TEST_USER_IDS_TO_CLEANUP = [JUNIOR1.id, SENIOR1.id, HR1.id]
 
@@ -420,10 +420,12 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
       ])
       .onConflictDoNothing()
 
-    // H1b fix: resolve real ADMIN displayName from DB — never rely on a stale hardcoded constant.
+    // H1b fix: resolve real ADMIN displayName and email from DB — never rely on a stale hardcoded constant.
     // The seed may diverge from what the test expects; pulling from the actual row keeps them in sync.
     const adminRow = await db.query.users.findFirst({ where: (u, { eq }) => eq(u.id, ADMIN.id) })
-    ADMIN_REAL_DISPLAY_NAME = adminRow?.displayName ?? 'Maksym Yaremenko'
+    if (!adminRow) throw new Error('[admin-as-senior integration] FAILED — no ADMIN row')
+    ADMIN_REAL_DISPLAY_NAME = adminRow.displayName
+    ADMIN_REAL_EMAIL = adminRow.email
   }, 30_000)
 
   afterAll(async () => {
