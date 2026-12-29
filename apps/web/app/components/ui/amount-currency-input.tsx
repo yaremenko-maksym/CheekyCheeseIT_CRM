@@ -280,9 +280,18 @@ export function AmountCurrencyInput({
                     ? '1 USD = 1 USD'
                     : `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
               </span>
-              <span className="ml-auto text-muted-foreground/60">
-                {fmtRateDate(rates.rateDate ?? (rates.stale ? undefined : rates.date), locale)}
-              </span>
+              {/* A stand-in has no day to name. USD converts 1 to 1, so nothing in it is approximate. */}
+              {rates.stale && !rates.rateDate ? (
+                currency !== 'USD' && (
+                  <span className="ml-auto text-muted-foreground">
+                    <Trans>приблизний курс</Trans>
+                  </span>
+                )
+              ) : (
+                <span className="ml-auto text-muted-foreground/60">
+                  {fmtRateDate(rates.rateDate ?? rates.date, locale)}
+                </span>
+              )}
             </>
           ) : null}
         </div>

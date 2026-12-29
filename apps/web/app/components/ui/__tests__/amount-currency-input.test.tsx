@@ -160,14 +160,14 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     expect(screen.getByText('01.01.2026')).toBeInTheDocument()
   })
 
-  function renderFor(rateDay: string) {
+  function renderFor(rateDay: string, currency: Currency = 'UAH') {
     render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <AmountCurrencyInput
           amount="4000"
-          currency="UAH"
+          currency={currency}
           rateDay={rateDay}
           onAmountChange={() => {}}
           onCurrencyChange={() => {}}
@@ -192,15 +192,51 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
     expect(mockApiGet.mock.calls).toEqual([['/finance/exchange-rate?date=20260805']])
     expect(screen.getByText(/31\.07\.2026/)).toBeInTheDocument()
+    expect(screen.queryByText('приблизний курс')).not.toBeInTheDocument()
   })
 
-  it('a rate without a day of its own is not shown as the rate of the asked day', async () => {
+  it('a rate of an earlier day names that day, not an approximate rate', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: {
+        usdUah: '40',
+        usdtUah: '40',
+        eurUah: '45',
+        date: '20260805',
+        rateDate: '20260731',
+        stale: true,
+      },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/31\.07\.2026/)).toBeInTheDocument()
+    expect(screen.queryByText('приблизний курс')).not.toBeInTheDocument()
+  })
+
+  it('a rate without a day of its own is named approximate, not the rate of the asked day', async () => {
     mockApiGet.mockResolvedValueOnce({
       data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
     })
     renderFor('2026-08-05')
     expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
     expect(screen.queryByText(/05\.08\.2026/)).not.toBeInTheDocument()
+    expect(screen.getByText('приблизний курс')).toBeInTheDocument()
+  })
+
+  it('names the approximate rate in English too', async () => {
+    await loadCatalog('en')
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText('approximate rate')).toBeInTheDocument()
+  })
+
+  it('USD converts 1 to 1, so its hint names neither a day nor an approximate rate', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05', 'USD')
+    expect(await screen.findByText('1 USD = 1 USD')).toBeInTheDocument()
+    expect(screen.queryByText(/приблизний курс|05\.08\.2026/)).not.toBeInTheDocument()
   })
 
   it('an emptied day field asks for no rate', () => {

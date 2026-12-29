@@ -16954,6 +16954,10 @@ msgstr "Edit CV and letter"
 msgid "Оплата…"
 msgstr "Paying…"
 
+#: apps/web/app/components/ui/amount-currency-input.tsx
+msgid "приблизний курс"
+msgstr "approximate rate"
+
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Немає шаблону договору для ролі «{roleLabel}»"
 msgstr "No contract template for the “{roleLabel}” role"
