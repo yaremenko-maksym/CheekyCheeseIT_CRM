@@ -1220,6 +1220,106 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
   })
 
+  // The hook writes the CREATE audit row and notifies the receiver. Whom it records under
+  // impersonation: transaction-lifecycle.service.spec.ts.
+  describe('the creation hook', () => {
+    const winner = { id: 'winner-id', ...storedBase }
+
+    it.each([
+      ['an ADMIN', ADMIN],
+      ['an impersonated ADMIN', { ...ADMIN, impersonatorId: 'real-admin' }],
+    ])('a new income of %s → once, after the commit, with the row and the user', async (_, user) => {
+      const h = mk({ projectRow: usdtProject })
+      h.lifecycle.afterTransactionCreated.mockImplementation(async () => {
+        h.order.push('hook')
+      })
+      await expect(h.svc.declareUsdtProjectIncome(base, user)).resolves.toEqual({ id: 'new-tx-id' })
+      expect(h.order).toEqual(['commit', 'hook'])
+      expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledExactlyOnceWith(
+        'new-tx-id',
+        h.inserted[0],
+        user,
+      )
+      expect(h.inserted[0]).toMatchObject({ type: 'ADMIN_INCOME', amount: '250', currency: 'USDT' })
+    })
+
+    it.each<[string, Parameters<typeof make>[0]]>([
+      ['the first lookup', { replay: winner }],
+      [
+        'the lookup after the shares are refused',
+        {
+          projectRow: { ...usdtProject, seniorId: 'sen-1', dropId: 'drop-1' },
+          users: [
+            { id: 'sen-1', role: 'SENIOR', seniorSharePercent: 60 },
+            { id: 'drop-1', role: 'DROP', dropSharePercent: 50 },
+          ],
+          committedAfterRace: winner,
+        },
+      ],
+      [
+        'the lookup after a unique violation',
+        { projectRow: usdtProject, transactionError: uniqueViolation, committedAfterRace: winner },
+      ],
+      [
+        'the lookup after a refusal under the lock',
+        {
+          projectRow: usdtProject,
+          lockedProject: { paymentType: 'FOP' },
+          committedAfterRace: winner,
+        },
+      ],
+    ])('a replay answered by %s → not called', async (_, opts) => {
+      const h = mk(opts)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+        id: 'winner-id',
+      })
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+
+    it.each<[string, Parameters<typeof make>[0], unknown]>([
+      [
+        'another submission under the key',
+        { replay: { ...winner, amount: '999' } },
+        intentMismatch('winner-id'),
+      ],
+      [
+        'a spent transfer',
+        { projectRow: usdtProject, transactionError: uniqueViolation },
+        { response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } },
+      ],
+      [
+        'a refusal under the lock',
+        { projectRow: usdtProject, lockedProject: { paymentType: 'FOP' } },
+        { response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' } },
+      ],
+      [
+        'a deadlock on every attempt',
+        { projectRow: usdtProject, transactionError: deadlock },
+        { response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' } },
+      ],
+      [
+        'a database failure',
+        { projectRow: usdtProject, transactionError: new Error('boom') },
+        { message: 'boom' },
+      ],
+    ])('a booking that fails on %s → not called', async (_, opts, refusal) => {
+      const h = mk(opts)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject(
+        refusal as object,
+      )
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+
+    it('obligations that fail after the insert roll the income back → not called', async () => {
+      const h = mk({ projectRow: usdtProject })
+      const boom = new Error('boom')
+      bookObligationsMock.mockRejectedValueOnce(boom)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toBe(boom)
+      expect(h.inserted).toHaveLength(1)
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+  })
+
   describe('concurrent race on the idempotency key', () => {
     it('unique violation + committed winner → returns the winner id', async () => {
       const h = mk({
@@ -1272,6 +1372,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       expect(bookObligationsMock).toHaveBeenCalledTimes(2)
       expect(h.order).toEqual(['commit'])
       expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(null)
+      expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
     })
 
     it('killed on every attempt → 409, never the raw database error', async () => {
