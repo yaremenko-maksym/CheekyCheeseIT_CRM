@@ -553,4 +553,18 @@ FAKE
   unset APT_SHOW_CMD_FOR_CASE APT_SHOW_TIMEOUT_SECONDS
 fi
 
+# ── 20. a link in the cache is never read or kept ───────────────────────────
+# A link to /dev/zero would never finish hashing. The target here is a regular
+# file with the right hash, so only the link check can delete it.
+mkdir -p "$WORK/cache-link" "$WORK/archives-link"
+echo "payload" > "$WORK/link-target"
+ln -s "$WORK/link-target" "$WORK/cache-link/liblink_1.0_amd64.deb"
+# Git Bash without symlink rights copies instead, and then there is no link.
+if [ -L "$WORK/cache-link/liblink_1.0_amd64.deb" ]; then
+  echo "liblink=1.0 $(sha_of "$WORK/link-target")" > "$FAKE_INDEX"
+  assert_red_signal "a link with the right hash is deleted" \
+    --contains "verified 0 file(s) against apt's index, deleted 1" \
+    -- run_subject "$WORK/archives-link" restore "$WORK/cache-link"
+fi
+
 guard_test_summary "test-apt-deb-cache.sh"
