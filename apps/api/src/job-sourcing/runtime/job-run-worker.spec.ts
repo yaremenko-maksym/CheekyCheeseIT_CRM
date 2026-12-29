@@ -1399,9 +1399,8 @@ describe('the heartbeat, the deadline and the end of a run', () => {
 
   it('the deadline aborts the signal; an adapter that stops then ends PARTIAL / DEADLINE before the grace', async () => {
     let reason: unknown = null
-    const started = Date.now()
     const w = world({
-      options: { deadlineGraceMs: 5_000 },
+      options: { runDeadlineMs: 120 },
       collect: (_c, ctx) =>
         new Promise((resolve) => {
           ctx.signal.addEventListener('abort', () => {
@@ -1410,9 +1409,19 @@ describe('the heartbeat, the deadline and the end of a run', () => {
           })
         }),
     })
-    const [r] = await w.worker.runDue({ cycleId: uuid(1) })
-    const elapsed = Date.now() - started
-    expect(reason).toBe('DEADLINE')
+    vi.useFakeTimers()
+    let r: Awaited<ReturnType<typeof w.worker.runDue>>[number] | undefined
+    try {
+      const running = w.worker.runDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(119)
+      expect(reason).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(reason).toBe('DEADLINE')
+      // The clock stands still from here, so the run ends without its grace.
+      ;[r] = await running
+    } finally {
+      vi.useRealTimers()
+    }
     expect(w.finishes[0]?.ending).toEqual({
       outcome: 'PARTIAL',
       errorCode: 'DEADLINE',
@@ -1433,8 +1442,6 @@ describe('the heartbeat, the deadline and the end of a run', () => {
       lost: 0,
     })
     expect(r?.outcome).toBe('PARTIAL')
-    expect(elapsed).toBeGreaterThanOrEqual(110)
-    expect(elapsed).toBeLessThan(4_000)
   })
 
   it('an adapter that never settles is ended only after the deadline AND its grace', async () => {
