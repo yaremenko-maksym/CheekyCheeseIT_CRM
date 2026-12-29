@@ -101,7 +101,7 @@ export async function seedTeams({ db }: SeedCtx): Promise<void> {
   // Each of the 6 seed DROPs must belong to their OWN drop-team so the
   // drop-facing surfaces (teams list, "My project" hub) have data for the
   // phase-2 UT. Mirrors the product flow `TeamsService.createDropTeam`
-  // exactly: type='DROP', name = the stored team word + displayName, members = drop + HR(s).
+  // exactly: type='DROP', name='Команда <displayName>' (the stored prefix), members = drop + HR(s).
   // No SENIOR by default (createDropTeam adds none). The 3 HRs are spread across the 6 drops.
   const dropTeamSeed: { dropId: string; name: string; hrId: string; joinedAt: Date }[] = [
     { dropId: DROP1_ID, name: 'Команда Viktor Drozhzhyn', hrId: ANNA_ID, joinedAt: d(2025, 7, 1) },

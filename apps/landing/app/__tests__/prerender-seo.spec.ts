@@ -954,8 +954,8 @@ describe('assertNoHomeJsonLdLeak', () => {
 // in sequence. The real fix is the HTTP status code
 // (nginx/conf.d/landing.conf); these two functions are the two build-time-
 // checkable halves of the contract that fix protects (AC4 requires BOTH
-// mutation directions proven independently — "проверять обе половины по
-// отдельности, иначе неизвестно, какая работает").
+// mutation directions proven independently — "check both halves
+// separately, otherwise it is unknown which one works").
 // -----------------------------------------------------------------------
 describe('assertNotFoundDoesNotImpersonateHome (AC1)', () => {
   const homeHtml =
@@ -1041,7 +1041,7 @@ describe('assertSitemapMatchesDist (AC3/AC4)', () => {
       /does not match expected noindex=false/,
     )
 
-    // "снять — зеленеет": the SAME sitemap, with noindex removed, is green.
+    // "remove it and it turns green": the SAME sitemap, with noindex removed, is green.
     const fixedDist = distFrom({
       'index.html': indexableSelfCanonical('https://cheekycheese.tech/'),
       'careers/index.html': indexableSelfCanonical('https://cheekycheese.tech/careers/'),
@@ -1058,7 +1058,7 @@ describe('assertSitemapMatchesDist (AC3/AC4)', () => {
       /sitemap\.xml advertises https:\/\/cheekycheese\.tech\/careers\/ but dist\/careers\/index\.html does not exist/,
     )
 
-    // "снять — зеленеет": adding the missing file turns the gate green.
+    // "fix it and it turns green": adding the missing file turns the gate green.
     const fixedDist = distFrom({
       'index.html': indexableSelfCanonical('https://cheekycheese.tech/'),
       'careers/index.html': indexableSelfCanonical('https://cheekycheese.tech/careers/'),

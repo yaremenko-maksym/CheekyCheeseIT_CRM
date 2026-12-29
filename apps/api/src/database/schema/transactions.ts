@@ -261,7 +261,7 @@ export const transactions = pgTable(
      *   settled_amount        — MONOTONIC accumulator: the sum of every actual
      *                            payout this ROW has ever settled. Increments on
      *                            every settle, NEVER decreases, NEVER gets
-     *                            overwritten. The top-up (amount still owed) is
+     *                            overwritten. The balance due (still owed) is
      *                            deliberately NOT stored — it is the derived
      *                            `amount − settled_amount`, computed by a reader.
      *                            Storing the difference instead would go stale

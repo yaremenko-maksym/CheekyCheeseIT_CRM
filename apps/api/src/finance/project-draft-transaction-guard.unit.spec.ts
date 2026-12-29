@@ -1,6 +1,6 @@
 /**
- * Unit tests for AC4 (task-project-draft-status, decision D2): "Транзакция
- * на проект в статусе DRAFT или REJECTED отбивается на сервере". Covers all
+ * Unit tests for AC4 (task-project-draft-status, decision D2): "The server
+ * refuses a transaction on a project in status DRAFT or REJECTED". Covers all
  * FOUR transaction-creation entry points that take a `projectId` —
  * createAdminIncome, declareUsdtProjectIncome, createSeniorIncome,
  * createDropIncome — each on BOTH refused statuses.
