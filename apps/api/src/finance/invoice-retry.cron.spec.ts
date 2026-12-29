@@ -100,7 +100,7 @@ describe('InvoiceRetryCronService', () => {
     )
   })
 
-  it('reads the journal of the payment, back to one run past the 3 days', async () => {
+  it('reads the journal of the payment, back to one day past the 3 days', async () => {
     const { cron, select, innerJoin, where } = setUp(() => Promise.resolve([]))
     await cron.handleMissingInvoices()
     expect(Object.keys(select.mock.calls[0]![0])).toEqual(['id', 'type', 'paidAt'])
@@ -115,7 +115,7 @@ describe('InvoiceRetryCronService', () => {
       `(${journal('action')} in ($1, $2) and ${journal('created_at')} >= $3` +
         ` and ${row('status')} = $4 and ${row('invoice_document_id')} is null)`,
     )
-    expect(query.params).toEqual(['PAY', 'PAYOUT_SETTLED', '2026-12-25T09:25:00.000Z', 'PAID'])
+    expect(query.params).toEqual(['PAY', 'PAYOUT_SETTLED', '2026-12-24T12:25:00.000Z', 'PAID'])
   })
 
   it('logs a failed read and does not throw', async () => {

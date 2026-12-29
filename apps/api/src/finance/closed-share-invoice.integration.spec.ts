@@ -367,6 +367,14 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
     await pool?.end()
   })
 
+  /** Past the job's grace for a payment that may still be printing. */
+  async function ageJournalByAnHour(targetId: string): Promise<void> {
+    await db
+      .update(transactionAuditLog)
+      .set({ createdAt: new Date(Date.now() - 3_600_000) })
+      .where(eq(transactionAuditLog.targetId, targetId))
+  }
+
   // ── the print that failed at the payment ─────────────────────────────────
 
   describe('a settled share whose invoice could not be printed', () => {
@@ -374,11 +382,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       s3.failUploads = true
       await settleBoth()
       s3.failUploads = false
-      const { row } = await shareOf(SENIOR.id)
-      await db
-        .update(transactionAuditLog)
-        .set({ createdAt: new Date(Date.now() - 3_600_000) })
-        .where(eq(transactionAuditLog.targetId, row.id))
+      await ageJournalByAnHour((await shareOf(SENIOR.id)).row.id)
       await expectNoCurrentInvoice()
     })
 
@@ -441,7 +445,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       expect(await expectOneCurrentInvoice(PAID)).toBe(issued)
     })
 
-    it('a share that never had an invoice stays without one', async () => {
+    it('a share that never had an invoice closes without one, and the job prints it', async () => {
       await settleBoth()
       const { row } = await shareOf(SENIOR.id)
       await db.delete(invoiceSignatures).where(eq(invoiceSignatures.transactionId, row.id))
@@ -457,6 +461,10 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       expect((await shareOf(SENIOR.id)).row.status).toBe('PAID')
       await expectNoCurrentInvoice()
       expect(result).not.toHaveProperty('invoiceReissueIncomplete')
+
+      await ageJournalByAnHour(row.id)
+      await retryJobs[0]!.handleMissingInvoices()
+      await expectOneCurrentInvoice(PAID)
     })
 
     it('a share reopened while its first invoice was uploading gets one when it closes', async () => {

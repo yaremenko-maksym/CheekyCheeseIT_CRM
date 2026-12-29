@@ -14,14 +14,18 @@ const HOUR_MS = 60 * MINUTE_MS
 const PRINT_GRACE_MS = 10 * MINUTE_MS
 /** Bounds the attempts for a row that can never be printed. */
 const RETRY_WINDOW_MS = 72 * HOUR_MS
-/** The gap between two runs, so one run sees each row that has just left the window. */
-const RUN_INTERVAL_MS = 3 * HOUR_MS
+/**
+ * After the window each run of one day reports the row again (up to 8 lines), so a missed run loses
+ * nothing. If the API is down for that whole day, the row is never reported.
+ */
+const REPORT_WINDOW_MS = 24 * HOUR_MS
 
 /**
  * Prints the invoice a payment could not: it is created after the payment commits, and a
  * failure there (storage, PDF) is only logged. The print itself skips a row that has an invoice.
  * The payment's own journal entry says that an invoice is due and since when. Imported rows, plain
- * incomes and shares closed by a payout have none, and a later edit of the row writes another action.
+ * incomes and shares that only a payout or an income edit closed have none, and a later edit of the
+ * row writes another action.
  */
 @Injectable()
 export class InvoiceRetryCronService {
@@ -61,7 +65,7 @@ export class InvoiceRetryCronService {
       .where(
         and(
           inArray(transactionAuditLog.action, ['PAY', 'PAYOUT_SETTLED']),
-          gte(transactionAuditLog.createdAt, new Date(now - RETRY_WINDOW_MS - RUN_INTERVAL_MS)),
+          gte(transactionAuditLog.createdAt, new Date(now - RETRY_WINDOW_MS - REPORT_WINDOW_MS)),
           eq(nonDeletedTransactions.status, 'PAID'),
           isNull(nonDeletedTransactions.invoiceDocumentId),
         ),

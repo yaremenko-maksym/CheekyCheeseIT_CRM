@@ -189,15 +189,23 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
     expect(askedFor).toEqual([])
   })
 
-  it('reports a row and stops when its three days are over', async () => {
-    const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined)
-    const id = await journal(await addRow({}), 'PAY', 73)
+  it.each([
+    { hours: 72.1, lines: 1 },
+    { hours: 75.1, lines: 1 },
+    { hours: 95.9, lines: 1 },
+    { hours: 96.1, lines: 0 },
+  ])(
+    'a row paid $hours hours ago is not printed and reported $lines times',
+    async ({ hours, lines }) => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined)
+      const id = await journal(await addRow({}), 'PAY', hours)
 
-    await cron.handleMissingInvoices()
+      await cron.handleMissingInvoices()
 
-    expect(asked(autoCreateForSalary, id)).toBe(0)
-    expect(error.mock.calls.filter(([line]) => String(line).includes(id))).toHaveLength(1)
-    expect(recordError).toHaveBeenCalled()
-    error.mockRestore()
-  })
+      expect(asked(autoCreateForSalary, id)).toBe(0)
+      expect(error.mock.calls.filter(([line]) => String(line).includes(id))).toHaveLength(lines)
+      expect(recordError.mock.calls.length).toBeGreaterThanOrEqual(lines)
+      error.mockRestore()
+    },
+  )
 })
