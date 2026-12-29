@@ -33,8 +33,10 @@ import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hash
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { outcomeOf } from './__test-helpers__/real-locks'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { InvoiceRetryCronService } from './invoice-retry.cron'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { PendingSettlementService } from './pending-settlement.service'
+import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import type { TransactionsService } from './transactions.service'
 
 /**
@@ -142,6 +144,8 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
   let docs: DocumentsService
   let svc: TransactionsService
   let settleSvc: PendingSettlementService
+  let notices: NotificationsService
+  let retryJobs: InvoiceRetryCronService[]
   /** Amount printed on each generated PDF, by the hash its signature carries. */
   const printedAmount = new Map<string, number>()
 
@@ -291,12 +295,13 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       {} as unknown as CompressionService,
       {} as unknown as HrAccessService,
     )
+    notices = new NotificationsService(dbService, makeTelemetryErrorsStub())
     const invoices = new InvoicesService(
       dbService,
       pdf,
       docs,
       s3 as unknown as S3Service,
-      new NotificationsService(dbService, makeTelemetryErrorsStub()),
+      notices,
       { get: () => 'https://verify.test' } as unknown as ConfigService<Env, true>,
     )
     svc = makeTransactionsService({
@@ -305,6 +310,10 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       nbuCurrencyService: fakeNbu,
     })
     settleSvc = new PendingSettlementService(dbService, invoices, fakeNbu)
+    const lifecycle = new TransactionLifecycleService(notices, dbService, invoices)
+    retryJobs = [1, 2].map(
+      () => new InvoiceRetryCronService(dbService, lifecycle, makeTelemetryErrorsStub()),
+    )
 
     await clearLedger()
     await db.delete(projects).where(eq(projects.id, PROJECT))
@@ -358,6 +367,58 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
     await pool?.end()
   })
 
+  /** Past the job's grace for a payment that may still be printing. */
+  async function ageJournalByAnHour(targetId: string): Promise<void> {
+    await db
+      .update(transactionAuditLog)
+      .set({ createdAt: new Date(Date.now() - 3_600_000) })
+      .where(eq(transactionAuditLog.targetId, targetId))
+  }
+
+  // ── the print that failed at the payment ─────────────────────────────────
+
+  describe('a settled share whose invoice could not be printed', () => {
+    beforeEach(async () => {
+      s3.failUploads = true
+      await settleBoth()
+      s3.failUploads = false
+      await ageJournalByAnHour((await shareOf(SENIOR.id)).row.id)
+      await expectNoCurrentInvoice()
+    })
+
+    const signRequests = async () =>
+      (
+        await db.query.notifications.findMany({ where: eq(notifications.userId, SENIOR.id) })
+      ).filter((notice) => notice.type === 'INVOICE_SIGN_REQUIRED').length
+
+    it('gets it from the job, with one request to sign', async () => {
+      await retryJobs[0]!.handleMissingInvoices()
+
+      await expectOneCurrentInvoice(PAID)
+      expect(await signRequests()).toBe(1)
+    })
+
+    it('gets one invoice and one request from two jobs at once', async () => {
+      await Promise.all(retryJobs.map((job) => job.handleMissingInvoices()))
+
+      await expectOneCurrentInvoice(PAID)
+      expect(await signRequests()).toBe(1)
+    })
+
+    it('keeps no document of a run whose request to sign failed, and the next run repairs it', async () => {
+      const request = vi.spyOn(notices, 'createInTx').mockRejectedValue(new Error('no request'))
+      for (let run = 0; run < 3; run += 1) await retryJobs[0]!.handleMissingInvoices()
+      expect(request).toHaveBeenCalledTimes(3)
+      await expectNoCurrentInvoice()
+      expect(await signRequests()).toBe(0)
+
+      request.mockRestore()
+      await retryJobs[0]!.handleMissingInvoices()
+      await expectOneCurrentInvoice(PAID)
+      expect(await signRequests()).toBe(1)
+    })
+  })
+
   // ── both ways to close ───────────────────────────────────────────────────
 
   describe.each([
@@ -384,7 +445,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       expect(await expectOneCurrentInvoice(PAID)).toBe(issued)
     })
 
-    it('a share that never had an invoice stays without one', async () => {
+    it('a share that never had an invoice closes without one, and the job prints it', async () => {
       await settleBoth()
       const { row } = await shareOf(SENIOR.id)
       await db.delete(invoiceSignatures).where(eq(invoiceSignatures.transactionId, row.id))
@@ -400,6 +461,10 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       expect((await shareOf(SENIOR.id)).row.status).toBe('PAID')
       await expectNoCurrentInvoice()
       expect(result).not.toHaveProperty('invoiceReissueIncomplete')
+
+      await ageJournalByAnHour(row.id)
+      await retryJobs[0]!.handleMissingInvoices()
+      await expectOneCurrentInvoice(PAID)
     })
 
     it('a share reopened while its first invoice was uploading gets one when it closes', async () => {
