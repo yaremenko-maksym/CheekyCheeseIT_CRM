@@ -1228,34 +1228,32 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     it.each([
       ['an ADMIN', ADMIN],
       ['an impersonated ADMIN', { ...ADMIN, impersonatorId: 'real-admin' }],
-    ])('a new income of %s → once, after the commit, with the row and the user', async (_, user) => {
-      const h = mk({ projectRow: usdtProject })
-      h.lifecycle.afterTransactionCreated.mockImplementation(async () => {
-        h.order.push('hook')
-      })
-      await expect(h.svc.declareUsdtProjectIncome(base, user)).resolves.toEqual({ id: 'new-tx-id' })
-      expect(h.order).toEqual(['commit', 'hook'])
-      expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledExactlyOnceWith(
-        'new-tx-id',
-        h.inserted[0],
-        user,
-      )
-      expect(h.inserted[0]).toMatchObject({ type: 'ADMIN_INCOME', amount: '250', currency: 'USDT' })
-    })
+    ])(
+      'a new income of %s → once, after the commit, with the row and the user',
+      async (_, user) => {
+        const h = mk({ projectRow: usdtProject })
+        h.lifecycle.afterTransactionCreated.mockImplementation(async () => {
+          h.order.push('hook')
+        })
+        await expect(h.svc.declareUsdtProjectIncome(base, user)).resolves.toEqual({
+          id: 'new-tx-id',
+        })
+        expect(h.order).toEqual(['commit', 'hook'])
+        expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledExactlyOnceWith(
+          'new-tx-id',
+          h.inserted[0],
+          user,
+        )
+        expect(h.inserted[0]).toMatchObject({
+          type: 'ADMIN_INCOME',
+          amount: '250',
+          currency: 'USDT',
+        })
+      },
+    )
 
     it.each<[string, Parameters<typeof make>[0]]>([
       ['the first lookup', { replay: winner }],
-      [
-        'the lookup after the shares are refused',
-        {
-          projectRow: { ...usdtProject, seniorId: 'sen-1', dropId: 'drop-1' },
-          users: [
-            { id: 'sen-1', role: 'SENIOR', seniorSharePercent: 60 },
-            { id: 'drop-1', role: 'DROP', dropSharePercent: 50 },
-          ],
-          committedAfterRace: winner,
-        },
-      ],
       [
         'the lookup after a unique violation',
         { projectRow: usdtProject, transactionError: uniqueViolation, committedAfterRace: winner },
@@ -1273,6 +1271,20 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
         id: 'winner-id',
       })
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+
+    it('a replay answered after the shares are refused → not called', async () => {
+      seniorSnapshotMock.mockResolvedValueOnce({ value: 101, source: 'PROJECT_OVERRIDE' })
+      const h = mk({
+        projectRow: { ...usdtProject, seniorId: 'sen-1' },
+        users: [{ id: 'sen-1', role: 'SENIOR' }],
+        committedAfterRace: winner,
+      })
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+        id: 'winner-id',
+      })
+      expect(h.transaction).not.toHaveBeenCalled()
       expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     })
 

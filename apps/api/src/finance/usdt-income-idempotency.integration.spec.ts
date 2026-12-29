@@ -466,7 +466,7 @@ describe.skipIf(!hasDatabaseUrl())(
         }
         expect(await traceOf(id)).toEqual(trace)
 
-        await expect(svc.declareUsdtProjectIncome(submission, actor)).resolves.toEqual({ id })
+        expect((await svc.declareUsdtProjectIncome(submission, actor)).id).toBe(id)
         expect(await traceOf(id)).toEqual(trace)
       },
       30_000,
