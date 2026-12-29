@@ -30,9 +30,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # A git fetch that hangs gives up after 60 s and actions/checkout tries again. Pinned by
-  # scripts/devops/check-actions-pinned-sha.py.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:

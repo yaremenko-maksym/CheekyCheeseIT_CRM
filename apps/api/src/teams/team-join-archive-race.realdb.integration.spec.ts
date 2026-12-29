@@ -8,7 +8,8 @@
  * committing between that read and the membership write left an ACTIVE membership of an archived user.
  * Each write now takes `FOR KEY SHARE` on the joining users, then does the archived check under it.
  *
- * The last block is the other lock cycle of these writes: an add against a MANAGER's project create.
+ * Two more blocks are the other lock cycles of these writes: an add by an HR or a MANAGER against the
+ * archive of the team's senior, and an add against a MANAGER's project create.
  *
  * DETERMINISTIC INTERLEAVING
  * --------------------------
@@ -78,9 +79,9 @@ const APP_ARCHIVE = 'crm-1690-archive'
 const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
 const MANAGER = { id: MANAGER_ID, role: 'MANAGER' } as SessionUser
 
-type Client = { pool: Pool; svc: DatabaseService; deadlocks: number }
+type Client = { pool: Pool; svc: DatabaseService; deadlocks: number; transactions: number }
 
-/** A client on its own pool, its `db.transaction` wrapped to count 40P01 rejections. */
+/** A client on its own pool, its `db.transaction` wrapped to count the calls and 40P01 rejections. */
 function makeClient(applicationName: string): Client {
   const pool = new Pool({
     connectionString: process.env['DATABASE_URL'],
@@ -88,9 +89,10 @@ function makeClient(applicationName: string): Client {
   })
   const db = drizzle(pool, { schema })
   const svc = Object.create(DatabaseService.prototype) as DatabaseService
-  const client: Client = { pool, svc, deadlocks: 0 }
+  const client: Client = { pool, svc, deadlocks: 0, transactions: 0 }
   const original = db.transaction.bind(db)
   db.transaction = (async (...args: Parameters<typeof original>) => {
+    client.transactions += 1
     try {
       return await original(...args)
     } catch (err) {
@@ -168,8 +170,14 @@ async function waitForLockWait(applicationName: string): Promise<boolean> {
 const notificationsOf = (client: Client) =>
   new NotificationsService(client.svc, { record: () => undefined } as never)
 
-/** `addTeamMember` as the ADMIN; with `pass`, its transaction parks before the notification insert. */
-function addMember(client: Client, teamId: string, userId: string, pass?: () => Promise<void>) {
+/** `addTeamMember`; with `pass`, its transaction parks before the notification insert. */
+function addMember(
+  client: Client,
+  teamId: string,
+  userId: string,
+  pass?: () => Promise<void>,
+  by = ADMIN,
+) {
   const real = notificationsOf(client)
   const gated = Object.create(real) as NotificationsService
   gated.emitInTx = async (tx, produce) => {
@@ -181,11 +189,18 @@ function addMember(client: Client, teamId: string, userId: string, pass?: () => 
     teamAuditLogService: new TeamAuditLogService(client.svc),
     notifications: gated,
   }
-  return addTeamMember(deps, teamId, userId, ADMIN)
+  return addTeamMember(deps, teamId, userId, by)
 }
 
-/** User archive as the ADMIN; with `pass`, it parks before its last write, all its locks held. */
-function archiveUser(userId: string, pass?: () => Promise<void>) {
+/**
+ * User archive as the ADMIN; with `pass`, it parks before its last write, all its locks held. With
+ * `passSenior`, the archive of a SENIOR parks with his row locked, before it updates his team.
+ */
+function archiveUser(
+  userId: string,
+  pass?: () => Promise<void>,
+  passSenior: () => Promise<void> = async () => undefined,
+) {
   const real = new AuditLogService(archiver.svc)
   const gated = Object.create(real) as AuditLogService
   gated.record = async (...args: Parameters<AuditLogService['record']>) => {
@@ -198,7 +213,7 @@ function archiveUser(userId: string, pass?: () => Promise<void>) {
     {} as never, // ProjectAuditLogService: nobody here has a project
     gated,
     teamsService(archiver),
-    { cancelShareProposalsInTx: async () => undefined } as never, // nobody here has a share proposal
+    { cancelShareProposalsInTx: passSenior } as never, // nobody here has a share proposal
   )
   return service.archive(userId, ADMIN_ID, { id: ADMIN_ID, role: 'ADMIN' })
 }
@@ -293,8 +308,8 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
 
   beforeEach(async () => {
     await wipe()
-    joiner.deadlocks = 0
-    archiver.deadlocks = 0
+    for (const client of [joiner, archiver])
+      Object.assign(client, { deadlocks: 0, transactions: 0 })
     const db = joiner.svc.db
     type Role = 'ADMIN' | 'SENIOR' | 'DROP' | 'HR' | 'MANAGER'
     const user = (id: string, role: Role, name: string) => ({
@@ -650,6 +665,49 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
       `${HR2_ID} TEAM_NEW_MEMBER`,
     ])
   }, 20_000)
+
+  // The archive holds the senior's row and then updates the team. The add holds the team in a lock
+  // that this update waits for, and its notification needs the senior's row.
+  it.each([
+    {
+      by: { id: HR2_ID, role: 'HR' } as SessionUser,
+      refused: { status: 400, response: { code: 'TEAM_ALREADY_ARCHIVED' } },
+    },
+    { by: MANAGER, refused: { status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' } } },
+  ])(
+    'the archive of the team’s senior first: the add by $by.role waits on his row, no deadlock',
+    async ({ by, refused }) => {
+      const db = joiner.svc.db
+      await db.update(teams).set({ managerId: MANAGER_ID }).where(eq(teams.id, TEAM_ID))
+      await db.update(users).set({ createdById: MANAGER_ID }).where(eq(users.id, HR1_ID))
+      await db.insert(teamMembers).values({ teamId: TEAM_ID, userId: SENIOR_ID })
+      const gate = makeGate()
+      const archive = archiveUser(SENIOR_ID, undefined, gate.pass)
+      await gate.reached
+      const add = addMember(joiner, TEAM_ID, HR1_ID, undefined, by)
+      const addBlocked = await waitForLockWait(APP_JOIN)
+      const { rows: waiting } = await observer.query<{ query: string }>(
+        `SELECT query FROM pg_stat_activity
+          WHERE datname = current_database() AND application_name = $1 AND wait_event_type = 'Lock'`,
+        [APP_JOIN],
+      )
+      gate.release()
+      const [added, archived] = await Promise.allSettled([add, archive])
+
+      expect(addBlocked).toBe(true)
+      expect(waiting).toEqual([
+        { query: expect.stringMatching(/^select .* from "users" .* for key share$/) },
+      ])
+      expect(archived.status).toBe('fulfilled')
+      expect(added).toMatchObject({ status: 'rejected', reason: refused })
+      expect(await activeMemberships(HR1_ID)).toEqual([])
+      expect([joiner, archiver].map((c) => [c.transactions, c.deadlocks])).toEqual([
+        [1, 0],
+        [1, 0],
+      ])
+    },
+    20_000,
+  )
 
   // The add holds KEY SHARE on the drop and its notification needs the senior's row; the MANAGER's
   // create holds FOR UPDATE on the senior and needs the drop's. The side whose `deadlock_timeout`

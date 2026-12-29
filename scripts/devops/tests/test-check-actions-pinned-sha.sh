@@ -5,7 +5,7 @@
 # exemption, exits 2 on a scan that found nothing, and passes on the real repository.
 # It also goes RED on a job that runs actions/checkout under a `permissions:` block (job
 # or workflow level) that lists no `contents:` (task-audit-hardening §F follow-up), and on a
-# workflow that runs actions/checkout without the two limits for a hanging git fetch.
+# workflow that runs actions/checkout without the two limits for a slow git fetch.
 #
 # Why by running: a tag ref works exactly like a SHA ref until the day the tag moves.
 # The guard is the only signal, so it must be seen going red on the broken input.
@@ -48,7 +48,7 @@ run_guard_status() {
   return "$rc"
 }
 
-STALL='env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000, GIT_HTTP_LOW_SPEED_TIME: 60 }
+STALL='env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000000, GIT_HTTP_LOW_SPEED_TIME: 60 }
 '
 HEAD="name: CI
 on: [push]
@@ -338,7 +338,7 @@ assert_red "a file that is not UTF-8 -> red with the file named" \
   --contains "ci.yml is not YAML this guard can read" \
   -- run_guard "$utf16"
 
-# ── the limits for a hanging git fetch ──────────────────────────────────────────
+# ── the limits for a slow git fetch ─────────────────────────────────────────────
 assert_red "checkout without the two limits -> red, names both" \
   --contains "Git stall limit problems:     2" \
   --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_LIMIT\` is missing" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
@@ -347,6 +347,14 @@ assert_red "checkout without the two limits -> red, names both" \
 assert_red "a limit of 0 is switched off -> red" \
   --contains "Git stall limit problems:     1" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing" \
   -- run_guard "$(make_case stall-zero "${HEAD/SPEED_TIME: 60/SPEED_TIME: 0}${CO}")"
+
+assert_red "1000 bytes per second lets a crawling fetch live -> red" \
+  --contains "Git stall limit problems:     1" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_LIMIT\` is missing or not 1000000" \
+  -- run_guard "$(make_case stall-low "${HEAD/LIMIT: 1000000/LIMIT: 1000}${CO}")"
+
+assert_red "a wait of 600 s is too long -> red" \
+  --contains "Git stall limit problems:     1" --contains "ci.yml: \`GIT_HTTP_LOW_SPEED_TIME\` is missing or not 60" \
+  -- run_guard "$(make_case stall-long "${HEAD/SPEED_TIME: 60/SPEED_TIME: 600}${CO}")"
 
 assert_red "the limits on one job do not cover the workflow -> red" \
   --contains "Git stall limit problems:     4" --contains "\`GIT_HTTP_LOW_SPEED_TIME\` is missing" \

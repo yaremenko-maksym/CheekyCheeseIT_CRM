@@ -4,19 +4,25 @@ import { msg } from '@lingui/core/macro'
 import {
   attachReceiptSchema,
   extractOnChainTxHash,
+  extractTransferHash,
   isExplorerUrl,
   looksLikeMalformedTxHash,
+  namesTwoTransfers,
 } from '@crm/shared'
 import { translateApiError, translateZodMessage } from '@/lib/axios-utils'
 
-/** The text that the server's own refusal of the same input gets. */
-function malformedText(): string {
-  return translateApiError('FINANCE_TX_HASH_INVALID', undefined)
+/** The text that the server's own refusal of a value that names two transfers gets. */
+function twoTransfersText(): string {
+  return translateApiError('FINANCE_TX_LINK_TWO_TRANSFERS', undefined)
 }
 
-/** A field for a transaction hash: a bare hash, a link that carries one, or nothing. */
+/** A field for an Ethereum transaction hash: a bare hash, a link that carries one, or nothing. */
 export function txHashError(value: string): string | null {
-  return value.trim() && !extractOnChainTxHash(value) ? malformedText() : null
+  if (!value.trim() || extractOnChainTxHash(value)) return null
+  // The text that the server's own refusal of the same input gets.
+  return namesTwoTransfers(value)
+    ? twoTransfersText()
+    : translateApiError('FINANCE_ETHEREUM_TX_HASH_INVALID', undefined)
 }
 
 /**
@@ -29,15 +35,25 @@ export function txLinkError(value: string | null, explorerOnly = false): string 
   if (explorerOnly && /^https:\/\/./i.test(String(value)) && !isExplorerUrl(String(value))) {
     return translateZodMessage('zod.RECEIPT_USDT_LINK_REQUIRED')!
   }
-  const refused = extractOnChainTxHash(value)
-    ? !/^https:\/\//i.test(String(value))
-    : looksLikeMalformedTxHash(value)
+  if (namesTwoTransfers(value)) return twoTransfersText()
+  const refused =
+    looksLikeMalformedTxHash(value) ||
+    (extractTransferHash(value) && !/^https:\/\//i.test(String(value)))
   if (refused) {
     return i18n._(msg`Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…`)
   }
   if (!value?.trim()) return null
   const link = attachReceiptSchema.shape.receiptExternalUrl.safeParse(value)
   return translateZodMessage(link.error?.issues[0]!.message) ?? null
+}
+
+/** The explorer page of a recorded hash: the receipt's own link if it names the hash (any chain). */
+export function transferUrl(hash: string, receiptLink: string | null): string {
+  const named = receiptLink && isExplorerUrl(receiptLink) && extractTransferHash(receiptLink)
+  if (named && named === hash.toLowerCase()) return receiptLink
+  return hash.startsWith('0x')
+    ? `https://etherscan.io/tx/${hash}`
+    : `https://tronscan.org/#/transaction/${hash}`
 }
 
 /**

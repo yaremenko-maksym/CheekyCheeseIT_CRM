@@ -22,6 +22,7 @@ import {
   Receipt,
 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
+import { transferUrl } from '@/lib/tx-hash'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
@@ -57,8 +58,6 @@ import { canAttachReceipt } from '../receipt-permissions'
 import { AdminPeriodBadge } from '../TransactionRow'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-
-const ETHERSCAN_BASE = 'https://etherscan.io/tx/'
 
 function StatusIcon({ status }: { status: TransactionDto['status'] }) {
   switch (status) {
@@ -133,10 +132,10 @@ function ProjectLink({
   )
 }
 
-function TxHashLink({ hash }: { hash: string }) {
+function TxHashLink({ hash, receiptLink = null }: { hash: string; receiptLink?: string | null }) {
   return (
     <a
-      href={`${ETHERSCAN_BASE}${hash}`}
+      href={transferUrl(hash, receiptLink)}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
@@ -385,7 +384,7 @@ function PayoutContent({ tx }: { tx: TransactionDto }) {
       )}
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} />
+          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         </Row>
       )}
       {tx.notes && (
@@ -415,7 +414,7 @@ function PayoutAdminContent({ tx }: { tx: TransactionDto }) {
       )}
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} />
+          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         </Row>
       )}
     </>

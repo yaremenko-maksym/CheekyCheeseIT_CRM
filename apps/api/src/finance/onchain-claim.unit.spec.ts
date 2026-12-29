@@ -25,7 +25,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
-import { ON_CHAIN_TX_HASH_RE, type SessionUser } from '@crm/shared'
+import { ON_CHAIN_TX_HASH_RE, TRON_TX_HASH_RE, type SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import {
   consumedTxHashes,
@@ -408,11 +408,24 @@ describe('releaseOnChainHash', () => {
     expect(params).toEqual([
       'ADMIN_INCOME',
       'inc-1',
+      TRON_TX_HASH_RE.source,
       ON_CHAIN_TX_HASH_RE.source,
+      TRON_TX_HASH_RE.source,
       ON_CHAIN_TX_HASH_RE.source,
       H1,
     ])
     expect(args.orderBy).toEqual([transactions.createdAt])
+  })
+})
+
+describe('a link that names two transfers', () => {
+  it('releases and shows no claim: 400 in its own words', async () => {
+    const h = makeHarness()
+    const two = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`
+    const refused = { status: 400, response: { code: 'FINANCE_TX_LINK_TWO_TRANSFERS' } }
+    await expect(h.svc.releaseOnChainHash(two, 'reason', ADMIN)).rejects.toMatchObject(refused)
+    await expect(h.svc.inspectOnChainHash(two, ADMIN)).rejects.toMatchObject(refused)
+    expect(h.client.transaction).not.toHaveBeenCalled()
   })
 })
 
@@ -1264,11 +1277,21 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 
-  it('a row that consumes no transfer is not checked', async () => {
+  it('a row that consumes no transfer claims nothing, but refuses a malformed new link', async () => {
     const h = makeHarness()
+    const expense = row({ type: 'EXPENSE' })
+    expect(await h.priv.resolveReceiptHashTransition(expense, H1, ADMIN)).toEqual(NOOP)
+    await expect(
+      h.priv.resolveReceiptHashTransition(expense, MALFORMED, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
     expect(
-      await h.priv.resolveReceiptHashTransition(row({ type: 'EXPENSE' }), MALFORMED, ADMIN),
+      await h.priv.resolveReceiptHashTransition(
+        { ...expense, receiptExternalUrl: MALFORMED },
+        MALFORMED,
+        ADMIN,
+      ),
     ).toEqual(NOOP)
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 })
 

@@ -1,3 +1,4 @@
+import { extractOnChainTxHash } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -7,6 +8,7 @@ import {
   normalizeOnChainTxHash,
   settlementConsumesTransfer,
   txHashOrRefuse,
+  txHashRefusal,
   usdtToMinorUnits,
 } from './onchain-tx'
 import { consumedTxHashes } from '../database/schema'
@@ -149,7 +151,19 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
     ['an explorer transaction link that ends at the segment', 'https://etherscan.io/tx'],
     ['an explorer transaction link with a query instead of a hash', 'https://etherscan.io/tx?x=1'],
     ['an explorer hash link without 0x', `https://etherscan.io/tx/${'a'.repeat(64)}`],
-    ['a fragment transaction link', `https://tronscan.org/#/tx/${'a'.repeat(64)}`],
+    [
+      'a TRON link with a hash one character short',
+      `https://tronscan.org/#/transaction/${'a'.repeat(63)}`,
+    ],
+    [
+      'a TRON link with a hash one character long',
+      `https://tronscan.org/#/transaction/${'a'.repeat(65)}`,
+    ],
+    ['a TRON transaction link with no hash', 'https://tronscan.org/#/transaction/'],
+    [
+      'a host in front of a backslash',
+      `https://evil.example\\@tronscan.org/#/transaction/${'a'.repeat(64)}`,
+    ],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
@@ -171,7 +185,7 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
     ['an address page', `https://etherscan.io/address/0x${'a'.repeat(40)}`],
     ['a token page', `https://etherscan.io/token/0x${'a'.repeat(40)}`],
     ['an address list page', `https://etherscan.io/txs?a=0x${'a'.repeat(40)}`],
-    ['a TRON transaction page', `https://tronscan.org/#/transaction/${'a'.repeat(64)}`],
+    ['a TRON address page', 'https://tronscan.org/#/address/TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf'],
     ['a file link', 'https://files.example.com/receipt-0x1.pdf'],
     ["a bank's own transaction page", 'https://bank.example.com/tx/123'],
   ])('%s is no hash attempt and stays accepted', (_case, raw) => {
@@ -180,6 +194,9 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
 
   it('a valid hash, bare or in a link, is returned normalised', () => {
     expect(txHashOrRefuse(`https://etherscan.io/tx/0x${'A'.repeat(64)}`)).toBe(real)
+    expect(txHashOrRefuse(`https://tronscan.org/#/transaction/${'A'.repeat(64)}`)).toBe(
+      'a'.repeat(64),
+    )
   })
 })
 
@@ -377,5 +394,35 @@ describe('settlementConsumesTransfer — which settlement spends its transfer', 
   it('COMPANY_DEPOSIT consumes only once credited', () => {
     expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: true })).toBe(true)
     expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: false })).toBe(false)
+  })
+})
+
+describe('one transfer, one key', () => {
+  const hex = 'a'.repeat(64)
+
+  // Payouts and typed hashes read with extractOnChainTxHash, incomes and salary links with
+  // normalizeOnChainTxHash. A payout may refuse a link, but it never claims it under another key.
+  it.each([
+    ['a bare hash', `0x${hex}`, `0x${hex}`, `0x${hex}`],
+    ['an Etherscan link', `https://etherscan.io/tx/0x${hex.toUpperCase()}`, `0x${hex}`, `0x${hex}`],
+    ['a Tronscan link', `https://tronscan.org/#/transaction/${hex}`, hex, null],
+    ['a Tronscan link with 0x', `https://tronscan.org/#/transaction/0x${hex}`, hex, null],
+  ])('%s', (_case, raw, incomeKey, payoutKey) => {
+    expect(normalizeOnChainTxHash(raw)).toBe(incomeKey)
+    expect(extractOnChainTxHash(raw)).toBe(payoutKey)
+  })
+
+  it('a link that names two transfers is refused in its own words', () => {
+    const raw = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${hex}`
+    expect(() => txHashOrRefuse(raw)).toThrow(
+      expect.objectContaining({
+        status: 400,
+        response: expect.objectContaining({ code: 'FINANCE_TX_LINK_TWO_TRANSFERS' }),
+      }),
+    )
+    expect(txHashRefusal('0xabc').getResponse()).toMatchObject({ code: 'FINANCE_TX_HASH_INVALID' })
+    expect(txHashRefusal('0xabc', 'FINANCE_ETHEREUM_TX_HASH_INVALID').getResponse()).toMatchObject({
+      code: 'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    })
   })
 })
