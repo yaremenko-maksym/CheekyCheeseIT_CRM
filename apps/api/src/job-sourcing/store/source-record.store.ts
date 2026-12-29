@@ -10,6 +10,7 @@ import type { SqlExecutor } from '../scheduling/host-state'
 import { cannotProveClosure } from './opportunity-purge'
 import { byNaturalKey, setLockTimeout, withLockRetry } from './lock-order'
 import { purgeClosedOwners } from './opportunity-purge'
+import { ownerAfterListing } from './record-owner'
 import {
   UNPROVEN_VACANCY_RETENTION_DAYS,
   VACANCY_RETENTION_DAYS,
@@ -221,15 +222,16 @@ async function writeObservation(
   // A link is not content: the newest observation moves it without a revision (a source may issue a
   // new one on each search, and the first one seen can go dead). An older observation never does.
   const link = notOlder ? sql`source_url = ${p.sourceUrl}, ` : sql``
+  const owner = ownerAfterListing(owned.sourceId)
   await tx.execute(
     advanced
       ? sql`UPDATE job_source_records
                SET latest_revision_id = ${revisionId}::uuid, source_url = ${p.sourceUrl},
                    application_url = ${p.applicationUrl},
-                   last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+                   last_observed_at = clock_timestamp(), updated_at = clock_timestamp(), ${owner}
              WHERE id = ${record.id}::uuid`
       : sql`UPDATE job_source_records
-               SET ${link}last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+               SET ${link}last_observed_at = clock_timestamp(), updated_at = clock_timestamp(), ${owner}
              WHERE id = ${record.id}::uuid`,
   )
 
@@ -342,11 +344,13 @@ export async function expireRecordByWindow(
  * Guarded to the two reversible states: an already-OPEN (or UNKNOWN) record is untouched, so a
  * repeat neither rewrites the evidence nor lets the caller enqueue twice. It writes only
  * `job_source_records`: matches and suggestion decisions are not this function's to touch.
+ * `listedBy` is the source whose run listed the record (see `ownerAfterListing`).
  */
 export async function reopenRecord(
   tx: SqlExecutor,
   recordId: string,
   evidence: AvailabilityEvidence,
+  listedBy: string,
 ): Promise<boolean> {
   const parsed = availabilityEvidenceSchema.parse(evidence)
   if (parsed.kind !== 'OBSERVED_OPEN')
@@ -355,7 +359,8 @@ export async function reopenRecord(
     sql`UPDATE job_source_records
            SET availability = 'OPEN'::job_availability,
                availability_evidence = ${JSON.stringify(parsed)}::jsonb,
-               availability_checked_at = clock_timestamp(), updated_at = clock_timestamp()
+               availability_checked_at = clock_timestamp(), updated_at = clock_timestamp(),
+               ${ownerAfterListing(listedBy)}
          WHERE id = ${recordId}::uuid
            AND availability IN ('CLOSED'::job_availability, 'EXPIRED'::job_availability)
        RETURNING id`,

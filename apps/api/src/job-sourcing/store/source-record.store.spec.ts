@@ -64,6 +64,10 @@ const owned = (q: Query) => {
 
 const ids = (chunk: PageChunk) => chunk.observations.map((o) => o.identity.nativeId)
 
+/** The owner keeps its record while it is collected, else the listing source takes it. */
+const HANDOVER =
+  /source_id = CASE WHEN EXISTS \(SELECT 1 FROM job_sources\s+WHERE job_sources\.id = source_id AND \("job_sources"\."enabled" = \$\d+ and [^;]*'ACCESS_POLICY'\)\)\)\s+THEN source_id ELSE \$\d+::uuid END/
+
 describe('chunkPage (Task 4.6 S1, AC 6)', () => {
   const cp = specCheckpoint(4)
 
@@ -285,6 +289,8 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
         ? /SET\s+source_url = \$\d+, last_observed_at = clock_timestamp\(\)/
         : /SET\s+last_observed_at = clock_timestamp\(\)/,
     )
+    expect(update?.sql).toMatch(HANDOVER)
+    expect(update?.params).toContain('s')
     expect(update?.sql).not.toContain('application_url')
     expect(update?.params.includes('https://fixture.test/jobs/a')).toBe(moves)
   })
@@ -612,6 +618,7 @@ describe('expireRecordByWindow (Task 4.6 S8e, CR-M-3)', () => {
 })
 
 describe('reopenRecord (Task 4.6 S8f)', () => {
+  const LISTED_BY = '00000000-0000-4000-8000-000000000009'
   const base = {
     runId: '00000000-0000-4000-8000-000000000001',
     board: 'b',
@@ -625,15 +632,15 @@ describe('reopenRecord (Task 4.6 S8f)', () => {
     ['DETAIL_GONE', { ...base, kind: 'DETAIL_GONE', httpStatus: 404, adapterVersion: 'v1' }],
   ])('rejects %s evidence and writes nothing', async (_k, evidence) => {
     const execute = vi.fn()
-    await expect(reopenRecord({ execute } as never, base.runId, evidence as never)).rejects.toThrow(
-      /only OBSERVED_OPEN/,
-    )
+    await expect(
+      reopenRecord({ execute } as never, base.runId, evidence as never, LISTED_BY),
+    ).rejects.toThrow(/only OBSERVED_OPEN/)
     expect(execute).not.toHaveBeenCalled()
   })
 
   it('writes OPEN with the evidence, guarded to CLOSED and EXPIRED only, touching one table', async () => {
     const execute = vi.fn(async (_q: unknown) => ({ rows: [{ id: 'r' }] }))
-    expect(await reopenRecord({ execute } as never, base.runId, open)).toBe(true)
+    expect(await reopenRecord({ execute } as never, base.runId, open, LISTED_BY)).toBe(true)
     expect(execute).toHaveBeenCalledTimes(1)
     const { sql: text, params } = new PgDialect().sqlToQuery(execute.mock.calls[0]![0] as SQL)
     expect(text).toContain(`SET availability = 'OPEN'::job_availability`)
@@ -643,10 +650,14 @@ describe('reopenRecord (Task 4.6 S8f)', () => {
     expect(text).toContain('UPDATE job_source_records')
     expect(text).not.toMatch(/job_opportunity_matches|job_suggestions/)
     expect(params[0]).toContain('"kind":"OBSERVED_OPEN"')
+    // Backlog 346: in the same statement, a record nobody collects for passes to its lister.
+    expect(text).toMatch(HANDOVER)
+    const lister = Number(/ELSE \$(\d+)::uuid/.exec(text)?.[1])
+    expect(params[lister - 1]).toBe(LISTED_BY)
   })
 
   it('returns false when the guard matched no row (already open)', async () => {
     const execute = vi.fn(async (_q: unknown) => ({ rows: [] }))
-    expect(await reopenRecord({ execute } as never, base.runId, open)).toBe(false)
+    expect(await reopenRecord({ execute } as never, base.runId, open, LISTED_BY)).toBe(false)
   })
 })

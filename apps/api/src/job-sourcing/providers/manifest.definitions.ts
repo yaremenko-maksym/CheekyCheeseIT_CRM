@@ -873,18 +873,20 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     endpointVariant: JUSTJOIN_ENDPOINT_VARIANT,
     scopeKind: 'BROWSE',
     hostKey: () => JUSTJOIN_HOST,
-    // robots.txt + the index + at most 2 parts (`MAX_SITEMAP_PARTS`) + at most 20 detail pages
-    // (`JUSTJOIN_BOUNDS`) = 24, under this bound of 27. No redirect is followed (task sources-16):
+    // robots.txt + the index + at most 2 parts (`MAX_SITEMAP_PARTS`) + at most 50 detail pages
+    // (`JUSTJOIN_BOUNDS`) = 54, under this bound of 57. No redirect is followed (task sources-16):
     // the sitemaps are requested at the CDN host directly, so none costs a hop.
     requestsPerRun: JUSTJOIN_BOUNDS.maxDetails + MAX_SITEMAP_PARTS + 1 + 4,
-    hostRequestBudget: { perMinute: 30, perHour: 60 },
+    // One run's worth a minute, two an hour (a manual run after the scheduled one). The adapter waits at
+    // least 3 s before each request, so the site never sees more than 20 a minute.
+    hostRequestBudget: { perMinute: 60, perHour: 120 },
     payloadFixtures: [
       'active-jobs-index.xml',
       'active-jobs-part0.trimmed.xml',
       'job-fullstack-developer-java-angular.jsonld.html.txt',
     ],
-    // A Warsaw-based board with a large inflow (~160 new postings a day). The backlog of ~11 000
-    // unseen postings never drains.
+    // A Warsaw-based board with a large inflow (~160 new postings a day), under the 200 pages of four
+    // runs. The backlog of ~11 000 shrinks slowly.
     fetchProfile: HTML_SLOTS,
     entries: [fresh('justjoin.sitemap.jobs', {})],
   },
