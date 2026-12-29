@@ -252,7 +252,8 @@ export class TransactionLifecycleService {
   /**
    * task-soft-delete-and-money-audit (AC5): "creation" — every primary
    * user-facing creation entry point (createAdminIncome / createSeniorIncome
-   * / createDropIncome / createExpense / createSalary / createAdminTransfer)
+   * / declareUsdtProjectIncome / createDropIncome / createExpense / createSalary
+   * / createAdminTransfer / createManagerPayout)
    * calls this right after its `.insert(transactions)...returning()`.
    * Best-effort (mirrors AuditInterceptor's convention): a logging hiccup
    * must never turn a successful money-record creation into a 500 — the

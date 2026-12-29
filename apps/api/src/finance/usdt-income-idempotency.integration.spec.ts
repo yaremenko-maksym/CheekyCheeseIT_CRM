@@ -12,9 +12,17 @@ import { MAKSYM_ID, KOSTYA_ID } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { NotificationsService } from '../notifications/notifications.service'
 import type { EtherscanService } from './etherscan.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
-import { pendingObligations, projects, transactions, users } from '../database/schema'
+import {
+  notifications,
+  pendingObligations,
+  projects,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -38,6 +46,8 @@ import { withPeriodMonth } from './period-month.util'
  *        still ONE income (backlog 531: the replay rules of `createAdminIncome`).
  *   AC6  both income routes share the key (backlog 530/531): a retry that reaches the
  *        other route after the project's payment type changed is refused, never a second income.
+ *   AC7  a new income writes one CREATE audit row and notifies a receiver who is not the actor;
+ *        a replay adds neither.
  *
  * Run against a scratch DB (NEVER the live crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa \
@@ -157,6 +167,7 @@ class TestDatabaseModule {}
           documentsService: stubDocuments,
           nbuCurrencyService: fakeNbu as NbuCurrencyService,
           etherscanService: fakeEtherscan,
+          notificationsService: new NotificationsService(db, {} as never),
         }),
       inject: [DatabaseService],
     },
@@ -175,6 +186,13 @@ describe.skipIf(!hasDatabaseUrl())(
       await dbSvc.db
         .delete(pendingObligations)
         .where(inArray(pendingObligations.creditorUserId, TEST_OWN_USER_IDS))
+      // Neither table has a foreign key to the transaction, so its rows would outlive it.
+      const mine = dbSvc.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(inArray(transactions.projectId, MY_PROJECT_IDS))
+      await dbSvc.db.delete(transactionAuditLog).where(inArray(transactionAuditLog.targetId, mine))
+      await dbSvc.db.delete(notifications).where(inArray(notifications.subjectId, mine))
       await dbSvc.db.delete(transactions).where(inArray(transactions.projectId, MY_PROJECT_IDS))
     }
 
@@ -193,6 +211,21 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(pendingObligations.creditorUserId, creditorId))
       return parseInt(rows[0]?.c ?? '0', 10)
     }
+
+    const traceOf = async (id: string) => ({
+      audit: await dbSvc.db
+        .select({
+          actorId: transactionAuditLog.actorId,
+          action: transactionAuditLog.action,
+          metadata: transactionAuditLog.metadata,
+        })
+        .from(transactionAuditLog)
+        .where(eq(transactionAuditLog.targetId, id)),
+      notified: await dbSvc.db
+        .select({ userId: notifications.userId, type: notifications.type })
+        .from(notifications)
+        .where(eq(notifications.subjectId, id)),
+    })
 
     beforeAll(async () => {
       try {
@@ -393,11 +426,51 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(results[1]!.status).toBe('fulfilled')
       const ids = results.filter((r) => r.status === 'fulfilled').map((r) => r.value.id)
       expect(ids[0]).toBe(ids[1])
+      expect((await traceOf(ids[0]!)).audit).toHaveLength(1)
 
       expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)
       expect(await obligationsFor(SENIOR.id)).toBe(1)
       expect(await obligationsFor(DROP.id)).toBe(1)
     }, 30_000)
+
+    // ── AC7: the creation journal and the receiver's notification ───────────────
+    it.each([
+      {
+        label: 'another ADMIN declares → the receiver is notified',
+        actor: ADMIN_KOSTYA,
+        notified: [{ userId: MAKSYM_ID, type: 'TRANSACTION_ADDED' }],
+      },
+      { label: 'the receiver declares → nobody is notified', actor: ADMIN_MAKSYM, notified: [] },
+    ])(
+      'AC7: $label, one CREATE audit row, a repeated key adds nothing',
+      async ({ actor, notified }) => {
+        const submission = {
+          projectId: USDT_DROP_PROJECT,
+          amount: 1000,
+          receiverId: MAKSYM_ID,
+          idempotencyKey: randomUUID(),
+          receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
+        }
+        const { id } = await svc.declareUsdtProjectIncome(submission, actor)
+        const [row] = await dbSvc.db.select().from(transactions).where(eq(transactions.id, id))
+        expect(Number(row!.amount)).toBe(1000)
+        const trace = {
+          audit: [
+            {
+              actorId: actor.id,
+              action: 'CREATE',
+              metadata: { type: 'ADMIN_INCOME', amount: row!.amount, currency: 'USDT' },
+            },
+          ],
+          notified,
+        }
+        expect(await traceOf(id)).toEqual(trace)
+
+        expect((await svc.declareUsdtProjectIncome(submission, actor)).id).toBe(id)
+        expect(await traceOf(id)).toEqual(trace)
+      },
+      30_000,
+    )
 
     // ── AC4b: out-of-band row with the key → early-SELECT returns it, no obligations
     it('AC4b: pre-existing ADMIN_INCOME with the key → returns it and books NO obligations', async () => {
