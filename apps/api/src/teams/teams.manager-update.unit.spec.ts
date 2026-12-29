@@ -7,7 +7,8 @@ import { teamWriteResponseSchema, type SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
-import { TEAM_RESPONSE_COLUMNS, TeamsService } from './teams.service'
+import { TEAM_RESPONSE_COLUMNS } from './team-mapping.util'
+import { TeamsService } from './teams.service'
 
 vi.mock('../job-sourcing/dirty-producers')
 
