@@ -498,14 +498,17 @@ describe.skipIf(!hasDatabaseUrl())(
     it('SR-M-13: impersonation token WITH impersonatorUserEmailId → stop-impersonating → restored admin token carries userEmailId', async () => {
       // The guard reads this row too, so it has to exist under an id no other case has cached.
       const adminEmailRowId = 'a9e10001-0000-4000-8000-0000000000e3'
-      await dbSvc.db.insert(userEmails).values({
-        id: adminEmailRowId,
-        userId: ADMIN_ID,
-        email: ADMIN_EMAIL,
-        kind: 'WORK',
-        canLogin: true,
-        verifiedAt: new Date(),
-      })
+      await dbSvc.db
+        .insert(userEmails)
+        .values({
+          id: adminEmailRowId,
+          userId: ADMIN_ID,
+          email: ADMIN_EMAIL,
+          kind: 'WORK',
+          canLogin: true,
+          verifiedAt: new Date(),
+        })
+        .onConflictDoNothing()
 
       try {
         const token = signImpersonationToken(jwtSvc, {
