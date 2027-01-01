@@ -196,6 +196,13 @@ for (const width of [320, 375, 768, 1024, 1280, 1440])
           places[name] = { strip: await box(strip), list: (await box(search.first())).y }
         }
         expect(places).toEqual(still)
+        // From 1024 px the title has one line, so the strip is no higher than it has to be.
+        const lines = await page.locator('#company-share-cta-title').evaluate((title) => {
+          const text = document.createRange()
+          text.selectNodeContents(title)
+          return new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size
+        })
+        expect(width >= 1024 && letters === 'usual' ? lines : 1).toBe(1)
       })
 
 for (const width of [320, 375, 768])

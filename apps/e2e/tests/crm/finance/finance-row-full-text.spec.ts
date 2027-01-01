@@ -112,15 +112,24 @@ const SIDES = NAMES.map((receiverName, i) => ({
 }))
 
 const KPIS = { activeProjects: 1, employees: 4, projectsUnpaidThisMonth: 1, activeInterviews: 0 }
+/** From one person to another: both names are links. */
+const PAIR = {
+  ...SIDES[2]!,
+  id: ROW.id.replace(/1$/, '9'),
+  type: 'SALARY',
+  senderId: USERS.admin.id,
+  senderName: 'Анастасія Христофоренко',
+}
 /** The rows as the dashboard gets them. */
-const ACTIVE = SIDES.map((tx) =>
-  Object.fromEntries(
-    Object.keys(adminActiveTransactionSchema.shape).map((key) => [
-      key,
-      key === 'canPay' || tx[key as keyof typeof tx],
-    ]),
-  ),
-)
+const active = (rows: Record<string, unknown>[]) =>
+  rows.map((tx) =>
+    Object.fromEntries(
+      Object.keys(adminActiveTransactionSchema.shape).map((key) => [
+        key,
+        key === 'canPay' || tx[key],
+      ]),
+    ),
+  )
 
 for (const width of [320, 375, 768])
   test(`${width}, the dashboard: every name of a row is 44 px high, also one above the other`, async ({
@@ -129,13 +138,21 @@ for (const width of [320, 375, 768])
     await page.setViewportSize({ width, height: 900 })
     await mockAuthAs(page, USERS.admin)
     await page.route(new RegExp(`${API_RE}/admin/summary$`), (r) =>
-      jsonValid(r, adminSummarySchema, { kpis: KPIS, activeTransactions: ACTIVE }),
+      jsonValid(r, adminSummarySchema, {
+        kpis: KPIS,
+        activeTransactions: active([PAIR, ...SIDES]),
+      }),
     )
     await page.goto('/')
     const links = page.locator('tr[data-list-row] td:nth-child(2) a')
     await expect(links.first()).toBeVisible()
     await links.first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath(`names-${width}.png`) })
+    const pair = page
+      .getByTestId(`tx-row-${PAIR.id}`)
+      .locator('td:nth-child(2) a[href^="/profile/"]')
+    const [from, to] = await pair.evaluateAll((all) => all.map((a) => a.getBoundingClientRect()))
+    expect(to!.top).toBeGreaterThanOrEqual(from!.bottom)
     const low = await links.evaluateAll((all) =>
       all.map((a) => a.getBoundingClientRect().height).filter((height) => height < 44),
     )
@@ -168,7 +185,7 @@ for (const width of [768, 1024, 1440])
           place === 'the dashboard'
             ? jsonValid(r, adminSummarySchema, {
                 kpis: KPIS,
-                activeTransactions: ACTIVE,
+                activeTransactions: active(SIDES),
               })
             : jsonValid(r, transactionSchema.array(), SIDES),
         )

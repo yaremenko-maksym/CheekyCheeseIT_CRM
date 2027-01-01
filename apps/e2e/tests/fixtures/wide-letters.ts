@@ -23,8 +23,10 @@ const sampleEm = (page: Page, spacing: number): Promise<number> =>
   )
 
 /**
- * Letters wider than those of the app, and as wide on every system: each has another wide font, so the
- * room between the letters is what is left to one fixed width. Call it before `goto`.
+ * Letters wider than those of the app. Each system has another wide font, so the room between the
+ * letters is what is left to one fixed width of the sample. Only the sample, of the usual weight, is as
+ * wide everywhere: another text differs by some percent and a bold one by up to a tenth (Arial, Georgia
+ * beside Verdana). So a layout must not rest on a fit within those limits. Call it before `goto`.
  */
 export async function useWideLetters(page: Page): Promise<void> {
   const spacing = (TARGET_EM - (await sampleEm(page, 0))) / SAMPLE.length
