@@ -44,26 +44,16 @@ export function useDetailActions(
 ): DetailActionItems {
   const { i18n } = useLingui()
   const viewer = useViewer()
+  // Stryker disable next-line StringLiteral: equivalent, no role has either name.
+  const role = viewer.role ?? ''
   const writes = useRowWritesSnapshot()
   const items =
     row && handlers
-      ? buildRowActionItems(
-          row,
-          // Stryker disable next-line StringLiteral: equivalent, no role has either name.
-          viewer.role ?? '',
-          viewer.id,
-          handlers,
-          (d) => i18n._(d),
-          writes.get(row.id),
-        )
+      ? buildRowActionItems(row, role, viewer.id, handlers, (d) => i18n._(d), writes.get(row.id))
       : // Stryker disable next-line ArrayDeclaration: equivalent, a string has neither a kind nor a key, so no place takes it.
         []
   const requestId = row?.payoutRequestId
-  if (
-    requestId &&
-    onManualConfirm &&
-    getRowActions(row, viewer.role ?? '', viewer.id).manualConfirm
-  ) {
+  if (requestId && onManualConfirm && getRowActions(row, role, viewer.id).manualConfirm) {
     const write = writes.get(row.id)
     const held = write && (write.phase === 'unknown' ? HELD_UNKNOWN : HELD_PENDING)
     items.push({
@@ -72,7 +62,6 @@ export function useDetailActions(
       run: () => onManualConfirm(requestId),
       kind: 'secondary',
       icon: BadgeCheck,
-      testId: 'detail-manual-confirm-payout',
       ...(held && { run: () => undefined, disabledReason: i18n._(held) }),
     })
   }

@@ -74,12 +74,15 @@ describe('CashPartiesLoadError', () => {
     const retry = screen.getByRole('button', RETRY)
     expect(retry).toBeEnabled()
     expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toContainHTML('animate-spin')
     expect(screen.getByText('Завантаження')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('says nothing of a retry before one runs', () => {
     render(alert(false), { wrapper: I18nTestProvider })
-    expect(screen.getByRole('button', RETRY)).toHaveAttribute('aria-busy', 'false')
+    const retry = screen.getByRole('button', RETRY)
+    expect(retry).toHaveAttribute('aria-busy', 'false')
+    expect(retry).not.toContainHTML('animate-spin')
     expect(screen.queryByText('Завантаження')).not.toBeInTheDocument()
   })
 

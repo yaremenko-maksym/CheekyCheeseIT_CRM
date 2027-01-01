@@ -201,7 +201,7 @@ describe('hero amount', () => {
     hero({ currency: 'EUR', amount: '5' })
     await waitFor(() => expect(screen.queryByTestId('amount-rate-loading')).not.toBeInTheDocument())
     expect(field()).toHaveValue('5,00')
-    expect(screen.queryByText(/Курс НБУ|≈/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/курс|≈/i)).not.toBeInTheDocument()
   })
 
   it.each(['USD', 'USDT'] as const)('%s needs no rate line', (currency) => {

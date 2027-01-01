@@ -197,6 +197,17 @@ describe('on the finance page', () => {
     expect(onOpenPayoutDetail).not.toHaveBeenCalled()
   })
 
+  it('waits while the outcome of another write is unknown, and says so', async () => {
+    const lost = new AxiosError('x', undefined, undefined, undefined, {
+      status: 504,
+    } as AxiosError['response'] & object)
+    await trackRowWrite(PAYOUT, () => Promise.reject(lost)).catch(() => undefined)
+    show(<TransactionDetailPane tx={PAYOUT} actions={{ onOpenPayoutDetail }} />)
+    const button = await screen.findByTestId('row-action-manual-confirm')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAccessibleDescription('Недоступно: результат попередньої дії ще невідомий')
+  })
+
   it('the menu of a row does not have it', async () => {
     show(
       <RowActionMenu

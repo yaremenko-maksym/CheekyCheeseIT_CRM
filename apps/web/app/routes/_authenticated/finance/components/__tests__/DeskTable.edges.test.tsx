@@ -202,6 +202,16 @@ describe('DeskTable keys', () => {
     expect(errors).toEqual([])
   })
 
+  it('«E» on a deleted row, which has no edit, does nothing', async () => {
+    const { user, h } = setup({ rows: [{ ...salary, deletedAt: '2026-12-01T00:00:00.000Z' }] })
+    const { errors, stop } = captureErrors()
+    row('tx-1').focus()
+    await user.keyboard('e')
+    stop()
+    expect(errors).toEqual([])
+    expect(h.onAdminEdit).not.toHaveBeenCalled()
+  })
+
   it('«A» on a sort header does not act on a row', async () => {
     const { user, h } = setup()
     screen.getByRole('button', { name: 'Сортування: Дата' }).focus()

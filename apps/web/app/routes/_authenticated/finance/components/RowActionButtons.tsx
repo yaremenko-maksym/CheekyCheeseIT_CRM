@@ -61,7 +61,7 @@ export type RowActionItem = {
   kind: RowActionKind
   icon: LucideIcon
   /** The desktop row's historical test id, kept on the menu item for the E2E specs. */
-  testId: string
+  testId?: string
   /** §9.2: set while the row's write is pending or unknown; `run` is then a no-op. */
   disabledReason?: string
   /** The receiver of a salary: the action is for the salary of a JUNIOR only. */
@@ -213,7 +213,7 @@ export function ActionMenuItem({
   hasLineAfter = false,
 }: {
   item: RowActionItem
-  testId: string
+  testId: string | undefined
   hint?: string | undefined
   /** A separator to the next item. An item that is not shown takes it along. */
   hasLineAfter?: boolean

@@ -1,6 +1,6 @@
 /** ConfirmPayoutDialog with a real mutation (mutation round 4): submit, failure text, unknown close. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { API_ERROR_MESSAGES, type TransactionDto } from '@crm/shared'
@@ -17,7 +17,13 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'admin-a', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/ui/date-picker', () => ({
-  DatePickerField: ({ value }: { value: string }) => <input readOnly value={value} />,
+  DatePickerField: ({ value, onChange }: { value: string; onChange: (day: string) => void }) => (
+    <input
+      data-testid="confirm-payout-txdate"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  ),
 }))
 
 import { toast } from 'sonner'
@@ -97,6 +103,30 @@ describe('ConfirmPayoutDialog outcomes', () => {
     expect(error).toHaveAttribute('role', 'alert')
     expect(toast.error).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('another day takes the reason of a refusal away', async () => {
+    confirmPayout.mockRejectedValue(axiosFail(undefined))
+    await setup()
+    expect(await screen.findByTestId('confirm-payout-error')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('confirm-payout-txdate'), {
+      target: { value: '2026-12-01' },
+    })
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-payout-error')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('another day while the answer is on its way does not free the button', async () => {
+    confirmPayout.mockReturnValue(new Promise(() => {}))
+    await setup()
+    const submit = screen.getByTestId('confirm-payout-submit')
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    fireEvent.change(screen.getByTestId('confirm-payout-txdate'), {
+      target: { value: '2026-12-01' },
+    })
+    await act(async () => {})
+    expect(submit).toHaveAttribute('aria-busy', 'true')
   })
 
   it('a refusal with no readable reason falls back to the generic text', async () => {
