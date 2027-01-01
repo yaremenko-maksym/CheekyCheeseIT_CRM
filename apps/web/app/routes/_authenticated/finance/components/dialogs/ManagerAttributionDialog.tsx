@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -68,6 +69,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const [submitted, setSubmitted] = useState(false)
 
   const users = useAllUsers()
+  const usersError = useLoadError(users)
   // Stryker disable next-line ArrayDeclaration: a text put in the empty list has no role, so the filter drops it
   const managers = (users.data ?? []).filter((u) => u.role === 'MANAGER')
   // A settlement always keeps a manager; only a salary may be left without one.
@@ -149,10 +151,11 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
           }}
         >
           <CrmDialogBody className="space-y-4 pb-4 max-lg:[&_button]:min-h-11">
-            {users.isError && !users.data ? (
+            {!users.data && usersError ? (
               <CashPartiesLoadError
                 testId="manager-attribution-load-error"
                 message={t`Не вдалося завантажити менеджерів`}
+                retrying={users.isFetching}
                 onRetry={() => void users.refetch()}
               />
             ) : (
@@ -262,7 +265,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
             </Button>
             <Button
               type="submit"
-              disabled={isUnchanged || save.isPending}
+              disabled={!users.data || isUnchanged || save.isPending}
               className="max-lg:min-h-11"
               data-testid="manager-attribution-save"
             >

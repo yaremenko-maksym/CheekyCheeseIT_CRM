@@ -43,12 +43,7 @@
  * mirroring the reviewer's own reproduction.
  */
 import { describe, expect, it } from 'vitest'
-import {
-  AMOUNT_DECIMAL_PLACES,
-  MIN_SALARY_AMOUNT,
-  MIN_TRANSACTION_AMOUNT,
-  SALARY_AMOUNT_DECIMAL_PLACES,
-} from './money'
+import { AMOUNT_DECIMAL_PLACES, MIN_TRANSACTION_AMOUNT } from './money'
 import {
   adminUpdateTransactionSchema,
   createAdminIncomeSchema,
@@ -405,57 +400,15 @@ describe('adminUpdateTransactionSchema.amount — floor (optional field)', () =>
   })
 })
 
-// ── juniorSalaryOverride — a DIFFERENT column scale (numeric(10,2), not
-// (18,6)) — its own MIN/decimal-places constants, deliberately NOT reusing
-// MIN_TRANSACTION_AMOUNT/AMOUNT_DECIMAL_PLACES (see the schema comment).
-describe('updateProjectFinanceSettingsSchema.juniorSalaryOverride — floor at ITS OWN scale (10,2)', () => {
-  it('rejects an amount below the smallest storable unit at scale 2 (0.001 would round to 0.00)', () => {
-    const result = updateProjectFinanceSettingsSchema.safeParse({ juniorSalaryOverride: 0.001 })
-    expect(result.success).toBe(false)
-    const message = !result.success ? result.error.issues[0]?.message : undefined
-    expect(message).toBe('zod.SALARY_AMOUNT_TOO_SMALL')
-    const code = !result.success ? result.error.issues[0]?.code : undefined
-    expect(code).toBe('custom')
-  })
-
-  it('accepts exactly the smallest storable amount (one cent)', () => {
+// The amount of a junior's salary is only the one in the profile (owner decision 2026-12-27).
+describe('updateProjectFinanceSettingsSchema — an old client that still sends a junior salary', () => {
+  it.each([1500.5, 0, null, 0.001, 'x'])('drops the value %s and keeps the rest', (sent) => {
     expect(
-      updateProjectFinanceSettingsSchema.safeParse({
-        juniorSalaryOverride: MIN_SALARY_AMOUNT,
-      }).success,
-    ).toBe(true)
-  })
-
-  it('rejects more decimals than THIS column keeps (2, not 6)', () => {
-    const result = updateProjectFinanceSettingsSchema.safeParse({ juniorSalaryOverride: 1.001 })
-    expect(result.success).toBe(false)
-    const message = !result.success ? result.error.issues[0]?.message : undefined
-    expect(message).toBe('zod.SALARY_AMOUNT_TOO_MANY_DECIMALS')
-  })
-
-  // `0` stays a legitimate, existing override ("this project's junior earns
-  // nothing") — the floor must not turn it into a rejection. Regression guard
-  // against a careless "value <= 0 is always invalid" generalisation.
-  it('still accepts an explicit 0 override — a deliberate business value, not a typo', () => {
-    expect(updateProjectFinanceSettingsSchema.safeParse({ juniorSalaryOverride: 0 }).success).toBe(
-      true,
-    )
-  })
-
-  it('accepts a normal two-decimal amount well within scale', () => {
-    expect(
-      updateProjectFinanceSettingsSchema.safeParse({ juniorSalaryOverride: 1500.5 }).success,
-    ).toBe(true)
-  })
-
-  it('parses without juniorSalaryOverride at all (nothing to floor)', () => {
-    expect(updateProjectFinanceSettingsSchema.safeParse({}).success).toBe(true)
-  })
-
-  it('parses an explicit null (clears the override)', () => {
-    expect(
-      updateProjectFinanceSettingsSchema.safeParse({ juniorSalaryOverride: null }).success,
-    ).toBe(true)
+      updateProjectFinanceSettingsSchema.parse({
+        seniorSharePercentOverride: 40,
+        juniorSalaryOverride: sent,
+      }),
+    ).toEqual({ seniorSharePercentOverride: 40 })
   })
 })
 

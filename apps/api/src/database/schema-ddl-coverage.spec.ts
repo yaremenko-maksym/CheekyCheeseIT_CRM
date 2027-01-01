@@ -104,8 +104,7 @@ const PRE_MANUAL_BASELINE: Record<string, { columns: string; indexes: string }> 
     indexes: 'project_credentials_project_idx',
   },
   project_finance_settings: {
-    columns:
-      'id junior_salary_override project_id senior_share_percent_override updated_at updated_by',
+    columns: 'id project_id senior_share_percent_override updated_at updated_by',
     indexes: '',
   },
   project_members: {

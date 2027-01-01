@@ -36,7 +36,13 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
               validators={{
                 onBlur: ({ value, fieldApi }) => {
                   if (!fieldApi.state.meta.isDirty) return undefined
-                  if (!value.trim()) return undefined
+                  if (!value.trim()) {
+                    // The API cannot clear a name that is on record: say so, do not drop the edit.
+                    // Stryker disable next-line OptionalChaining: the user dialog always sets defaultValues, only the type of TanStack Form leaves them optional
+                    return fieldApi.form.options.defaultValues?.legalFullName
+                      ? translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
+                      : undefined
+                  }
                   const r = z
                     .string()
                     .min(5, 'zod.LEGAL_FULL_NAME_MIN')
@@ -77,19 +83,22 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                     error={showError ? err : undefined}
                     hint={t`Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.`}
                   >
-                    <Input
-                      placeholder={t`Іваненко Іван Іванович`}
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      onBlur={field.handleBlur}
-                      aria-invalid={showError ? true : undefined}
-                      autoCapitalize="words"
-                      autoComplete="off"
-                      className={cn(
-                        showError && 'border-destructive focus-visible:ring-destructive/30',
-                      )}
-                      data-testid="user-dialog-legal-full-name"
-                    />
+                    {(control) => (
+                      <Input
+                        {...control}
+                        placeholder={t`Іваненко Іван Іванович`}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        aria-invalid={showError ? true : undefined}
+                        autoCapitalize="words"
+                        autoComplete="off"
+                        className={cn(
+                          showError && 'border-destructive focus-visible:ring-destructive/30',
+                        )}
+                        data-testid="user-dialog-legal-full-name"
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -102,13 +111,16 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   label={t`Адреса реєстрації (ФОП)`}
                   hint={t`Ця адреса підставляється в текст контракту`}
                 >
-                  <Input
-                    placeholder={t`м. Київ, вул. Хрещатик, 1`}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    data-testid="user-dialog-registration-address"
-                  />
+                  {(control) => (
+                    <Input
+                      {...control}
+                      placeholder={t`м. Київ, вул. Хрещатик, 1`}
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      onBlur={field.handleBlur}
+                      data-testid="user-dialog-registration-address"
+                    />
+                  )}
                 </Field>
               )}
             </form.Field>

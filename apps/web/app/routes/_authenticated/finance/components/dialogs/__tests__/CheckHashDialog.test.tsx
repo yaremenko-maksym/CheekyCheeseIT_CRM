@@ -30,7 +30,7 @@ const WARN_LIVE =
   'За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге'
 const WARN_DELETED = 'Запис видалено, хеш можна звільнити'
 const FREE = 'Цей хеш вільний'
-const FORMAT = 'Хеш транзакції: 0x + 64 hex — або посилання на Etherscan'
+const FORMAT = 'Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї'
 
 function claim(referent: object = {}, extra: object = {}) {
   return {
@@ -140,6 +140,18 @@ describe('CheckHashDialog — lookup field', () => {
     const { setOpen } = renderDialog()
     setOpen(false)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('says that a link names two transfers', async () => {
+    renderDialog()
+    await user.type(
+      input(),
+      `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}{Enter}`,
+    )
+    expect(input()).toHaveAccessibleDescription(
+      'Посилання вказує на два перекази — вставте посилання лише на один',
+    )
+    expect(inspectOnChainHash).not.toHaveBeenCalled()
   })
 
   it.each(['', '0x123', 'не хеш'])(
@@ -369,6 +381,36 @@ describe('CheckHashDialog — release', () => {
     expect(screen.queryByTestId('release-hash-reason-hint')).not.toBeInTheDocument()
     expect(releaseButton()).toBeEnabled()
   })
+
+  it('says so when the released transfer passes to another income that names it', async () => {
+    releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH, heldBy: 'other-income' })
+    await lookUp(claim(DELETED))
+    await user.type(reasonInput(), 'because')
+    await user.click(releaseButton())
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+        'Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано',
+      ),
+    )
+    expect(result()).toHaveTextContent(
+      'Тепер цей переказ закріплено за іншим записом: Дохід з проєкту',
+    )
+    expect(result()).not.toHaveTextContent(FREE)
+    expectNoClaimControls()
+  })
+
+  it.each([
+    ['a live record', undefined],
+    ['a deleted record', DELETED],
+  ])(
+    'says before the release of %s that another income may keep the transfer',
+    async (_n, over) => {
+      await lookUp(claim(over))
+      expect(result()).toHaveTextContent(
+        'Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом',
+      )
+    },
+  )
 
   it('sends the hash on screen with the trimmed reason, then shows the hash as free', async () => {
     releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })

@@ -145,20 +145,22 @@ export const jobSourceRecords = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     /**
-     * SR-H-2 (r5 Task 4.6): the source that created this record, set once on the
-     * insert. The availability worker resolves a record onto its source through THIS
-     * column (`availability-reconcile-worker.ts resolveInventoryInput`), not through the
-     * ambiguous `(source_type, namespace)` JOIN: two global sources (e.g. the seeded
-     * JSearch queries) legitimately share `(JSEARCH_API, '')`, so that JOIN picked an
-     * ARBITRARY source. The resolver now reads `s.id = r.source_id` and FAILS CLOSED on a
-     * NULL — a dirty row for a record without a source completes as a no-op, never guessing.
+     * SR-H-2 (r5 Task 4.6): the source whose runs judge this record's absence. The insert sets
+     * it to the source that created the record. When that source is no longer collected, a listing
+     * or a reopen passes the record to the source that lists it (`ownerAfterListing`, backlog 346).
+     * The availability worker resolves a record onto its source through THIS column
+     * (`availability-reconcile-worker.ts resolveInventoryInput`), not through the ambiguous
+     * `(source_type, namespace)` JOIN: two global sources (e.g. the seeded JSearch queries)
+     * legitimately share `(JSEARCH_API, 'jsearch')`, so that JOIN picked an ARBITRARY source. The
+     * resolver reads `s.id = r.source_id` and FAILS CLOSED on a NULL: a dirty row for a record
+     * without a source completes as a no-op, never guessing.
      *
      * NULLABLE on purpose: pre-existing rows are backfilled best-effort by
      * 2026-11-02_job_source_records_source_id.sql, and a NOT NULL tightening is a follow-up
      * (noted in that file and the PR). ON DELETE SET NULL is the fail-closed resolver's
      * natural partner: no product code deletes job_sources (prod-identical to RESTRICT), but
      * if a source row ever goes away, its records' source_id becomes NULL and the resolver
-     * already treats NULL as "unknown source" and skips — never guessing a replacement.
+     * skips them until a source lists the record again and becomes its owner.
      *
      * LAST on purpose: production gets it from the promoted ALTER
      * (`2026-11-02_job_source_records_source_id.sql`, `ADD COLUMN` appends), and

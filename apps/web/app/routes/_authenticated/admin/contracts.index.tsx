@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { api } from '@/lib/axios'
-import { contractTargetRoleSchema, formatDate } from '@crm/shared'
+import { contractTemplateEditorRoleSchema, formatDate } from '@crm/shared'
 import type { ContractTargetRole, ContractTemplateRow } from '@crm/shared'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { useLocale } from '@/lib/i18n'
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/_authenticated/admin/contracts/')({
 })
 
 // Every contract target role (ADMIN excluded per spec), in schema order
-const ALL_ROLES: readonly ContractTargetRole[] = contractTargetRoleSchema.options
+const ALL_ROLES: readonly ContractTargetRole[] = contractTemplateEditorRoleSchema.options
 
 function ContractsListPage() {
   const { t, i18n } = useLingui()
@@ -35,7 +35,7 @@ function ContractsListPage() {
   // For each role — pick the active template (if any)
   const activeByRole: Partial<Record<ContractTargetRole, ContractTemplateRow>> = {}
   for (const tpl of templates) {
-    const parsed = contractTargetRoleSchema.safeParse(tpl.targetRole)
+    const parsed = contractTemplateEditorRoleSchema.safeParse(tpl.targetRole)
     if (!parsed.success) continue
     if (tpl.isActive) {
       activeByRole[parsed.data] = tpl
@@ -48,7 +48,7 @@ function ContractsListPage() {
   if (pending) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: ALL_ROLES.length }).map((_, i) => (
           <Skeleton key={i} className="h-40 rounded-xl" />
         ))}
       </div>

@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import type { PoolClient } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createSubmittedInterviewCard } from '../job-sourcing/queue/senior-interview-card'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import type { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
@@ -290,7 +291,11 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
 
   it('move: a shared card is 403, a card he cannot read is the missing-id 404, both stay put; his HIRED move seeds a project he manages', async () => {
     const move = (who: Session, id: string, stage: string) =>
-      app.call(who, 'PATCH', `/api/interviews/${id}/move`, { stage, position: 0 })
+      app.call(who, 'PATCH', `/api/interviews/${id}/move`, {
+        stage,
+        position: 0,
+        ...(stage === 'HIRED' ? { project: HIRED_PROJECT } : {}),
+      })
     const stageOf = async (id: string) =>
       (await q(`SELECT stage FROM interviews WHERE id = $1`, [id])).rows[0].stage as string
 

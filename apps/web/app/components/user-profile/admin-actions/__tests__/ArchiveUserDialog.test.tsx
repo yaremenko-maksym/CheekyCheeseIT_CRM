@@ -424,6 +424,22 @@ describe('ArchiveUserDialog (profile page) — confirm mutation', () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
+  it('says that the team went with the senior', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'SENIOR', projectsCount: 0, pendingTransactions: [] },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const user = userEvent.setup()
+    renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
+
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await user.click(screen.getByTestId('archive-confirm-submit'))
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Сеньйора й команду заархівовано'),
+    )
+  })
+
   it('a refused archive shows the reason once and keeps the dialog open', async () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { type: 'user', role: 'ADMIN' },

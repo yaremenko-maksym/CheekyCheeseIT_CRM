@@ -113,6 +113,13 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('the role badge, a block, does not stand inside a paragraph (QA-LOW-7)', async () => {
+    renderDialog()
+    const due = await screen.findByTestId('salary-gap-row-u-due')
+    expect(within(due).getByText('Джуніор')).toBeInTheDocument()
+    expect(within(due).queryByText('Джуніор', { selector: 'p *' })).not.toBeInTheDocument()
+  })
+
   it('everyone can be accrued: no hint about a missing salary', async () => {
     getSalaryMonthGap.mockResolvedValue(report(DUE))
     renderDialog()
@@ -136,6 +143,18 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByTestId('salary-gap-empty')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     expect(await screen.findByTestId('salary-gap-list')).toBeInTheDocument()
+  })
+
+  it('the reason of the failure stays while a retry runs', async () => {
+    getSalaryMonthGap.mockRejectedValueOnce(new Error('Сервер зайнятий.'))
+    getSalaryMonthGap.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    const alert = await screen.findByTestId('salary-gap-error')
+    expect(alert).toHaveTextContent('Сервер зайнятий.')
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await screen.findByRole('button', { name: 'Завантаження…' })
+    expect(alert).toBeInTheDocument()
+    expect(alert).toHaveTextContent('Сервер зайнятий.')
   })
 
   it('a failed load without a reason says what failed', async () => {

@@ -321,7 +321,9 @@ test.describe('AC3: виртуальный контракт — PDF превью
     await page.waitForLoadState('networkidle')
 
     // Кликаем по карточке контракта
-    const docCard = page.getByText(assertInCatalog(uk, 'Трудовий договір (очікує підпису)')).first()
+    const docCard = page
+      .getByText(assertInCatalog(uk, 'Контракт співробітника (очікує підпису)'))
+      .first()
     await expect(docCard).toBeVisible({ timeout: 5000 })
     await docCard.click()
 
@@ -338,6 +340,66 @@ test.describe('AC3: виртуальный контракт — PDF превью
     const errorState = page.getByTestId('document-pdf-preview-error')
     await expect(errorState).toHaveCount(0)
   })
+})
+
+// ---------------------------------------------------------------------------
+// The body of the dialog scrolls when the screen is too small for it
+// ---------------------------------------------------------------------------
+
+test.describe('PDF preview: everything in the dialog can be reached', () => {
+  for (const { width, height, scrolls } of [
+    { width: 320, height: 568, scrolls: true },
+    { width: 375, height: 667, scrolls: true },
+    { width: 390, height: 844, scrolls: true },
+    { width: 844, height: 390, scrolls: true }, // a phone on its side
+    { width: 768, height: 1024, scrolls: false },
+    { width: 1280, height: 800, scrolls: false },
+  ]) {
+    test(`${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const url = 'http://s3-test.local:9000/crm-documents/resume-test.pdf?X-Amz-Signature=fake3'
+      await setupDocumentsMocks(page, [makePdfDocument()], url)
+      await page.route(url, (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/xml',
+          body: '<Error><Code>InternalError</Code></Error>',
+        }),
+      )
+      await page.goto('/documents')
+      await page.getByText('резюме-тест.pdf').first().click()
+
+      const preview = page.getByTestId('document-detail-preview')
+      const error = page.getByRole('alert').filter({
+        hasText: assertInCatalog(
+          uk,
+          'Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше',
+        ),
+      })
+      const footer = page.getByTestId('document-detail-footer')
+      const body = page.getByTestId('document-detail-body')
+      await expect(error).toBeAttached()
+      await expect(footer).toBeInViewport({ ratio: 1 })
+      await expect
+        .poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight))
+        .toBe(scrolls)
+
+      // The wheel, not scrollIntoView: a script can also scroll what a person cannot.
+      await body.hover({ position: { x: 5, y: 5 } })
+      await expect(async () => {
+        await page.mouse.wheel(0, 20)
+        await expect(error).toBeInViewport({ ratio: 1, timeout: 200 })
+      }).toPass({ intervals: [50] })
+      await page.mouse.wheel(0, 2000)
+      await expect
+        .poll(async () => {
+          const [box, foot] = [await preview.boundingBox(), await footer.boundingBox()]
+          return box && foot ? box.y + box.height <= foot.y : null
+        })
+        .toBe(true)
+      await expect(footer).toBeInViewport({ ratio: 1 })
+    })
+  }
 })
 
 // ---------------------------------------------------------------------------

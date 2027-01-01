@@ -346,7 +346,7 @@ const ARCHIVED_DROP = {
 }
 
 // task-project-draft-status: `status: 'ACTIVE'` is required here so
-// `assertProjectActive`'s new fused fetch+status guard (Д2) does not
+// `assertProjectActive`'s new fused fetch+status guard (decision D2) does not
 // short-circuit BEFORE the archived-person guard this suite tests — these
 // fixtures test the SENIOR/DROP archival gate specifically, not project
 // status, so the project itself is always confirmed.

@@ -1,7 +1,7 @@
 /**
  * Unit tests for `assertProjectActive` — the fused fetch+check guard behind
- * Д2 ("Транзакция на проект в статусе DRAFT/REJECTED отбивается на
- * сервере"). Pure function, no DB — the fusion property itself (fetch and
+ * decision D2 ("The server refuses a transaction on a project in status
+ * DRAFT/REJECTED"). Pure function, no DB — the fusion property itself (fetch and
  * check as one statement) is proven at the call sites in
  * transactions.service.ts (see project-draft-transaction-guard.unit.spec.ts);
  * this file pins the guard's own decision table.

@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
+import { dayRateStaleTime } from '@/routes/_authenticated/finance/constants'
 import { kyivToday, type UserProfileDto } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -274,10 +275,10 @@ describe('useUserDialogData', () => {
       expect(client.getQueryData(['teams', { archived: 'all' }])).toBeUndefined()
     })
 
-    it('staleness: rates cached for 24h, drop teams for 30s', () => {
+    it('staleness: rates by the rate-of-a-day rule, drop teams for 30s', () => {
       setup({})
       const { client } = render(base)
-      expect(staleTimeOf(client, ['exchange-rate', kyivToday()])).toBe(86_400_000)
+      expect(staleTimeOf(client, ['exchange-rate', kyivToday()])).toBe(dayRateStaleTime)
       expect(staleTimeOf(client, ['teams', { type: 'DROP', vacant: true }])).toBe(30_000)
     })
 

@@ -2,7 +2,7 @@
  * Generate visual sample salary-invoices for different payment methods.
  *
  * Demo task: shows how a SALARY-type invoice looks when paid via:
- *   1. BANK_FOP    — Ukrainian sole proprietor (UAH bank account, IBAN + ЄДРПОУ)
+ *   1. BANK_FOP    — Ukrainian sole proprietor (UAH bank account, IBAN + EDRPOU)
  *   2. CRYPTO      — USDT ERC-20 wallet address
  *   3. CASH (UAH)  — no requisites, label «Cash (UAH)»
  *   4. CASH (USD)  — no requisites, label «Cash (USD)» (round 2: demo currency suffix)
@@ -16,7 +16,7 @@
  *   /tmp/salary-invoice-cash.pdf
  *   /tmp/salary-invoice-cash-usd.pdf
  *
- * These are fixed-data invoices (employee «Иван Петренко», salary month
+ * These are fixed-data invoices (a sample employee with a Cyrillic name, salary month
  * `2026-05`). They are NOT inserted in the DB and do NOT touch the signing
  * flow — purely PDF rendering smoke samples for stakeholder review.
  */
@@ -47,7 +47,7 @@ interface SampleSpec {
 }
 
 const samples: SampleSpec[] = [
-  // 1. ФОП — UAH salary, bank account requisites
+  // 1. FOP — UAH salary, bank account requisites
   {
     filename: '/tmp/salary-invoice-fop.pdf',
     txId: '11111111-aaaa-bbbb-cccc-111111111111',

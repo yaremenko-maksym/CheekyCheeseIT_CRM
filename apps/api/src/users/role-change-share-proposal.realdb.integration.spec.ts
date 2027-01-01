@@ -578,27 +578,39 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
         await expectNothingPending(ACTIVE)
       })
 
-      it('two role changes: one cancel, no failure', async () => {
+      it('two role changes: the one that read the old role is refused', async () => {
         await propose()
-        const both = await race(
+        const [first, second] = await race(
           () => setRole(path, 'HR'),
           () => setRole(path, 'JUNIOR'),
         )
-        expect(both.map((r) => r.status)).toEqual([200, 200])
+        expect(first.status).toBe(200)
+        expect(second).toMatchObject({
+          status: 409,
+          body: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+        })
+        expect((await person()).role).toBe('HR')
         await expectCancelled()
-        await expectNothingPending(ACTIVE)
       })
     })
 
-    it('a role change decided on a stale role still cancels', async () => {
+    it('a role change decided on a stale role is refused: the new proposal stays', async () => {
       await setPerson({ role: 'JUNIOR' })
       const [promoted, demoted] = await race(
         () => call('PATCH', '', admin, { role: 'SENIOR', seniorSharePercent: PROPOSED }),
         () => setRole('/role', 'HR'),
       )
-      expect([promoted.status, demoted.status]).toEqual([200, 200])
-      expect((await person()).role).toBe('HR')
-      await expectCancelled()
+      expect(promoted.status).toBe(200)
+      expect(demoted).toMatchObject({
+        status: 409,
+        body: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(await person()).toMatchObject({
+        role: 'SENIOR',
+        pendingSeniorSharePercent: PROPOSED,
+        seniorSharePercent: ACTIVE,
+      })
+      expect(await livePending()).toHaveLength(1)
     })
   })
 })

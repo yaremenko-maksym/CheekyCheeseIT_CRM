@@ -31,7 +31,9 @@ const ADMIN_USERS = [
 ]
 
 // ADMIN_INCOME requires a project (owned by the calling admin, seniorId=self).
-const PROJECTS = [{ id: 'proj-admin-1', name: 'Admin Project', seniorId: 'admin-1' }]
+const PROJECTS = [
+  { id: 'proj-admin-1', name: 'Admin Project', seniorId: 'admin-1', status: 'ACTIVE' },
+]
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -157,6 +159,24 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog()
+    clickTypeCard('create-transaction-type-expense')
+    const currency = () => screen.getByRole('combobox', { name: /Валюта/ })
+    fireEvent.click(currency())
+    fireEvent.click(await screen.findByRole('option', { name: 'USDT' }))
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
+      /etherscan\.io/,
+    )
+    fireEvent.click(currency())
+    fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
+    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
   })
 
   it('every press brings the receipt error into view, once no other field is wrong', async () => {

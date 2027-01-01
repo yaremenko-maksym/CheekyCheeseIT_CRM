@@ -12,7 +12,7 @@ import type { InvoiceCounterpartyInfo } from './invoice-pdf.service'
  *                   invoice anchors on the PAYOUT row. The PAYOUT row's
  *                   `senderId` is the senior / drop that initiated the
  *                   payout — they are the counterparty (the entity signing
- *                   on behalf of «ИСПОЛНИТЕЛЬ» in the act).
+ *                   on behalf of the contractor in the act).
  * Returning null defensively when the column is unexpectedly NULL (the DB
  * FK ON DELETE SET NULL means a deleted user breaks the link).
  */
@@ -29,7 +29,7 @@ export function getCounterpartyId(tx: Transaction): string | null {
 /**
  * Build the counterparty info struct for the PDF service. Pulls payment
  * requisites off the user row — branches by `paymentMethod` because USDT
- * and Bank UAH ФОП have completely different field layouts.
+ * and Bank UAH FOP have completely different field layouts.
  */
 export function buildCounterpartyInfo(user: typeof users.$inferSelect): InvoiceCounterpartyInfo {
   // i18n stage 5: the requisites labels are words, so they follow the

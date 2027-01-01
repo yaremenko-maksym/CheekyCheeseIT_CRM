@@ -231,7 +231,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
     await user.click(name)
     expect(fieldError('Ім’я та прізвище')).toBeNull()
     await user.tab()
-    expect(fieldError('Ім’я та прізвище')?.length).toBeGreaterThan(0)
+    expect(screen.getByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
     expect(name).toHaveClass('border-destructive')
     await user.type(name, 'Іван Іваненко')
     await user.tab()

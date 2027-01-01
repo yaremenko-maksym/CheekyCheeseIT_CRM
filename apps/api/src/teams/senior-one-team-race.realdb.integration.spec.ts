@@ -411,7 +411,9 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
       // and that check comes first.
       const unmanaged = ['rejoin, new team', 'team create by ADMIN'].includes(winner.name)
       const refusal =
-        unmanaged && loser.name.startsWith('add by MANAGER') ? NOT_EXCLUSIVE : loser.refusal
+        unmanaged && /^(add|team create) by MANAGER/.test(loser.name)
+          ? NOT_EXCLUSIVE
+          : loser.refusal
       expect(result.loser).toMatchObject(
         bothJoin ? { status: 'fulfilled' } : { status: 'rejected', reason: refusal },
       )
@@ -629,6 +631,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
             hrIds: [HR1_ID],
             actorRole: 'ADMIN',
             actorId: ADMIN_ID,
+            impersonatorId: undefined,
           }),
       },
       {

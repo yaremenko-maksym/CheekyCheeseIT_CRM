@@ -36,8 +36,8 @@ export interface UseInterviewMoveOptions {
 
 export interface UseInterviewMove {
   move: (request: InterviewMoveRequest) => InterviewMoveResult
-  /** The confirmed hire move, sent by the caller after its own dialog. Not optimistic, no undo.
-   *  `extraBody` is merged into the PATCH body (stage B passes `{ project }` for ADMIN/HR; SENIOR passes nothing).
+  /** The hire move, sent by the caller when its project form is saved. Not optimistic, no undo.
+   *  `extraBody` is merged into the PATCH body (the page passes `{ project }`; the API refuses a hire without it).
    *  Resolves with the updated card after writing it into the cache; rejects with the axios error. */
   hire: (
     request: InterviewMoveRequest,
@@ -102,7 +102,7 @@ function applyMove(
 /**
  * Every stage move of an interview card (menu, detail, desktop drop): an optimistic write to the given
  * board cache, `PATCH /interviews/:id/move`, an undo snackbar, rollback on failure, and `needs-hire` for
- * a first move to HIRED (the caller confirms in its dialog, then calls `hire`).
+ * a first move to HIRED (the caller opens its project form, whose save calls `hire`).
  */
 export function useInterviewMove({ queryKey }: UseInterviewMoveOptions): UseInterviewMove {
   const queryClient = useQueryClient()
@@ -156,7 +156,8 @@ export function useInterviewMove({ queryKey }: UseInterviewMoveOptions): UseInte
         // a card that enters HIRED changes its project's state: the projects list shows it
         if (stage === 'HIRED') void queryClient.invalidateQueries({ queryKey: ['projects'] })
         if (!undoable) return
-        // moving a project-less card back into HIRED would create a project unconfirmed
+        // moving a project-less card back into HIRED needs the project form: without it the API answers
+        // 400 INTERVIEW_HIRE_PROJECT_REQUIRED
         const canUndo = fromStage !== 'HIRED' || Boolean(updated.createdProjectId)
         showSnackbar(
           stage,

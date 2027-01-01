@@ -19,8 +19,15 @@ import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+// `updateProfile` is a self-edit: the actor is the edited user.
+const SELF = { id: 'user-1', role: 'SENIOR' } as const
 
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
@@ -47,7 +54,10 @@ type DrizzleDb = { db: NodePgDatabase<typeof schema> }
 const makeAccessService = (): UsersAccessService => ({}) as unknown as UsersAccessService
 
 const makeAuditLogService = (): AuditLogService =>
-  ({ record: vi.fn().mockResolvedValue(undefined) }) as unknown as AuditLogService
+  ({
+    diff: vi.fn().mockReturnValue({}),
+    record: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as AuditLogService
 
 // TosService stub — getLatestAcceptanceForUser returns null (no acceptance)
 const makeTosService = () =>
@@ -186,13 +196,13 @@ interface MakeDbOptions {
   deletedRows?: ReturnType<typeof makeUser>[]
   /** SR-M-1: rows returned by the team-staff role probe, which now runs FIRST in createUser. */
   staffRoles?: Array<{ id: string; role: string }>
-  /** The role `lockUserRowsFirst` reads under the row lock. */
+  /** The role `lockUserRowsFirst` reads under the row lock; default: the stored one. */
   lockedRole?: string
 }
 
 function makeDb({
-  lockedRole = 'HR',
   existingUser = undefined,
+  lockedRole = existingUser?.role ?? 'HR',
   createdUser = makeUser(),
   insertedTeam = { id: 'team-1', name: 'Команда Senior Dev' },
   updatedUser = makeUser(),
@@ -609,6 +619,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -631,6 +642,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -652,6 +664,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -673,6 +686,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -698,6 +712,7 @@ describe('UsersService.createUser — JUNIOR', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_EMAIL_EXISTS', statusCode: 409 }),
@@ -717,6 +732,7 @@ describe('UsersService.createUser — JUNIOR', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       })
       .catch(() => {})
 
@@ -748,6 +764,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     const insertValuesMock = (db.db.insert as ReturnType<typeof vi.fn>).mock.results[0]?.value
@@ -774,6 +791,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     // Only the work-email pre-check ran — a mutated `if (data.personalEmail)`
@@ -799,6 +817,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     // work-email check + personal-email check — a mutated guard that skips
@@ -853,6 +872,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     // 4th insert call = userEmailInvites (1: users, 2: WORK, 3: PERSONAL, 4: invite).
@@ -928,6 +948,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         ...(given !== undefined && { locale: given }),
       })
       expect(inviteMailer.sendInvite).toHaveBeenCalledWith(
@@ -971,6 +992,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
       // COPY-H-5 (security-review PR #623 round 5): assertEmailAvailable's
       // message is Russian now — this is the SAME shared function
@@ -1000,6 +1022,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).resolves.toMatchObject({ id: other.id })
   })
@@ -1022,6 +1045,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     const findFirstMock = db.db.query.userEmails.findFirst as ReturnType<typeof vi.fn>
@@ -1056,6 +1080,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).rejects.toThrow('Failed to create user')
   })
@@ -1104,6 +1129,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).resolves.toMatchObject({ id: junior.id })
 
@@ -1134,6 +1160,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
@@ -1171,6 +1198,10 @@ describe("UsersService.updateEmailRowGoogleId (per-row Google-identity binding, 
   })
 })
 
+// The operators of the two personal-email writes.
+const RESENDER = { id: 'actor-1', role: 'ADMIN' } as const
+const CHANGER = { id: 'admin-1', role: 'ADMIN' } as const
+
 describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the integration-only branches)', () => {
   interface EmailRow {
     id: string
@@ -1188,48 +1219,64 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
       from: vi.fn().mockReturnThis(),
       where: selectWhere,
     }
-    const findFirst = vi.fn().mockResolvedValue(opts.row)
     const insertValuesChain = {
       values: vi.fn().mockReturnThis(),
       onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
     }
     const insertMock = vi.fn().mockReturnValue(insertValuesChain)
+    const rowLocks: string[] = []
+    const txHandle = {
+      select: (fields?: object) => ({
+        from: () => ({
+          where: () => ({
+            for: async (mode: string) => {
+              if (fields && 'role' in fields) return [{ role: 'ADMIN', archivedAt: null }]
+              rowLocks.push(mode)
+              return opts.row ? [opts.row] : []
+            },
+          }),
+        }),
+      }),
+      insert: insertMock,
+    }
     const dbHandle = {
       ...selectChain,
-      insert: insertMock,
-      query: { userEmails: { findFirst } },
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(txHandle)),
     }
-    return { db: { db: dbHandle } as unknown as DrizzleDb, findFirst, insertMock }
+    return {
+      db: { db: dbHandle } as unknown as DrizzleDb,
+      rowLocks,
+      insertMock,
+      txHandle,
+      transactionMock: dbHandle.transaction,
+    }
   }
 
   it('user not found → NotFoundException, no queries against user_emails', async () => {
-    const { db, findFirst } = makeResendDb({ target: undefined })
+    const { db, transactionMock } = makeResendDb({ target: undefined })
     const service = makeUsersService(db)
-    const promise = service.resendPersonalEmailInvite('ghost-id', 'actor-1')
+    const promise = service.resendPersonalEmailInvite('ghost-id', RESENDER)
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
-    expect(findFirst).not.toHaveBeenCalled()
+    expect(transactionMock).not.toHaveBeenCalled()
   })
 
   it('no PERSONAL row on file → BadRequestException with the exact copy, no invite issued', async () => {
-    const { db, insertMock, findFirst } = makeResendDb({
+    const { db, insertMock, rowLocks } = makeResendDb({
       target: { id: 'u-1', displayName: 'Ivan' },
       row: undefined,
     })
     const service = makeUsersService(db)
-    const promise = service.resendPersonalEmailInvite('u-1', 'actor-1')
+    const promise = service.resendPersonalEmailInvite('u-1', RESENDER)
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'PERSONAL_EMAIL_NOT_SET', statusCode: 400 }),
     })
     expect(insertMock).not.toHaveBeenCalled()
-    // Kills the `findFirst({})` ObjectLiteral mutant (and the `kind: ''`
-    // StringLiteral inside its WHERE) — a query with no WHERE clause, or one
-    // that filters on kind:'' instead of kind:'PERSONAL', would match rows
-    // it should not.
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.anything() }))
+    // The address row is read under its own lock, inside the transaction.
+    expect(rowLocks).toEqual(['no key update'])
   })
 
   it('already accepted (canLogin=true) → ConflictException with the exact copy, no invite issued', async () => {
@@ -1238,7 +1285,7 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
       row: { id: 'row-1', email: 'ivan.personal@gmail.com', canLogin: true },
     })
     const service = makeUsersService(db)
-    const promise = service.resendPersonalEmailInvite('u-1', 'actor-1')
+    const promise = service.resendPersonalEmailInvite('u-1', RESENDER)
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({
@@ -1255,7 +1302,7 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
       row: { id: 'row-1', email: 'ivan.personal@gmail.com', canLogin: false },
     })
     const service = makeUsersService(db)
-    const result = await service.resendPersonalEmailInvite('u-1', 'actor-1')
+    const result = await service.resendPersonalEmailInvite('u-1', RESENDER)
 
     expect(result).toEqual({
       rawToken: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -1277,13 +1324,13 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
   // write never touches (only `user_email_invites` does) — see the method's
   // own doc for why that decorator would have recorded nothing.
   it('writes its own audit record (actorId threaded through, no @AuditLog decorator to rely on)', async () => {
-    const { db } = makeResendDb({
+    const { db, txHandle } = makeResendDb({
       target: { id: 'u-1', displayName: 'Ivan Petrov' },
       row: { id: 'row-1', email: 'ivan.personal@gmail.com', canLogin: false },
     })
     const auditLogService = makeAuditLogService()
     const service = makeUsersService(db, auditLogService)
-    await service.resendPersonalEmailInvite('u-1', 'admin-7')
+    await service.resendPersonalEmailInvite('u-1', { id: 'admin-7', role: 'ADMIN' })
 
     expect(auditLogService.record).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1296,12 +1343,30 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
         // record shape silently emptied) would have passed it unnoticed.
         changes: { personalEmailInvite: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
       }),
+      // the record commits with the new invite, or neither does
+      txHandle,
     )
   })
 })
 
 describe('UsersService.resendPersonalEmailInvite — returns the INVITEE locale (i18n emails PR2)', () => {
   function makeLocaleDb(locale: string | null | undefined) {
+    const txHandle = {
+      select: (fields?: object) => ({
+        from: () => ({
+          where: () => ({
+            for: async () =>
+              fields && 'role' in fields
+                ? [{ role: 'ADMIN', archivedAt: null }]
+                : [{ id: 'row-1', email: 'p@example.com', canLogin: false }],
+          }),
+        }),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockReturnThis(),
+        onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
+      }),
+    }
     const selectWhere = vi
       .fn()
       .mockResolvedValue([{ id: 'u-1', displayName: 'Ivan Petrov', locale }])
@@ -1309,17 +1374,7 @@ describe('UsersService.resendPersonalEmailInvite — returns the INVITEE locale 
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
       where: selectWhere,
-      insert: vi.fn().mockReturnValue({
-        values: vi.fn().mockReturnThis(),
-        onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
-      }),
-      query: {
-        userEmails: {
-          findFirst: vi
-            .fn()
-            .mockResolvedValue({ id: 'row-1', email: 'p@example.com', canLogin: false }),
-        },
-      },
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(txHandle)),
     }
     return { db: { db: dbHandle } as unknown as DrizzleDb }
   }
@@ -1334,7 +1389,7 @@ describe('UsersService.resendPersonalEmailInvite — returns the INVITEE locale 
     'stored users.locale %s → returns %s (corrupt/absent degrades to uk)',
     async (stored, expected) => {
       const { db } = makeLocaleDb(stored)
-      const result = await makeUsersService(db).resendPersonalEmailInvite('u-1', 'actor-1')
+      const result = await makeUsersService(db).resendPersonalEmailInvite('u-1', RESENDER)
       expect(result.locale).toBe(expected)
     },
   )
@@ -1385,7 +1440,16 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
     const insertMock = vi.fn().mockReturnValue(insertValuesChain)
 
     const queryChain = { query: { userEmails: { findFirst } } }
-    const txHandle = { ...queryChain, delete: deleteMock, insert: insertMock }
+    // Inside the transaction: the user row lock, then the address row read again.
+    const txSelect = (fields?: object) => ({
+      from: () => ({
+        where: () =>
+          fields && 'role' in fields
+            ? { for: async () => [{ role: 'ADMIN', archivedAt: null }] }
+            : Promise.resolve(opts.existingRow ? [opts.existingRow] : []),
+      }),
+    })
+    const txHandle = { select: txSelect, delete: deleteMock, insert: insertMock }
     const dbHandle = {
       ...selectChain,
       ...queryChain,
@@ -1399,6 +1463,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       deleteWhere,
       insertMock,
       newRowReturning,
+      txHandle,
       findFirst,
       transactionMock: dbHandle.transaction,
     }
@@ -1407,7 +1472,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
   it('user not found → NotFoundException, nothing touched', async () => {
     const { db, transactionMock } = makeChangeDb({ target: undefined })
     const service = makeUsersService(db)
-    const promise = service.changePersonalEmail('ghost-id', 'x@example.com', 'admin-1')
+    const promise = service.changePersonalEmail('ghost-id', 'x@example.com', CHANGER)
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
@@ -1422,7 +1487,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
     })
     const auditLogService = makeAuditLogService()
     const service = makeUsersService(db, auditLogService)
-    const result = await service.changePersonalEmail('u-1', 'personal@example.com', 'admin-1')
+    const result = await service.changePersonalEmail('u-1', 'personal@example.com', CHANGER)
     expect(result).toBeNull()
     expect(transactionMock).not.toHaveBeenCalled()
     expect(auditLogService.record).not.toHaveBeenCalled()
@@ -1441,7 +1506,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       existingRow: { id: 'row-1', email: 'personal@example.com' },
     })
     const service = makeUsersService(db)
-    await service.changePersonalEmail('u-1', 'personal@example.com', 'admin-1')
+    await service.changePersonalEmail('u-1', 'personal@example.com', CHANGER)
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.anything() }))
   })
 
@@ -1451,7 +1516,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       existingRow: undefined,
     })
     const service = makeUsersService(db)
-    const result = await service.changePersonalEmail('u-1', null, 'admin-1')
+    const result = await service.changePersonalEmail('u-1', null, CHANGER)
     expect(result).toBeNull()
     expect(transactionMock).not.toHaveBeenCalled()
   })
@@ -1462,7 +1527,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       existingRow: { id: 'row-1', email: 'personal@example.com' },
     })
     const service = makeUsersService(db)
-    const promise = service.changePersonalEmail('u-1', 'work@example.com', 'admin-1')
+    const promise = service.changePersonalEmail('u-1', 'work@example.com', CHANGER)
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({
@@ -1480,7 +1545,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       assertConflict: true,
     })
     const service = makeUsersService(db)
-    const promise = service.changePersonalEmail('u-1', 'taken@example.com', 'admin-1')
+    const promise = service.changePersonalEmail('u-1', 'taken@example.com', CHANGER)
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -1489,13 +1554,13 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
   })
 
   it('removal (newEmail=null, existing row present) → deletes the row, does NOT insert, returns null, writes audit', async () => {
-    const { db, transactionMock, deleteMock, insertMock } = makeChangeDb({
+    const { db, transactionMock, deleteMock, insertMock, txHandle } = makeChangeDb({
       target: { id: 'u-1', email: 'work@example.com', displayName: 'Ivan' },
       existingRow: { id: 'row-1', email: 'personal@example.com' },
     })
     const auditLogService = makeAuditLogService()
     const service = makeUsersService(db, auditLogService)
-    const result = await service.changePersonalEmail('u-1', null, 'admin-1')
+    const result = await service.changePersonalEmail('u-1', null, CHANGER)
 
     expect(result).toBeNull()
     expect(transactionMock).toHaveBeenCalledTimes(1)
@@ -1511,6 +1576,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
         // / `changes: { personalEmail: {} }` ObjectLiteral mutants.
         changes: { personalEmail: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
       }),
+      txHandle,
     )
   })
 
@@ -1520,7 +1586,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       existingRow: undefined,
     })
     const service = makeUsersService(db)
-    const result = await service.changePersonalEmail('u-1', 'new@example.com', 'admin-1')
+    const result = await service.changePersonalEmail('u-1', 'new@example.com', CHANGER)
 
     expect(transactionMock).toHaveBeenCalledTimes(1)
     expect(deleteMock).not.toHaveBeenCalled()
@@ -1559,11 +1625,35 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       const result = await makeUsersService(db).changePersonalEmail(
         'u-1',
         'new@example.com',
-        'admin-1',
+        CHANGER,
       )
       expect(result?.locale).toBe(expected)
     },
   )
+
+  it('the address became the requested one before the lock: no record, no invite, returns null', async () => {
+    const { db, txHandle, deleteMock, insertMock } = makeChangeDb({
+      target: { id: 'u-1', email: 'work@example.com', displayName: 'Ivan' },
+      existingRow: { id: 'old-row-id', email: 'old-personal@example.com' },
+    })
+    const select = txHandle.select
+    txHandle.select = (fields?: object) =>
+      fields && 'role' in fields
+        ? select(fields)
+        : {
+            from: () => ({
+              where: async () => [{ id: 'old-row-id', email: 'new@example.com' }],
+            }),
+          }
+    const auditLogService = makeAuditLogService()
+
+    await expect(
+      makeUsersService(db, auditLogService).changePersonalEmail('u-1', 'new@example.com', CHANGER),
+    ).resolves.toBeNull()
+    expect(auditLogService.record).not.toHaveBeenCalled()
+    expect(deleteMock).not.toHaveBeenCalled()
+    expect(insertMock).not.toHaveBeenCalled()
+  })
 
   // mutation-gate closure (PR #623 round 4): mirrors createUser's identical
   // defensive-guard gap — the new PERSONAL row's OWN `.returning()` coming
@@ -1577,9 +1667,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
     })
     newRowReturning.mockResolvedValueOnce([])
     const service = makeUsersService(db)
-    await expect(
-      service.changePersonalEmail('u-1', 'new@example.com', 'admin-1'),
-    ).resolves.toBeNull()
+    await expect(service.changePersonalEmail('u-1', 'new@example.com', CHANGER)).resolves.toBeNull()
   })
 
   it('change (existing row present, DIFFERENT newEmail) → deletes the OLD row AND inserts a fresh one — revocation is unconditional', async () => {
@@ -1589,7 +1677,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
     })
     const auditLogService = makeAuditLogService()
     const service = makeUsersService(db, auditLogService)
-    const result = await service.changePersonalEmail('u-1', 'new-personal@example.com', 'admin-1')
+    const result = await service.changePersonalEmail('u-1', 'new-personal@example.com', CHANGER)
 
     expect(transactionMock).toHaveBeenCalledTimes(1)
     expect(deleteMock).toHaveBeenCalledTimes(1)
@@ -2021,6 +2109,7 @@ describe('UsersService.createUser — SENIOR', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2048,6 +2137,7 @@ describe('UsersService.createUser — SENIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2080,6 +2170,7 @@ describe('UsersService.createUser — SENIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2107,6 +2198,7 @@ describe('UsersService.createUser — SENIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: 'Ivan Drago',
       role: 'SENIOR',
@@ -2136,6 +2228,7 @@ describe('UsersService.createUser — SENIOR', () => {
         technicalRoles: ['BACKEND_ENGINEER'],
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_EMAIL_EXISTS', statusCode: 409 }),
@@ -2158,6 +2251,7 @@ describe('UsersService.createUser — HR', () => {
       const result = await service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: user.email,
         displayName: user.displayName,
         role,
@@ -2185,6 +2279,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2203,6 +2298,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2221,6 +2317,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2238,6 +2335,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: hr.email,
       displayName: hr.displayName,
       role: 'HR',
@@ -2258,6 +2356,7 @@ describe('UsersService.createUser — profile fields', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2277,6 +2376,7 @@ describe('UsersService.createUser — profile fields', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2306,7 +2406,7 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
   it('a SENIOR self-edit that clears the roles -> 400 SENIOR_MIN_ROLES, nothing written', async () => {
     const db = self('SENIOR', ['BACKEND_ENGINEER'])
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'SENIOR_MIN_ROLES', statusCode: 400 }),
     })
@@ -2315,15 +2415,19 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
 
   it('an unchanged resubmit of the roles passes, in any order', async () => {
     const db = self('SENIOR', ['BACKEND_ENGINEER', 'QA_ENGINEER'])
-    await makeUsersService(db).updateProfile('user-1', {
-      technicalRoles: ['QA_ENGINEER', 'BACKEND_ENGINEER'],
-    })
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      {
+        technicalRoles: ['QA_ENGINEER', 'BACKEND_ENGINEER'],
+      },
+      SELF,
+    )
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a legacy SENIOR with no roles: a self-edit of the phone passes (Review Focus 4)', async () => {
     const db = self('SENIOR', [])
-    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' })
+    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
@@ -2336,36 +2440,36 @@ describe('UsersService.updateProfile — SENIOR role floor on a self-edit', () =
   // passes the floor anyway, and an absent field skips the block entirely (both covered above).
   it('an empty-to-empty roles write skips the floor (service guard below the DTO)', async () => {
     const db = self('SENIOR', [])
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] })
+    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a SENIOR with valid roles may cut the stack to one or none (the stack floor is gone)', async () => {
     vi.mocked(markSeniorDirty).mockClear()
     const grow = self('SENIOR', ['BACKEND_ENGINEER'], ['React', 'Go', 'AWS'])
-    await makeUsersService(grow).updateProfile('user-1', { techStack: ['React'] })
+    await makeUsersService(grow).updateProfile('user-1', { techStack: ['React'] }, SELF)
     const growSet = (grow.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
     expect(growSet).toHaveBeenCalledWith(expect.objectContaining({ techStack: ['React'] }))
-    // Senior roles PR 4: the stack no longer feeds matching, so a stack-only edit is the plain
-    // UPDATE with no roster mark (it was `senior.stack` in a transaction before).
-    expect(grow.db.transaction).not.toHaveBeenCalled()
+    // Senior roles PR 4: the stack no longer feeds matching, so a stack-only edit leaves no roster
+    // mark. The transaction is the one its audit record commits with.
+    expect(grow.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
     const none = self('SENIOR', ['BACKEND_ENGINEER'], ['React'])
-    await makeUsersService(none).updateProfile('user-1', { techStack: null })
+    await makeUsersService(none).updateProfile('user-1', { techStack: null }, SELF)
     expect(none.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a JUNIOR may keep a single technology', async () => {
     const db = self('JUNIOR', [])
-    await makeUsersService(db).updateProfile('user-1', { techStack: ['React'] })
+    await makeUsersService(db).updateProfile('user-1', { techStack: ['React'] }, SELF)
     expect(db.db.update).toHaveBeenCalledTimes(1)
   })
 
   it('a missing caller row with techStack -> 404 USER_NOT_FOUND before any write', async () => {
     const db = makeDb({ existingUser: undefined })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { techStack: ['a', 'b', 'c'] }),
+      makeUsersService(db).updateProfile('user-1', { techStack: ['a', 'b', 'c'] }, SELF),
     ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'USER_NOT_FOUND' }) })
     expect(db.db.update).not.toHaveBeenCalled()
   })
@@ -2381,11 +2485,21 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       typeof vi.fn
     >
 
+  it('a self-edit writes only the fields it was sent', async () => {
+    const db = self('SENIOR')
+    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' }, SELF)
+    expect(Object.keys(setOf(db).mock.calls[0]?.[0] ?? {}).sort()).toEqual(['phone', 'updatedAt'])
+  })
+
   it('a SENIOR sets their own roles', async () => {
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', {
-      technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
-    })
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      {
+        technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
+      },
+      SELF,
+    )
     expect(setOf(db)).toHaveBeenCalledWith(
       expect.objectContaining({ technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'] }),
     )
@@ -2394,7 +2508,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a non-SENIOR setting roles -> 400 TECHNICAL_ROLES_SENIOR_ONLY, nothing written', async () => {
     const db = self('JUNIOR')
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
     })
@@ -2408,7 +2522,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) }),
     })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { phone: null }),
+      makeUsersService(db).updateProfile('user-1', { phone: null }, SELF),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
@@ -2418,63 +2532,31 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
   it('a missing caller row with roles -> 404 USER_NOT_FOUND before any write', async () => {
     const db = makeDb({ existingUser: undefined })
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
     ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'USER_NOT_FOUND' }) })
     expect(db.db.update).not.toHaveBeenCalled()
   })
 
-  // Review SR2-L-1: the role was read without a lock, so a roles write re-checks it in the UPDATE.
-  it('a roles write carries `role = SENIOR` in the UPDATE; a write without roles does not', async () => {
-    const whereSql = async (data: { technicalRoles?: ['BACKEND_ENGINEER'] }) => {
-      const db = self('SENIOR')
-      await makeUsersService(db).updateProfile('user-1', { ...data, phone: null })
-      const where = setOf(db).mock.results[0]?.value?.where as ReturnType<typeof vi.fn>
-      return new PgDialect().sqlToQuery(
-        where.mock.calls[0]?.[0] as Parameters<PgDialect['sqlToQuery']>[0],
-      )
-    }
-    const guarded = await whereSql({ technicalRoles: ['BACKEND_ENGINEER'] })
-    expect(guarded.sql).toContain('"role" = $2')
-    expect(guarded.params).toEqual(['user-1', 'SENIOR'])
-    expect((await whereSql({})).params).toEqual(['user-1'])
-  })
-
-  it('a SENIOR demoted between the read and the write -> 400 TECHNICAL_ROLES_SENIOR_ONLY', async () => {
-    const db = self('SENIOR')
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
-    await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
-    })
-  })
-
-  it('the same race in the transaction branch throws before the roster mark (the tx rolls back)', async () => {
+  it('judges the roles change on the locked row, not on an earlier read', async () => {
     vi.mocked(markSeniorDirty).mockClear()
-    const db = self('SENIOR')
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
-    await expect(
-      makeUsersService(db).updateProfile('user-1', {
-        technicalRoles: ['BACKEND_ENGINEER'],
-        displayName: 'New Name',
-        techStack: ['React', 'Go', 'AWS', 'Docker'],
-      }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
-    })
-    expect(db.db.transaction).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
+    const locked = makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['DATA_ENGINEER'] })
+    const service = makeUsersService(makeDb({ existingUser: locked }))
+    vi.spyOn(service, 'findById').mockResolvedValue(
+      makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] }) as never,
+    )
+    await service.updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF)
+    expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledTimes(1)
   })
 
   // Senior roles PR 4 Task 4.3: the plain-UPDATE branch would skip the roster mark.
   it('a SENIOR self-edit of technicalRoles alone runs in a transaction and marks senior.roles dirty', async () => {
     vi.mocked(markSeniorDirty).mockClear()
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] })
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      { technicalRoles: ['BACKEND_ENGINEER'] },
+      SELF,
+    )
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledWith(
@@ -2493,9 +2575,13 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
         technicalRoles: ['BACKEND_ENGINEER', 'DATA_ENGINEER'],
       }),
     })
-    await makeUsersService(db).updateProfile('user-1', {
-      technicalRoles: ['DATA_ENGINEER', 'BACKEND_ENGINEER'],
-    })
+    await makeUsersService(db).updateProfile(
+      'user-1',
+      {
+        technicalRoles: ['DATA_ENGINEER', 'BACKEND_ENGINEER'],
+      },
+      SELF,
+    )
     expect(db.db.update).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
@@ -2509,7 +2595,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     const db = makeDb({
       existingUser: makeUser({ id: 'user-1', role: 'JUNIOR', technicalRoles: ['QA_ENGINEER'] }),
     })
-    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] })
+    await makeUsersService(db).updateProfile('user-1', { technicalRoles: [] }, SELF)
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledWith(
       expect.anything(),
@@ -2518,43 +2604,38 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     )
   })
 
-  // Correction 3: a guarded write that updated 0 rows re-reads the row once, in the same tx.
-  it('a guarded roles write on a row deleted after the read -> 404 USER_NOT_FOUND after one re-read', async () => {
-    vi.mocked(markSeniorDirty).mockClear()
-    const db = self('SENIOR')
-    const where = (db.db as unknown as { where: ReturnType<typeof vi.fn> }).where
-    where.mockResolvedValueOnce([makeUser({ id: 'user-1', role: 'SENIOR' })])
-    where.mockResolvedValueOnce([])
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
+  it('a self-edit records profile_edit on its transaction, from the locked row', async () => {
+    const audit = makeAuditLogService()
+    vi.mocked(audit.diff).mockReturnValue({ phone: { before: '1', after: '2' } })
+    const before = makeUser({ id: 'user-1', phone: '1' })
+    const written = makeUser({ id: 'user-1', phone: '2' })
+    const db = makeDb({ existingUser: before, updatedUser: written })
+    await makeUsersService(db, audit).updateProfile('user-1', { phone: '2' }, SELF)
+
+    expect(audit.diff).toHaveBeenCalledWith(before, written)
+    expect(audit.record).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(audit.record).mock.calls[0]?.[0]).toMatchObject({
+      actorId: 'user-1',
+      targetId: 'user-1',
+      action: 'profile_edit',
     })
-    await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
-    })
-    expect(where).toHaveBeenCalledTimes(2) // the findById read + exactly one re-read
-    expect(db.db.transaction).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
+    expect(vi.mocked(audit.record).mock.calls[0]?.[1]).toBeDefined()
   })
 
-  it('the demotion race re-reads the row and finds it: 400, not 404', async () => {
-    const db = self('SENIOR')
-    const where = (db.db as unknown as { where: ReturnType<typeof vi.fn> }).where
-    ;(db.db.update as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
+  it('a record that cannot be written fails the self-edit (its transaction rolls back)', async () => {
+    const audit = makeAuditLogService()
+    vi.mocked(audit.diff).mockReturnValue({ phone: { before: '1', after: '2' } })
+    vi.mocked(audit.record).mockRejectedValue(new Error('audit insert failed'))
+    const db = makeDb({ existingUser: makeUser({ id: 'user-1' }) })
+
     await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY', statusCode: 400 }),
-    })
-    expect(where).toHaveBeenCalledTimes(2)
+      makeUsersService(db, audit).updateProfile('user-1', { phone: '2' }, SELF),
+    ).rejects.toThrow('audit insert failed')
   })
 
   it('roles stay optional: a write without them leaves the column out of the update', async () => {
     const db = self('SENIOR')
-    await makeUsersService(db).updateProfile('user-1', { techStack: ['React', 'Go', 'AWS'] })
+    await makeUsersService(db).updateProfile('user-1', { techStack: ['React', 'Go', 'AWS'] }, SELF)
     expect(setOf(db)).toHaveBeenCalledWith(expect.not.objectContaining({ technicalRoles: [] }))
     expect(Object.keys(setOf(db).mock.calls[0]?.[0] as object)).not.toContain('technicalRoles')
   })
@@ -2562,10 +2643,10 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
 
 describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
   it('sets locale when provided', async () => {
-    const db = makeDb({ updatedUser: makeUser({ locale: 'en' }) })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser({ locale: 'en' }) })
     const service = makeUsersService(db)
 
-    await service.updateProfile('user-1', { locale: 'en' })
+    await service.updateProfile('user-1', { locale: 'en' }, SELF)
 
     const setMock = (db.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
@@ -2573,10 +2654,10 @@ describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
   })
 
   it('omits locale from the set payload when not provided', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
     const service = makeUsersService(db)
 
-    await service.updateProfile('user-1', { displayName: 'New Name' })
+    await service.updateProfile('user-1', { displayName: 'New Name' }, SELF)
 
     const setMock = (db.db.update as ReturnType<typeof vi.fn>).mock.results[0]?.value
       ?.set as ReturnType<typeof vi.fn>
@@ -2592,6 +2673,11 @@ describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
   it('throws USER_NOT_FOUND when the update affects no row', async () => {
     // A name write runs in a transaction (backlog 442); this one passes through.
     const inner: Record<string, unknown> = {
+      select: (fields?: object) => ({
+        from: () => ({
+          where: () => (fields ? { for: async () => [] } : Promise.resolve([])),
+        }),
+      }),
       update: vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
@@ -2602,7 +2688,7 @@ describe('UsersService.updateProfile — locale (task-i18n-stage2)', () => {
     const db = { db: inner } as unknown as DrizzleDb
     const service = makeUsersService(db)
 
-    await expect(service.updateProfile('ghost', { displayName: 'X' })).rejects.toMatchObject({
+    await expect(service.updateProfile('ghost', { displayName: 'X' }, SELF)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
   })
@@ -2617,8 +2703,8 @@ describe('UsersService.updateProfile — resume re-check flag (backlog 442)', ()
   })
 
   it('a display name write marks in a transaction, before the UPDATE, and no roster row', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
-    await makeUsersService(db).updateProfile('user-1', { displayName: 'New Name' })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
+    await makeUsersService(db).updateProfile('user-1', { displayName: 'New Name' }, SELF)
     expect(tx(db)).toHaveBeenCalledTimes(1)
     expect(flag()).toHaveBeenCalledTimes(1)
     expect(flag().mock.calls[0]?.[1]).toBe('user-1')
@@ -2627,17 +2713,18 @@ describe('UsersService.updateProfile — resume re-check flag (backlog 442)', ()
   })
 
   it('a Telegram-only write marks too', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
-    await makeUsersService(db).updateProfile('user-1', { telegram: '@new' })
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
+    await makeUsersService(db).updateProfile('user-1', { telegram: '@new' }, SELF)
     expect(tx(db)).toHaveBeenCalledTimes(1)
     expect(flag().mock.calls[0]?.[2]).toMatchObject({ telegram: '@new' })
   })
 
-  it('a write without a name or Telegram: no transaction, no mark', async () => {
-    const db = makeDb({ updatedUser: makeUser() })
-    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' })
-    expect(tx(db)).not.toHaveBeenCalled()
-    expect(flag()).not.toHaveBeenCalled()
+  it('a write without a name or Telegram runs in a transaction too, for its audit record', async () => {
+    const db = makeDb({ existingUser: makeUser(), updatedUser: makeUser() })
+    await makeUsersService(db).updateProfile('user-1', { phone: '+380000000000' }, SELF)
+    expect(tx(db)).toHaveBeenCalledTimes(1)
+    expect(flag().mock.calls[0]?.[2]).not.toHaveProperty('displayName')
+    expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
 })
 
@@ -2647,7 +2734,11 @@ describe('UsersService.updateRequisites', () => {
   it('throws USER_NOT_FOUND when the update affects no row', async () => {
     // F3 (PR #1689): the write runs in a transaction that first reads the row `FOR NO KEY UPDATE`.
     const inner: Record<string, unknown> = {
-      select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
+      select: (fields?: object) => ({
+        from: () => ({
+          where: () => (fields ? { for: async () => [] } : Promise.resolve([])),
+        }),
+      }),
       update: vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
@@ -2659,7 +2750,7 @@ describe('UsersService.updateRequisites', () => {
     const service = makeUsersService(db)
 
     await expect(
-      service.updateRequisites('ghost', { paymentMethod: 'USDT_ERC20' }),
+      service.updateRequisites('ghost', { paymentMethod: 'USDT_ERC20' }, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
@@ -2680,6 +2771,7 @@ describe('UsersService.createUser — avatarUrl', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2701,6 +2793,7 @@ describe('UsersService.createUser — avatarUrl', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -3329,6 +3422,7 @@ describe('UsersService.createUser — ut-12 ADMIN block', () => {
       service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: 'newadmin@example.com',
         displayName: 'New Admin',
         role: 'ADMIN',

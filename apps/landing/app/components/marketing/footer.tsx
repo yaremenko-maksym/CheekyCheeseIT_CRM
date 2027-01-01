@@ -117,7 +117,7 @@ export function MarketingFooter({
                 `/#contact`, not `mailto:` — a visitor who reads it as a
                 copyable address gets a confusing surprise on click. The
                 REAL mailto: fallback lives only under the contact form
-                itself (owner decision §4: "ТОЛЬКО здесь") — this link's
+                itself (owner decision §4: "ONLY here") — this link's
                 job is purely to get a visitor there, so its text is now a
                 neutral CTA instead of an address that isn't one. */}
             <Link

@@ -46,7 +46,7 @@ export function ArchiveUserDialog({
   onClose: () => void
 }) {
   const { t } = useLingui()
-  const mutation = useArchiveUser(user.id)
+  const mutation = useArchiveUser(user.id, user.role)
   const { data: impact, isPending, isError } = useArchiveImpact('user', user.id)
   const [typed, setTyped] = useState('')
   const matches = typed.trim() === user.displayName.trim()

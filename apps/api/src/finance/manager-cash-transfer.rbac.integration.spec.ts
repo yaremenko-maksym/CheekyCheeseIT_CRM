@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, type Mock, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
@@ -310,7 +310,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
         'base64',
       ),
     }
-    let s3Upload: ReturnType<typeof vi.fn>
+    let s3Upload: Mock<(...args: unknown[]) => Promise<void>>
 
     beforeAll(() => {
       const { S3Service } = requireCompiled<{

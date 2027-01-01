@@ -80,6 +80,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    status: 'ACTIVE',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
@@ -91,6 +92,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    status: 'ACTIVE',
     managerId: 'manager-2',
     effectiveSeniorSharePercent: 26,
     effectiveSeniorShareSource: 'PROJECT',
@@ -104,6 +106,7 @@ const PROJECTS = [
     seniorName: 'Admin One',
     dropId: null,
     paymentType: 'USDT',
+    status: 'ACTIVE',
   },
   {
     // A DIFFERENT drop (drop-3, not drop-1) — drop-1's portfolio must stay
@@ -117,17 +120,25 @@ const PROJECTS = [
     dropId: 'drop-3',
     dropName: 'Dropper Three',
     paymentType: 'FOP',
+    status: 'ACTIVE',
     managerId: 'manager-1',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
-  { id: 'proj-fop-1', name: 'FOP Project', seniorId: 'senior-1', paymentType: 'FOP' },
+  {
+    id: 'proj-fop-1',
+    name: 'FOP Project',
+    seniorId: 'senior-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+  },
   {
     id: 'proj-fop-drop',
     name: 'FOP Drop Project',
     seniorId: 'senior-3',
     dropId: 'drop-2',
     paymentType: 'FOP',
+    status: 'ACTIVE',
   },
 ]
 
@@ -245,6 +256,23 @@ describe('CreateTransactionDialog — AC11: ADMIN_INCOME project pool is the uni
     expect(within(listbox).getByText('USDT Third Party Project')).toBeInTheDocument()
     // Projects belonging to OTHER seniors/drops (not USDT, not admin-1's own) stay excluded.
     expect(within(listbox).queryByText('FOP Project')).not.toBeInTheDocument()
+  })
+})
+
+describe('CreateTransactionDialog — a project that changes the currency', () => {
+  it('removes the error of the old receipt rule', async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('USDT Own Project')
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
+      /etherscan\.io/,
+    )
+    await selectProject('FOP Own Project')
+    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
   })
 })
 

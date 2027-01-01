@@ -29,7 +29,7 @@ import { ALL_SENIOR_BOARDS, InterviewsService } from './interviews.service'
  * Auth enforced by global JwtAuthGuard (see AppModule APP_GUARD).
  *
  * RBAC (HR-2 hardening): the interviews module is restricted to the roles the
- * business spec allows (docs/business/modules/interviews.md → "Доступ к доскам:
+ * business spec allows (docs/business/modules/interviews.md → "Access to boards:
  * ADMIN/HR see boards, SENIOR sees own"). `@Roles` + `RolesGuard` is a
  * defense-in-depth role-set gate that runs BEFORE the handler:
  *   - findBySenior / create / update / move → ADMIN, SENIOR, HR, MANAGER
@@ -69,7 +69,7 @@ export class InterviewsController {
   }
 
   /**
-   * HR dashboard / HR-хаб KPI snapshot. GET /api/interviews/hr-summary — ADMIN,
+   * HR dashboard / HR hub KPI snapshot. GET /api/interviews/hr-summary — ADMIN,
    * HR and MANAGER only (the @Roles set + the service's own role check both reject
    * every other role with 403 BEFORE any DB access; a MANAGER's counts are scoped). Declared BEFORE the param routes
    * (`:id`) so the literal `hr-summary` segment is never swallowed by a
