@@ -3,8 +3,10 @@ import { msg } from '@lingui/core/macro'
 import {
   paymentRequisitesSchema,
   updateProfileSchema,
+  type BankUahRequisites,
   type PaymentRequisites,
   type UpdateProfileDto,
+  type UsdtRequisites,
   type UserProfileDto,
 } from '@crm/shared'
 import { normalizeTelegram } from '@/components/users/constants'
@@ -43,12 +45,12 @@ function contacts(value: UserFormValue, user: UserProfileDto): CheckedSelfReques
   const issues: FormIssues = {}
   const body: UpdateProfileDto = {}
   const name = value.displayName.trim()
-  if (name !== user.displayName) {
+  if (name !== user.displayName.trim()) {
     issues.displayName = displayNameError(name)
     body.displayName = name
   }
   const telegram = value.telegram.trim()
-  if (telegram !== (user.telegram ?? '')) {
+  if (telegram !== (user.telegram ?? '').trim()) {
     issues.telegram = telegramError(telegram)
     body.telegram = normalizeTelegram(telegram) || null
   }
@@ -76,6 +78,8 @@ function checked(issues: FormIssues, body: UpdateProfileDto): CheckedSelfRequest
   return { issues, request: unchanged ? null : { path: '/users/me', body } }
 }
 
+type RequisiteField = keyof UsdtRequisites | keyof BankUahRequisites
+
 function requisites(value: UserFormValue, user: UserProfileDto): CheckedSelfRequest {
   const paymentMethod = payoutMethod(user.role, value.paymentMethod)
   const body =
@@ -98,7 +102,7 @@ function requisites(value: UserFormValue, user: UserProfileDto): CheckedSelfRequ
     paymentMethod: user.paymentMethod && payoutMethod(user.role, user.paymentMethod),
   }
   const same = Object.entries(body).every(
-    ([field, now]) => (now || null) === (stored[field as keyof UserProfileDto] ?? null),
+    ([field, now]) => (now ?? '') === (stored[field as RequisiteField] ?? '').trim(),
   )
   if (same) return { issues: {}, request: null }
   const result = paymentRequisitesSchema.safeParse(body)
