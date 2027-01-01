@@ -113,6 +113,7 @@ function TouchRow({ team, selected, restored }: RowProps) {
         <span
           data-testid="team-name"
           className={cn(
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             'text-base leading-6 font-semibold text-foreground [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground',
             // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: layout only; happy-dom computes no layout
             badge === null && 'col-span-2',
@@ -120,7 +121,11 @@ function TouchRow({ team, selected, restored }: RowProps) {
         >
           {team.name}
         </span>
-        {badge && <span className="justify-self-end">{badge}</span>}
+        {badge && (
+          <span data-testid="team-badge" className="justify-self-end">
+            {badge}
+          </span>
+        )}
         <span className="[overflow-wrap:anywhere]">
           {lead === undefined ? (
             <NoLead of={team.type} />

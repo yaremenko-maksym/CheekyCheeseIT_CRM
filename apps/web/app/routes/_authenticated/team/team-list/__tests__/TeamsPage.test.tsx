@@ -179,6 +179,12 @@ describe.each(['mobile', 'tablet'] as const)('the rows on a %s', (on) => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  it('a badge stands in the element at the end of the row; without one there is no such element', async () => {
+    renderPage({ on })
+    expect(within(await card('beta')).getByTestId('team-badge')).toHaveTextContent(/^Дроп$/)
+    expect(within(await card('alpha')).queryByTestId('team-badge')).toBeNull()
+  })
+
   it('says who is missing, and that a team is archived', async () => {
     replies['/teams'] = [EMPTY, { ...EMPTY, id: 'drop', type: 'DROP' }, OLD]
     renderPage({ on })
