@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { dropWrite, isUnsettledEdit, mayStillRun, useWrites } from '@/lib/user-writes'
+import { replaceOpenForm } from './open-form'
 import { UserForm, type EditGroup } from './user-dialog/UserForm'
 import { WaitingEdit } from './user-dialog/WaitingEdit'
 
@@ -102,11 +103,13 @@ export function UserDialog(props: UserDialogProps) {
         listUser={form.user}
         hrOnly={props.hrOnly ?? false}
         startAt={props.startAt}
-        onReopen={() => {
-          setReopening(form)
-          // Stryker disable next-line OptionalChaining: equivalent, a page without it unmounts the closed form, and its banner has no «Відкрити»
-          onReopen?.(form.user)
-        }}
+        onReopen={() =>
+          replaceOpenForm(() => {
+            setReopening(form)
+            // Stryker disable next-line OptionalChaining: equivalent, a page without it unmounts the closed form, and its banner has no «Відкрити»
+            onReopen?.(form.user)
+          })
+        }
       />
     )
   })

@@ -227,7 +227,7 @@ export function UserFormPanel({
     <DialogPrimitive.Root open={open} onOpenChange={requestClose} modal={!beside}>
       {beside && open && dirty ? (
         <DialogPrimitive.Portal>
-          {/* The list stays in view, but a press on it would lose what was typed: it asks first. */}
+          {/* The list stays in view; a press anywhere on it asks. Without a pointer its actions ask (`open-form.ts`). */}
           <div
             aria-hidden
             data-testid="user-dialog-guard"

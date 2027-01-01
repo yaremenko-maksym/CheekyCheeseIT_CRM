@@ -21,6 +21,7 @@ import {
   useWrites,
   type Write,
 } from '@/lib/user-writes'
+import { replaceOpenForm } from '../open-form'
 import { UserDialog, type UserDialogProps } from '../UserDialog'
 
 const { session, navigate, http, reloadGuard, blocker, sameUser } = vi.hoisted(() => ({
@@ -2689,6 +2690,45 @@ describe('leaving the page', () => {
   })
 })
 
+describe('something else takes the place of the form', () => {
+  const question = () => screen.queryByTestId('user-dialog-leave')
+  const replace = (go: () => void) => act(() => replaceOpenForm(go))
+
+  it('with unsaved values it asks first: «Залишитися» keeps the form, «Вийти» goes on', () => {
+    const { onClose } = open()
+    const go = vi.fn()
+    type('user-dialog-name', 'Дарина')
+    replace(go)
+    expect(question()).toHaveTextContent('Вийти без збереження?')
+    // One question at a time: the first asked is the one that is answered.
+    const later = vi.fn()
+    replace(later)
+    press('user-dialog-leave-safe')
+    expect(question()).toBeNull()
+    expect(go).not.toHaveBeenCalled()
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Дарина')
+
+    replace(go)
+    press('user-dialog-leave-act')
+    expect(go).toHaveBeenCalledOnce()
+    expect(later).not.toHaveBeenCalled()
+    // What comes next closes this form in the same step.
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('an untouched form and a closed one do not ask', () => {
+    const { again } = open()
+    const go = vi.fn()
+    replace(go)
+    expect(go).toHaveBeenCalledOnce()
+    type('user-dialog-name', 'Дарина')
+    again({ open: false } as Partial<UserDialogProps>)
+    replace(go)
+    expect(go).toHaveBeenCalledTimes(2)
+    expect(question()).toBeNull()
+  })
+})
+
 describe('containers', () => {
   it.each([
     [undefined, false],
@@ -2866,6 +2906,9 @@ describe('a form closed with an unsettled write', () => {
     go('create')
     type('user-dialog-name', 'Хтось')
     reopen()
+    // Its own typed values are asked about first.
+    expect(screen.getAllByTestId('user-dialog-name')).toHaveLength(1)
+    press('user-dialog-leave-act')
     await waitFor(() => expect(screen.getAllByTestId('user-dialog-name')).toHaveLength(2))
     const values = screen
       .getAllByTestId('user-dialog-name')
@@ -2905,6 +2948,9 @@ describe('a form closed with an unsettled write', () => {
     back('u2')
     await waitFor(() => expect(name()).toHaveValue('Марта Лисенко'))
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    // Nothing of the first was lost, so nothing was asked.
+    back('u1')
+    await waitFor(() => expect(name()).toHaveValue('Олег Ткаченко'))
   })
 
   it('a failure seen and left on purpose is forgotten, an open question is not', async () => {

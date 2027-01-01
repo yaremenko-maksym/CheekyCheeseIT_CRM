@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { Button } from '@/components/ui/button'
 import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
+import { replaceOpenForm } from '@/components/users/open-form'
 import { UserDialog } from '@/components/users/UserDialog'
 import { UserWriteBanners } from '@/components/users/UserWriteBanners'
 import { dropWrite, mayStillRun } from '@/lib/user-writes'
@@ -178,6 +179,9 @@ function UsersPageContent({
     setArchiveUser(null)
     setCreateOpen(true)
   }
+  const onCreate = () => {
+    if (!createOpen) replaceOpenForm(openCreate)
+  }
   // No layout ever draws another status's rows: while the kept previous data stands in for an
   // uncached status the list is loading (or cold offline), with no rows, count or actions.
   const loading = useRoutePending(isLoading || isPlaceholderData)
@@ -197,17 +201,22 @@ function UsersPageContent({
     failed: isError,
     onRetry: () => void refetch(),
     onEdit: (user: UserProfileDto, opener?: string) => {
-      rowOpener.current = opener ?? null
-      setCreateOpen(false)
-      setEditUser(user)
+      // Their form is the open one.
+      if (user.id === editUser?.id) return
+      replaceOpenForm(() => {
+        rowOpener.current = opener ?? null
+        setCreateOpen(false)
+        setEditUser(user)
+      })
     },
     // The handler's own check: a row whose archive is refused (the viewer's) never opens the confirmation.
-    onArchive: (user: UserProfileDto, opener?: string) => {
-      rowOpener.current = opener ?? null
-      setCreateOpen(false)
-      setEditUser(null)
-      setArchiveUser(archiveTarget(user, meId))
-    },
+    onArchive: (user: UserProfileDto, opener?: string) =>
+      replaceOpenForm(() => {
+        rowOpener.current = opener ?? null
+        setCreateOpen(false)
+        setEditUser(null)
+        setArchiveUser(archiveTarget(user, meId))
+      }),
   }
   /** Closes a row container; the focus goes back to the control that opened it once it is closed. */
   const closeRowContainer = () => {
@@ -278,11 +287,13 @@ function UsersPageContent({
     <UserWriteBanners
       className={className}
       users={users}
-      onOpenUser={({ id, kind, userId }) => {
-        // Kept while the server may still save it: the edit form then waits for it (H-1).
-        if (kind !== 'edit' || !mayStillRun(userId)) dropWrite(id)
-        openFor(userId, kind === 'archive' ? openArchive : openEdit)
-      }}
+      onOpenUser={({ id, kind, userId }) =>
+        replaceOpenForm(() => {
+          // Kept while the server may still save it: the edit form then waits for it (H-1).
+          if (kind !== 'edit' || !mayStillRun(userId)) dropWrite(id)
+          openFor(userId, kind === 'archive' ? openArchive : openEdit)
+        })
+      }
       onShowInList={(email) => {
         setPicked(null)
         // A role filter would hide the row.
@@ -295,7 +306,7 @@ function UsersPageContent({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <UsersTouchList
         device={device}
-        onCreate={openCreate}
+        onCreate={onCreate}
         selectedId={shownId}
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         banners={banners('px-4 pt-2')}
@@ -311,7 +322,7 @@ function UsersPageContent({
         list={
           <UsersTouchList
             device="tablet"
-            onCreate={openCreate}
+            onCreate={onCreate}
             selectedId={paneId}
             onPick={setPicked}
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
@@ -357,7 +368,7 @@ function UsersPageContent({
       >
         <PageHeader className="px-[clamp(4px,calc((1152px-100cqw)*24),24px)]">
           <div className="flex justify-end">
-            <Button ref={createTriggerRef} onClick={openCreate} data-testid="users-create-button">
+            <Button ref={createTriggerRef} onClick={onCreate} data-testid="users-create-button">
               <Plus className="mr-2 h-4 w-4" />
               <Trans>Додати користувача</Trans>
               <kbd
@@ -372,7 +383,7 @@ function UsersPageContent({
         {deskBanners}
         <UsersDeskTable
           {...listProps}
-          onCreate={openCreate}
+          onCreate={onCreate}
           selectedId={editUser?.id ?? archiveUser?.id ?? shownId}
         />
       </div>
@@ -417,7 +428,7 @@ function UsersPageContent({
         // The undo is the archived row's own restore, so it has that row's gate.
         canRestore={(user) => getUserRowActions({ ...user, archivedAt: new Date() }, meId).restore}
         onClose={closeRowContainer}
-        onReopen={(user) => openFor(user.id, openArchive, user)}
+        onReopen={(user) => replaceOpenForm(() => openFor(user.id, openArchive, user))}
       />
     </div>
   )

@@ -42,6 +42,8 @@ const { address, navigateMock, apiGet, apiDelete, dialog, viewer } = vi.hoisted(
       realArchive: false,
       /** Mount the real edit dialog instead of its stub. */
       realEdit: false,
+      /** Mount the real create dialog instead of its stub. */
+      realCreate: false,
       /** A user the page's archive handler is called with directly, past the row's own refusal. */
       rawArchive: null as Record<string, unknown> | null,
       /** How a banner asks the page for a closed container again. */
@@ -158,7 +160,7 @@ vi.mock('@/components/users/UserDialog', async (orig) => {
   return {
     UserDialog: (props: RealProps) => {
       dialog.reopen[props.mode] = props.onReopen
-      return dialog.realEdit && props.mode === 'edit' ? (
+      return (props.mode === 'edit' ? dialog.realEdit : dialog.realCreate) ? (
         <real.UserDialog {...props} />
       ) : (
         <Stub {...(props as Parameters<typeof Stub>[0])} />
@@ -239,6 +241,7 @@ beforeEach(async () => {
   viewer.role = 'ADMIN'
   dialog.realArchive = false
   dialog.realEdit = false
+  dialog.realCreate = false
   apiDelete.mockReset()
   dialog.rawArchive = null
   onlineManager.setOnline(true)
@@ -1595,5 +1598,108 @@ describe('a person brought back from the archive', () => {
     expect(row('b')).not.toHaveTextContent('Відновлено')
     expect(restoreIn('b')).toBeNull()
     expect(within(row('b')).queryAllByRole('button')).toHaveLength(buttons)
+  })
+})
+
+// FR-CR-L-1 (PR #1857): the layer over the list takes only the presses of a pointer.
+describe('/users: the form beside the list has unsaved values', () => {
+  const typed = 'Ганна Інша'
+  const name = () => screen.getByTestId('user-dialog-name')
+  const question = () => screen.queryByTestId('user-dialog-leave')
+  const click = (testId: string) => userEvent.click(screen.getByTestId(testId))
+
+  beforeEach(async () => {
+    dropWrite('w')
+    dialog.realEdit = true
+    apiGet.mockImplementation((url: string) =>
+      Promise.resolve({ data: url.startsWith('/users?') || url === '/users' ? [USER, HR] : [] }),
+    )
+  })
+  afterEach(() => act(() => dropWrite('w')))
+
+  async function typeForHr() {
+    renderRoute(1440)
+    await userEvent.click(await screen.findByTestId('user-row-edit-h-1'))
+    fireEvent.change(await screen.findByTestId('user-dialog-name'), { target: { value: typed } })
+  }
+
+  it.each([
+    [
+      '«Редагувати» of another person',
+      () => click('user-row-edit-u-1'),
+      () => expect(name()).toHaveValue('Олена Коваль'),
+    ],
+    [
+      '«Архівувати» of another person',
+      async () => {
+        await click('user-row-menu-u-1')
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Архівувати' }))
+      },
+      () =>
+        expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
+          'Олена Коваль',
+        ),
+    ],
+    [
+      '«Додати користувача»',
+      () => click('users-create-button'),
+      () => expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument(),
+    ],
+    [
+      '«Відкрити» of a banner',
+      () => click('user-write-act'),
+      () => expect(name()).toHaveValue('Олена Коваль'),
+    ],
+    [
+      'an archive that asks to come back',
+      () => act(async () => dialog.reopen.archive?.(USER as never)),
+      () =>
+        expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
+          'Олена Коваль',
+        ),
+    ],
+  ])('%s asks first', async (what, ask, opened) => {
+    if (what.includes('banner'))
+      putWrite({
+        id: 'w',
+        kind: 'edit',
+        state: 'failed',
+        userId: 'u-1',
+        name: 'Олена',
+        open: false,
+        holdsValues: false,
+      })
+    await typeForHr()
+    await ask()
+    expect(question()).toHaveTextContent('Вийти без збереження?')
+    await click('user-dialog-leave-safe')
+    expect(question()).toBeNull()
+    expect(name()).toHaveValue(typed)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'create-stub' })).toBeNull()
+
+    await ask()
+    await click('user-dialog-leave-act')
+    await waitFor(opened)
+    expect(question()).toBeNull()
+    expect(screen.queryByDisplayValue(typed)).toBeNull()
+  })
+
+  it('«Редагувати» of the same person: the form is already open, nothing is asked', async () => {
+    await typeForHr()
+    await click('user-row-edit-h-1')
+    expect(question()).toBeNull()
+    expect(name()).toHaveValue(typed)
+  })
+
+  it('«Додати користувача» over a new person: the form is already open, nothing is asked', async () => {
+    dialog.realCreate = true
+    renderRoute(1440)
+    await screen.findByTestId('user-row-h-1')
+    await click('users-create-button')
+    fireEvent.change(await screen.findByTestId('user-dialog-name'), { target: { value: typed } })
+    await click('users-create-button')
+    expect(question()).toBeNull()
+    expect(name()).toHaveValue(typed)
   })
 })

@@ -246,6 +246,94 @@ test('the archive dialog keeps both actions on a short screen', async ({ asAdmin
   }
 })
 
+// Beside the form the list stays in reach of the keyboard and of a screen reader.
+test.describe('User form beside the list: the list without a pointer', () => {
+  const OTHER = USERS.senior
+  const typed = 'Junior Renamed'
+  const name = (page: Page) => page.getByTestId('user-dialog-name')
+  const card = (page: Page) => page.getByTestId('user-dialog-leave')
+  const pressEnter = async (page: Page, testId: string) => {
+    await page.getByTestId(testId).focus()
+    await page.keyboard.press('Enter')
+  }
+  const answer = async (page: Page, which: 'safe' | 'act') => {
+    await expect(card(page)).toContainText('Вийти без збереження?')
+    await answerable(page)
+    await pressEnter(page, `user-dialog-leave-${which}`)
+    await expect(card(page)).toHaveCount(0)
+  }
+
+  test.beforeEach(async ({ asAdmin: page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openEdit(page)
+    await name(page).fill(typed)
+  })
+
+  test('«Редагувати» of another person asks, and the focus is never lost', async ({
+    asAdmin: page,
+  }) => {
+    const edit = `user-row-edit-${OTHER.id}`
+    await pressEnter(page, edit)
+    await answer(page, 'safe')
+    await expect(name(page)).toHaveValue(typed)
+    await expect(page.getByTestId(edit)).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await answer(page, 'act')
+    await expect(name(page)).toHaveValue(OTHER.displayName)
+    await expect(page.getByTestId('user-dialog')).toHaveCount(1)
+    await expect(page.getByTestId('user-dialog').locator(':focus')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('user-dialog')).toHaveCount(0)
+    await expect(page.getByTestId(edit)).toBeFocused()
+  })
+
+  test('«Архівувати» of another person asks', async ({ asAdmin: page }) => {
+    const archive = async () => {
+      await pressEnter(page, `user-row-menu-${OTHER.id}`)
+      await page.getByRole('menuitem', { name: 'Архівувати' }).focus()
+      await page.keyboard.press('Enter')
+    }
+    await archive()
+    await answer(page, 'safe')
+    await expect(name(page)).toHaveValue(typed)
+    await expect(page.locator('body')).not.toBeFocused()
+
+    await archive()
+    await answer(page, 'act')
+    const question = page.getByRole('alertdialog')
+    await expect(question).toContainText(OTHER.displayName)
+    await expect(question.locator(':focus')).toHaveCount(1)
+  })
+
+  test('«Додати користувача» asks', async ({ asAdmin: page }) => {
+    await pressEnter(page, 'users-create-button')
+    await answer(page, 'safe')
+    await expect(name(page)).toHaveValue(typed)
+    await expect(page.getByTestId('users-create-button')).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await answer(page, 'act')
+    await expect(page.getByTestId('wizard-stepper')).toBeVisible()
+    await expect(page.getByTestId('user-dialog')).toHaveCount(1)
+    await expect(page.getByTestId('user-dialog').locator(':focus')).toHaveCount(1)
+  })
+
+  test('the command search stays closed on its keys, and its links ask', async ({
+    asAdmin: page,
+  }) => {
+    await page.getByTestId(`user-row-edit-${OTHER.id}`).focus()
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByTestId('command-palette')).toHaveCount(0)
+
+    await pressEnter(page, 'palette-trigger')
+    await page.getByTestId('command-palette').getByRole('option', { name: 'Проєкти' }).click()
+    await answer(page, 'safe')
+    await expect(page).toHaveURL(/\/users/)
+    await expect(name(page)).toHaveValue(typed)
+  })
+})
+
 // The form changes its container at 640, 1024 and 1440 and joins the page again; the question must
 // stay above it, or a turned phone leaves the form dead with nothing to answer.
 test('an open question stays above the form when the window changes its size', async ({

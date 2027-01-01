@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useEmployeeContract } from '@/components/user-profile/contract/useEmployeeContract'
 import { useAuth } from '@/context/auth'
 import { useDoublePress } from '@/hooks/use-double-press'
+import { useOpenForm } from '@/components/users/open-form'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
@@ -93,7 +94,8 @@ const asStored = ({ request, values }: Pick<EditSubmit, 'request' | 'values'>) =
   ) as Partial<UserProfileDto>
 
 type Confirm =
-  { kind: 'leave' } | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
+  | { kind: 'leave'; go: () => void }
+  | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
 
 /**
  * Create: three steps with one POST at the end, then the result and, on demand, the contract.
@@ -562,13 +564,16 @@ export function UserForm({
 
   // The page a MANAGER creates from has no banners and drops a closed form with its outcome (H-5).
   const closeHeld = managerViewer && busy
-  const requestClose = () => {
+  /** `go`: what comes in the place of the form; without it the form only closes. */
+  const requestClose = (go: () => void = onClose) => {
     // One question stands over the form at a time.
     if (confirm) return
     // Closing cancels nothing and loses nothing: the outcome comes to the list.
-    if (dirty && !busy) setConfirm({ kind: 'leave' })
-    else onClose()
+    if (dirty && !busy) setConfirm({ kind: 'leave', go })
+    else go()
   }
+  // With an unsettled write it stays mounted with all that was typed, and its banner brings it back.
+  useOpenForm(open, (go) => (write ? go() : requestClose(go)))
 
   const leaveReason: LeaveReason = busy
     ? 'writing'
@@ -893,7 +898,8 @@ export function UserForm({
           // Only what may still have happened keeps its place above the list.
           if (write?.state !== 'pending' && write?.state !== 'unknown') dropWrite(id)
           setConfirm(null)
-          onClose()
+          if (confirm?.kind === 'leave') confirm.go()
+          else onClose()
           leaving.proceed?.()
         }}
       />
