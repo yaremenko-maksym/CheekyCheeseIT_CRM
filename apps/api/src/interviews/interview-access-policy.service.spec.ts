@@ -62,6 +62,17 @@ describe('InterviewAccessPolicyService', () => {
     await expect(policy.assertSeniorHasActiveTeam(SENIOR.id)).resolves.toBeUndefined()
   })
 
+  it('reads through the open transaction it is given', async () => {
+    const findMany = vi.fn().mockResolvedValue([])
+    const limit = vi.fn().mockResolvedValue([{ id: 'membership' }])
+    const select = () => ({ from: () => ({ where: () => ({ limit }) }) })
+    const tx = { select, query: { teamMembers: { findMany } } }
+    const policy = new InterviewAccessPolicyService({} as DatabaseService)
+    await policy.assertSeniorHasActiveTeam(SENIOR.id, { db: tx } as never)
+    expect(await policy.getAccessibleSeniorIds(HR, { db: tx } as never)).toEqual(new Set())
+    expect([limit.mock.calls.length, findMany.mock.calls.length]).toEqual([1, 1])
+  })
+
   it('returns only active SENIOR members and scopes the HR lookup to active memberships', async () => {
     const activeSeniorId = '33333333-3333-4333-8333-333333333333'
     const leftSeniorId = '44444444-4444-4444-8444-444444444444'

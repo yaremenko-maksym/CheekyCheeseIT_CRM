@@ -22,6 +22,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { archivedByChange, InterviewsService } from './interviews.service'
 
+vi.mock(
+  '../common/lock-session-actor',
+  () => import('../common/__test-helpers__/lock-session-actor-stub'),
+)
+
 const ADMIN = {
   id: '0b0a0000-0000-4000-aa00-000000000001',
   email: 'board-order-admin@test.spec',
@@ -580,6 +585,8 @@ describe('InterviewsService.move: the project of a hire', () => {
       execute: () => Promise.resolve({ rows: [{ id: card.id, stage: card.stage }] }),
       select: () => ({
         from: () => ({
+          // The HR of the senior's teams: none.
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
           where: () => Promise.resolve([{ archivedAt: null, createdProjectId: null }]),
         }),
       }),

@@ -107,7 +107,13 @@ const CALLERS: [string, unknown, Call][] = [
     { updated: card, createdProjectId: 'p-1' },
     (transaction) =>
       new InterviewsService(
-        { db: { query: { interviews: finds(card) }, transaction } } as never,
+        {
+          db: {
+            query: { interviews: finds(card) },
+            // The first transaction only reads the caller's role; the move is the next one.
+            transaction: vi.fn().mockResolvedValueOnce([]).mockImplementation(transaction),
+          },
+        } as never,
         {} as never,
         { assertUpdateAccess: async () => undefined } as never,
       ).move('card-1', { stage: 'HIRED', position: 0 }, ADMIN),

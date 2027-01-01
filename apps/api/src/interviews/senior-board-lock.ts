@@ -16,8 +16,8 @@ export interface LockedBoardCard {
  * take it too.
  *
  * PR #1580 round 3 (SR-M-R3-1): the one lock order of every board writer is the senior's `users`
- * row first, then the board, then the rows written. A MANAGER's caller already holds that row
- * `FOR UPDATE` (`lockExclusiveForManager`); the sourcing queue's submit takes it `FOR NO KEY UPDATE`
+ * row first, then the board, then the rows written. An interview write already holds that row from
+ * its users pass (`lockBoardForWrite`; `FOR UPDATE` for a MANAGER); the sourcing queue's submit takes it `FOR NO KEY UPDATE`
  * through {@link lockSeniorRow} before the `FOR SHARE` of `assertSeniorEligible`, so it never
  * upgrades a share lock (two share holders upgrading on one row deadlock). No board writer ever
  * waits for the senior's row while holding the board, so the two locks never cross.
