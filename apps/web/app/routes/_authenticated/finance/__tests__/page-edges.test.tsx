@@ -835,6 +835,31 @@ describe('/finance: the open transaction and the address', () => {
   })
 
   it.each([
+    ['closed', {}],
+    ['left for another one', { tx: 'tx-2' }],
+  ])(
+    'the first detail is %s: opened by hand later it leaves the list where it is',
+    async (_, next) => {
+      device.current = 'mobile'
+      rows.push(tx({}), tx({ id: 'tx-2' }))
+      url.search = { tx: 'tx-1', q: 'нічого такого' }
+      const { again } = renderPage()
+      await screen.findByTestId('detail-facts')
+      url.search = { ...next, q: 'нічого такого' }
+      again()
+      await act(async () => {})
+      url.search = {}
+      again()
+      const [row] = await screen.findAllByTestId('finance-list-row')
+      await waitFor(() => expect(screen.queryByTestId('detail-facts')).not.toBeInTheDocument())
+      const scrolled = spyOnScroll()
+      fireEvent.click(within(row!).getAllByRole('button')[0]!)
+      await screen.findByTestId('detail-facts')
+      expect((await scrolled()).filter(([el]) => el instanceof HTMLLIElement)).toEqual([])
+    },
+  )
+
+  it.each([
     ['mobile', 1],
     ['desktop', 0],
   ] as const)('%s: the grey company share comes with the grey rows', async (at, first) => {

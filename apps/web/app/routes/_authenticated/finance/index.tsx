@@ -412,12 +412,13 @@ function FinancePage() {
   const [firstId] = useState(urlSearch.tx ?? null)
   const isPlaced = useRef(false)
   useEffect(() => {
-    if (isPlaced.current || !isDetailPage || !detailTx || detailTx.id !== firstId) return
+    if (detailId !== firstId) isPlaced.current = true
+    if (isPlaced.current || !isDetailPage || !detailTx) return
     const row = document.querySelector(`li[data-tx-id="${CSS.escape(detailTx.id)}"]`)
     if (!row) return
     row.scrollIntoView({ block: 'center' })
     isPlaced.current = true
-  }, [detailTx, firstId, isDetailPage, pendingTransactions])
+  }, [detailId, detailTx, firstId, isDetailPage, pendingTransactions])
   const isDetailPending = isDetailPage && detailId !== null && txFetching
   const missingNotice = isMissing ? <MissingDetailNotice onDismiss={forgetMissing} /> : null
   // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
