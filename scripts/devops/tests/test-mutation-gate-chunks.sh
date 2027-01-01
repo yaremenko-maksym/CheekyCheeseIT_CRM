@@ -157,12 +157,12 @@ const slugs = new Set(legs.map((m) => m[1]))
 console.log('web chunks: ' + got)
 process.exit(legs.length > 1 && got === want && slugs.size === legs.length ? 0 : 1)" "$1"
 }
-assert_green "ci.yml has every web chunk 1/N..N/N" --contains 'web chunks: 1/6 2/6 3/6 4/6 5/6 6/6' -- check_chunks "$CI"
+assert_green "ci.yml has every web chunk 1/N..N/N" --contains 'web chunks: 1/10 2/10 3/10 4/10 5/10 6/10 7/10 8/10 9/10 10/10' -- check_chunks "$CI"
 assert_green "ci.yml: the web initial-run limit reaches the chunks only" \
   --contains '${{ matrix.package.chunk && matrix.web_dry_run_minutes || ' \
   -- grep 'MUTATION_DRY_RUN_TIMEOUT_MINUTES:' "$CI"
-grep -v "chunk: '3/6'" "$CI" >"$ROOT/missing.yml"
-assert_red "a missing web chunk is caught" --contains 'web chunks: 1/6 2/6 4/6 5/6 6/6' -- check_chunks "$ROOT/missing.yml"
+grep -v "chunk: '3/10'" "$CI" >"$ROOT/missing.yml"
+assert_red "a missing web chunk is caught" --contains 'web chunks: 1/10 2/10 4/10 5/10 6/10 7/10 8/10 9/10 10/10' -- check_chunks "$ROOT/missing.yml"
 
 # The run script of the `Plan this chunk` step, outside a PR: says why, and marks the chunk empty.
 awk '/^      - name: Plan this chunk$/{step=1} step && /^        run: \|/{run=1; next} run && !/^          /{exit} run{print substr($0, 11)}' \
