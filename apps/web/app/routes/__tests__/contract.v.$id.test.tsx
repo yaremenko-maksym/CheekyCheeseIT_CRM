@@ -43,6 +43,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 afterEach(() => {
+  vi.useRealTimers()
   onlineManager.setOnline(true)
   vi.unstubAllGlobals()
 })
@@ -219,5 +220,60 @@ describe('public contract check page', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     process.off('unhandledRejection', unhandled)
     expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  // Local parts of the date: the line shows the clock of the reader, whatever zone runs the test.
+  it.each([
+    ['uk', 'CheekyCheeseIT CRM31 груд. 2026 р., 23:40'],
+    ['en', 'CheekyCheeseIT CRM31 Dec 2026, 23:40'],
+  ] as const)(
+    'ends with the product name and the time of the answer in %s',
+    async (locale, line) => {
+      await loadCatalog(locale)
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 31, 23, 39) })
+      let finish = (_response: Response) => {}
+      fetchMock.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      const { rerender } = show()
+      const foot = screen.getByRole('contentinfo')
+      expect(foot).toHaveAttribute('data-pending')
+
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 40))
+      finish(answer(200, SIGNED))
+      await screen.findByTestId('contract-verify-signed')
+      expect(foot).toHaveTextContent(line)
+      expect(foot).not.toHaveAttribute('data-pending')
+
+      // It is the time of the answer, not of the render.
+      vi.setSystemTime(new Date(2027, 0, 1, 8, 15))
+      rerender()
+      expect(foot).toHaveTextContent(line)
+    },
+  )
+
+  it('shows the time of a failed check until a retry is answered', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 31, 10, 0) })
+    let finish = (_response: Response) => {}
+    fetchMock
+      .mockResolvedValueOnce(answer(500))
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValueOnce(answer(404))
+    show()
+    const foot = screen.getByRole('contentinfo')
+    const button = await screen.findByRole('button', { name: 'Повторити' })
+    expect(foot).toHaveTextContent('10:00')
+
+    vi.setSystemTime(new Date(2026, 11, 31, 10, 5))
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    expect(foot).toHaveTextContent('10:00')
+    expect(foot).not.toHaveAttribute('data-pending')
+
+    finish(answer(429))
+    await waitFor(() => expect(foot).toHaveTextContent('10:05'))
+
+    vi.setSystemTime(new Date(2026, 11, 31, 10, 7))
+    fireEvent.click(button)
+    await screen.findByTestId('contract-verify-not-found')
+    expect(foot).toHaveTextContent('10:07')
   })
 })

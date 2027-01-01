@@ -37,7 +37,17 @@ async function fetchContract(id: string): Promise<ContractVerifyResponse | null>
 function PublicContractVerifyPage() {
   const { id } = Route.useParams()
   const mainRef = useRef<HTMLElement>(null)
-  const { data, isPending, isFetching, errorUpdateCount, isError, refetch } = useQuery({
+  const locale = useLocale()
+  const {
+    data,
+    dataUpdatedAt,
+    errorUpdatedAt,
+    errorUpdateCount,
+    isError,
+    isFetching,
+    isPending,
+    refetch,
+  } = useQuery({
     queryKey: ['contract-verify', id],
     queryFn: () => fetchContract(id),
     retry: false,
@@ -47,6 +57,8 @@ function PublicContractVerifyPage() {
   })
   // A retry puts the query back to pending; the failed card stays until there is an answer.
   const failed = isError || (isPending && errorUpdateCount > 0)
+  // The moment of the answer on the screen, 0 until the first one.
+  const checkedAt = failed ? errorUpdatedAt : dataUpdatedAt
 
   const retry = async () => {
     // A press while a check runs joins it and sends nothing.
@@ -95,6 +107,17 @@ function PublicContractVerifyPage() {
           <NotFoundState />
         )}
       </main>
+
+      {/* Hidden, not absent, during the first check: the line keeps its place. */}
+      <footer
+        data-pending={checkedAt === 0 || undefined}
+        className="mx-auto max-w-3xl px-4 pb-8 pt-4 text-center text-xs text-muted-foreground data-pending:invisible sm:px-6"
+      >
+        <p className="flex flex-wrap justify-center gap-x-4">
+          <span>CheekyCheeseIT CRM</span>
+          <span>{formatDate(new Date(checkedAt), locale, 'dateTimeWithYear')}</span>
+        </p>
+      </footer>
     </div>
   )
 }

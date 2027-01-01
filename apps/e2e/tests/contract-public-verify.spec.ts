@@ -22,6 +22,10 @@ const NOT_FOUND = {
   message: 'Signed contract not found',
 }
 
+// Already the next year in Kyiv: the foot of the page shows the clock of the reader.
+const CHECKED = '2026-12-31T22:30:00Z'
+const RETRIED = '2026-12-31T22:35:00Z'
+
 const COPY = {
   uk: {
     h1: 'Перевірка контракту',
@@ -30,6 +34,8 @@ const COPY = {
     notFound: 'Контракт не знайдено',
     failed: 'Не вдалося перевірити контракт',
     retry: 'Повторити',
+    checked: '1 січ. 2027 р., 00:30',
+    retried: '1 січ. 2027 р., 00:35',
   },
   en: {
     h1: 'Contract check',
@@ -38,6 +44,8 @@ const COPY = {
     notFound: 'Contract not found',
     failed: 'Could not check the contract',
     retry: 'Retry',
+    checked: '1 Jan 2027, 00:30',
+    retried: '1 Jan 2027, 00:35',
   },
 } as const
 type Locale = keyof typeof COPY
@@ -47,7 +55,15 @@ async function open(page: Page, locale: Locale, width: number): Promise<void> {
     .context()
     .addCookies([{ name: 'pref_locale', value: locale, domain: 'localhost', path: '/' }])
   await page.setViewportSize({ width, height: 800 })
+  await page.clock.setFixedTime(CHECKED)
   await page.goto(`/contract/v/${ID}`)
+}
+
+/** The last line of the page: the product and the time of the answer. */
+async function expectFoot(page: Page, time: string): Promise<void> {
+  const foot = page.getByRole('contentinfo')
+  await expect(foot.getByText('CheekyCheeseIT CRM', { exact: true })).toBeVisible()
+  await expect(foot.getByText(time, { exact: true })).toBeVisible()
 }
 
 /** One h1, no sideways scroll, no axe violation. */
@@ -64,6 +80,8 @@ async function expectSoundPage(page: Page, h1: string): Promise<void> {
 }
 
 test.describe('Public contract check', () => {
+  test.use({ timezoneId: 'Europe/Kyiv' })
+
   for (const locale of ['uk', 'en'] as const) {
     const copy = COPY[locale]
 
@@ -81,13 +99,14 @@ test.describe('Public contract check', () => {
         ).toBeVisible()
         await expect(main.getByText(SIGNED.contractNumber)).toBeVisible()
         await expect(main.getByText(copy.day)).toBeVisible()
+        await expectFoot(page, copy.checked)
         await expect(page).toHaveURL(`/contract/v/${ID}`)
         await expectSoundPage(page, copy.h1)
       })
     }
 
     for (const width of [320, 1440]) {
-      test(`the skeleton, ${locale} at ${width}: the cards take its place without a move`, async ({
+      test(`the skeleton, ${locale} at ${width}: the cards and the foot take their place without a move`, async ({
         page,
       }) => {
         let answer = () => {}
@@ -96,10 +115,11 @@ test.describe('Public contract check', () => {
           await held
           return jsonValid(route, contractVerifyResponseSchema, SIGNED)
         })
+        const foot = page.getByText('CheekyCheeseIT CRM', { exact: true })
         const boxes = (testId: string) =>
           page.getByTestId(testId).evaluate((state) =>
-            [...state.children].map((card) => {
-              const { top, height } = card.getBoundingClientRect()
+            [...state.children, document.querySelector('footer p')!].map((part) => {
+              const { top, height } = part.getBoundingClientRect()
               return { top, height }
             }),
           )
@@ -107,11 +127,13 @@ test.describe('Public contract check', () => {
         await expect(page.getByTestId('contract-verify-loading')).toBeVisible()
         await settled(page)
         const skeleton = await boxes('contract-verify-loading')
-        expect(skeleton).toHaveLength(2)
+        expect(skeleton).toHaveLength(3)
+        await expect(foot).toBeHidden()
 
         answer()
         await expect(page.getByTestId('contract-verify-signed')).toBeVisible()
         expect(await boxes('contract-verify-signed')).toEqual(skeleton)
+        await expectFoot(page, copy.checked)
       })
 
       test(`an unknown id, ${locale} at ${width}: a neutral page with nothing to retry`, async ({
@@ -127,6 +149,7 @@ test.describe('Public contract check', () => {
           page.getByRole('heading', { name: assertInCatalog(messages, copy.notFound) }),
         ).toBeVisible()
         await expect(page.getByRole('button')).toHaveCount(0)
+        await expectFoot(page, copy.checked)
         await expectSoundPage(page, copy.h1)
       })
 
@@ -149,11 +172,13 @@ test.describe('Public contract check', () => {
         await expect(
           page.getByRole('heading', { name: assertInCatalog(messages, copy.failed) }),
         ).toBeVisible()
+        await expectFoot(page, copy.checked)
         await expectSoundPage(page, copy.h1)
         const retry = page.getByRole('button', { name: assertInCatalog(messages, copy.retry) })
         const before = (await retry.boundingBox())!
         expect(before.height).toBeGreaterThanOrEqual(44)
 
+        await page.clock.setFixedTime(RETRIED)
         await retry.focus()
         await page.keyboard.press('Enter')
         await expect(retry).toHaveAttribute('aria-disabled', 'true')
@@ -161,10 +186,12 @@ test.describe('Public contract check', () => {
         await expect(retry).toBeFocused()
         expect(await retry.boundingBox()).toEqual(before)
         expect(calls).toBe(2)
+        await expectFoot(page, copy.checked)
 
         answerRetry()
         await expect(page.getByTestId('contract-verify-signed')).toBeVisible()
         await expect(page.getByRole('main')).toBeFocused()
+        await expectFoot(page, copy.retried)
         expect(calls).toBe(2)
       })
     }
