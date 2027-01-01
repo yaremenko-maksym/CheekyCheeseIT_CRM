@@ -1,5 +1,10 @@
 # Runbook: pushing from WSL without a hung credential prompt
 
+**Is WSL needed at all?** No. A push from native Windows (Git Bash) runs the same pre-push hook, and the
+`@crm/api` suite passes there. The cases that start the real resume sandbox (`/bin/sh` with `ulimit`) skip on
+Windows, because the parser never runs without its limits; CI runs them on Linux. Use this runbook when you work
+in WSL for another reason.
+
 **Who:** any agent or person who fetches or pushes over HTTPS from a WSL shell.
 **Symptom it prevents:** a fresh clone inside WSL with no credential helper waits forever for a username
 on `git fetch` or `git push`. Nothing is printed, so it reads as a hung agent and is eventually cut off

@@ -4,7 +4,7 @@
  * are hand-written literals (labels, URLs, payloads), not derived from the code.
  */
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { pressAt } from '@/test/press-at'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -312,6 +312,38 @@ describe('ProjectMemberDialogs — add picker', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
     await waitFor(() => expect(first).not.toHaveAttribute('aria-busy'))
+  })
+
+  it('a double click sends one request, and the other person can be added once it is answered', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((r) => (answer = r)))
+    vi.mocked(api.post).mockResolvedValue({ data: {} })
+    const { onMemberAdded } = setup({ addMemberOpen: true })
+    const [first, second] = screen.getAllByRole('button', { name: /^Додати до складу: / })
+    const sent = () => vi.mocked(api.post).mock.calls.map(([, body]) => body)
+    // one act: the clicks land before React renders the pending state
+    await act(async () => {
+      first!.click()
+      first!.click()
+      second!.click()
+    })
+    expect(first).toHaveAttribute('aria-busy', 'true')
+    expect(sent()).toEqual([{ userId: 'c1' }])
+    answer({ data: {} })
+    await waitFor(() => expect(onMemberAdded).toHaveBeenCalledWith('c1'))
+    await waitFor(() => expect(second).not.toHaveAttribute('aria-disabled'))
+    await userEvent.click(second!)
+    expect(sent()).toEqual([{ userId: 'c1' }, { userId: 'c2' }])
+  })
+
+  it('after a refusal the same person can be added again', async () => {
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
+    setup({ addMemberOpen: true })
+    const [first] = screen.getAllByRole('button', { name: /^Додати до складу: / })
+    await userEvent.click(first!)
+    await waitFor(() => expect(first).not.toHaveAttribute('aria-disabled'))
+    await userEvent.click(first!)
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
   })
 
   it('clears the pending state when the add fails and does not report an add', async () => {

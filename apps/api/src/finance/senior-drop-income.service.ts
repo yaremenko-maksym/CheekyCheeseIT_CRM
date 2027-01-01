@@ -161,7 +161,7 @@ export class SeniorDropIncomeService {
     })
     if (seniorIncomeReplay) return { id: seniorIncomeReplay.id }
 
-    // task-project-draft-status (Д2): fused fetch+status guard.
+    // task-project-draft-status (decision D2): fused fetch+status guard.
     const project = assertDeclarableProject(
       // Stryker disable next-line ObjectLiteral: the `where` SHAPE is unobservable
       // from this file's mocked unit specs — they stub `query.projects.findFirst`
@@ -256,7 +256,7 @@ export class SeniorDropIncomeService {
               amount: String(data.amount),
               currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId: currentUser.id,
               projectId: data.projectId,
               ...shareSnapshots,
@@ -363,7 +363,7 @@ export class SeniorDropIncomeService {
     })
     if (dropIncomeReplay) return { id: dropIncomeReplay.id }
 
-    // task-project-draft-status (Д2): fused fetch+status guard.
+    // task-project-draft-status (decision D2): fused fetch+status guard.
     const project = assertDeclarableProject(
       // Stryker disable next-line ObjectLiteral: the `where` SHAPE is unobservable
       // from this file's mocked unit specs — they stub `query.projects.findFirst`
@@ -444,7 +444,7 @@ export class SeniorDropIncomeService {
               amount: String(data.amount),
               currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId: currentUser.id,
               recipientId: currentUser.id,
               projectId: data.projectId,

@@ -32,7 +32,7 @@ export interface FilterablePosting {
  *
  * Security-review round 2, MED-3: `companyFromDouUrl` existed and was used as a
  * fallback when the title had no company, but it never took part in MATCHING —
- * so a posting whose title said `Ромашка Digital` while its URL said
+ * so a posting whose title said `Example Digital` while its URL said
  * `/companies/epam-systems/` was judged only on the title. The URL slug is
  * assigned by the board, not typed by the advertiser, which makes it the harder
  * of the two to spoof; consulting BOTH strictly widens what the exclusion

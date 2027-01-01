@@ -104,7 +104,6 @@ const emptyPage = {
   nextCursor: null,
   counts: { NEW: 0, SUBMITTED: 0, HIDDEN: 0 },
   generation: null,
-  sourcingNotice: null,
 }
 
 /** `teams` is what `/teams` answers; a never-settling promise keeps the list loading. */

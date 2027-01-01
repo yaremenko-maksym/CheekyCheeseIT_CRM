@@ -4,7 +4,7 @@
  * `settleObligationInTx` is the IN-TRANSACTION sequence of
  * `PendingSettlementService.settleByAdmin`, moved here verbatim:
  *
- *   sole-admin re-check (default payer only) → claim (PENDING→PAID, zero-row
+ *   payer re-check (sole or named ADMIN) → claim (PENDING→PAID, zero-row
  *   abort) → amount-changed re-check → in-place flip (PENDING_PAYMENT guard +
  *   IS NOT DISTINCT FROM accumulator) → closing link.
  *
@@ -34,7 +34,7 @@ import {
 } from './manager-cash-write.policy'
 import { assertReceiptDocumentLive, lockStoredReceipt, replacedReceipt } from './receipt.util'
 import { sameStoredTxDate } from './finance-predicates.util'
-import { resolveSoleAdmin } from './sole-admin'
+import { lockActiveAdminPayer, resolveSoleAdmin } from './sole-admin'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
@@ -96,7 +96,7 @@ export function settledObligationNote(isDrop: boolean, obligationId: string): st
  * The settle's PAY entry: the receipt it replaced and the one it wrote, none of either when it kept
  * the row's (SO-4; fix round 7).
  */
-export function settlePayAuditValues(
+function settlePayAuditValues(
   plan: Pick<SettleObligationPlan, 'actor' | 'obligation' | 'managerReceipt' | 'managerScopeId'>,
   row: Pick<
     Transaction,
@@ -170,13 +170,12 @@ export async function throwSettleClaimFailure(
 }
 
 /**
- * Runs inside the caller's single `db.transaction`; returns the flipped source row and the receipt
- * it replaced.
+ * Runs inside the caller's single `db.transaction`; returns the flipped source row.
  */
 export async function settleObligationInTx(
   dbtx: DrizzleTx,
   plan: SettleObligationPlan,
-): Promise<{ paidRow: Transaction; replaced: ReturnType<typeof replacedReceipt> }> {
+): Promise<Transaction> {
   const {
     obligation,
     actor,
@@ -205,6 +204,10 @@ export async function settleObligationInTx(
     (await resolveSoleAdmin(dbtx)).id !== plan.soleAdminPayerId
   ) {
     throw apiError('FINANCE_SOLE_ADMIN_REQUIRED', HttpStatus.CONFLICT)
+  }
+  // The payer an ADMIN named is checked again the same way; a MANAGER's, in the flip (D-CLAIM).
+  if (plan.soleAdminPayerId === undefined && !managerScopeId) {
+    await lockActiveAdminPayer(dbtx, senderId)
   }
   // SECURITY (TOCTOU, MED — PR #262): the PENDING→PAID transition is the
   // money gate and MUST be atomic + idempotent, else two concurrent / repeated
@@ -373,7 +376,7 @@ export async function settleObligationInTx(
       dropSharePercent: null,
       dropSharePercentSource: null,
       // task-settled-amount-snapshot (AC5 + AC4, architecture doc §AC3
-      // "Где хранится «сколько уже выплачено»"). Snapshot what was JUST
+      // 'Where "how much is already paid out" is stored'). Snapshot what was JUST
       // nulled two lines up into its OWN column instead of losing it — a
       // later cascade needs the percent that was in effect at THIS
       // settle to recompute a share once the row returns to PENDING.
@@ -456,11 +459,9 @@ export async function settleObligationInTx(
   }
   await assertReceiptDocumentLive(dbtx, funding?.receiptDocumentId)
   const replaced = replacedReceipt(storedReceipt, plan.managerReceipt?.keep ? null : paidRow)
-  // A MANAGER's PAY entry commits with the flip: his paid-row visibility (D-RECEIPT) reads it, so a
-  // lost entry would hide the row from him (SO2-2). An ADMIN's stays post-commit best-effort.
-  if (plan.managerScopeId) {
-    await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow, replaced))
-  }
+  // The PAY entry commits with the flip: no payment without its record, and a MANAGER's paid-row
+  // visibility (D-RECEIPT) reads it (SO2-2).
+  await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow, replaced))
   // Point closingTransactionId at the SAME row we just flipped (self-
   // reference). This keeps the C4 discriminator working: the flipped
   // SENIOR_INCOME id ∈ settlementTxIds so it is excluded from totalIncome
@@ -472,5 +473,5 @@ export async function settleObligationInTx(
       updatedAt: new Date(),
     })
     .where(eq(pendingObligations.id, obligation.id))
-  return { paidRow, replaced }
+  return paidRow
 }

@@ -41,6 +41,8 @@ type CreateForm = ReturnType<typeof useCreateProjectForm>['createForm']
 
 let formHandle: CreateForm | null = null
 let dialogOpen = true
+/** Closes the form as its own close does, and opens it again. */
+let reopen: () => void = () => {}
 
 function Harness({
   canEditPaymentType,
@@ -64,6 +66,10 @@ function Harness({
     setShowCreate,
   })
   formHandle = createForm.createForm
+  reopen = () => {
+    createForm.close()
+    setShowCreate(true)
+  }
   return (
     <ProjectCreateDialog
       showCreate={showCreate}
@@ -345,6 +351,74 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(dialogOpen).toBe(true)
     expect(screen.getByPlaceholderText('TechCorp AI')).toHaveValue(' Acme ')
     expect(screen.getByTestId('project-form-submit')).toBeEnabled()
+  })
+
+  describe('a refused senior', () => {
+    const refusal = (code: string) => ({
+      response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+    })
+    const atField = () =>
+      screen.queryByText(/заархівовано|Сеньйора не знайдено|не сеньйор і не адміністратор/)
+        ?.textContent
+    const refused = async (code: string) => {
+      post.mockRejectedValue(refusal(code))
+      mount()
+      fillRequired()
+      await submitAndGetBody()
+      await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+    }
+
+    it.each([
+      ['ARCHIVED_USER_CANNOT_JOIN_PROJECT', /заархівовано/],
+      ['SENIOR_NOT_FOUND', /Сеньйора не знайдено/],
+      ['USER_NOT_SENIOR_OR_ADMIN', /не сеньйор і не адміністратор/],
+    ])('%s: the reason stands at the field, which waits for another choice', async (code, text) => {
+      await refused(code)
+      await waitFor(() => expect(atField()).toMatch(text))
+      expect(seniorSelect()).toHaveAttribute('aria-invalid', 'true')
+      expect(seniorSelect()).toHaveAccessibleDescription(text)
+      expect(seniorSelect()).toHaveValue('')
+      expect(form().state.values.seniorId).toBe('')
+      expect(screen.getByPlaceholderText('TechCorp AI')).toHaveValue(' Acme ')
+      // Without a choice nothing is sent again.
+      fireEvent.click(screen.getByTestId('project-form-submit'))
+      await waitFor(() => expect(seniorSelect()).toHaveFocus())
+      expect(post).toHaveBeenCalledTimes(1)
+      expect(atField()).toMatch(text)
+
+      fireEvent.change(seniorSelect(), { target: { value: SENIOR_ID } })
+      fireEvent.blur(seniorSelect())
+      expect(atField()).toBeUndefined()
+      expect(seniorSelect()).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('another refusal says nothing at a field and keeps the senior', async () => {
+      await refused('PROJECT_NOT_IN_YOUR_TEAMS')
+      expect(atField()).toBeUndefined()
+      expect(seniorSelect()).toHaveValue(SENIOR_ID)
+    })
+
+    it('a senior changed while the answer was on its way is not touched', async () => {
+      let refuse: (error: unknown) => void = () => {}
+      post.mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+      const other = '33333333-3333-4333-8333-333333333333'
+      mount({ seniorUsers: [...SENIORS, { id: other, displayName: 'Sen Two' }] })
+      fillRequired()
+      await submitAndGetBody()
+      setValue('seniorId', other)
+      refuse(refusal('SENIOR_NOT_FOUND'))
+      await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+      expect(atField()).toBeUndefined()
+      expect(seniorSelect()).toHaveValue(other)
+    })
+
+    it('a closed form forgets the reason', async () => {
+      await refused('SENIOR_NOT_FOUND')
+      await waitFor(() => expect(atField()).toBeDefined())
+      act(() => reopen())
+      expect(seniorSelect()).toHaveValue('')
+      expect(atField()).toBeUndefined()
+    })
   })
 
   it('a create that fails without a reason gets the general text', async () => {

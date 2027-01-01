@@ -223,7 +223,7 @@ export class InvoiceVerifyService {
    * printed sum is currency-correct" — the latter is a real defect in the
    * printed DOCUMENT (summing currencies without conversion), but what
    * gets printed is a product/legal decision, not this helper's call (see
-   * the task doc's "чего НЕ делать" section, backlog item 83).
+   * the task doc's "what NOT to do" section, backlog item 83).
    *
    * Returns `null` ONLY when there is genuinely no number to compute — the
    * caller MUST treat that as "amount cannot be confirmed", never silently

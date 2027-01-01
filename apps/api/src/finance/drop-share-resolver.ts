@@ -15,7 +15,7 @@ export const DEFAULT_DROP_SHARE_PERCENT = 5
  * Resolved drop share % with its provenance.
  *
  * `source` records *where* the percent came from at resolution time so the UI
- * can render a "Источник: проект/default" badge, and so the value is written
+ * can render a "Source: project/default" badge, and so the value is written
  * verbatim into `transactions.drop_share_percent` +
  * `transactions.drop_share_percent_source` at DROP_INCOME / DROP_PENDING_PAYOUT
  * creation time and never recomputed on read.

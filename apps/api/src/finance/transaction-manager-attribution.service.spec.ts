@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { captureRejection } from '../common/testing/capture-rejection'
 import type { DatabaseService } from '../database/database.service'
-import { transactionAuditLog, transactions } from '../database/schema'
+import { transactionAuditLog, transactions, users } from '../database/schema'
 import {
   assertAttributionEditable,
   TransactionManagerAttributionService,
@@ -62,15 +62,18 @@ function setup(row: Record<string, unknown> | undefined, ...rest: [unknown?]) {
     return row ? [{ id: TX_ID }] : []
   })
   const forLock = vi.fn().mockReturnValue({ limit })
-  const from = vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ for: forLock }) })
+  // The manager lock (`lockUserRowsFirst`): select({..}).from(users).where(..).for('share').
+  const managerLock = vi.fn(async () => {
+    events.push('manager lock')
+    return manager ? [manager] : []
+  })
+  const from = vi.fn((table: unknown) => ({
+    where: vi.fn().mockReturnValue({ for: table === users ? managerLock : forLock }),
+  }))
   const select = vi.fn().mockReturnValue({ from })
   const txFindFirst = vi.fn(async () => {
     events.push('reread')
     return row
-  })
-  const usersFindFirst = vi.fn(async () => {
-    events.push('manager')
-    return manager
   })
   const set = vi.fn().mockReturnValue({
     where: vi.fn(async () => void events.push('update')),
@@ -79,7 +82,7 @@ function setup(row: Record<string, unknown> | undefined, ...rest: [unknown?]) {
   const values = vi.fn(async () => void events.push('audit'))
   const insert = vi.fn().mockReturnValue({ values })
   const tx = {
-    query: { transactions: { findFirst: txFindFirst }, users: { findFirst: usersFindFirst } },
+    query: { transactions: { findFirst: txFindFirst } },
     select,
     update,
     insert,
@@ -95,7 +98,7 @@ function setup(row: Record<string, unknown> | undefined, ...rest: [unknown?]) {
     from,
     forLock,
     txFindFirst,
-    usersFindFirst,
+    managerLock,
     update,
     set,
     insert,
@@ -130,7 +133,7 @@ describe('TransactionManagerAttributionService.setAttribution — RBAC', () => {
 })
 
 describe('TransactionManagerAttributionService.setAttribution — the write', () => {
-  it('locks the row FOR UPDATE, re-reads it, checks the manager, writes and audits, in order', async () => {
+  it('locks the manager, then the row FOR UPDATE, re-reads it, writes and audits, in order', async () => {
     const h = setup(juniorSalary)
     const res = await h.service.setAttribution(actor(), TX_ID, {
       managerId: NEW_MANAGER,
@@ -142,7 +145,7 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
       managerSharePercentSource: 'ADMIN',
     }
     expect(res).toEqual({ id: TX_ID, ...after })
-    expect(h.events).toEqual(['lock', 'reread', 'manager', 'update', 'audit'])
+    expect(h.events).toEqual(['manager lock', 'lock', 'reread', 'update', 'audit'])
     expect(h.select).toHaveBeenCalledWith({ id: transactions.id })
     expect(h.from).toHaveBeenCalledWith(transactions)
     expect(h.forLock).toHaveBeenCalledWith('update')
@@ -160,10 +163,7 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
       },
       with: { receiver: { columns: { role: true } } },
     })
-    expect(h.usersFindFirst).toHaveBeenCalledWith({
-      where: expect.anything(),
-      columns: { role: true, archivedAt: true },
-    })
+    expect(h.managerLock).toHaveBeenCalledWith('share')
     expect(h.update).toHaveBeenCalledWith(transactions)
     expect(h.set).toHaveBeenCalledWith({ ...after, updatedAt: expect.any(Date) })
     expect(h.insert).toHaveBeenCalledWith(transactionAuditLog)
@@ -197,7 +197,7 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
   it('clearing a junior salary back to owner-only reads no manager', async () => {
     const h = setup({ ...juniorSalary, managerId: OLD_MANAGER, managerSharePercent: 10 })
     await h.service.setAttribution(actor(), TX_ID, { managerId: null, managerSharePercent: null })
-    expect(h.usersFindFirst).not.toHaveBeenCalled()
+    expect(h.managerLock).not.toHaveBeenCalled()
     expect(h.set).toHaveBeenCalledWith({
       managerId: null,
       managerSharePercent: null,
@@ -256,15 +256,16 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
     expect(h.values).toHaveBeenCalledTimes(1)
   })
 
-  it('the same manager and percent from a USER_DEFAULT snapshot is re-sourced to ADMIN', async () => {
+  it('the same manager and percent from a USER_DEFAULT snapshot is no change: the source stays', async () => {
     const h = setup(settlement)
-    await h.service.setAttribution(actor(), TX_ID, {
-      managerId: OLD_MANAGER,
-      managerSharePercent: 50,
+    const same = { managerId: OLD_MANAGER, managerSharePercent: 50 }
+    expect(await h.service.setAttribution(actor(), TX_ID, same)).toEqual({
+      id: TX_ID,
+      ...same,
+      managerSharePercentSource: 'USER_DEFAULT',
     })
-    expect(h.set).toHaveBeenCalledWith(
-      expect.objectContaining({ managerSharePercentSource: 'ADMIN' }),
-    )
+    expect(h.update).not.toHaveBeenCalled()
+    expect(h.insert).not.toHaveBeenCalled()
   })
 })
 
@@ -301,12 +302,11 @@ describe('TransactionManagerAttributionService.setAttribution — refusals', () 
     expect(h.insert).not.toHaveBeenCalled()
   })
 
-  it('a non-editable row is refused before the manager is read', async () => {
-    const h = setup({ ...juniorSalary, receiver: { role: 'HR' } })
+  it('a non-editable row is refused as such, whatever the manager is', async () => {
+    const h = setup({ ...juniorSalary, receiver: { role: 'HR' } }, undefined)
     await expect(
       h.service.setAttribution(actor(), TX_ID, { managerId: NEW_MANAGER, managerSharePercent: 5 }),
     ).rejects.toMatchObject(NOT_EDITABLE)
-    expect(h.usersFindFirst).not.toHaveBeenCalled()
     expect(h.update).not.toHaveBeenCalled()
   })
 })

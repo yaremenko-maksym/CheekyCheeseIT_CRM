@@ -197,7 +197,7 @@ export const nonDeletedTransactions = pgView('non_deleted_transactions').as((qb)
 // so a concurrent double-spend is decided by the unique index (23505 → clean
 // 400), not by a check-then-act read that can go stale.
 //
-// Only REAL on-chain hashes (0x + 64 hex) are registered; synthetic audit
+// Only REAL on-chain hashes (0x + 64 hex, on Tron the 64 hex alone) are registered; synthetic audit
 // markers (`0xSIM…` dev-simulate, `0xMANUAL…` off-chain confirmations) are
 // unique by construction and reference no on-chain transfer — see
 // `normalizeOnChainTxHash` in `finance/onchain-tx.ts` (single source of truth
@@ -210,13 +210,14 @@ export const consumedTxHashes = pgTable(
     // normalised form lets the uniqueness be a plain column index — no
     // expression index — while `0xAB…` and `0xab…` still collide.
     txHash: varchar('tx_hash', { length: 66 }).notNull(),
-    // Which money path consumed it: 'PAYOUT' | 'COMPANY_DEPOSIT'.
+    // Which money path consumed it: a `ConsumedTxPurpose`.
     purpose: varchar('purpose', { length: 32 }).notNull(),
     // payout_requests.id or transactions.id. Deliberately NOT an FK: the
     // registry must outlive its referent (a deleted payout must not free the
     // hash for re-use).
     referenceId: uuid('reference_id'),
-    // Who submitted the hash (audit trail for abuse investigation).
+    // Who submitted the hash (audit trail for abuse investigation). NULL: nobody did, the claim was
+    // written by the one-time backfill of #1688 (or the user row is gone).
     consumedByUserId: uuid('consumed_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),

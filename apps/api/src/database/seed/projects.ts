@@ -230,7 +230,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     userId: SOFIA_ID,
     joinedAt: d(2026, 3, 1),
   })
-  // Legend for adminProj1 — persona so JUNIOR sees "Олексій Маринченко" not Maksym
+  // Legend for adminProj1 — persona so JUNIOR sees the persona name, not Maksym
   const adminProj1LegendRows = await db
     .insert(schema.legends)
     .values({

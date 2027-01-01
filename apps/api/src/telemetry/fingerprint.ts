@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 /**
- * fingerprint.ts — task-telemetry-api contract: "fingerprint (sha256 от
+ * fingerprint.ts — task-telemetry-api contract: "fingerprint (sha256 of
  * normalized message+top-frames+source) UNIQUE". Groups repeated occurrences
  * of the SAME error into one `telemetry_errors` row (count++/last_seen bump;
  * see `TelemetryErrorsService.recordError`).

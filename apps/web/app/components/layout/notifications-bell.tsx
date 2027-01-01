@@ -16,20 +16,19 @@
  * notifications.
  */
 import { useState } from 'react'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ArrowRight, Bell, CheckCheck, Inbox, Trash2 } from 'lucide-react'
 import type { Notification } from '@crm/shared'
 import { renderNotification, formatRelativeTime } from '@crm/shared'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
+import { useLoadError } from '@/hooks/use-load-error'
 import {
   useNotificationsList,
   useDeleteNotification,
@@ -75,7 +74,15 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
   const navigate = useNavigate()
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const { data, isLoading } = useNotificationsList({ limit: 10, enabled })
+  const list = useNotificationsList({ limit: 10, enabled })
+  const { data, isFetching, refetch } = list
+  const loadError = useLoadError(list)
+  // Nothing loaded and nothing on the way: also a load that waits for the network, and a bell that is off.
+  const notLoaded = data === undefined && (loadError !== null || !isFetching)
+  // The shell shows a bell that is off only after the onboarding status failed, so the retry asks for that.
+  const queryClient = useQueryClient()
+  const gate = { queryKey: ['onboarding-status'] }
+  const gateFetching = useIsFetching(gate) > 0
   const markRead = useMarkNotificationRead()
   const markAllRead = useMarkAllNotificationsRead()
   const deleteNotification = useDeleteNotification()
@@ -90,8 +97,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
    *
    * task-notification-types-producers (позиция 6, §7.1): адрес БОЛЬШЕ НЕ
    * читается из строки — его выводит реестр по типу и идентификаторам объекта
-   * (`notificationActions`). Колонка `link` осталась источником только для трёх
-   * старых типов, и реестр для них возвращает ровно её.
+   * (`notificationActions`). A stored `link` still wins there: a producer that sets
+   * one names the exact place (the invoice, not the page of its transaction).
    *
    * `href === null` — объекта больше нет (§7.4): строку отмечаем прочитанной,
    * попап закрываем, но никуда не ведём. Белого экрана вместо честного ответа
@@ -113,8 +120,10 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
+    // A popover, not a menu: a menu keeps Tab for itself, so its buttons were out of keyboard reach.
+    // `modal` keeps the page behind it still and returns the focus when a deleted row takes it away.
+    <Popover modal open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
@@ -132,9 +141,10 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
             </span>
           ) : null}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
+      </PopoverTrigger>
+      <PopoverContent
         align="end"
+        aria-label={t`Сповіщення`}
         className="w-80 p-0"
         data-testid="notifications-bell-dropdown"
       >
@@ -155,7 +165,16 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
           </Button>
         </header>
 
-        {isLoading ? (
+        {notLoaded ? (
+          <div className="p-3">
+            <CashPartiesLoadError
+              testId="notifications-load-error"
+              message={<Trans>Не вдалося завантажити сповіщення</Trans>}
+              onRetry={() => void (enabled ? refetch() : queryClient.refetchQueries(gate))}
+              retrying={enabled ? isFetching : gateFetching}
+            />
+          </div>
+        ) : data === undefined ? (
           <div className="space-y-2 p-3">
             <Skeleton className="h-12 rounded-md" />
             <Skeleton className="h-12 rounded-md" />
@@ -211,6 +230,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                   >
                     <button
                       type="button"
+                      // Not `disabled`: the row stays focusable, and a press still marks it as read.
+                      aria-disabled={action?.disabled || undefined}
                       onClick={() => handleItemClick(n, action?.href ?? null)}
                       // `min-w-0` на САМОЙ кнопке, а не только на внутреннем
                       // блоке: кнопка — flex-элемент строки, и её
@@ -223,7 +244,7 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                       // семейство, что чинил #620, только на уровень выше:
                       // там лечили перенос слов, здесь — способность
                       // контейнера сжаться.
-                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 px-4 py-3 text-left"
+                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       data-testid={`notification-item-${n.id}-open`}
                     >
                       <TypeIcon type={n.type} />
@@ -307,7 +328,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                       disabled={deleteNotification.isPending}
                       aria-label={t`Видалити сповіщення`}
                       title={t`Видалити сповіщення`}
-                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      // A small or touch screen: always visible and 44 px. A finger has no hover to reveal it.
+                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer max-lg:mr-0 max-lg:mt-1 max-lg:h-11 max-lg:w-11 max-lg:opacity-100 any-pointer-coarse:mr-0 any-pointer-coarse:mt-1 any-pointer-coarse:h-11 any-pointer-coarse:w-11 any-pointer-coarse:opacity-100 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
                       data-testid={`notification-item-${n.id}-delete`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -332,14 +354,14 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
           <Link
             to="/pending"
             onClick={() => setOpen(false)}
-            className="flex min-h-11 items-center justify-center gap-1 px-4 py-2.5 text-xs font-medium text-primary hover:underline"
+            className="flex min-h-11 items-center justify-center gap-1 px-4 py-2.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             data-testid="notifications-bell-footer-pending-link"
           >
             <Trans>Усе, що чекає рішення</Trans>
             <ArrowRight className="h-3 w-3" aria-hidden />
           </Link>
         </footer>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   )
 }

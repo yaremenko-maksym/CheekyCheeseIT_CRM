@@ -37,7 +37,7 @@ export function ProcessStepsGrid({ steps }: { steps: ProcessStepItem[] }) {
 
   return (
     <div ref={ref} className="relative">
-      {/* §M v3.3 п.2 — ambient/continuous effect with no natural one-shot
+      {/* §M v3.3 point 2 — ambient/continuous effect with no natural one-shot
           equivalent: touch uses the SAME static fallback as reduced-motion
           (merged condition) rather than a half-measure touch-only variant. */}
       {reduced || coarse ? (

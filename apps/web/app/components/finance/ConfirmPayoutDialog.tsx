@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   Dialog,
@@ -62,6 +63,7 @@ import {
   useManagerPartyOptions,
 } from '@/routes/_authenticated/finance/hooks/useCashParties'
 import { lateNote } from '@/routes/_authenticated/finance/utils/late-answer'
+import { refreshPayoutQueries } from '@/routes/_authenticated/finance/utils/refresh-payout'
 
 type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
@@ -93,6 +95,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // the manager-options flag unobservable (the dialog's own query already fetches the key).
   const isOpen = !!tx
   const cashParties = useCashParties(isOpen)
+  const recipientsError = useLoadError(cashParties, isOpen)
   const managerParties = useManagerPartyOptions(isOpen)
   const recipientOptions = isManager ? managerParties : (cashParties.data ?? [])
 
@@ -125,19 +128,12 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     },
     onSuccess: (_data, row) => {
       toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // The confirmation also settles the payout request and books what it leaves owed.
-      void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-      void qc.invalidateQueries({ queryKey: ['payout-request'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+      refreshPayoutQueries(qc)
       if (row === 'open') handleClose()
     },
     onError: (err, row) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`), ...lateNote(row, tx))
-      // A refusal often means the row has changed since it was loaded (560): show what it is now.
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+      refreshPayoutQueries(qc)
     },
   })
 
@@ -321,10 +317,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             </Select>
             {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
                   MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
-            {cashParties.isError ? (
+            {recipientsError ? (
               <CashPartiesLoadError
                 testId="confirm-payout-recipients-error"
                 message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                retrying={cashParties.isFetching}
                 onRetry={() => void cashParties.refetch()}
               />
             ) : (

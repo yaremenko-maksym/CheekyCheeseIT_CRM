@@ -76,7 +76,7 @@ interface ProjectCreateDialogProps {
  */
 export function ProjectCreateDialog({
   showCreate,
-  form: { createForm, writer, dirty, close, onSettled },
+  form: { createForm, writer, dirty, refusal, clearRefusal, close, onSettled },
   canEditPaymentType,
   canEditSeniorShare,
   seniorUsers,
@@ -240,7 +240,12 @@ export function ProjectCreateDialog({
         }}
       >
         {(field: AnyField) => {
-          const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
+          const err =
+            refusal?.field === 'seniorId'
+              ? refusal.text
+              : field.state.meta.isTouched
+                ? field.state.meta.errors[0]
+                : undefined
           return (
             <div className="space-y-1.5">
               <Label
@@ -254,9 +259,10 @@ export function ProjectCreateDialog({
                   err ? 'border-destructive' : 'border-input-border',
                 )}
                 value={field.state.value}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                  clearRefusal()
                   field.handleChange(e.target.value)
-                }
+                }}
                 onBlur={field.handleBlur}
                 aria-invalid={err ? true : undefined}
                 aria-describedby={err ? 'create-project-senior-error' : undefined}
@@ -424,12 +430,14 @@ export function ProjectCreateDialog({
                 externalUrl: values.logoExternalUrl,
               }}
               onChange={(v) => {
+                clearRefusal()
                 createForm.setFieldValue('logoDocumentId', v.documentId)
                 createForm.setFieldValue('logoExternalUrl', v.externalUrl)
               }}
               category="LOGO"
               urlPlaceholder="https://example.com/logo.png"
               testId="create-project-logo"
+              error={refusal?.field === 'logoDocumentId' ? refusal.text : undefined}
             />
           )}
         </createForm.Subscribe>

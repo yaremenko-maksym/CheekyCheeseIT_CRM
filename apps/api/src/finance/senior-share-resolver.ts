@@ -4,7 +4,7 @@ import type { SeniorSharePercentSource } from '@crm/shared'
  * Resolved senior share % with its provenance.
  *
  * `source` records *where* the percent came from at resolution time so the
- * UI can render a "Источник: проект/команда/default" badge on each
+ * UI can render a "Source: project/team/default" badge on each
  * transaction snapshot. The pair is written verbatim into
  * `transactions.senior_share_percent` + `transactions.senior_share_percent_source`
  * at create time and is never recomputed on read.

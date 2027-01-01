@@ -3,7 +3,7 @@
  * same logo, rate and name fields, so every case runs in each of them, with the real fields and a
  * real form. Only the transport and the file upload are mocked.
  */
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InterviewDto, ProjectDetailDto } from '@crm/shared'
@@ -30,6 +30,7 @@ vi.mock('@/components/documents/document-image', () => ({
   DocumentImage: ({ docId }: { docId: string }) => <img alt={docId} src="mock" />,
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { CreateProjectFromHiredDialog } from '../../interviews/components/CreateProjectFromHiredDialog'
 import { ProjectCreateDialog } from '../components/ProjectCreateDialog'
@@ -145,6 +146,8 @@ const DIALOGS = [
             onClose={onClose}
             seniorName="Sen One"
             companyName="Acme"
+            domain={null}
+            canAddMembers
             // QA-M-40: the hire carries the values; a refused move answers null, as the board does.
             onHire={(project) =>
               send('/interviews/int-1/move', project).then(
@@ -345,6 +348,92 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
       expect(date).toHaveAccessibleDescription('Виберіть дату')
       expect(send).not.toHaveBeenCalled()
     })
+})
+
+describe.each(DIALOGS.slice(0, 2))('$dialog dialog, a refused logo', ({ dialog, button, open }) => {
+  const field = () => within(screen.getByTestId(`${dialog}-project-logo`))
+  const submit = () => user.click(screen.getByRole('button', { name: button }))
+  const choose = async (id: string) => {
+    upload.mockResolvedValueOnce({ id })
+    await user.upload(
+      screen.getByTestId('image-upload-field-file-input'),
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    )
+    await screen.findByRole('img', { name: id })
+  }
+  const refusal = (code: string) => ({
+    response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+  })
+
+  it.each([
+    ['LOGO_DOCUMENT_NOT_FOUND', 'Документ логотипа не знайдено'],
+    ['LOGO_DOCUMENT_DELETED', 'Документ логотипа видалено'],
+    ['LOGO_DOCUMENT_WRONG_CATEGORY', 'Цей документ не логотип'],
+    ['LOGO_DOCUMENT_WRONG_PROJECT', 'Цей документ належить іншому проєкту'],
+  ])('%s: the reason stands at the logo until the logo changes', async (code, text) => {
+    await open()
+    await choose('doc-1')
+    send.mockRejectedValue(refusal(code))
+    await submit()
+    expect(await field().findByText(text)).toBeInTheDocument()
+    expect(field().getByRole('img', { name: 'doc-1' })).toBeInTheDocument()
+    await user.click(field().getByTestId('image-upload-field-reset'))
+    expect(field().queryByText(text)).not.toBeInTheDocument()
+  })
+
+  it('the next save takes the reason away, and another refusal leaves the logo alone', async () => {
+    await open()
+    await choose('doc-1')
+    send.mockRejectedValueOnce(refusal('LOGO_DOCUMENT_DELETED'))
+    send.mockRejectedValueOnce(refusal('PROJECT_NOT_FOUND'))
+    await submit()
+    await field().findByText('Документ логотипа видалено')
+    await submit()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    expect(field().queryByText(/Документ логотипа|Проєкт/)).not.toBeInTheDocument()
+  })
+
+  it('a logo changed while the answer was on its way gets no reason', async () => {
+    await open()
+    await choose('doc-1')
+    let refuse: (error: unknown) => void = () => {}
+    send.mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    await submit()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await user.click(field().getByTestId('image-upload-field-reset'))
+    refuse(refusal('LOGO_DOCUMENT_DELETED'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(field().queryByText('Документ логотипа видалено')).not.toBeInTheDocument()
+  })
+})
+
+it('edit dialog: opened again, it has no reason at the logo', async () => {
+  const { rerender } = render(editTree({ logoDocumentId: 'doc-1' }), { wrapper: I18nTestProvider })
+  await user.type(nameBox(), ' 2')
+  send.mockRejectedValue({
+    response: {
+      status: 400,
+      data: { statusCode: 400, code: 'LOGO_DOCUMENT_DELETED', message: 'refused' },
+    },
+  })
+  await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+  await screen.findByText('Документ логотипа видалено')
+  rerender(editTree({ logoDocumentId: 'doc-1' }, false))
+  rerender(editTree({ logoDocumentId: 'doc-1' }))
+  await screen.findByTestId('edit-project-logo')
+  expect(screen.queryByText('Документ логотипа видалено')).not.toBeInTheDocument()
+})
+
+describe('create dialog — start date', () => {
+  it('starts on the Kyiv day, also while it is still the day before in UTC', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-30T22:30:00Z') })
+    try {
+      await DIALOGS[1]!.open()
+      expect(screen.getByLabelText('Дата початку')).toHaveValue('2026-07-01')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('hired dialog — members', () => {

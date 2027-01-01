@@ -293,6 +293,8 @@ describe('paySalarySchema.paidAmount / txHash', () => {
     ['too short', `0x${'a'.repeat(63)}`],
     ['too long', `0x${'a'.repeat(65)}`],
     ['text', 'cash'],
+    ['two in one link', `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`],
+    ['a Tron one with 0x', `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`],
   ])('refuses a txHash that is no on-chain hash: %s (#1697)', (_name, txHash) => {
     const r = paySalarySchema.safeParse({ ...base, txHash })
     expect(r.error?.issues).toHaveLength(1)

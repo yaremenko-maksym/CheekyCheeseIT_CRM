@@ -37,12 +37,16 @@ export function ProjectDropDialogs({
   const [attaching, setAttaching] = useState<string | null>(null)
 
   const setDrop = async (dropId: string | null) => {
-    setAttaching(dropId)
     const result = await writer.send(
-      () => api.patch(`/projects/${projectId}`, { dropId }),
+      () => {
+        setAttaching(dropId)
+        return api.patch(`/projects/${projectId}`, { dropId })
+      },
       () => readProject(projectId).then((project) => project.dropId === dropId),
       t`Не вдалося змінити дропа`,
     )
+    // The mark belongs to the write that is on its way, not to a press it kept out.
+    if (result.kind === 'blocked') return
     setAttaching(null)
     if (result.kind === 'saved') writer.saved(dropId ? t`Дропа прив’язано` : t`Дропа відв’язано`)
     if (result.kind === 'saved' || result.kind === 'unknown') {

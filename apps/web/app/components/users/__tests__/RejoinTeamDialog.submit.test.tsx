@@ -33,6 +33,10 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { RejoinTeamDialog } from '../RejoinTeamDialog'
 
+const refusal = (statusCode: number, code: string) => ({
+  response: { status: statusCode, data: { statusCode, code, message: code } },
+})
+
 function renderDialog() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -67,6 +71,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
         hrIds: ['11111111-1111-4111-8111-111111111111'],
       }),
     )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Команду створено'))
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -120,15 +125,42 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
         dropTeamId: TEAM.id,
       }),
     )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Команду оновлено'))
   })
 
-  it('reads the list again when the rejoin is refused', async () => {
+  it('keeps the chosen team when the request got no answer: Save sends it again', async () => {
+    answer(() => Promise.resolve({ data: [TEAM] }))
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('Network Error'))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.post).mock.calls[1]![1]).toEqual({
+      teamMode: 'JOIN_DROP_TEAM',
+      dropTeamId: TEAM.id,
+    })
+  })
+
+  it.each([
+    'REJOIN_TEAM_MUST_BE_FORMER_MEMBER',
+    'TEAM_NOT_FOUND',
+    'TEAM_DROP_TEAMS_ONLY',
+    'TEAM_ALREADY_ARCHIVED',
+    'TEAM_ALREADY_HAS_SENIOR',
+  ])('reads the list again when the rejoin is refused with %s', async (code) => {
     const list = vi
       .fn()
       .mockResolvedValueOnce({ data: [TEAM] })
       .mockResolvedValue({ data: [] })
     answer(list)
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('taken'))
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, code))
     renderDialog()
     const join = screen.getByTestId('rejoin-team-mode-join-drop')
     await waitFor(() => expect(join).toBeEnabled())
@@ -145,6 +177,29 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
     await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Оберіть команду дропа'))
     expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a server failure', () => ({ response: { status: 502, data: {} } })],
+    ['a request limit', () => ({ response: { status: 429, data: {} } })],
+    [
+      'a refusal about something else',
+      () => refusal(409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'),
+    ],
+  ])('%s keeps the chosen team', async (_, error) => {
+    answer(() => Promise.resolve({ data: [TEAM] }))
+    vi.mocked(api.post).mockRejectedValueOnce(error()).mockResolvedValueOnce({ data: {} })
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.post).mock.calls[1]![1]).toMatchObject({ dropTeamId: TEAM.id })
   })
 
   it('tells an empty list from a failed read', async () => {
@@ -470,6 +525,23 @@ describe('RejoinTeamDialog: opened and closed by a page (QA of #1961)', () => {
     dropTeams = () => Promise.resolve({ data: [TEAM] })
     fireEvent.click(screen.getByText('open again'))
     await waitFor(() => expect(screen.getByTestId('rejoin-team-mode-join-drop')).toBeEnabled())
+  })
+
+  it('offers no retry for a failure of an earlier opening while it reads again', async () => {
+    const retry = () => screen.queryByRole('button', { name: 'Спробувати ще раз' })
+    dropTeams = () => Promise.reject(new Error('down'))
+    renderPage()
+    await waitFor(() => expect(retry()).toBeInTheDocument())
+    fireEvent.click(screen.getByText('Скасувати'))
+    await waitFor(() => expect(screen.queryByTestId('rejoin-team-dialog')).toBeNull())
+
+    let fail: (reason: unknown) => void = () => {}
+    dropTeams = () => new Promise((_resolve, reject) => (fail = reject))
+    fireEvent.click(screen.getByText('open again'))
+    expect(screen.getByTestId('rejoin-join-drop-choice')).toHaveTextContent('Завантаження…')
+    expect(retry()).not.toBeInTheDocument()
+    fail(new Error('down'))
+    await waitFor(() => expect(retry()).toBeInTheDocument())
   })
 
   it('dims the choice only when there is no team: "loading" and "could not load" stay readable', async () => {

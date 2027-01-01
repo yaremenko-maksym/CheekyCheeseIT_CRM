@@ -22,6 +22,12 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { UsersService } from './users.service'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
+
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 
 const dialect = new PgDialect()
 const compile = (cond: SQL | undefined) => {
@@ -65,6 +71,7 @@ function makeHarness(opts: HarnessOpts = {}) {
   const created = 'created' in opts ? opts.created : CREATED
 
   const tx = {
+    select: makeJoinLock().select,
     insert: vi.fn((t: never) => {
       const table = getTableName(t)
       return {

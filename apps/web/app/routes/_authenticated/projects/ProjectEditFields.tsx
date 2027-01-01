@@ -67,6 +67,8 @@ export function ProjectEditFields({
   dropId,
   viewerRole,
   projectId,
+  logoError,
+  onLogoChange,
   pendingShare,
 }: {
   form: AnyForm
@@ -85,6 +87,9 @@ export function ProjectEditFields({
   // ut-fix-round2: HR теряет видимость секции с долей синьора целиком (не disabled).
   viewerRole: string | undefined
   projectId?: string | undefined
+  /** Why the server did not take the chosen logo. */
+  logoError?: string | undefined
+  onLogoChange?: () => void
   /**
    * task-648-fix-round-2 (UX-H-3(r2)). The live proposal, so the edit form
    * can say it exists instead of letting the operator overwrite it blind.
@@ -183,7 +188,7 @@ export function ProjectEditFields({
           validators={{
             onSubmit: ({ value }: { value: string }) => {
               const saved = form.options.defaultValues as ProjectFormValues
-              // A project made from a hired interview has the rate 0. Its other fields stay editable.
+              // A project hired before the hire asked for a rate has the rate 0. Its other fields stay editable.
               const unchanged =
                 value === saved.rate && form.state.values.currency === saved.currency
               return unchanged ? undefined : rateError(value)
@@ -284,6 +289,7 @@ export function ProjectEditFields({
                   externalUrl: values.logoExternalUrl,
                 }}
                 onChange={(v) => {
+                  onLogoChange?.()
                   form.setFieldValue('logoDocumentId', v.documentId)
                   form.setFieldValue('logoExternalUrl', v.externalUrl)
                 }}
@@ -291,6 +297,7 @@ export function ProjectEditFields({
                 projectId={projectId}
                 urlPlaceholder="https://example.com/logo.png"
                 testId="edit-project-logo"
+                error={logoError}
               />
             )}
           </form.Subscribe>

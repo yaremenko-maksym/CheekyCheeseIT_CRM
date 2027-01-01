@@ -2,7 +2,7 @@ import type { RefObject } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
-import { msg } from '@lingui/core/macro'
+import { msg, select } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type {
   PaymentRequisites,
@@ -27,6 +27,7 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // rename of the key must reach these two invalidations too, and a literal
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
+import { refreshAfterUserArchive } from '@/hooks/use-archive'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { PENDING_QUERY_KEY, readPendingItems } from '@/hooks/use-pending-items'
 import {
@@ -160,19 +161,23 @@ export function useAdminSetNote(userId: string) {
   })
 }
 
-export function useArchiveUser(userId: string) {
+export function useArchiveUser(userId: string, archivedRole: UserProfileDto['role']) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      qc.invalidateQueries({ queryKey: ['users'] })
-      qc.invalidateQueries({ queryKey: ['users-admin'] })
-    },
-    onSuccess: () => toast.success(t`Користувача заархівовано`),
+    onSettled: () => refreshAfterUserArchive(qc),
+    onSuccess: () =>
+      toast.success(
+        // Stryker disable next-line ObjectLiteral,StringLiteral: the select() macro must read these options at compile time, a changed one fails the transform before any test
+        select(archivedRole, {
+          SENIOR: 'Сеньйора й команду заархівовано',
+          DROP: 'Дропа й команду заархівовано',
+          other: 'Користувача заархівовано',
+        }),
+      ),
     onError: (err: unknown) => {
       toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
@@ -480,14 +485,7 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      qc.invalidateQueries({ queryKey: ['users'] })
-      qc.invalidateQueries({ queryKey: ['users-admin'] })
-      if (role === 'SENIOR' || role === 'DROP') {
-        qc.invalidateQueries({ queryKey: ['teams'] })
-      }
-    },
+    onSettled: () => refreshAfterUserArchive(qc),
     onSuccess: () => {
       const toastMessage =
         role === 'SENIOR'

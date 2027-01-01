@@ -18,7 +18,7 @@
  * `ProjectEditFields` in the same 2000-line route file already are: mounting
  * the whole route to read a dialog title would test the router, not the words.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -240,8 +240,13 @@ describe('PendingShareApprovalBanner — approving', () => {
     renderBanner()
     const approve = screen.getByTestId('pending-share-approve-button')
     expect(approve).not.toHaveAttribute('aria-busy')
-    await userEvent.setup().click(approve)
-    await waitFor(() => expect(approve).toHaveAttribute('aria-busy', 'true'))
+    // Both presses land before the first one is drawn.
+    act(() => {
+      approve.click()
+      approve.click()
+    })
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(approve).toHaveAttribute('aria-busy', 'true')
     expect(approve).toHaveTextContent(/^Підтвердити$/)
     expect(approve).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId('pending-share-reject-button')).toHaveAttribute(
@@ -368,8 +373,13 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     await user.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
     const confirm = screen.getByTestId('pending-share-reject-confirm')
     expect(confirm).not.toHaveAttribute('aria-busy')
-    await user.click(confirm)
-    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+    // Both presses land before the first one is drawn.
+    await act(async () => {
+      confirm.click()
+      confirm.click()
+    })
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    expect(api.post).toHaveBeenCalledTimes(1)
     expect(confirm).toHaveAttribute('aria-disabled', 'true')
     expect(confirm).toHaveTextContent(/^Відхилити$/)
   })

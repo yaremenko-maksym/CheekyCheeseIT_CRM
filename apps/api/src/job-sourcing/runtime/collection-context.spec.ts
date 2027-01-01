@@ -763,7 +763,11 @@ describe('the other ports', () => {
     const page = { observations: [], checkpoint: {} as never }
     await c.ctx.checkpoints.savePage(page)
     expect(calls).toEqual([
-      [{ runId: RUN.runId, ownerToken: 'w:1', fencingEpoch: 3 }, page, { timeoutMs: 5_000 }],
+      [
+        { runId: RUN.runId, ownerToken: 'w:1', fencingEpoch: 3 },
+        page,
+        { timeoutMs: 5_000, onHeldBack: expect.any(Function) },
+      ],
     ])
   })
 

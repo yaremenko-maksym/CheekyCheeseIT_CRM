@@ -220,10 +220,19 @@ export class SummaryService {
     // DTO is unchanged — `debtToCompany` (returned by the helper) is mapped
     // away here so `financeSummarySchema.dropBalances` and its existing unit
     // tests stay byte-for-byte identical.
-    const dropBalances = drops.map((drop) => {
+    //
+    // CR-L-9: each figure keys on the row's sender or receiver, so one pass hands every drop only
+    // its own rows instead of the whole ledger. The `Set` keeps a row that names a drop twice once.
+    const dropRows = drops.map((drop) => ({ drop, rows: new Set<SummaryLedgerRow>() }))
+    const rowsByDrop = new Map(dropRows.map(({ drop, rows }) => [drop.id, rows]))
+    for (const tx of allTxs) {
+      // Stryker disable next-line OptionalChaining: `parties` returns only ids of `drops`, and each of them has an entry
+      for (const id of parties(dropIds, tx)) rowsByDrop.get(id)?.add(tx)
+    }
+    const dropBalances = dropRows.map(({ drop, rows }) => {
       const aggregate = computeDropAggregate(
         { id: drop.id, displayName: drop.displayName, dropSharePercent: drop.dropSharePercent },
-        allTxs,
+        [...rows],
         rates,
         rowRates,
       )
@@ -394,12 +403,12 @@ export class SummaryService {
         eq(transactions.status, 'PAID'),
         eq(transactions.receiverId, selfId),
         // task-soft-delete-and-money-audit (AC4): a deleted income row must
-        // not inflate the senior's own «Статистика заработка» KPIs.
+        // not inflate the senior's own "Earnings statistics" KPIs.
         isNull(transactions.deletedAt),
       ),
     })
 
-    // task-senior-stats-block: derive the «Статистика заработка» figures from the
+    // task-senior-stats-block: derive the "Earnings statistics" figures from the
     // SAME `paidIncomeRows` (no extra query, no duplicated gate). One pass tallies:
     //   - incomeTotal / incomeThisMonth (existing KPI),
     //   - incomeLastMonth (previous calendar month),
@@ -433,7 +442,7 @@ export class SummaryService {
       }
     }
 
-    // ── 2a. «Статистика заработка» — sparkline history + arrival progress ───────
+    // ── 2a. "Earnings statistics" — sparkline history + arrival progress ───────
     // monthlyHistory: a contiguous run of the LAST `HISTORY_MONTHS` calendar
     // months (oldest → newest), each carrying its summed share (0 when no income
     // that month) so the sparkline keeps a fixed length and gap-free x-axis.
@@ -480,7 +489,7 @@ export class SummaryService {
         count: pendingRows.length,
         amount: pendingAmount,
       },
-      // task-senior-stats-block — «Статистика заработка». No money "expected"
+      // task-senior-stats-block — "Earnings statistics". No money "expected"
       // figure (USER): only the per-company arrival PROGRESS for this month.
       earningsStats: {
         lastMonthIncome: incomeLastMonth,
@@ -494,7 +503,7 @@ export class SummaryService {
   }
 
   /**
-   * Income compliance overview — «Контроль приходов». ADMIN only;
+   * Income compliance overview — "Income tracking". ADMIN only;
    * logic and full contract live in `income-compliance.util.ts`.
    */
   async getIncomeComplianceOverview(

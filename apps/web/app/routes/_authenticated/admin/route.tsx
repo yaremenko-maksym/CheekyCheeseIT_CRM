@@ -88,23 +88,27 @@ function AdminTemplatesRoot() {
             }}
           />
           {/* Hidden links preserve data-testid compatibility for any E2E that targets tabs */}
-          <span className="sr-only">
-            <a data-testid="admin-templates-tab-contracts" href="/admin/contracts">
+          <span className="sr-only" aria-hidden="true">
+            <a tabIndex={-1} data-testid="admin-templates-tab-contracts" href="/admin/contracts">
               {t`Контракти`}
             </a>
-            <a data-testid="admin-templates-tab-company" href="/admin/company">
+            <a tabIndex={-1} data-testid="admin-templates-tab-company" href="/admin/company">
               {t`Реквізити компанії`}
             </a>
-            <a data-testid="admin-templates-tab-tos" href="/admin/tos">
+            <a tabIndex={-1} data-testid="admin-templates-tab-tos" href="/admin/tos">
               {t`Умови використання`}
             </a>
-            <a data-testid="admin-templates-tab-login-as" href="/admin/login-as">
+            <a tabIndex={-1} data-testid="admin-templates-tab-login-as" href="/admin/login-as">
               {t`Увійти як`}
             </a>
-            <a data-testid="admin-templates-tab-integrations" href="/admin/integrations">
+            <a
+              tabIndex={-1}
+              data-testid="admin-templates-tab-integrations"
+              href="/admin/integrations"
+            >
               {t`Інтеграції`}
             </a>
-            <a data-testid="admin-templates-tab-sources" href="/admin/sources">
+            <a tabIndex={-1} data-testid="admin-templates-tab-sources" href="/admin/sources">
               {t`Джерела`}
             </a>
           </span>

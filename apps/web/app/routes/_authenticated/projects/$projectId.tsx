@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto, ProjectMemberDto } from '@crm/shared'
-import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import { todayRateStaleTime, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useAuth } from '@/context/auth'
 import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
@@ -77,7 +77,7 @@ function ProjectDetailScreen() {
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   const detail = useQuery({

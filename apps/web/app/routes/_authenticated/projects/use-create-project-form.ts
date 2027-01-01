@@ -1,14 +1,15 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
-import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
+import { DROP_PROJECT_SENIOR_SHARE_PERCENT, kyivToday } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { NEW_PROJECT } from './project-writes'
+import { fieldRefusal, type FieldRefusal } from './field-refusal'
 import { useProjectWriter } from './use-project-writer'
 
 /** The list of projects as the page reads it, `useQuery` in `projects/index.tsx`. */
@@ -38,9 +39,11 @@ export function useCreateProjectForm({
   const writer = useProjectWriter(NEW_PROJECT)
   /** What the last press sent: text typed after it is not part of that write. */
   const sent = useRef<string | undefined>(undefined)
+  const [refusal, setRefusal] = useState<FieldRefusal | null>(null)
 
   const close = () => {
     setShowCreate(false)
+    setRefusal(null)
     createForm.reset()
   }
 
@@ -70,6 +73,7 @@ export function useCreateProjectForm({
   const seesDrafts = user?.role === 'ADMIN' || user?.role === 'MANAGER'
 
   const create = async (data: CreateProjectDto) => {
+    setRefusal(null)
     sent.current = JSON.stringify(createForm.state.values)
     const known = new Set(
       queryClient.getQueryData<ProjectDto[]>(ACTIVE_LIST)?.map((project) => project.id),
@@ -95,6 +99,13 @@ export function useCreateProjectForm({
       t`Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
     )
     if (result.kind === 'saved') created(result.data.data)
+    if (result.kind !== 'refused') return
+    const refused = fieldRefusal(result.error)
+    // Another value chosen after the press was not refused.
+    if (!refused || createForm.state.values[refused.field] !== data[refused.field]) return
+    // The refreshed list may have no such senior: a select would show "not chosen" and keep the id.
+    if (refused.field === 'seniorId') createForm.setFieldValue('seniorId', '')
+    setRefusal(refused)
   }
 
   const createForm = useForm({
@@ -112,8 +123,7 @@ export function useCreateProjectForm({
       seniorSharePercentOverride: DROP_PROJECT_SENIOR_SHARE_PERCENT as number,
       rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
-      // The day it is where the user is, as the field writes it.
-      startDate: new Date().toLocaleDateString('sv'),
+      startDate: kyivToday(),
       techStack: '',
       teamSize: '',
       benefits: '',
@@ -170,6 +180,8 @@ export function useCreateProjectForm({
     createForm,
     writer,
     dirty,
+    refusal,
+    clearRefusal: () => setRefusal(null),
     close,
     onSettled: (result: 'saved' | 'unchanged') => {
       if (result === 'saved') created()

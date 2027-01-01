@@ -5,6 +5,11 @@ import { cn } from '@/lib/utils'
 import { settlementSplit } from '@/routes/_authenticated/finance/cascade-preview'
 import { AdminPeriodBadge } from '@/routes/_authenticated/finance/components/TransactionRow'
 import { FromTo } from '@/routes/_authenticated/finance/components/transaction-row/FromTo'
+import { SharedTransferBadge } from '@/routes/_authenticated/finance/components/transaction-row/SharedTransfer'
+import {
+  showsPartyPair,
+  withOwnPayoutName,
+} from '@/routes/_authenticated/finance/components/transaction-row/shown-parties'
 import {
   type ExchangeRates,
   fmtAmount,
@@ -17,10 +22,9 @@ import { formatTxOrCreated } from '@/routes/_authenticated/finance/utils/tx-date
 
 /** The people of a transaction, under the same mask as the table row (`TransactionRow`). */
 function Parties({ tx, viewer }: { tx: TransactionDto; viewer: SessionUser }) {
-  // A MANAGER gets his rows without parties, except his own payout and a salary he may pay.
-  if (viewer.role !== 'MANAGER' || tx.adminPeriod) return <FromTo tx={tx} />
-  const receiver = tx.receiverName ?? (tx.type === 'MANAGER_PAYOUT' ? viewer.displayName : null)
-  return <p className="wrap-anywhere">{receiver}</p>
+  if (showsPartyPair(tx, viewer.role))
+    return <FromTo tx={withOwnPayoutName(tx, viewer.role, viewer)} />
+  return <p className="wrap-anywhere">{tx.receiverName}</p>
 }
 
 /** What the amount alone does not say: a part already paid, and the senior share an income was made with. */
@@ -138,6 +142,7 @@ export function ProjectTransactionList({
               >
                 {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
               </span>
+              {tx.isTransferShared ? <SharedTransferBadge /> : null}
               {tx.adminPeriod ? <AdminPeriodBadge /> : null}
             </div>
             {tx.rejectionReason ? (

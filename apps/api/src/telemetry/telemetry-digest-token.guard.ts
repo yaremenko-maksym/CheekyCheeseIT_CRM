@@ -6,8 +6,8 @@ import type { Env } from '../config/env'
 
 /**
  * TelemetryDigestTokenGuard — task-telemetry-api contract for `GET
- * /api/telemetry/digest`: "БЕЗ JwtGuard; header `X-Telemetry-Token` === env
- * `TELEMETRY_DIGEST_TOKEN` ... сравнение constant-time
+ * /api/telemetry/digest`: "NO JwtGuard; header `X-Telemetry-Token` === env
+ * `TELEMETRY_DIGEST_TOKEN` ... constant-time comparison
  * (crypto.timingSafeEqual)".
  *
  * The digest endpoint is called by `.github/workflows/telemetry-digest.yml`

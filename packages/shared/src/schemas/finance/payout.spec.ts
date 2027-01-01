@@ -77,6 +77,12 @@ describe('releaseOnChainHashSchema.txHash', () => {
       expect(issues(parse(txHash))).toEqual(refused)
     }
   })
+
+  it('says that a link names two transfers', () => {
+    expect(issues(parse(`https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/${HASH}`))).toEqual([
+      { code: 'custom', message: 'zod.TX_LINK_TWO_TRANSFERS', path: ['txHash'] },
+    ])
+  })
 })
 
 describe('manualConfirmPayoutSchema', () => {
@@ -95,7 +101,10 @@ describe('manualConfirmPayoutSchema', () => {
 
   it('refuses a hash with extra hex characters, bare or in a link', () => {
     const refused = [{ code: 'custom', message: 'zod.TX_HASH_FORMAT_OR_EMPTY', path: ['txHash'] }]
-    for (const txHash of [`${HASH}a`, `https://etherscan.io/tx/${HASH}a`, `a${HASH}`]) {
+    const two = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/${HASH}`
+    const tron = `https://tronscan.org/#/transaction/${HASH}`
+    const long = [`${HASH}a`, `https://etherscan.io/tx/${HASH}a`, `a${HASH}`]
+    for (const txHash of [...long, two, tron]) {
       expect(issues(parse({ method: 'ADMIN_USDT', txHash }))).toEqual(refused)
     }
   })

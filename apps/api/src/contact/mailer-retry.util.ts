@@ -10,7 +10,7 @@
  * `PersonalEmailInviteMailerService` used to hold two hand-synced copies of it.
  */
 
-/** "2 попытки с бэкоффом" (contact task §Ретрай) — first send + ONE retry. */
+/** "2 attempts with backoff" (contact task §Retry) — first send + ONE retry. */
 export const MAX_SEND_ATTEMPTS = 2
 /** Backoff before the single retry attempt. */
 export const RETRY_BACKOFF_MS = 500

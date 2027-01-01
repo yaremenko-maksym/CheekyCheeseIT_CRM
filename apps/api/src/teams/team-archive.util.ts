@@ -55,7 +55,7 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   // sequential writes (team, projects, the drop's own user row) — calling
   // it bare (no `tx`) meant a failure partway left the DB in whatever state
   // the writes-so-far produced. Wrapping the call in `db.transaction()` is
-  // what makes AC7's "одной операцией, а не по одному" true at the
+  // what makes AC7's "in one operation, not one by one" true at the
   // database level, not just in the code's shape.
   if (team.type === 'DROP') {
     await withDeadlockRetry(() =>

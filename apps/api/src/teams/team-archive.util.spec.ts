@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, HttpException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,7 @@ const lockUsers = vi.mocked(lockUserRowsFirst)
 type Locked = Awaited<ReturnType<typeof lockUserRowsFirst>>
 const lockedAdmin = (now: Partial<Locked[number]> = {}): Locked => [
   { id: 'admin-1', role: 'ADMIN', archivedAt: null, ...now },
+  { id: 'real-1', role: 'ADMIN', archivedAt: null },
 ]
 
 beforeEach(() => {
@@ -175,12 +176,14 @@ describe('archiveTeam', () => {
   })
 
   it.each([
-    ['may archive no team', { role: 'HR' as const }],
-    ['is archived', { archivedAt: new Date() }],
-  ])('DROP team: an operator who %s by now archives nothing', async (_l, now) => {
+    ['may archive no team', { role: 'HR' as const }, ForbiddenException],
+    ['is archived', { archivedAt: new Date() }, HttpException],
+  ])('DROP team: an operator who %s by now archives nothing', async (_l, now, kind) => {
     lockUsers.mockResolvedValue(lockedAdmin(now))
     const { deps, archiveDropTeam } = makeDeps({ type: 'DROP', archivedAt: null, members: [] })
-    await expect(archiveTeam(deps, 't1', admin)).rejects.toBeInstanceOf(ForbiddenException)
+    const refused = archiveTeam(deps, 't1', admin)
+    await expect(refused).rejects.toBeInstanceOf(kind)
+    await expect(refused).rejects.toMatchObject({ status: 403 })
     expect(archiveDropTeam).not.toHaveBeenCalled()
   })
 

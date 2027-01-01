@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { DocumentsToolbar, type DocumentsToolbarProps } from '../DocumentsToolbar'
 
@@ -55,5 +56,27 @@ describe('DocumentsToolbar — search placeholder', () => {
       'placeholder',
       'Search by counterparty…',
     )
+  })
+})
+
+describe('DocumentsToolbar — clearing the search', () => {
+  it('has one clear icon: ours, and the one of the browser is hidden', async () => {
+    await loadCatalog('uk')
+    const onClearSearch = vi.fn()
+    renderToolbar({ searchInput: 'cv', onClearSearch })
+    expect(screen.getByTestId('documents-search')).toHaveClass(
+      '[&::-webkit-search-cancel-button]:appearance-none',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
+    expect(onClearSearch).toHaveBeenCalledTimes(1)
+  })
+
+  it('a typed text ends before the clear button, an empty field needs no room for it', async () => {
+    await loadCatalog('uk')
+    const { unmount } = renderToolbar({ searchInput: 'cv' })
+    expect(screen.getByTestId('documents-search')).toHaveClass('pr-11')
+    unmount()
+    renderToolbar()
+    expect(screen.getByTestId('documents-search')).not.toHaveClass('pr-11')
   })
 })

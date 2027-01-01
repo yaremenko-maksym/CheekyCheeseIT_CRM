@@ -24,7 +24,7 @@ import { users } from './users'
 // ---------------------------------------------------------------------------
 //
 // Server-side persistence of in-app notifications. Drives the header
-// колокольчик badge + dropdown. `type` is left as VARCHAR (not enum) so new
+// bell badge + dropdown. `type` is left as VARCHAR (not enum) so new
 // event types can be added without a DB migration — validation lives in the
 // shared Zod enum instead. INVOICE_SIGN_REQUIRED + INVOICE_SIGNED are the
 // two types emitted by InvoicesService today; future epics can append more.
@@ -42,46 +42,46 @@ export const notifications = pgTable(
     link: varchar('link', { length: 500 }),
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-    // ── Позиция 6 плана уведомлений (§7.1) ──────────────────────────────────
-    // «В записи — тип события и идентификаторы объектов. Кнопки и подписи
-    // выводит клиент по типу.» `link` перестал быть источником правды для
-    // действия и остался ради трёх старых типов (их строки просто несут NULL
-    // во всех колонках ниже — перенос без потери) и как запасной путь для
-    // типа, которого клиент ещё не знает.
+    // ── Position 6 of the notifications plan (§7.1) ─────────────────────────
+    // "The record holds the event type and the identifiers of the objects. The
+    // client derives the buttons and the labels from the type."
+    // `link` stays for a producer that stores a link and no object, for
+    // `INVOICE_SIGN_REQUIRED`, whose link names the invoice of its transaction, and as
+    // the way out for a type that the client does not know yet.
     //
-    // `subjectType` — плоский varchar, а не pgEnum, по той же причине, что и
-    // `approvals.subject_type`: набор видов принадлежит вызывающим модулям, и
-    // закрывать его на уровне БД значит требовать миграцию на каждый новый
-    // тип уведомления. Закрытый набор живёт в Zod (`notificationSubjectType`),
-    // где его видит и клиент.
+    // `subjectType` is a plain varchar and not a pgEnum for the same reason as
+    // `approvals.subject_type`: the set of kinds belongs to the calling modules, and
+    // closing it in the DB would mean a migration for every new notification
+    // type. The closed set lives in Zod (`notificationSubjectType`), where the
+    // client sees it too.
     subjectType: varchar('subject_type', { length: 50 }),
-    // Не FK — та же причина, что у `approvals.subject_id` и
-    // `consumedTxHashes.referenceId`: одна колонка адресует строки нескольких
-    // таблиц. И §7.4: уведомление живёт ДОЛЬШЕ объекта — FK с каскадом просто
-    // удалил бы историю, а честное «объекта больше нет» показать было бы уже
-    // некому.
+    // Not an FK, for the same reason as `approvals.subject_id` and
+    // `consumedTxHashes.referenceId`: one column addresses rows of several
+    // tables. And §7.4: a notification lives LONGER than its object. A cascading FK
+    // would simply delete the history, and there would be nothing left to show the
+    // honest "the object no longer exists" on.
     subjectId: uuid('subject_id'),
-    // Второй участник события: новый участник команды, подтвердивший
-    // сотрудник. Отдельной колонкой, а не внутри `data`, потому что по нему
-    // строится адресация, а не текст.
+    // The second participant of the event: the new team member, the employee who
+    // confirmed. A column of its own and not a part of `data`, because the
+    // addressing is built from it, not the text.
     secondaryId: uuid('secondary_id'),
-    // Факты события (суммы, проценты, снятое на момент события название) —
-    // ДАННЫЕ, не текст. Из них клиент строит подробную строку, а письмо
-    // (позиция 7) их НЕ берёт: в письмо уходит только нейтральный `title`
-    // (§10 — «уведомления о деньгах — это раскрытие»).
+    // The facts of the event (amounts, percents, the name as it was at the moment of
+    // the event) are DATA, not text. The client builds the detailed line from them, and
+    // the email (position 7) does NOT take them: only the neutral `title` goes into the
+    // email (§10 — "Money notifications are a disclosure").
     //
-    // Имя колонки здесь совпадает с именем свойства, а drizzle при ПУСТОМ
-    // имени берёт имя свойства. Проверено исполнением на нашей версии:
-    // `jsonb('')` даёт колонку `data`, тогда как `varchar('')` в соседнем
-    // `dedupeKey` дало бы `dedupeKey` вместо `dedupe_key` — потому там мутант
-    // и погибает от проверки имён, а здесь погибнуть не может ни от какого
-    // утверждения: мутация не меняет ничего наблюдаемого.
-    // Stryker disable next-line StringLiteral: drizzle подставляет имя свойства вместо пустого — колонка остаётся `data`
+    // The column name here equals the property name, and for an EMPTY name drizzle
+    // takes the property name. Checked by running it on our version: `jsonb('')` gives
+    // the column `data`, while `varchar('')` in the neighbouring `dedupeKey` would
+    // give `dedupeKey` instead of `dedupe_key`. That is why the mutant there is killed
+    // by the name check, and here no assertion can kill it: the mutation changes
+    // nothing observable.
+    // Stryker disable next-line StringLiteral: drizzle uses the property name in place of an empty one — the column stays `data`
     data: jsonb('data'),
-    // Идемпотентность там, где событие может повториться: производитель
-    // складывает ключ вида `<TYPE>:<subjectId>` и полагается на
-    // `ON CONFLICT DO NOTHING` по индексу ниже. NULL = дублей не боимся
-    // (повторное предложение доли ОБЯЗАНО спросить заново — см.
+    // Idempotency where the event can repeat: the producer builds a key of the form
+    // `<TYPE>:<subjectId>` and relies on `ON CONFLICT DO NOTHING` over the index
+    // below. NULL = duplicates are not a concern here
+    // (a repeated share proposal MUST ask again — see
     // `approvals.supersededAt`).
     dedupeKey: varchar('dedupe_key', { length: 200 }),
   },
@@ -92,9 +92,9 @@ export const notifications = pgTable(
       .where(sql`${t.readAt} IS NULL`),
     // Drives the chronological dropdown listing (10 most recent for the user).
     index('idx_notifications_user_created').on(t.userId, t.createdAt.desc()),
-    // Идемпотентность по (type, subjectId, userId): ключ несёт тип и объект,
-    // индекс добавляет получателя. Частичный — строки без ключа (три старых
-    // типа и всё, что дублей не боится) не ограничены ничем.
+    // Idempotency by (type, subjectId, userId): the key carries the type and the object,
+    // the index adds the recipient. Partial: rows without a key (the three old types and
+    // everything for which duplicates are not a concern) are not limited by anything.
     uniqueIndex('uq_notifications_user_dedupe')
       .on(t.userId, t.dedupeKey)
       .where(sql`${t.dedupeKey} IS NOT NULL`),
@@ -122,7 +122,7 @@ export const notifications = pgTable(
 // not a closed enum, for the same reason `consumedTxHashes.purpose` is a
 // varchar — the set of kinds is owned by the calling module, not by this file.
 //
-// "Одно предложение — несколько строк, по строке на подтверждающего" is what
+// "One proposal — several rows, a row per confirmer" is what
 // makes partial agreement free (one row APPROVED, another still PENDING —
 // no extra field) and turns "which rows belong to the same proposal" into a
 // query: (subjectType, subjectId, supersededAt IS NULL).
@@ -132,8 +132,8 @@ export const notifications = pgTable(
 //       generation is superseded before the new rows are inserted, so old
 //       rows are never rewritten, only extinguished (history stays queryable
 //       by `subjectType`+`subjectId` with no filter);
-//   (b) a sibling rejecting (ApprovalsService.reject) — decision #5 "отказ
-//       одного гасит предложение целиком": every other still-live row for
+//   (b) a sibling rejecting (ApprovalsService.reject) — decision #5 "a rejection
+//       by one kills the proposal entirely": every other still-live row for
 //       the same subject (PENDING or already APPROVED) is superseded in the
 //       SAME transaction as the reject. The rejected row itself is NOT
 //       superseded — it IS the terminal state of that generation.
@@ -192,7 +192,7 @@ export const approvals = pgTable(
   (t) => [
     // Drives "history for this subject" reads (admin re-propose screen, audit).
     index('idx_approvals_subject').on(t.subjectType, t.subjectId),
-    // Drives "what's waiting on me" (Экран «что от меня ждут», position 7).
+    // Drives "what's waiting on me" (the "what is expected of me" screen, position 7).
     index('idx_approvals_approver_pending')
       .on(t.approverUserId)
       .where(sql`${t.status} = 'PENDING' AND ${t.supersededAt} IS NULL`),
@@ -203,7 +203,7 @@ export const approvals = pgTable(
     uniqueIndex('uq_approvals_live_subject_approver')
       .on(t.subjectType, t.subjectId, t.approverUserId)
       .where(sql`${t.supersededAt} IS NULL`),
-    // "Отказ возможен и требует причины" (§3.3) — enforced at the DB, not just
+    // "Rejection is possible and requires a reason" (§3.3) — enforced at the DB, not just
     // in the Zod DTO, because this table is a shared registry future callers
     // reach directly.
     check(
@@ -292,25 +292,25 @@ export type Notification = typeof notifications.$inferSelect
 export type NewNotification = typeof notifications.$inferInsert
 
 // ---------------------------------------------------------------------------
-// Позиция 7a: доставка уведомлений почтой
+// Position 7a: delivery of notifications by email
 // ---------------------------------------------------------------------------
 
 /**
- * Состояние доставки. Промежуточного `SENDING` НЕТ намеренно: захват строки
- * отправщиком выражается не статусом, а АРЕНДОЙ — `next_attempt_at`
- * отодвигается вперёд, и строка перестаёт попадать в выборку. Процесс,
- * упавший посреди HTTP-запроса к Resend, не оставляет после себя строк,
- * навсегда застрявших в `SENDING`: аренда истекает, и строка возвращается в
- * работу сама. Плата за это — возможная повторная отправка одного письма при
- * падении ровно между `send()` и отметкой `SENT`; выбор сознательный, второе
- * письмо «вас ждёт решение» безвредно, потерянное — нет.
+ * State of the delivery. There is deliberately NO intermediate `SENDING`: the sender
+ * claims a row not with a status but with a LEASE — `next_attempt_at` moves forward,
+ * and the row drops out of the selection. A process that crashed in the middle of the
+ * HTTP request to Resend leaves no rows stuck in `SENDING` forever: the lease expires,
+ * and the row goes back to work by itself. The price is that one email may be sent
+ * twice when the crash falls exactly between `send()` and the `SENT` mark. The choice
+ * is deliberate: a second "a decision is waiting for you" email is harmless, a lost
+ * one is not.
  *
- * `SKIPPED` — не сбой, а «не полагалось отправлять»: уволенный получатель,
- * выключенный им канал, тип без письма. Отличать его от `FAILED` требует §1
- * задания, и причина не бухгалтерская: без этого различия вопрос «почему
- * сотруднику не пришло письмо про X» не имеет ответа в данных, а `FAILED` с
- * текстом в `last_error` звал бы чинить то, что работает как задумано
- * (SPEC-H-1 / CR-H-1 / SR-L-2, круг 1).
+ * `SKIPPED` is not a failure but "it was not supposed to be sent": a dismissed
+ * recipient, a channel they switched off, a type without an email. §1 of the task
+ * requires telling it apart from `FAILED`, and the reason is not bookkeeping: without
+ * this difference the question "why did the employee get no email about X" has no
+ * answer in the data, and `FAILED` with a text in `last_error` would call people to
+ * fix something that works as intended (SPEC-H-1 / CR-H-1 / SR-L-2, round 1).
  */
 export const notificationEmailStatusEnum = pgEnum('notification_email_status', [
   'QUEUED',
@@ -320,144 +320,141 @@ export const notificationEmailStatusEnum = pgEnum('notification_email_status', [
 ])
 
 /**
- * Почему письма не будет. Заполнена ровно у строк со статусом `SKIPPED`.
+ * Why there will be no email. Filled exactly on the rows with the status `SKIPPED`.
  *
- * Отдельный тип, а не свободный текст: причина — предмет запросов («сколько
- * писем не ушло из-за выключенного канала»), и опечатка в ней означала бы
- * молча потерянную строку отчёта. Тот же перечень живёт союзом в
- * `notification-email-outbox.ts` (`SKIP_REASONS`), и расхождение двух описаний
- * ловит `notification-email-outbox.spec.ts`, а не прод.
+ * A type of its own and not free text: the reason is something people query ("how many
+ * emails were not sent because of a switched-off channel"), and a typo in it would mean
+ * a silently lost report row. The same list lives as a union in
+ * `notification-email-outbox.ts` (`SKIP_REASONS`), and a difference between the two
+ * descriptions is caught by `notification-email-outbox.spec.ts`, not by production.
  */
 export const notificationEmailSkipReasonEnum = pgEnum('notification_email_skip_reason', [
   'NO_ADDRESS',
   'USER_ARCHIVED',
   'CHANNEL_OFF',
   'LEGACY_TYPE',
-  // Бэклог 208: согласование/контракт, о котором письмо, устарело между
-  // постановкой в очередь и отправкой. Миграция —
-  // 2026-09-19_notification_email_skip_stale.sql (top-level ALTER TYPE, не в
-  // DO $$ — Postgres не исполнит ADD VALUE из процедурного блока).
+  // Backlog 208: the approval or contract the email is about went stale between
+  // queueing and sending. The migration is
+  // 2026-09-19_notification_email_skip_stale.sql (a top-level ALTER TYPE, not inside
+  // DO $$: Postgres does not run ADD VALUE from a procedural block).
   'STALE',
 ])
 
 /**
- * Очередь писем (outbox) — спека §7, позиция 7a.
+ * The email queue (outbox) — spec §7, position 7a.
  *
- * **Строка заводится В ТОЙ ЖЕ транзакции, что и само уведомление**
- * (`NotificationsService.createInTx`). Это не стиль, а то же свойство, ради
- * которого производители зовут `createInTx` изнутри транзакции события:
- * откатилось событие — откатились и уведомление, и письмо. Письмо о
- * несостоявшемся событии недопустимо ровно так же, как уведомление о нём.
+ * **The row is created IN THE SAME transaction as the notification itself**
+ * (`NotificationsService.createInTx`). This is not style but the same property for
+ * which the producers call `createInTx` from inside the transaction of the event: if
+ * the event rolls back, so do the notification and the email. An email about an event
+ * that did not happen is as unacceptable as a notification about it.
  *
- * **Текста письма здесь НЕТ.** Ни темы, ни тела: они собираются в момент
- * отправки из типа уведомления и его `data`
- * (`notification-email-copy.ts`). Причина — та же, по которой §7.1 отверг
- * хранение готовых кнопок в строке уведомления: правка формулировки
- * потребовала бы правки ДАННЫХ, старые строки консервировали бы прошлогодний
- * текст, а тексты интерфейса расползлись бы по базе, где их не видит ни один
- * текстовый гейт (`copy-reviewer` читает десять писем в одном файле).
+ * **The text of the email is NOT here.** Neither the subject nor the body: they are
+ * built at send time from the notification type and its `data`
+ * (`notification-email-copy.ts`). The reason is the one for which §7.1 rejected
+ * storing ready-made buttons in the notification row: a wording change would need a
+ * change of DATA, old rows would preserve last year's text, and the interface texts
+ * would spread through the database, where no text gate sees them (`copy-reviewer`
+ * reads all the emails in one file).
  */
 export const notificationEmails = pgTable(
   'notification_emails',
   {
-    // Пустое имя колонки drizzle подменяет ИМЕНЕМ СВОЙСТВА, а свойство здесь и
-    // называется `id` — то есть колонка остаётся `id`, и наблюдаемой разницы
-    // нет ни в одном запросе. Тот же случай и та же причина, что у `data` в
-    // `notifications` выше. У `next_attempt_at` / `sent_to_email` и прочих
-    // snake_case-колонок мутант ЖИВЫМ не остаётся: там имя свойства
-    // отличается от имени колонки, и `notification-email-schema.spec.ts` это
-    // ловит.
-    // Stryker disable next-line StringLiteral: drizzle подставляет имя свойства вместо пустого — колонка остаётся `id`
+    // For an empty column name drizzle substitutes the PROPERTY NAME, and the property
+    // here is itself called `id`, so the column stays `id` and no query shows a
+    // difference. The same case and the same reason as `data` in `notifications`
+    // above. For `next_attempt_at` / `sent_to_email` and the other snake_case columns
+    // the mutant does NOT survive: there the property name differs from the column
+    // name, and `notification-email-schema.spec.ts` catches it.
+    // Stryker disable next-line StringLiteral: drizzle uses the property name in place of an empty one — the column stays `id`
     id: uuid('id').defaultRandom().primaryKey(),
-    // Единственный источник содержания письма. CASCADE: получатель удалил
-    // уведомление — письмо по нему больше не о чем слать, а собрать текст
-    // было бы уже не из чего.
+    // The only source of the email's content. CASCADE: once the recipient has deleted
+    // the notification, there is nothing left to send an email about, and nothing left
+    // to build the text from.
     notificationId: uuid('notification_id')
       .notNull()
       .references(() => notifications.id, { onDelete: 'cascade' }),
-    // Дубль `notifications.user_id` — намеренный. По нему идёт выбор адреса и
-    // проверка настроек, и join к уведомлению ради одной колонки, которая
-    // никогда не меняется, стоил бы дороже, чем копия.
+    // A deliberate duplicate of `notifications.user_id`. The address choice and the
+    // settings check go by it, and a join to the notification for the sake of one column
+    // that never changes would cost more than the copy.
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    // Stryker disable next-line StringLiteral: имя свойства совпадает с именем колонки (`status`) — drizzle подставит его вместо пустого, наблюдаемой разницы нет
+    // Stryker disable next-line StringLiteral: the property name equals the column name (`status`) — drizzle uses it in place of an empty one, no observable difference
     status: notificationEmailStatusEnum('status')
-      // Умолчание НЕ подавлено намеренно: `'QUEUED'` проверяется
-      // `notification-email-schema.spec.ts`, и запись его на отдельной строке —
-      // единственный способ оставить его под мутациями: `disable next-line`
-      // глушит ВСЕ литералы своей строки, а не тот, на который смотрел автор.
+      // The default is deliberately NOT suppressed: `'QUEUED'` is checked by
+      // `notification-email-schema.spec.ts`, and writing it on a line of its own is the
+      // only way to keep it under mutation: `disable next-line` silences ALL the literals
+      // of its line, not just the one the author was looking at.
       .notNull()
       .default('QUEUED'),
-    /** Сколько раз отправщик БРАЛ строку в работу. Пять — потолок. */
-    // Stryker disable next-line StringLiteral: то же — свойство и колонка называются `attempts`
+    /** How many times the sender TOOK the row into work. Five is the ceiling. */
+    // Stryker disable next-line StringLiteral: same — both the property and the column are called `attempts`
     attempts: integer('attempts').notNull().default(0),
-    /** Раньше этого момента строку не берут. Он же — срок аренды при захвате. */
+    /** The row is not taken before this moment. It is also the lease term on a claim. */
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     /**
-     * Адрес, на который письмо действительно ушло. Выбирается в момент
-     * отправки (PERSONAL → WORK), а не при постановке в очередь: личный адрес
-     * могли добавить уже после события. Хранится ради следа «куда ушло» —
-     * единственная колонка с персональными данными в этой таблице, и в журнал
-     * она НЕ попадает.
+     * The address the email really went to. It is chosen at send time
+     * (PERSONAL → WORK), not when the row is queued: the personal address could have
+     * been added after the event. It is stored for the trace "where did it go". This is
+     * the only column with personal data in this table, and it does NOT get into the
+     * log.
      */
     sentToEmail: varchar('sent_to_email', { length: 255 }),
     /**
-     * Почему не ушло. Кладётся ТОЛЬКО обеззараженная причина
-     * (`safeErrorReason`: `Resend API HTTP 429` / имя класса ошибки; плюс
-     * сообщение `decideDelivery:` из ветки «шлюз не передал `subjectState`» —
-     * там тоже нет ни адреса, ни темы) — тело ответа Resend цитирует
-     * отвергнутый адрес, то есть ровно те данные, которых этот проект не
-     * пишет в журналы.
+     * Why it was not sent. ONLY a sanitised reason is stored (`safeErrorReason`:
+     * `Resend API HTTP 429` / the name of the error class; plus the `decideDelivery:`
+     * message from the branch "the gateway did not pass `subjectState`", which has no
+     * address or subject either). The body of a Resend response quotes the rejected
+     * address, which is exactly the data this project does not write to logs.
      */
     lastError: varchar('last_error', { length: 200 }),
     /**
-     * Почему письма не будет — заполнена у `SKIPPED` и только у него.
-     * `NULL` у остальных статусов: «пропущено без причины» — состояние,
-     * которого не должно существовать, и отдельный код `NONE` только дал бы
-     * ему имя.
+     * Why there will be no email: filled on `SKIPPED` and only there. `NULL` on the other
+     * statuses: "skipped without a reason" is a state that must not exist, and a separate
+     * code `NONE` would only give it a name.
      */
     skipReason: notificationEmailSkipReasonEnum('skip_reason'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
-    // Выборка отправщика целиком: «QUEUED, срок подошёл, самые старые вперёд».
-    // Частичный — отправленные и сдавшиеся строки копятся навсегда, и держать
-    // их в индексе значило бы платить за них на каждом проходе крона.
+    // The sender's whole selection: "QUEUED, due, oldest first". Partial: sent rows and
+    // rows it gave up on pile up forever, and keeping them in the index would mean paying
+    // for them on every cron pass.
     index('idx_notification_emails_due')
       .on(t.nextAttemptAt)
       .where(sql`${t.status} = 'QUEUED'`),
-    // Одно письмо на уведомление. Повторный вызов постановки для той же
-    // строки — не второе письмо, а ничего.
+    // One email per notification. Queueing the same row again gives not a second
+    // email but nothing.
     uniqueIndex('uq_notification_emails_notification').on(t.notificationId),
   ],
 )
 
 /**
- * Настройки каналов — §3 решение 6 («каналы настраивает сам сотрудник»).
+ * Channel settings — §3 decision 6 ("The employee configures the channels themselves").
  *
- * Строки ЗДЕСЬ нет = умолчание, а умолчание — «письма идут». Хранится только
- * отличие от умолчания, поэтому таблица остаётся почти пустой, а новый тип
- * уведомления не требует ни миграции, ни бэкфилла.
+ * NO row here = the default, and the default is "emails are sent". Only a difference
+ * from the default is stored, so the table stays almost empty, and a new notification
+ * type needs neither a migration nor a backfill.
  *
- * `type` — плоский varchar по той же причине, что `notifications.type`:
- * закрытый набор живёт в Zod (`configurableNotificationTypeSchema`), где его
- * видит и клиент, а не в БД, где каждый новый тип стоил бы миграции. Запись
- * «выключено» для типа, требующего действия, отвергается разбором ДО базы
- * (`updateNotificationPreferencesSchema`) — см. §3, «письма про подтверждения
- * и подписи отключить нельзя».
+ * `type` is a plain varchar for the same reason as `notifications.type`: the closed set
+ * lives in Zod (`configurableNotificationTypeSchema`), where the client sees it too, and
+ * not in the DB, where every new type would cost a migration. An "off" entry for a type
+ * that requires an action is rejected by the parse BEFORE the database
+ * (`updateNotificationPreferencesSchema`) — see §3, "emails about confirmations and
+ * signatures cannot be switched off".
  */
 export const notificationPreferences = pgTable(
   'notification_preferences',
   {
-    // Stryker disable next-line StringLiteral: свойство и колонка называются `id` — drizzle подставит имя свойства, разницы нет
+    // Stryker disable next-line StringLiteral: both the property and the column are called `id` — drizzle uses the property name, no difference
     id: uuid('id').defaultRandom().primaryKey(),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    // Stryker disable next-line StringLiteral: свойство и колонка называются `type` — см. выше
+    // Stryker disable next-line StringLiteral: both the property and the column are called `type` — see above
     type: varchar('type', { length: 50 }).notNull(),
     emailEnabled: boolean('email_enabled').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

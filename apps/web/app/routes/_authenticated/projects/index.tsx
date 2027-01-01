@@ -54,9 +54,11 @@ function useTeamlessSeniorGate(isSenior: boolean): boolean {
 
 // `status` is deep-linkable, so an ADMIN can send a colleague the queue itself. `archived=true` is
 // the older shape of the archive link and still opens it.
+// The router has already parsed `?archived=true` into a boolean. Any other value is dropped: a
+// coerced one would open the archive for `?archived=abc` too.
 const projectsSearchSchema = z.object({
-  status: z.enum(PROJECT_STATUS_FILTERS).optional(),
-  archived: z.coerce.boolean().optional(),
+  status: z.enum(PROJECT_STATUS_FILTERS).optional().catch(undefined),
+  archived: z.boolean().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/projects/')({

@@ -69,12 +69,16 @@ export function ProjectMemberDialogs({
   }
 
   const add = async (userId: string, name: string) => {
-    setAdding(userId)
     const result = await writer.send(
-      () => api.post(`/projects/${projectId}/members`, { userId }),
+      () => {
+        setAdding(userId)
+        return api.post(`/projects/${projectId}/members`, { userId })
+      },
       () => inTeam(userId),
       t`Не вдалося додати до складу. Спробуйте ще раз трохи пізніше.`,
     )
+    // The mark belongs to the write that is on its way, not to a press it kept out.
+    if (result.kind === 'blocked') return
     setAdding(null)
     if (result.kind === 'saved') {
       saved(name, true)

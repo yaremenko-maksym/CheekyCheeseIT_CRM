@@ -408,6 +408,16 @@ describe('ProjectTransactions on a phone', () => {
     expect(row).not.toHaveTextContent('USDT')
   })
 
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('a transfer that another record names too (%s) is marked', async (isTransferShared, marks) => {
+    getTransactions.mockResolvedValue([tx('t-1', { isTransferShared })])
+    setup()
+    const row = await screen.findByTestId('tx-row-t-1')
+    expect(within(row).queryAllByText('Спільний переказ')).toHaveLength(marks)
+  })
+
   it('a name inside the row is a link of its own', async () => {
     setup()
     const row = await screen.findByTestId('tx-row-t-1')
@@ -418,7 +428,7 @@ describe('ProjectTransactions on a phone', () => {
   it.each([
     // What a MANAGER gets: no parties, his own payout, a salary he may pay, an old ADMIN row.
     [{ receiverName: null, receiverId: null }, /^(?!.*(Alpha Ltd|Viewer))/],
-    [{ type: 'MANAGER_PAYOUT', receiverName: null, receiverId: null }, /Viewer/],
+    [{ type: 'MANAGER_PAYOUT', receiverName: null, receiverId: null }, /Alpha Ltd.*Viewer/],
     [{ type: 'SALARY', receiverName: 'June' }, /June/],
     [{ adminPeriod: true }, /Alpha Ltd.*Anna Kit.*Попередній період/],
   ])('a MANAGER, row %#', async (over, text) => {

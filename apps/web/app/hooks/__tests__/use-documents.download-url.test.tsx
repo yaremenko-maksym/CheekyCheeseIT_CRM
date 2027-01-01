@@ -10,7 +10,7 @@ import { api } from '@/lib/axios'
 import { useDocumentDownloadUrl } from '../use-documents'
 
 const DOC_ID = 'd0c00000-0000-4000-8000-000000000001'
-const LINK = { url: 'https://files.example/a.pdf', expiresAt: '2099-01-01T00:00:00.000Z' }
+const LINK = { url: 'https://files.example/a.pdf', expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
 
 function renderUrl(...args: Parameters<typeof useDocumentDownloadUrl>) {
   const client = new QueryClient()

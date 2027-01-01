@@ -59,8 +59,8 @@ export class TelemetryController {
 
   /**
    * POST /api/telemetry/events — batch UX-event ingest, fire-and-forget.
-   * Contract: "ЛЮБАЯ внутренняя ошибка — swallow+лог (fire-and-forget, UX не
-   * ломаем)" — unlike `reportError`, EVERY failure here (including a
+   * Contract: "ANY internal error — swallow+log (fire-and-forget, we do not
+   * break UX)" — unlike `reportError`, EVERY failure here (including a
    * malformed payload) is caught and logged, never surfaced to the caller.
    * The 204 response is unconditional.
    */

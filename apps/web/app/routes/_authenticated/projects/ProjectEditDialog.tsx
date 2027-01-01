@@ -10,6 +10,7 @@ import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { ProjectConfirm, WasBecomes } from './components/ProjectConfirm'
 import { ProjectFormPanel } from './components/ProjectFormPanel'
+import { fieldRefusal } from './field-refusal'
 import { ProjectEditFields } from './ProjectEditFields'
 import {
   changedFields,
@@ -67,6 +68,7 @@ export function ProjectEditDialog({
   const writer = useProjectWriter(projectId)
   const [asked, setAsked] = useState<Asked | null>(null)
   const [reading, setReading] = useState(false)
+  const [logoError, setLogoError] = useState<string>()
   /** The same as `reading`, for a second press that comes before the next render. */
   const looking = useRef(false)
 
@@ -105,6 +107,7 @@ export function ProjectEditDialog({
 
   const save = async (data: UpdateProjectDto, from: ProjectFormValues) => {
     sent.current = from
+    setLogoError(undefined)
     const result = await writer.send(
       () => api.patch<ProjectDto>(`/projects/${projectId}`, data).then((r) => r.data),
       () =>
@@ -114,9 +117,17 @@ export function ProjectEditDialog({
         }),
       t`Не вдалося зберегти зміни. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
     )
-    if (result.kind === 'unknown') return
+    // A press that was kept out leaves `sent` to the write on its way.
+    if (result.kind === 'unknown' || result.kind === 'blocked') return
     if (result.kind !== 'saved') {
       sent.current = null
+      const refused = result.kind === 'refused' ? fieldRefusal(result.error) : null
+      // Another logo chosen after the press was not refused. No other field here has such a refusal.
+      if (
+        refused?.field === 'logoDocumentId' &&
+        editForm.state.values.logoDocumentId === from.logoDocumentId
+      )
+        setLogoError(refused.text)
       return
     }
     writer.saved(
@@ -189,6 +200,7 @@ export function ProjectEditDialog({
     const fresh = toFormValues(project)
     if (opening) {
       editForm.reset(fresh)
+      setLogoError(undefined)
       sent.current = null
     } else
       for (const key of untouchedKeys(editForm.state.values, filledFrom.current))
@@ -226,6 +238,8 @@ export function ProjectEditDialog({
           dropId={project.dropId}
           viewerRole={viewerRole}
           projectId={projectId}
+          logoError={logoError}
+          onLogoChange={() => setLogoError(undefined)}
           pendingShare={project.pendingSeniorShare}
         />
       </ProjectFormPanel>

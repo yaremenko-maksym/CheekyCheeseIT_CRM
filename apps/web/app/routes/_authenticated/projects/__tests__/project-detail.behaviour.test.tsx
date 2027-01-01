@@ -46,6 +46,7 @@ vi.mock('@/lib/axios', () => ({
   api: { get, post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+import { todayRateStaleTime } from '@/routes/_authenticated/finance/constants'
 import { Route } from '../$projectId'
 import { detail, member } from './project-fixture'
 
@@ -57,15 +58,16 @@ const WITH_DROP: Partial<ProjectDetailDto> = {
   members: [member('June')],
 }
 
+let qc: QueryClient
+
 function renderPage(role: SessionUser['role'], over: Partial<ProjectDetailDto> = WITH_DROP) {
   viewer.role = role
   replies.project = detail(over)
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={qc}>
       <TooltipProvider>
         <Page />
       </TooltipProvider>
@@ -98,6 +100,14 @@ beforeEach(async () => {
               : [],
     }),
   )
+})
+
+it('the rate of today is kept as long as the other pages keep it', async () => {
+  renderPage('ADMIN')
+  await screen.findByTestId('project-detail-tabs-p-1')
+  const rate = qc.getQueryCache().find({ queryKey: ['exchange-rate', 'today'] })
+  const options = rate?.observers[0]?.options as { staleTime?: unknown } | undefined
+  expect(options?.staleTime).toBe(todayRateStaleTime)
 })
 
 const RATE = '/finance/exchange-rate'

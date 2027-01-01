@@ -1,6 +1,5 @@
 /**
- * routes/_authenticated/admin/sources.index.tsx — the AI-limits banner over the source health table
- * (ADR 2026-11-03 §H.8, task 5.4c-H4).
+ * routes/_authenticated/admin/sources.index.tsx — the source health table.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render as rtlRender, screen, within } from '@testing-library/react'
@@ -72,9 +71,6 @@ const tick = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms)
   })
 
-const serve = (sourcingNotice: 'AI_LIMITS_EXHAUSTED' | null) =>
-  apiGetMock.mockResolvedValue({ data: { items: [ROW], sourcingNotice } })
-
 describe('/admin/sources — loading', () => {
   beforeEach(async () => {
     apiGetMock.mockReset()
@@ -117,34 +113,6 @@ describe('/admin/sources — loading', () => {
   })
 })
 
-describe('/admin/sources — AI-limits banner (H.8)', () => {
-  beforeEach(async () => {
-    apiGetMock.mockReset()
-    await loadCatalog('uk')
-  })
-
-  it('shows the owner text in a live region above the health table, the table still rendered', async () => {
-    serve('AI_LIMITS_EXHAUSTED')
-    render(<SourcesHealthPage />)
-    const banner = await screen.findByTestId('job-source-admin-ai-limits')
-    expect(banner).toHaveTextContent(
-      'Пошук вакансій тимчасово недоступний: ліміти AI-моделей вичерпано. Спробуйте пізніше.',
-    )
-    expect(screen.getByRole('status')).toContainElement(banner)
-    const row = await screen.findByTestId('job-source-health-row')
-    // Over the table: the banner comes first in document order.
-    expect(banner.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(apiGetMock).toHaveBeenCalledWith('/job-sourcing/admin/sources/health')
-  })
-
-  it('shows no banner when the field is null', async () => {
-    serve(null)
-    render(<SourcesHealthPage />)
-    await screen.findByTestId('job-source-health-row')
-    expect(screen.queryByTestId('job-source-admin-ai-limits')).toBeNull()
-  })
-})
-
 describe('/admin/sources — each row links to its own source and shows the runtime stamps', () => {
   beforeEach(async () => {
     apiGetMock.mockReset()
@@ -152,10 +120,11 @@ describe('/admin/sources — each row links to its own source and shows the runt
   })
 
   it('links the row to /admin/sources/<its id>', async () => {
-    apiGetMock.mockResolvedValue({ data: { items: [ROW], sourcingNotice: null } })
+    apiGetMock.mockResolvedValue({ data: { items: [ROW] } })
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     expect(within(row).getByRole('link')).toHaveAttribute('href', `/admin/sources/${ROW.id}`)
+    expect(apiGetMock).toHaveBeenCalledWith('/job-sourcing/admin/sources/health')
   })
 
   it('shows the last attempt and the last success from the runtime stamps', async () => {
@@ -164,7 +133,7 @@ describe('/admin/sources — each row links to its own source and shows the runt
       lastAttemptAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       lastSuccessAt: new Date(Date.now() - 10 * 60_000).toISOString(),
     }
-    apiGetMock.mockResolvedValue({ data: { items: [attempted], sourcingNotice: null } })
+    apiGetMock.mockResolvedValue({ data: { items: [attempted] } })
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     // Distinct ages (5 and 10 minutes): each label must carry its own stamp, not the other's.
@@ -175,7 +144,7 @@ describe('/admin/sources — each row links to its own source and shows the runt
   })
 
   it('says "not run yet" and hides the success line while both stamps are NULL', async () => {
-    apiGetMock.mockResolvedValue({ data: { items: [ROW], sourcingNotice: null } })
+    apiGetMock.mockResolvedValue({ data: { items: [ROW] } })
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     expect(row).toHaveTextContent('Ще не запускалося')
@@ -190,7 +159,7 @@ describe('/admin/sources — each row links to its own source and shows the runt
       reasonCode: 'VOLUME_DROP',
       newestItemPublishedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
     }
-    apiGetMock.mockResolvedValue({ data: { items: [failing], sourcingNotice: null } })
+    apiGetMock.mockResolvedValue({ data: { items: [failing] } })
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     expect(row).toHaveTextContent('Падіння обсягу')
@@ -198,7 +167,7 @@ describe('/admin/sources — each row links to its own source and shows the runt
   })
 
   it('omits the reason and the newest-item line for a healthy source with no items yet', async () => {
-    apiGetMock.mockResolvedValue({ data: { items: [ROW], sourcingNotice: null } })
+    apiGetMock.mockResolvedValue({ data: { items: [ROW] } })
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     expect(row).not.toHaveTextContent('Падіння обсягу')
@@ -219,7 +188,7 @@ describe('/admin/sources — an off BLOCKED row', () => {
       readiness: 'BLOCKED',
       readinessReason: 'NO_ADAPTER: no adapter wired',
     }
-    apiGetMock.mockResolvedValue({ data: { items: [blocked], sourcingNotice: null } })
+    apiGetMock.mockResolvedValue({ data: { items: [blocked] } })
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     const controls = within(row).getByTestId('job-source-row-controls')

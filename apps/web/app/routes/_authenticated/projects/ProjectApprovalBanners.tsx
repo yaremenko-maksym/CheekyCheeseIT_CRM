@@ -82,10 +82,10 @@ export function PendingShareApprovalBanner({
   const guard = useDecisionGuard()
 
   const approve = async () => {
-    setSending('approve')
     let notRead: string | null = null
     const result = await writer.send(
       async (leaves) => {
+        setSending('approve')
         await assertShownProposal(() => readProject(projectId), isShown)
         leaves()
         const { data } = await api.post<ProjectDetailDto>(
@@ -102,6 +102,8 @@ export function PendingShareApprovalBanner({
         return null
       },
     )
+    // The mark belongs to the write that is on its way, not to a press it kept out.
+    if (result.kind === 'blocked') return
     setSending(null)
     setUnread(notRead)
     if (result.kind !== 'saved') return
@@ -120,12 +122,15 @@ export function PendingShareApprovalBanner({
       reasonField.current!.focus()
       return
     }
-    setSending('reject')
     const result = await writer.send(
-      () => api.post(`/projects/${projectId}/senior-share/reject`, { reason }),
+      () => {
+        setSending('reject')
+        return api.post(`/projects/${projectId}/senior-share/reject`, { reason })
+      },
       decided(false),
       (error) => seniorShareErrorMessage(error, t`Не вдалося відхилити`),
     )
+    if (result.kind === 'blocked') return
     setSending(null)
     if (result.kind === 'saved') {
       writer.saved(

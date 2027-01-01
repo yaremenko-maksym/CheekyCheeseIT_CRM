@@ -43,8 +43,9 @@ import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/m
  * each other in opposite orders.
  * S18-2: the locked senior must still be a SENIOR, as `getManagerSeniorIds` admitted him; otherwise
  * the caller's own pre-check refusal.
- * SR-L-1 (#1746): a move that creates a project from the hire dialog (`createsProject`) refuses a
- * MANAGER an archived senior, as `lockProjectStaff` does for `POST /projects`.
+ * SR-L-1 (#1746), owner decision 2026-12-27: a move that creates a project from the hire dialog
+ * (`createsProject`) refuses an archived senior to every role, as `lockProjectStaff` does for
+ * `POST /projects`; read once the senior's row is locked, so it holds until the commit.
  */
 async function lockBoardForWrite(
   tx: DrizzleTx,
@@ -55,10 +56,17 @@ async function lockBoardForWrite(
 ): Promise<LockedBoardCard[]> {
   const senior = await lockExclusiveForManager(tx, actor, seniorId)
   if (senior !== undefined && senior.role !== 'SENIOR') throw refusal()
-  if (createsProject && senior?.archivedAt) {
-    throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
+  const cards = await lockSeniorBoard(tx, seniorId)
+  if (createsProject) {
+    const [row] = await tx
+      .select({ archivedAt: users.archivedAt })
+      .from(users)
+      .where(eq(users.id, seniorId))
+    if (row?.archivedAt) {
+      throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
+    }
   }
-  return lockSeniorBoard(tx, seniorId)
+  return cards
 }
 
 /**
@@ -107,14 +115,31 @@ export function interviewCallKeyIsSet(row: InterviewCallKey): boolean {
   return row.callUrl !== null || row.scheduledAt !== null
 }
 
-/** The audit-log shape of an auto-match key: a plain, JSON-safe pair. */
-export function serializeCallKey(key: InterviewCallKey): {
-  callUrl: string | null
-  scheduledAt: string | null
+/**
+ * The audit-log shape of an auto-match key change. The link itself stays out: it can name the
+ * candidate, and audit rows outlive the 12 months a recording is kept (backlog 280).
+ */
+export function describeCallKeyChange(
+  before: InterviewCallKey,
+  after: InterviewCallKey,
+): {
+  callUrl: 'set' | 'changed' | 'cleared' | 'unchanged'
+  scheduledAt: { before: string | null; after: string | null }
 } {
+  const callUrl =
+    before.callUrl === after.callUrl
+      ? 'unchanged'
+      : before.callUrl === null
+        ? 'set'
+        : after.callUrl === null
+          ? 'cleared'
+          : 'changed'
   return {
-    callUrl: key.callUrl,
-    scheduledAt: key.scheduledAt === null ? null : key.scheduledAt.toISOString(),
+    callUrl,
+    scheduledAt: {
+      before: before.scheduledAt?.toISOString() ?? null,
+      after: after.scheduledAt?.toISOString() ?? null,
+    },
   }
 }
 
@@ -396,9 +421,8 @@ export class InterviewsService {
    * and are user-editable, so every change (including at create) is recorded in the
    * meeting-recorder audit log against the interview.
    *
-   * SR-M-2 / SPEC-L-1: the values are recorded before and after, because
-   * `interviews.call_url` is overwritten in place — otherwise the log would say
-   * that the key changed but not what it changed from.
+   * The row says who touched the link and whether they set, changed or cleared it, and gives the
+   * time before and after. Never the link (`describeCallKeyChange`).
    */
   private async auditCallChange(
     tx: DrizzleTx,
@@ -411,7 +435,7 @@ export class InterviewsService {
       action: 'interview-call-changed',
       actorUserId: actor.id,
       interviewId,
-      metadata: { before: serializeCallKey(before), after: serializeCallKey(after) },
+      metadata: describeCallKeyChange(before, after),
     })
   }
 
@@ -455,14 +479,18 @@ export class InterviewsService {
       // CR6-L-2: the card was deleted between the read above and the lock.
       if (lockedStage === undefined) throw apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
       // CR-M-2 (#1746): the dialog's values are for a project this move creates. A card that has
-      // one (another hire won, or a stale re-hire) refuses them before anything is written.
-      if (dto.project) {
+      // one (another hire won, or a stale re-hire) refuses them before anything is written. A card
+      // that has none cannot be hired without them: its project would start at rate 0.
+      if (newStage === 'HIRED') {
         const [card] = await tx
           .select({ createdProjectId: interviews.createdProjectId })
           .from(interviews)
           .where(eq(interviews.id, interview.id))
-        if (card?.createdProjectId) {
+        if (dto.project && card?.createdProjectId) {
           throw apiError('INTERVIEW_PROJECT_ALREADY_EXISTS', HttpStatus.CONFLICT)
+        }
+        if (!dto.project && !card?.createdProjectId) {
+          throw apiError('INTERVIEW_HIRE_PROJECT_REQUIRED', HttpStatus.BAD_REQUEST)
         }
       }
       // The value is read from the `stage` enum column itself, so the narrowing is exact.
@@ -527,7 +555,7 @@ export class InterviewsService {
       // The unique index `uq_interviews_created_project_id` (WHERE IS NOT NULL)
       // is the DB-level backstop for concurrent races.
       let projectId: string | null = refreshed.createdProjectId ?? null
-      if (newStage === 'HIRED' && projectId === null) {
+      if (dto.project && projectId === null) {
         // QA-M-40: decided under the board lock; a linked project is never overwritten.
         const project = await this.projects.createFromInterview(
           refreshed,
@@ -677,7 +705,7 @@ export class InterviewsService {
   }
 
   /**
-   * HR dashboard / HR-хаб KPI snapshot — `GET /api/interviews/hr-summary`.
+   * HR dashboard / HR hub KPI snapshot — `GET /api/interviews/hr-summary`.
    *
    * RBAC: HR + ADMIN + MANAGER (his seniors, his projects) ONLY. The ForbiddenException is thrown BEFORE any DB
    * access so no team-scoped recruiting figures ever leak to other roles.

@@ -488,6 +488,15 @@ describe.skipIf(!hasDatabaseUrl())('Telemetry — real backend integration', () 
       })
 
       const since = new Date(0).toISOString()
+      // A caller that does not read the errors must leave them for the one that does.
+      const without = await app.inject({
+        method: 'GET',
+        url: `/api/telemetry/digest?since=${encodeURIComponent(since)}&errors=0`,
+        headers: { 'x-telemetry-token': DIGEST_TOKEN },
+      })
+      expect(without.statusCode).toBe(200)
+      expect(without.json()).toMatchObject({ errors: [] })
+
       const first = await app.inject({
         method: 'GET',
         url: `/api/telemetry/digest?since=${encodeURIComponent(since)}`,

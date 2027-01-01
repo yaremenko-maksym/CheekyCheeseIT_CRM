@@ -107,7 +107,7 @@ const TRANSACTIONS_IMPORT_PATTERN = {
     'for list/aggregate/join reads instead — see schema.ts for why.',
 }
 
-// security-review PR #456 round 2 ("форма F") + round 3 (MED-1): TWO
+// security-review PR #456 round 2 ("form F") + round 3 (MED-1): TWO
 // separate ways to reach raw `transactions` rows WITHOUT ever importing the
 // `transactions` table symbol, so the import-ban above cannot see either
 // one — it can only flag an import statement, and neither of these needs
@@ -117,7 +117,7 @@ const TRANSACTIONS_IMPORT_PATTERN = {
 //      both declare `transactions: many(transactions)` (schema.ts), so
 //      `db.query.projects.findMany({ with: { transactions: true } })`
 //      reaches the raw table through the relation's STRING key, not an
-//      import (round 2, "форма F").
+//      import (round 2, "form F").
 //   2. Drizzle relational query API property access:
 //      `db.query.transactions.findMany({})` needs `db` (already imported
 //      everywhere) and nothing else — `.transactions` is a property lookup
@@ -138,13 +138,13 @@ const TRANSACTIONS_IMPORT_PATTERN = {
 //
 // No file in this ban group used forms 1/2 when the ban shipped (verified:
 // zero matches for both). Known residuals, NOT closed by any selector here
-// (same tier as the honestly-documented raw-SQL-literal residual, "форма E"
+// (same tier as the honestly-documented raw-SQL-literal residual, "form E"
 // — dynamic `import('../database/schema')` then `.transactions`, a
 // re-export of `transactions` from a non-banned module re-imported under a
 // different name, and a TEMPLATE-LITERAL computed key
 // (`` db.query[`transactions`] ``, a different AST node shape than the
 // string `Literal` form 3 matches): all require the same deliberate,
-// Drizzle-convention-breaking effort as форма E, and none has ever appeared
+// Drizzle-convention-breaking effort as form E, and none has ever appeared
 // in this codebase.
 const TRANSACTIONS_SYNTAX_SELECTORS = [
   {
@@ -213,14 +213,14 @@ const PROJECTS_IMPORT_PATTERN = {
 // code, not close a gap. `projects/**` (the home module — it owns the
 // narrow admin/approver path to a still-DRAFT row) is exempt for the same
 // reason `finance/**` is exempt from the `transactions` ban. This is the
-// "легитимные исключения — назвать поимённо и обосновать" the task asks
+// "legitimate exceptions — name each one and justify it" the task asks
 // for: every module above is named, with the reason it still needs the raw
 // table, rather than the ban simply not reaching them.
 //
 // security-review round 3 (SR-L-2): a previous version of this comment
 // claimed `users.service.ts` / `teams.service.ts`'s own "which project
 // counts as active" reads "were migrated to `visible_projects` by hand
-// instead" — false, and contradicted the PR's own "Допущения" section two
+// instead" — false, and contradicted the PR's own "Assumptions" section two
 // paragraphs up in the same diff. Those two files' project reads were
 // DELIBERATELY left untouched (verified byte-for-byte against
 // `origin/main`): an archival-cascade impact read must see a project

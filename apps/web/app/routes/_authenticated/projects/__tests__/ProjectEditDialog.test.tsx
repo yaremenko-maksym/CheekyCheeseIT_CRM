@@ -741,6 +741,18 @@ describe('ProjectEditDialog — a refused save', () => {
   })
 })
 
+it('a double press saves once and the form still closes', async () => {
+  const { props } = setup()
+  setField('name', 'Beta')
+  const button = screen.getByTestId('project-form-submit')
+  act(() => {
+    button.click()
+    button.click()
+  })
+  await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
+  expect(api.patch).toHaveBeenCalledTimes(1)
+})
+
 describe('ProjectEditDialog: new money is shown before it is sent', () => {
   it('old beside new; no sends nothing and keeps the form, yes sends once', async () => {
     setup()

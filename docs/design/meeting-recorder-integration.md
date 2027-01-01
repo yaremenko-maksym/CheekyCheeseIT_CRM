@@ -147,6 +147,10 @@ The ADMIN inbox is served by `GET /api/interview-recordings/unmatched` and parse
 typed possible-match hint, so render the neutral **«Збіг не знайдено»** state until that contract is
 extended explicitly.
 
+The list shows the newest 500 recordings (`MEETING_RECORDER_UNMATCHED_LIMIT`). When older ones exist, one
+muted line (`text-sm text-muted-foreground`) above the list says so, and the count on the board button
+reads «500+». The line wraps at every width; it adds no control.
+
 ### 4.1 List row
 
 Information order:

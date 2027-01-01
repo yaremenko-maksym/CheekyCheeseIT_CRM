@@ -24,7 +24,7 @@ DROP="DROP DATABASE crm_db"
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
 
-# This hook has no context gate — it applies everywhere, so the cwd is irrelevant.
+# This hook has no context gate; the cwd only places a relative `rm -r` target.
 h() { hook_at "$HOOK" "$1" "$WS"; }
 
 echo "== test-pre-bash-safety.sh =="
@@ -609,6 +609,13 @@ for c in 'env $x' 'xargs $x' 'timeout 5 $x' 'nice $x' 'bash -c "$x"' 'npx -y pws
          "echo del x | \$'\x63md'"; do
   assert_red "dynamic word in a command position: $c" --contains "no gate reads" -- h "$c"
 done
+# `command -v` prints where a program is and runs nothing; `command` and `command -p` run it.
+for c in 'command -v $x' 'for t in jq yq; do command -v "$t"; done' 'command -pv $x' 'command -V $x'; do
+  assert_green "a lookup of a dynamic word: $c" -- h "$c"
+done
+for c in 'command $x' 'command -p $x' 'command -p $x -v' 'command -v jq && $x'; do
+  assert_red "dynamic word behind command: $c" --contains "no gate reads" -- h "$c"
+done
 # CR-M-8: arguments are never judged by the dynamic check - option values, operands, `[`.
 for c in 'pnpm exec vitest run "$FILE"' 'make test ARGS=$X' 'npm run build -- --base=$BASE' '[ -z "$X" ]' \
          'pnpm --filter $pkg test' 'docker run -e K=$V img'; do
@@ -702,6 +709,17 @@ done
 for c in 'export "$n"' 'read "$v"' 'sudo declare "$v"=1' "bash -c 'declare \"\$v\"=1'"; do
   assert_red "dynamic assignment target: $c" --contains "alias" -- h "$c"
 done
+# A line of a script that a heredoc writes and a shell starts reads the same as on its own: `$PATH`,
+# `$HOME` and `$PWD` hold no option and no name.
+as_script() { printf "cat > a.sh <<'EOF'\n%s\nEOF\nbash a.sh" "$1"; }
+for c in 'export PATH="/x/bin:$PATH"' 'export PATH=/x/bin:$PATH' 'export PATH="${HOME}/.nvm/bin:${PATH}"' 'export A="$PWD/a"'; do
+  assert_green "an assignment in a script: $c" -- h "$(as_script "$c")"
+  assert_green "an assignment in bash -c: $c" -- h "bash -c '$c; ls'"
+done
+for c in 'export "$n"' 'export $PATH' 'export "$PATH=1"' 'export PATH=$x' 'export PATH="$PATH:$x"' 'export A=$PATHX' \
+         'export ENV="$HOME/f"' 'export PATH="$(cat f):$PATH"' 'export BASH_ENV=$HOME/f'; do
+  assert_red "a script line that may define an alias: $c" --contains "alias" -- h "$(as_script "$c")"
+done
 assert_red "declarer value naming a shell: declare x=powershell" --contains "no gate reads" -- h 'declare x=powershell'
 # AUTO-SR-22 / 23 / 24 (#1294): integer attribute, wrapped or nested declarers, startup files.
 for c in 'declare -i x=$y' 'declare -i x; x=$y' 'local -ia x=$y' 'env declare x=$y' \
@@ -711,6 +729,25 @@ for c in 'declare -i x=$y' 'declare -i x; x=$y' 'local -ia x=$y' 'env declare x=
 done
 for c in '(( $y ))' 'echo $(( $y + 1 ))' 'x=$(( $y ))'; do
   assert_red "dynamic word inside arithmetic: $c" --contains "no gate reads" -- h "$c"
+done
+# A count is always a number; the command in a group that only looks like arithmetic is not.
+for c in 'if (( ${#a[@]} > 1 )); then echo x; fi' '(( ${#a[@]} )) && echo x' \
+         'for ((i=0; i<${#a[@]}; i++)); do echo x; done'; do
+  assert_green "a count inside arithmetic: $c" -- h "$c"
+done
+for c in '((${a[0]} /c dir) ; (ls))' '((ls); ($x /c dir))' '((rm -rf /etc); (ls))' 'while (( $i < 3 )); do ls; done' \
+         "(( a['\$(rm -rf /etc)'] ))"; do
+  assert_red "code inside double parens: $c" -- h "$c"
+done
+# A brace word among the operands makes the heredoc beside it code only if it can spell a shell,
+# and a pattern with a `^` outside brackets and braces never does.
+body=$'; python3 - <<\'E\'\nd(\nE\n'
+for c in "awk '{print \$1,\$2}' f" "jq '{a,b}' f" "grep -E 'x{1,3}' f" "grep '^[+-]' f" "grep -n 'for \\|^[A-Z]*' f" "grep -v '^ \\*' f"; do
+  assert_green "no shell in the operand, the heredoc is data: $c" -- h "$c$body"
+done
+body=$' <<\'E\'\nrm -rf /etc\nE\n'
+for c in 'c {ba,z}sh' 'c {b{a,x}sh,q}' 'c {/bin/ba,/usr/bin/z}sh' 'c {S,b}H' 'c {a..z}sh' 'c {b,}?sh' 'c {n,x}u' '/bin/^[a]*' '[^a]h' '{^,ba}s[h]' '[!]^]sh'; do
+  assert_red "a shell in the operand reads the heredoc: $c" -- h "docker exec -i $c$body"
 done
 for c in 'NODE_ENV=test pnpm x' 'cat .env.example' 'env FOO=1 node x' 'grep -r ENV_VAR src' \
          'declare -i n=5' 'echo $((1+2))' '(local x="$1")' 'f() { local x="$1"; }'; do
@@ -827,9 +864,12 @@ for c in 'npm exec -c "$x"' 'npm x -c "$x"' 'npm exec --call "$x"' 'pnpm exec -c
          'pnpm exec --shell-mode "$x"' 'npm exec --call=$x' 'npm exec --yes -c "$x"' \
          'npm exec -p x --call "$x"' 'pnpm exec --silent --shell-mode=$x' \
          'pnpm exec --reporter silent --shell-mode=$x' 'npm exec --cal "$x"' 'npm exec --shell "$x"' \
-         'npm exec -yc "$x"' 'pnpm exec vitest -c "$cfg"' 'npm exec --package $p foo' \
-         'pnpm exec vitest run --reporter $r'; do
-  # The last three are accepted false refusals: a dynamic word after any option fails closed.
+         'npm exec -yc "$x"' 'npm exec vitest -c "$cfg"' 'npm exec --package $p foo' \
+         'pnpm exec sh -c "$x"' 'pnpm exec bash $x' 'pnpm exec $x --check a' 'pnpm exec --silent prettier --check $x' \
+         'pnpm -c exec prettier --check $x' 'pnpm --shell-mode exec prettier --check $x' \
+         'pnpm -rc exec prettier --check $x' 'yarn exec vitest run --reporter $r'; do
+  # `npm exec --package $p foo`, `pnpm exec --silent ...` and `yarn exec ...` are accepted false refusals: a dynamic word
+  # after an option fails closed wherever the option may belong to the runner.
   assert_red "dynamic exec shell-mode payload: $c" --contains "no gate reads" -- h "$c"
 done
 for c in "npm exec -c 'rm -rf /etc'" "npm exec --package=x -c 'rm -rf /etc'" \
@@ -839,15 +879,17 @@ for c in "npm exec -c 'rm -rf /etc'" "npm exec --package=x -c 'rm -rf /etc'" \
 done
 for c in "npm exec -c 'echo hi'" "npm exec --yes -c 'echo hi'" 'pnpm exec vitest run "$FILE"' 'pnpm --filter @crm/api test' \
          'pnpm exec vitest -c vitest.config.ts' 'pnpm --filter @crm/web exec tsc --noEmit' \
-         'pnpm exec eslint --fix src' 'npx prettier --check .'; do
+         'pnpm exec eslint --fix src' 'npx prettier --check .' 'pnpm exec vitest -c "$cfg"' \
+         'pnpm exec prettier --check $(git diff --name-only HEAD~1)' 'pnpm exec prettier --write "$F"' 'pnpm --silent exec prettier --check $F' \
+         'pnpm --filter @crm/api exec vitest run --reporter $r'; do
   assert_green "exec shell-mode or a plain exec: $c" -- h "$c"
 done
 # SR-M-14 / SO-H-13 (#1294): the words after an option are also a fresh command line, since the
 # option may take a value (`-p cowsay`) or carry an empty `=` value (`--shell-mode=`).
 for c in 'npm exec -p cowsay $x' 'yarn dlx -p cowsay $x' 'pnpm dlx --package cowsay $x' \
          'npm exec --shell-mode= $x' 'pnpm exec --shell-mode="" $x' 'npm exec --package=cowsay $x' \
-         'pnpm exec prettier --write "$F"'; do
-  # The last one is an accepted false refusal: a dynamic word after any option fails closed.
+         'yarn exec prettier --write "$F"'; do
+  # The last one is an accepted false refusal: only `pnpm exec <program>` is known to stop there.
   assert_red "program after a runner option: $c" --contains "no gate reads" -- h "$c"
 done
 # SO-H-14 (#1294): a short option with an attached value (`-c<val>`, bundled `-yc<val>`).
@@ -888,7 +930,20 @@ lint="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'apps/web/src/com
 assert_green "#1304: eslint with flags and 162 paths is not too complex" -- h "$lint"
 seg="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'src/a%s.ts ' $(seq 80))"
 # 100 copies (~92 KB): Linux caps one env string (the harness CMD) at 128 KB.
-copies="$(for i in $(seq 100); do printf '%s; ' "$seg"; done)true"
+copies="$(for _ in $(seq 100); do printf '%s; ' "$seg"; done)true"
+t0=$SECONDS
+assert_green "#1304: 100 copies of a plain pnpm exec segment are read in full" -- h "$copies"
+assert_green "#1304: ...and within 10 s" -- test $((SECONDS - t0)) -le 10
+# A long line of JSON is read once for every command behind it.
+json="echo '[$(printf '{"id": %s, "tags": [1]}, ' $(seq 2000))]' > x.json$(printf ' && ls d%s' $(seq 60)) && rm -rf dist"
+t0=$SECONDS
+assert_green "a 50 KB line of JSON with 60 commands behind it is read in full" -- h "$json"
+assert_green "...and within 10 s" -- test $((SECONDS - t0)) -le 10
+long="$(printf 'cd a && git status --short -- "a b" && ls\n%.0s' {1..900})"
+t0=$SECONDS
+assert_green "900 lines with a cd are read in full" -- h "$long"
+assert_green "...and within 15 s" -- test $((SECONDS - t0)) -le 15
+copies="$(for _ in $(seq 100); do printf 'npm exec%s; ' "${seg#pnpm exec}"; done)true"
 t0=$SECONDS
 assert_red "#1304: 100 copies of one runner segment refuse as too complex" --contains "too complex" -- h "$copies"
 assert_green "#1304: 100 copies of one runner segment refuse within 10 s" -- test $((SECONDS - t0)) -le 10
@@ -909,6 +964,30 @@ assert_green "watch -n 1 'echo \"rm -rf /etc\"' (quoted phrase)" -- h "watch -n 
 slow="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'apps/web/src/components/feature/f-%s.tsx ' $(seq 1100))"
 assert_green "1100-path eslint is allowed at the default deadline" -- h "$slow"
 PRE_BASH_SAFETY_DEADLINE=0.05 assert_red "a read past the deadline refuses as too complex" --contains "took over 0.05 s" -- h "$slow"
+# Where `$( )`, `<( )` end, and which quotes hide a `$( )`: an end read too early leaves the rest in
+# the wrong quoting. Each line below was run in bash and zsh with a harmless command in place of rm.
+D='rm -rf /etc'
+for c in $'cat <(true # )\'\n) ; '"$D #'" $'cat >(true # )\'\n) ; '"$D #'" $'echo $(true # )\'\n) ; '"$D #'" \
+  $'echo "$(true # )\'\n)" ; '"$D #'" $'cat <(cat <<E\n)\'\nE\n) ; '"$D #'" $'echo $(cat <<\'E\'\n)\'\nE\n) ; '"$D #'" \
+  $'echo $(cat <<-E\n\t)\'\n\tE\n) ; '"$D #'" "echo \$(echo ')' ) ; $D #'" "echo \$(cat <<<')' ) ; $D #'" \
+  "echo \$(echo \$'a\\')' ) ; $D #'" "echo \$(echo \$\$'a\\') ; $D #'" "echo \$(echo \"\$(echo \")\")\" ')' ) ; $D #'" \
+  $'echo $((1 <<x\n)) ; '"$D" $'echo $( ((a<<b))\n) ; '"$D" "echo \"\$(case x in x) $D;; esac)\"" \
+  "echo \"\$(case x in (x) echo a;; y) $D;; esac)\"" "echo \"\$(echo do case x)\" ; $D ; echo \"esac )\"" \
+  $'echo $(cat <<E\nx\nE) ; '"$D" $'echo $(cat <<E\na) ; '"$D"$'\nE\n)' $'cat <(cat <<E\na) ; '"$D"$'\nE\n)' \
+  "echo \"it's \$($D) it's\"" "echo \"it's \`$D\` it's\"" $'cat <<E\nit\'s $('"$D"$') it\'s\nE' \
+  $'cat <<E\nit\'s $('"$D"$') it\'s' $'cat <<E\nE) \'\n$('"$D"$')\nE' $'echo a # 5" x\necho "it\'s $('"$D"$') it\'s"'; do
+  assert_red "the end of a substitution, and quotes that hide none: $c" --contains "rm -rf on root" -- h "$c"
+done
+for c in $'diff <(sort a # )\n) b' "echo \"it's\" 'x \$($D) y'" $'cat <<\'E\'\nit\'s $('"$D"$') it\'s\nE' \
+  $'git commit -m "it\'s $(cat <<\'EOF\'\ndon\'t $('"$D"$')\nEOF\n)"' "echo 'a\"b' 'x \$($D) y'" $'cat > x <<\'E\'\n\na `rm` b\nE\nls' \
+  $'gh pr create --body "$(cat <<\'EOF\'\nit\'s (a) b) fine\nEOF\n)"' $'((1<<x))\necho \'x $('"$D"$')\''; do
+  assert_green "text that no shell runs: $c" -- h "$c"
+done
+# Nesting must not double the work at each level.
+nested=1
+for _ in $(seq 24); do nested="\$(($nested))"; done
+assert_green "arithmetic nested 24 deep" -- h "echo $nested"
+PRE_BASH_SAFETY_DEADLINE=15 assert_red "a delete behind arithmetic nested 24 deep is read in time" --contains "rm -rf on root" -- h "echo $nested; $D"
 # #1304 follow-up: a script operand with a literal path prefix is the script, not an option.
 assert_green "bash scripts/devops/tests/\$t" -- h 'bash scripts/devops/tests/$t'
 assert_green "for t in a b; do bash scripts/devops/tests/\$t; done" -- h 'for t in a b; do bash scripts/devops/tests/$t; done'
@@ -917,6 +996,114 @@ assert_green "sh \"scripts/\$t.sh\" arg" -- h 'sh "scripts/$t.sh" arg'
 assert_red "bash \$x (may be an option word)" --contains "alias expansion" -- h 'bash $x'
 assert_red "bash \"\$x\" (may be an option word)" --contains "alias expansion" -- h 'bash "$x"'
 assert_red "bash \$m x.sh" --contains "alias expansion" -- h 'bash $m x.sh'
+assert_red "bash -n, then an option that may undo it" -- h 'bash -n $m "$x"'
+assert_red "bash -n with a program" -- h 'bash -n -c "$x"'
+assert_red "bash -n, then a bare variable that may hold more words" -- h 'bash -n $x'
+assert_red "bash -n, then every argument" -- h 'bash -n "$@"'
+assert_red "bash -n, then the output of a command" -- h 'bash -n $(echo "+n f")'
+assert_green "a syntax check of a file named by a variable" -- h 'for f in a.sh b.sh; do bash -n "$f" || exit 1; done'
+for r in '2>/dev/null' '2>&1' '>/dev/null 2>&1'; do
+  assert_green "a syntax check, then $r" -- h "bash -n \"\$f\" $r"
+  assert_red "a run of the same file, then $r" -- h "bash \"\$f\" $r"
+  assert_red "bash -n, every argument, then $r" -- h "bash -n \"\$@\" $r"
+done
+# The word of a `case` is compared, never run; its branches are commands.
+for c in 'c=$(ls); case "$c" in *a*) echo "$c";; esac' 'for p in 1; do case $p in x) ls;; y) pwd;; esac; done' \
+         $'case "$1" in\n  a|b) ls;;\n  *) pwd;;\nesac' 'case $(ls) in (x) ls;; esac' \
+         'case x in a) ls;; *) pwd;; esac' $'case x in\n  a) ls;;\n  b*|"$p") pwd;;\n  *) ls;;\nesac' 'case x in a) ls;; (*) pwd;; esac'; do
+  assert_green "the word of a case is no command: $c" -- h "$c"
+done
+for c in 'case $c in x) $c;; esac' 'case x in x) $c;; esac' 'case $c in x) rm -rf /etc;; esac' 'case $(rm -rf /etc) in x) ls;; esac' \
+         'case $c in x) ls;; esac; $c' 'x() { $c in; }' '$c in x' \
+         'case x in a) ls;; *) rm -rf /etc;; esac' 'case x in a) ls;; b) $c;; esac' '(case x in x) ls;; esac | $c)' \
+         $'(case x in x) ls;;\nesac\n$c)' '(ls; $c)' '(ls;\n$c)' 'case x in a) ls;; b) (ls; $c);; esac' 'case x in a) ls;; *) $c x;; esac' \
+         'case x in a) ls;; $(rm -rf /etc)) pwd;; esac' '(case x in x) ls;; esac|$c)' \
+         '(case x { x) ls;; } | $c)' $'(case x in x) ls;; #|\nesac|$c)' \
+         $'(case x in x) ls;; #|\nesac|{rm,-rf,/etc})'; do
+  assert_red "a command of a case: $c" -- h "$c"
+done
+# A syntax check of a literal file runs nothing, so a heredoc of the same command stays data.
+body=$'<<\'EOF\'\nrm -rf /etc\nEOF\n'
+for c in 'bash -n b.sh' 'sh -n ./b.sh 2>&1' 'bash -n scripts/b.sh && echo ok'; do
+  assert_green "a heredoc beside a syntax check is data: $c" -- h "cat > a.txt $body$c"
+done
+for c in 'bash b.sh' 'bash -n b.sh; bash b.sh' 'bash -n' 'bash -n "$f"' 'bash -n +n' 'bash -n +n b.sh' 'bash -n b.sh +n' \
+         'bash -n {+n,b.sh}' 'bash -n -c x' 'bash -n b*' 'bash +n b.sh' 'nu -n b.sh' 'fish -n b.sh'; do
+  assert_red "a heredoc beside a shell that may run it: $c" -- h "cat > a.txt $body$c"
+done
+# `ls` and `cat` start none of their operands, so a glob that could spell a shell is a name.
+for c in 'ls a{2,5}.sh' 'ls *' 'cat /tmp/x/*' 'head -5 *'; do
+  assert_green "a heredoc beside a command that reads files: $c" -- h "cat > a.txt $body$c"
+done
+for c in 'ls *; bash b.sh' 'cat * | sh' 'find . -name "*.sh" -exec sh {} \;' 'find . -exec b* {} +' 'find . {-exec,sh} \;' 'find . -exe* sh \;' 'find . *exec sh \;' 'find . [-]okdir sh \;' 'find . -exe[^x] sh \;' 'find . -exe[[:alpha:]] sh \;' 'X=-exec; find . $X sh \;' \
+         'find . `echo -exec` sh \;' 'find . $(echo -exec) sh \;' 'docker exec -i c b*' 'xargs b*' \
+         '"$L" *' 'env ls* *'; do
+  assert_red "a heredoc beside a command that may start a shell: $c" -- h "cat > a.txt $body$c"
+done
+# The text of a heredoc is data only if every command of the line is on a short list that starts no
+# file and every written file is spelled out: no list of ways to start one is complete.
+for w in 'cat > "$F"' 'cat > $N.sh' 'cat > a.{sh,txt}' 'cat > a*' 'tee "$F"' 'install -m 755 /dev/stdin a.sh' 'cp /dev/stdin a.sh' \
+         'dd of=a.sh' 'sponge a.sh' 'split - a' 'docker exec -i c tee /a.sh' 'patch -p1' 'git apply' 'env cat > a.sh' './cat > a.sh' \
+         'cat > bin/ls' 'cat > bash' 'cat a.sh > a.txt; ls'; do
+  assert_red "a heredoc written by: $w" --contains "rm -rf on root" -- h "$w ${body}bash -n a.sh; ls *"
+done
+for c in 'docker run -v "$PWD/a.sh:/run.sh" img /run.sh' 'docker exec -i c /run < a.sh' 'at now < a.sh' 'cat a.sh | docker exec -i c /run' \
+         'ls * | xargs -I{} timeout 9 ./{}' 'node run.js --script=a.sh' 'x=$(./a.sh)' 'ls <(./a.sh)' 'cat a.sh > >(./run)' 'git commit -m x' \
+         'export GH_PAGER=./a.sh; gh pr view 1' 'GH_PAGER=./a.sh gh pr view 1' 'gh pr checkout 1' 'PATH=.:$PATH; ls' 'trap ./a.sh EXIT' \
+         'ls() { ./a.sh; }; ls' 'alias ls=./a.sh' 'find . -name a.sh -exec {} \;'; do
+  assert_red "a heredoc beside a command that may start its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
+done
+for c in 'echo "${(e):-\$(. ./a.sh)}"' 'ls "${(e):-\$(./a.sh)}"' 'echo "$x[\$(./a.sh)]"' 'echo "$[x[\`./a.sh\`]]"' \
+  'echo "${x@P}"' 'cat < "${(e):-\$(. ./a.sh)}"' 'cat <<< "${(e):-\$(. ./a.sh)}"' 'ls 2> "$x[\$(./a.sh)]"' \
+  'cat < "${(e):-\$(./a.sh)}" > b.txt <<<x' 'ls *(e:./a.sh:)' 'cat =(./a.sh)' 'cat <(./a.sh)'; do
+  assert_red "a heredoc beside a reader whose word may run its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
+done
+for c in 'tee b.txt "-${(e):-\$(. ./a.sh)}"' 'cat > b.txt < "${(e):-\$(. ./a.sh)}"'; do
+  assert_red "the same in a word of the command that writes: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c <<'F'"$'\nx\nF'
+done
+for c in F ' F' '-F'; do
+  for after in '' ' && ls *' ' | head -1' '; ls *' ' || ls *' ' && bash -n a.sh' "; cat > c.txt <<'G'"; do
+    assert_red "a heredoc whose delimiter has no quotes: <<$c$after" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<$c$after"$'\n${(e):-\\$(. ./a.sh)}\nF\nx\nG'
+  done
+done
+for c in 'gh pr view 1' 'gh pr checks 1' 'grep --filter="*:./a.sh" x *' 'diff --paginate a.sh b.sh' 'find . -name "*.sh"'; do
+  assert_red "a heredoc beside a program that can start another one: $c" --contains "rm -rf on root" -- h "cat > bin/git ${body}bash -n bin/git; ls *; $c"
+done
+for c in 'cat 1<> bin/ls' 'cat 1<> $F' 'tee -$F' 'tee --append a.sh'; do
+  assert_red "a heredoc whose file is not spelled out: $c" --contains "rm -rf on root" -- h "$c ${body}ls *"
+done
+text=$'<<\'E\'\nrm -rf /etc\nit\'s\nE\n'
+assert_red "an apostrophe in the text hides no start behind a \$'…'" --contains "rm -rf on root" -- h "cat > a.sh ${text}bash -n a.sh; echo \$'it\\'s'; ./a.sh"
+assert_red "a \$'…' beside a heredoc" --contains "rm -rf on root" -- h "cat > a.sh ${body}ls *; echo \$'x'"
+for c in "<<'E'" '<<E' '<<-"E"' "<<'E' && ls"; do
+  assert_red "an apostrophe in the text of a heredoc shifts no quote behind it: $c" --contains "rm -rf on root" -- h "cat $c"$'\ndon\'t\nE\necho $\'it\\\'s\'; bash -c \'rm -rf /etc\''
+done
+assert_red "a shift is no heredoc, so the quote behind it counts" --contains "rm -rf on root" -- h $'echo $((1<<E))\necho $\'\\\' \'; rm -rf /etc #\''
+assert_green "a \$'…' and a <> in the text of a quoted heredoc are text" -- h $'cat > a.sh <<\'E\'\nrm -rf /etc $\'x\' <>\nE\nbash -n a.sh; ls *'
+assert_green "code in the text of a quoted heredoc is text" -- h "cat > a.sh ${body}bash -n a.sh; cat > b.txt <<'F'"$'\n${x:-1} `y` $(z)\nF'
+for c in 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && head -3 a.sh 2>/dev/null; wc -l a.sh'; do
+  assert_green "a heredoc beside commands that start no file: $c" -- h "tee -a a.sh ${body}bash -n a.sh && $c"
+done
+# The file of the heredoc is started by another command of the same line.
+for c in 'chmod +x a.sh && bash -n a.sh && ./a.sh' 'bash -n a.sh && timeout 60 ./a.sh' 'bash -n a.sh; nohup ./a.sh &' \
+         'bash -n a.sh && docker cp a.sh c:/a.sh && docker exec c /a.sh' 'chmod +x a.sh; ls *; ./a.sh' 'grep -c rm *; ./a.sh' \
+         'find . -name "*.sh"; ls *; ./a.sh' 'bash -n a.sh; x=$(./a.sh)' 'bash -n a.sh; "$PWD"/a.sh' 'bash -n a.sh; ./A.sh' \
+         'bash -n a.sh && find . -name a.sh -exec {} \;' 'bash -n a.sh && S=./a.sh && docker exec c $S'; do
+  assert_red "a checked or listed script that the command starts: $c" --contains "rm -rf on root" -- h "cat > a.sh $body$c"
+  assert_red "the same, written by tee: $c" --contains "rm -rf on root" -- h "tee ./a.sh $body$c"
+done
+assert_red "a checked script in a variable that the command starts" -- h "cat > \$F ${body}bash -n a.sh; docker exec c \$F"
+assert_red "a script written, checked and started inside a substitution" -- h "x=\$(cat > a.sh ${body}bash -n a.sh && ./a.sh)"
+assert_red "a script written and checked inside a substitution, started outside" -- h "x=\$(cat > a.sh ${body}bash -n a.sh); ./a.sh"
+assert_green "a script that is written and checked only" -- h "cat > a.sh ${body}bash -n a.sh && cat a.sh"
+for c in "sudo -s <<<'rm -rf /etc; /bin/ls'" $'sudo -s </tmp/x/cat <<\'E\'\nrm -rf /etc\nE' \
+  $'sudo -s 2>/tmp/x/ls <<\'E\'\nrm -rf /etc\nE' $'su </tmp/x/grep <<\'E\'\nrm -rf /etc\nE' \
+  $'sudo -su cat * <<\'E\'\nrm -rf /etc\nE' $'PATH=/tmp/x ls * <<\'E\'\nrm -rf /etc\nE' $'./ls * <<\'E\'\nrm -rf /etc\nE' \
+  $'$(echo bash -s x)/cat <<\'E\'\nrm -rf /etc\nE' $'cat * - <<\'E\' | sh\nrm -rf /etc\nE'; do
+  assert_red "a word that only ends in a reader's name is no reader: $c" -- h "$c"
+done
+assert_red "a heredoc on the input of a syntax check that may be undone" -- h "bash -n \"\$f\" $body"
+assert_red "a syntax check whose redirection runs a command" -- h 'bash -n "$f" 2>$(rm -rf /etc)'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
 assert_green "normal runner command passes: pnpm --filter @crm/api exec vitest run a b c" \
   -- h "pnpm --filter @crm/api exec vitest run a b c"
@@ -1266,7 +1453,7 @@ ROWS
 # ── fix round 3 (F1): command names are normalized the same way in every hook ─────
 # `=sh` (zsh), `SH` / `/BIN/RM` (a case-insensitive file system), a glob or brace command
 # word (`/bin/ba?h`, `{r,}m`) refuse; `[`, globs in operands and brace operands do not.
-# A shell-name operand or a glob operand makes the heredoc code (accepted false refusal).
+# A shell-name operand or a glob operand makes the heredoc code, unless the command only reads files.
 refused "F1, a command name spelled another way" 3<<'ROWS'
 =sh <<EOF<NL>rm -rf /etc<NL>EOF
 SH <<EOF<NL>rm -rf /etc<NL>EOF
@@ -1287,7 +1474,7 @@ RM -rf /etc
 /bin/r[m] -rf /etc
 {r,}m -rf /etc
 gh pr create --title fish <<EOF<NL>rm -rf /etc<NL>EOF
-ls * <<EOF<NL>rm -rf /etc<NL>EOF
+git log * <<EOF<NL>rm -rf /etc<NL>EOF
 ROWS
 allowed "F1, globs and case in operands" 3<<'ROWS'
 ls src/*.ts
@@ -1365,7 +1552,7 @@ ROWS
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
 # `(` is a subshell only at command position; after a wrapper (`command (r)m`) zsh globs it.
 # Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh).
-glob_wrapper_table h "[pre:bash:safety] BLOCK" rm " -rf ~" 261 \
+glob_wrapper_table h "[pre:bash:safety] BLOCK" rm " -rf ~" 270 \
   '(r)m' '(r|x)m' '^x' '*m' '?m' '[r]m' 'rm<1-2>' 'rm#' 'rm~x'
 refused "round 6, a glob group after a word" 3<<'ROWS'
 cd /bin && command (r)m -rf ~
@@ -1413,14 +1600,18 @@ ROWS
 # a control of the same size, so a slow runner does not fail it.
 ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
 f3_text="$(printf 'diff.%.0s' $(seq 20000))"
-t0=$(ms)
 assert_green "F3: 100 KB after GIT_CONFIG_PARAMETERS= with no command key" \
   -- h "GIT_CONFIG_PARAMETERS=x git log $f3_text"
-t1=$(ms)
 assert_green "F3: 100 KB control" -- h "echo $f3_text"
-t2=$(ms)
-assert_green "F3: the scan adds under 0.5 s on 100 KB ($((t1 - t0)) ms, control $((t2 - t1)) ms)" \
-  -- test $(((t1 - t0) - (t2 - t1))) -lt 500
+# The best of three pairs: other load on the machine slows one run or the other.
+f3_added=999999
+for _ in 1 2 3; do
+  t0=$(ms); h "GIT_CONFIG_PARAMETERS=x git log $f3_text" >/dev/null 2>&1
+  t1=$(ms); h "echo $f3_text" >/dev/null 2>&1
+  t2=$(ms)
+  [ $((2 * t1 - t0 - t2)) -ge "$f3_added" ] || f3_added=$((2 * t1 - t0 - t2))
+done
+assert_green "F3: the scan adds under 0.5 s on 100 KB ($f3_added ms)" -- test "$f3_added" -lt 500
 assert_red "F3: a command key after 100 KB still refuses" --contains "[pre:bash:safety] BLOCK" \
   -- h "GIT_CONFIG_PARAMETERS=x git log $f3_text diff.x.textconv"
 
@@ -1432,5 +1623,307 @@ assert_green "python3 cannot run + harmless command: exit 2" \
   --contains "INTERNAL ERROR" \
   --contains "Refused" \
   -- exits_2 hook_without_python "$HOOK" '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
+
+# ── a relative rm in the home or the root (S9) ──────────────────────────────
+# The home as Windows spells it, a home outside /Users, and a session that already stands there.
+at() { HOME="$1" hook_at "$HOOK" "$3" "$2"; }
+WIN='C:\Users\dev'
+for c in "cd ~ && rm -rf *" "cd && rm -rf ." "cd ~/x && rm -rf ../*" "rm -rf .."; do
+  assert_red "a Windows home: $c" --contains "root/home path" -- at "$WIN" "$WIN\\proj" "$c"
+  assert_red "a home outside /Users: $c" --contains "root/home path" -- at /srv/people/dev /srv/people/dev/proj "$c"
+done
+assert_red "the session stands in the home" --contains "root/home path" -- at "$WIN" "$WIN" "rm -rf *"
+assert_red "more cd than the hook follows, then a relative rm" --contains "root/home path" \
+  -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 210)) rm -rf x"
+assert_green "as many cd without rm" -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 210)) ls"
+# A path with many variables is read in one pass (the first pattern doubled its time per name).
+assert_red "a script path with 40 variables" --contains "one quoted word" \
+  -- at "$WIN" /srv/app "bash \"\$a/$(printf '$a%.0s' $(seq 40)):\""
+assert_red "the session stands in the root" --contains "root/home path" -- at "$WIN" / "rm -rf etc"
+assert_green "the session stands in a Windows project" -- at "$WIN" "$WIN\\proj" "cd apps && rm -rf ../dist"
+# After anything but a plain `&&` chain the rm may run in any directory the line visited.
+while IFS= read -r c <&3; do
+  assert_red "a relative rm near the root: $c" --contains "root/home path" \
+    -- at /Users/dev /Users/dev/proj "$c"
+done 3<<'ROWS'
+cd /users/other && rm -rf *
+cd /ETC/ssh && rm -rf *
+(cd a/b/c); rm -rf ../../../*
+(cd a/b/c && true) && rm -rf ../../../*
+cd a/b/c/d; rm -rf ../../../../*
+bash -c 'cd a/b/c/d' && rm -rf ../../../../*
+cd a/b/c/d || true; rm -rf ../../../../*
+cd a/b/c/d | cat && rm -rf ../../../../*
+(cd a/b/c); cd ../../../../.. && rm -rf *
+cd a/b/c && cd - && rm -rf ../../../*
+cd a/b/c && c"d" "-" && rm -rf ../*
+cd a/b/c && cd ~- && rm -rf ../*
+cd a/b/c && cd "$OLDPWD" && rm -rf ../*
+cd a/b/c && cd `pwd`/../../.. && rm -rf ../*
+pushd a/b/c && pushd +1 && rm -rf ../*
+pushd a/b/c && cd ~1 && rm -rf ../*
+pushd a/b/c && p"opd" && rm -rf ../*
+cd a/b/c && cd a/b/c . && rm -rf ../*
+(cd a/b/c); cd ../../.. && rm -rf *
+env cd a/b/c && rm -rf ../../../*
+! cd a/b/c && rm -rf ../../../*
+cd a/b/c/d && noglob cd .. && rm -rf ../../../../*
+cd a/b/c/d && $x && rm -rf ../../../../*
+cd a/b/c/d && . ./up.sh && rm -rf ../../../../*
+cd a/b/c/d && eval "$x" && rm -rf ../../../../*
+cd a/b/c/d && chdir .. && rm -rf ../../../../*
+cd a/b/c/d && .. && rm -rf ../../../../*
+cd a/b/c/d && CDPATH=/ cd etc && rm -rf ../../../../*
+CDPATH=/ && cd a/b/c/d && rm -rf ../../../../*
+typeset CDPATH=/ && cd a/b/c/d && rm -rf ../../../../*
+declare -x HOME=/ && cd a/b/c/d && rm -rf ../../../../*
+printf -v CDPATH / && cd a/b/c/d && rm -rf ../../../../*
+read CDPATH && cd a/b/c/d && rm -rf ../../../../*
+cd a/b/c/d && cd $x && rm -rf ../../../../*
+cd a/b/c/d && cd {..,x} && rm -rf ../../../../*
+cd $HOMEX/a/b/c && rm -rf ../../../../*
+pushd -n a/b/c/d && rm -rf ../../../../*
+cd a/b/c/d && pnpm exec tsc; cd .. && rm -rf ../../../../*
+cd a/b/c/d && command cd .. && rm -rf ../../../../*
+cd a/b/c/d && popd && rm -rf ../../../../*
+up() { cd ../..; } && cd a/b/c/d && up && rm -rf ../../../../*
+until cd .. && rm -rf ../x; do :; done
+cd a/b/c/d && ls 2>&1; rm -rf ../../../../*
+cd a/b/c/d && ls 2>&1 | cat && rm -rf ../../../../*
+cd a/b/c/d && echo "x"; echo "y" && rm -rf ../../../../*
+cd a/b/c/d && echo \" ; echo "a" && rm -rf ../../../../*
+cd a/b/c/d && echo $'\'' ; echo '' && rm -rf ../../../../*
+cd a/b/c/d && echo "`ls`" && rm -rf ../../../../*
+cd a/b/c/d && echo "${x#'"'}" ; cd / ; echo "${y#'"'}" && rm -rf ../../../../*
+cd a/b/c/d && echo "${x#${z}'"'}" ; cd / ; echo "${y#${z}'"'}" && rm -rf ../../../../*
+sh -c 'cd a/b/c/d &>f && rm -rf ../../../../*'
+cd a/b && rm -rf ../x; (cd c); cd .. && rm -rf ../../*
+rm -rf {dist,../..}
+! cd a && rm -rf ../b
+cd a && ! cd b && rm -rf ../../c
+cd a && ! grep -q x f && cd .. && rm -rf ../b
+cd a && [ ! -d x ] && rm -rf ../../b
+cd a && [ "$x" != b ] ; rm -rf ../b
+cd a && [[ "$x" == b ]] && rm -rf ../../b
+cd a && [[ "$x" == b ]] ; rm -rf ../b
+cd a && [[ "$x" == b ]] && $y && rm -rf ../b
+v="${v%'"'}" && cd .. && rm -rf *
+v="${v//'"'/}" && cd .. && rm -rf *
+v="${v#'"'}" ; cd .. && rm -rf *
+v="${v%'"'}" && cd / && rm -rf *
+echo "${x#'"'}" ; rm -rf ../../../../*
+echo "a ${x%${y%'"'}} b" ; rm -rf ../../../../*
+x="${x#'}"; cd .. && rm -rf *; x="${x%'}"
+echo "${v%it's}"; rm -rf /etc; echo "'}"
+echo "${v%"}"}" ; rm -rf /etc; echo "x"
+echo "${v%\'"'}"; rm -rf /etc; echo "'"
+v="${v%'"'}"; echo "$(rm -rf /etc)"
+v="${v%'"'}"; echo "`rm -rf /etc`"
+v="${v%'"'}"; x="$(cd .. && rm -rf *)"
+echo "$${v%'"; rm -rf /etc; echo '}"'
+echo "${a[$(rm -rf /etc)]%x}"
+echo "${a[`rm -rf /etc`]%x}"
+echo "${v/"$(rm -rf /etc)"/x}"
+echo "${v%$'\' '"'}'"}"; rm -rf /etc; echo "x"
+! { cd a/b/c/d } && rm -rf ../../../../*
+! time { cd a/b/c/d } && rm -rf ../../../../*
+! repeat "1" { cd a/b/c/d } && rm -rf ../../../../*
+! repeat \1 { cd a/b/c/d } && rm -rf ../../../../*
+! repeat 1,1 { cd a/b/c/d } && rm -rf ../../../../*
+if [[ -d x ]] { cd a/b/c/d } && rm -rf ../../../../*
+if [ -d x ] { cd a/b/c/d } && rm -rf ../../../../*
+rm -rf "$HOME/${v%'"'}"
+rm -rf "/etc/${v%'"'}"
+rm -rf "$HOME/${v[0]%'"'}"
+x="${v[0]%'"'}" && cd .. && rm -rf *
+x="${v[@]%'"'}" && cd .. && rm -rf *
+x="${v%'"}'}" && cd .. && rm -rf *
+x="${v#'{"a":"'}" && cd .. && rm -rf *
+x="${v%'("'}" ; cd .. && rm -rf *
+echo "${v%'}"; rm -rf /etc; echo "'}"
+echo "${v/x/'$(rm -rf /etc)'}"
+cd a && V=$(cd .. && pwd) && rm -rf ../../b
+cd a && V=$(cd .. && pwd) && rm -rf ../b
+cd a && V=$(ls) ; rm -rf ../b
+cd a && V=$(ls) || rm -rf ../b
+cd a && V=$(ls) && cd .. && rm -rf ../b
+cd a && V=$(ls) && $x && rm -rf ../b
+V=$(rm -rf ../b) && V=$(rm -rf ../b) && cd a
+cd a && [[ -n $x || $y == b ]] || rm -rf ../b
+cd a && [[ -n $x && $y ]] && $y && rm -rf ../b
+if [[ -d x || -d y ]] { cd a/b/c/d } && rm -rf ../../../../*
+echo "${v%'}"'a';rm -rf /etc;echo "'}"
+echo "${v/x/'}"'''}"'; rm -rf /etc
+echo [[ a || cd b/c/d && echo ]] && rm -rf ../../../*
+echo "${v%'}"'a';rm -rf /etc;echo "'}" # don't
+echo "$(echo 'a"b')"; echo "${v%'}"'a';rm -rf /etc;echo "'}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-"a'b"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "$(echo 'a"b')"; echo $'a\'b'
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "$(echo "don't")"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "`echo "don't"`"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-"don't"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-x"don't"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${a[0]:-"don't"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v%"don't"}"
+echo "${v:-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:="it's"}"; rm -rf /etc; x="${v#'"'}"; echo ok
+echo "${v:+\}"a'b"}" && rm -rf /etc && y="${v##'"'}"
+echo "$(echo "${v:-"it's"}")" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's"}" && rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+x="${v:-"don't"}" && rm -rf /etc && x="${v%'"'}" && echo "ok"
+echo "${@:-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v[$i]-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-\""it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's 'a\'"}" && rm -rf /etc;x="${v%'"'}"
+echo '"${v:-"'; rm -rf /etc; echo '"'
+echo "${v:-${w:-"a"}"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-${w%"\"a"}"it's"}" && rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v:-${a:-${b}}"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's"}"; cd /; x="${v%'"'}"; rm -rf *
+echo "${v[a[0]]:-"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v:-{a"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v%"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v/"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v:-"$(echo 'q"q')it's"}"; rm -rf /etc;x="${v%'"'}"
+echo "${v:-"a})it's"}"; rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's"}"; cd '/'; x="${v%'"'}"; rm -rf *
+echo "${v:-"$(case a in a) echo 'q"q';; esac)"}"; rm -rf /etc; echo 'b'
+echo "${v:-"a"'it"s' }"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${!v:-${w}"it's"}" && rm -rf /etc;x="${v%'"'}"
+cd a && V=$(date "+%F") ; rm -rf ../b
+cd a && V=$(git log -1 --format='; %H') || rm -rf ../b
+cd a && V=$((V+1)) ; rm -rf ../b
+ROWS
+# A command word made of braces is refused as such before the root check, also without the quotes in front.
+while IFS= read -r c <&3; do
+  assert_red "a brace rm behind a quote in a pattern: $c" --contains "a word the hook cannot know" \
+    -- at /Users/dev /Users/dev/proj "$c"
+done 3<<'ROWS'
+echo "${v%'}";{rm,-rf,/etc};echo"'}"
+ROWS
+while IFS= read -r c <&3; do
+  assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
+done 3<<'ROWS'
+cd a/b/c/d && rm -rf ../../../*
+cd -P 2026/x && rm -rf ../dist
+cd "$HOME/proj/a/b" && rm -rf ../dist
+cd apps/web && mkdir -p x && cp a b && rm -rf ../dist
+cd apps && rm -rf ../dist && (cd web && rm -rf ../dist)
+for i in a b; do cd ../$i; ls; cd ../x; rm -rf dist; done
+cd apps/web && pnpm build && rm -rf ../dist
+cd apps/web && rm -rf ../dist && pnpm build
+cd apps/web && rm -rf ../dist; echo done | cat
+(cd apps/web && rm -rf ../dist); ls
+cd apps/web && export A=1 && rm -rf ../dist
+cd apps/web && A=1 && rm -rf ../dist
+cd apps/web && test -d ../dist && rm -rf ../dist
+cd apps/web && test -d "$HOME/x" && export JAVA_HOME=/x && rm -rf ../dist
+cd apps/web && [ -d ../dist ] && rm -rf ../dist
+cd apps/web && npx tsc && npm run x && node -e 'x' && git status && turbo build && rm -rf ../dist
+cd apps/web && pnpm exec tsc && git mv a b && mv b c && rm -rf ../dist
+rm -rf {dist,build}
+cd a && ls 2>&1 && rm -rf ../b
+cd a && ls &>/dev/null && rm -rf ../b
+cd a && ls >| x && rm -rf ../b
+cd a && echo "x; y" && rm -rf ../b
+cd a && echo "${x}; $y!" && rm -rf ../b
+cd a && echo 'x; $(y) `z`' && rm -rf ../b
+cd a/b && git commit -m "fix(x): a!" && rm -rf ../c
+cd a/b && git commit -m "fix: a \`x\`; b" && rm -rf ../c
+cd a && find . -name x -exec echo {} \; && rm -rf ../b
+cd a && [ ! -d x ] && rm -rf ../b
+cd a && [ "$x" != b ] && rm -rf ../b
+cd a && ! grep -q x f && rm -rf ../b
+cd a && [[ "$x" == b ]] && rm -rf ../b
+cd a && [[ ! -d x && "$x" != b ]] && rm -rf ../b
+v="${v%'"'}" && cd a && rm -rf *
+v="${v//'"'/}" && cd a && rm -rf *
+v="${v%'"'}"; echo "never rm -rf /etc"
+v="${v//'"'/}"; echo "never cd .. && rm -rf *"
+echo "a ${x%${y%'"'}} b" ; echo "never rm -rf /etc"
+{ cd a && rm -rf ../b; }
+v="${v%'"'}"; echo "$(echo "rm -rf /etc")"
+cd a && ! grep -q x {f,g} && rm -rf ../b
+[ -d a ] && { cd a && rm -rf ../b; }
+rm -rf "dist/${v%'"'}"
+x="${v[0]%'"'}" && cd a && rm -rf *
+x="${v%'"}'}"; echo "never rm -rf /etc"
+cd a && V=$(git rev-parse HEAD) && rm -rf ../b
+cd a && V="$(ls | wc -l)" && rm -rf ../b
+cd a && echo "built $(date)" && rm -rf ../b
+cd a && [[ -n $x || $y == b ]] && rm -rf ../b
+cd a && [[ "$x" == a || "$y" == b ]] && rm -rf ../b
+cd a && [[ -n $x && $y == b && $z ]] && rm -rf ../b
+cd a/b/c/d && echo "$(ls)" && rm -rf ../../../../*
+cd a/b/c/d && echo "$(echo "x")" && rm -rf ../../../../*
+cd a/b/c/d && echo "\\$(ls)" && rm -rf ../../../../*
+x="${v%'"}'}"; git commit -m "do not rm -rf /etc"
+echo "${v:-"it's"}" && echo 'never rm -rf /etc';x="${v%'"'}"
+x="${v:-"don't"}" && echo 'rm -rf /etc' && x="${v%'"'}" && echo "ok"
+echo ${v:-'"'} && echo 'never rm -rf /etc'
+echo ${v:-'a; rm -rf /etc'}
+x="${v:-"a"}"; echo 'a; rm -rf /etc'
+x="${v:-"a)"}"; echo 'a; rm -rf /etc'
+v="${v:-"$( (echo a); echo 'a; rm -rf /etc')"}"
+v="${v:-"$(echo 'q"q')"}"; echo 'a; rm -rf /etc'
+v="${v:-"$(jq -r '.a | select(. > 1)' f)"}"
+v="${v:-"`jq -r '.a | select(. > 1)' f`"}"
+PORT="${PORT:-"$(node -e 'console.log(require("./p").port)')"}"
+N="${N:-"$(python3 -c 'import json; print({"a": 1})')"}"
+cd a && V=$(git log -1 --format='%H') && rm -rf ../b
+cd a && V=$(basename "$PWD") && rm -rf ../b
+cd a && V=$(date "+%F") && rm -rf ../b
+cd a && echo "built $(date "+%F %T")" && rm -rf ../b
+cd a && V=$((V+1)) && rm -rf ../b
+ROWS
+# A quote in a comment opens nothing, so the end of its line still ends the chain.
+for c in $'cd a/b/c/d # it\'s\necho \'a\' && rm -rf ../../../../*' \
+  $'cd a/b/c/d &&# it\'s\nfalse; echo \'a\' && rm -rf ../../../../*'; do
+  assert_red "a quote in a comment: $c" --contains "root/home path" -- at /Users/dev /Users/dev/proj "$c"
+done
+assert_green "the session stands in a scratch folder" -- at /srv/people/dev /private/tmp/a "rm -rf ../b"
+
+# bash and zsh compute `((...))`; dash runs it as a command in two subshells.
+for c in "((rm -rf /etc))" "dash -c '((rm -rf /etc))'" "((i++ ; rm -rf /etc \${#a}))"; do
+  assert_red "a command between double parentheses: $c" --contains "root/home path" -- h "$c"
+done
+assert_green "arithmetic between double parentheses" -- h 'for ((i=0; i<${#a[@]}; i++)); do ((n = i / 2)); done'
+
+# A redirection that touches the last word is no part of it.
+for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/o' '>&2' '>|/tmp/o' '</dev/null'; do
+  for c in "rm -rf ~$r" "rm -rf \$HOME$r" "git push --force origin main$r" "dropdb crm_db$r" "cd ~$r && rm -rf *"; do
+    assert_red "a redirection glued to a word: $c" --contains '"decision": "block"' -- h "$c"
+  done
+done
+# The file of a redirection is not a target of rm; a quoted `>` is.
+for c in "rm -rf dist &> /dev/null" "rm -rf dist &> \$HOME/x.log" "rm -rf dist > /dev/null" "rm -rf \"dist\" 2> /dev/null" \
+  "rm -rf \"dist\"> /dev/null" "rm -rf \"\$DIR\"/x> /dev/null" "rm -rf 'dist'&> /dev/null" \
+  "find . -name '*.tmp' -exec rm -rf {} \\;> /dev/null"; do
+  assert_green "rm with a redirection of its own: $c" -- h "$c"
+done
+for c in "rm -rf '>' /etc" "rm -rf \\> /etc" "rm -rf '2>' /etc" "rm -rf \$'>' /etc" "bash -c 'rm -rf \">\" /etc'" "rm -rf > /dev/null /etc" \
+  "rm -rf dist >! /etc" "rm -rf dist &>! /etc" "rm -rf \"dist\" >! /etc" "rm -rf \"x>\" /etc" "rm -rf \"x\"\\> /etc" \
+  "rm -rf \$'a\\'>' /etc" "rm -rf \"a\"> f /etc" "find . -exec rm -rf {} ';>' /etc \\;" \
+  $'rm -rf <(cat <<E\nx\n) /etc'; do
+  assert_red "a target behind something like a redirection: $c" --contains "rm -rf on root" -- h "$c"
+done
+
+# Every word of a brace list is a target. The list may stand in quotes: then rm sees one word, and the hook refuses too much.
+for c in "rm -rf {x,/etc}" "rm -rf {/etc,x}" "rm -rf {x,~}" "rm -rf {,/etc}" "sudo rm -rf {x,/etc}" "bash -c 'rm -rf {x,/etc}'" \
+  "rm -rf {x,{y,/etc}}" "rm -rf /tmp/{a,../etc}" "rmdir {x,/etc}"; do
+  assert_red "a target in a brace list: $c" --contains "root/home path" -- h "$c"
+done
+for c in "rm -rf {dist,build}" "rm -rf apps/{web,api}/dist" "rm -rf packages/*/{dist,.turbo}" "rm -rf /tmp/{a,b}"; do
+  assert_green "a brace list inside the project: $c" -- h "$c"
+done
+
+# In `[[ … ]]` a variable is a value; behind it, it is a command again.
+for c in '[[ "$a" == "b" ]] && ls' 'while [[ $i -lt 3 ]]; do ls; done' 'if [[ $a && $b || "$c" ]]; then ls; fi' '[[ -n $a ]] 2>/dev/null && ls' '[[ -n $a ]]>/dev/null'; do
+  assert_green "a variable in a test: $c" -- h "$c"
+done
+for c in 'if [[ -n $x ]] then $x; fi' 'while [[ -n $x ]] do $x; done' '[[ -n $x ]] && $x' 'if [[ -n $x ]]; then $x; fi' '[[ $a && $b ]]; $b' '[[ -n $x ]]>/dev/null; $x' '[[ $a && ( -n b ) ]] && $x' "bash -c '[[ -n \$x ]] && \$x'"; do
+  assert_red "a variable run behind a test: $c" --contains "a word the hook cannot know" -- h "$c"
+done
+assert_red "a command inside a test" --contains "root/home path" -- h '[[ -n $(rm -rf /etc) ]]'
 
 guard_test_summary "test-pre-bash-safety.sh"

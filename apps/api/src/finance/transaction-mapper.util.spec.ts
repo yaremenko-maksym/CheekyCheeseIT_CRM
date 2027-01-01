@@ -262,43 +262,48 @@ describe('mapTx — senior% snapshot only on rows where it is the row share (PR 
   })
 })
 
-describe('mapTx — PR 5c expense category/scope and salary override flag: ADMIN only', () => {
+describe('mapTx — PR 5c expense category, scope and manager attribution: ADMIN only', () => {
   const attributed = {
     type: 'EXPENSE',
     expenseCategory: 'TAX',
     expenseScope: 'MANAGER_SETTLEMENT',
-    salaryOverrideConflict: true,
+    managerId: 'mgr-9',
+    managerSharePercent: 0,
   }
 
-  it('exposes the three fields to ADMIN', () => {
+  it('exposes them to ADMIN', () => {
     const dto = mapTx(makeTx(attributed as never), viewer('ADMIN'))
     expect(dto.expenseCategory).toBe('TAX')
     expect(dto.expenseScope).toBe('MANAGER_SETTLEMENT')
-    expect(dto.salaryOverrideConflict).toBe(true)
+    expect(dto.managerId).toBe('mgr-9')
+    expect(dto.managerSharePercent).toBe(0)
   })
 
   it('reads a legacy row without the columns as null for ADMIN', () => {
     const dto = mapTx(makeTx(), viewer('ADMIN'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
-    expect(dto.salaryOverrideConflict).toBeNull()
+    expect(dto.managerId).toBeNull()
+    expect(dto.managerSharePercent).toBeNull()
   })
 
   it.each(['ACCOUNTANT', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as SessionUser['role'][])(
-    'nulls all three for %s',
+    'nulls all of them for %s',
     (role) => {
       const dto = mapTx(makeTx(attributed as never), viewer(role))
       expect(dto.expenseCategory).toBeNull()
       expect(dto.expenseScope).toBeNull()
-      expect(dto.salaryOverrideConflict).toBeNull()
+      expect(dto.managerId).toBeNull()
+      expect(dto.managerSharePercent).toBeNull()
     },
   )
 
-  it('nulls all three in the MANAGER allowlist projection', () => {
+  it('nulls all of them in the MANAGER allowlist projection', () => {
     const dto = mapTxForManager(makeTx(attributed as never), viewer('MANAGER'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
-    expect(dto.salaryOverrideConflict).toBeNull()
+    expect(dto.managerId).toBeNull()
+    expect(dto.managerSharePercent).toBeNull()
   })
 })
 
@@ -649,6 +654,11 @@ describe('mapTxForManager — his own expense (fix round 6)', () => {
     const dto = mapTxForManager(makeTx({ ...expense, ...over } as never), MANAGER)
     expect(dto.senderId).toBeNull()
     expect(dto.receiverLabel).toBeNull()
+  })
+
+  it('names the company on an expense without a sender', () => {
+    const row = { ...expense, senderId: null, sender: null, fundingSource: 'COMPANY_ACCOUNT' }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).senderLabel).toBe('CheekyCheeseIT')
   })
 
   it('never names him to another viewer through this projection', () => {

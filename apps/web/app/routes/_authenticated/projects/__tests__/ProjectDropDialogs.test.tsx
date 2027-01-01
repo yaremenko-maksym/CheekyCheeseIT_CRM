@@ -3,7 +3,7 @@
  * extracted from `$projectId.tsx` into `ProjectDropDialogs.tsx`. Expected values
  * are hand-written literals (labels, URLs, testids), not derived from the code.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -145,6 +145,21 @@ describe('ProjectDropDialogs — picker', () => {
     expect(other).not.toHaveAttribute('aria-busy')
     await userEvent.click(other)
     expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('presses that land together send one request and leave the first button busy', async () => {
+    vi.mocked(api.patch).mockReturnValue(new Promise(() => {}))
+    setup({ dropPickerOpen: true })
+    const pressed = screen.getByTestId('assign-drop-btn-d1')
+    const other = screen.getByTestId('assign-drop-btn-d2')
+    await act(async () => {
+      pressed.click()
+      pressed.click()
+      other.click()
+    })
+    expect(pressed).toHaveAttribute('aria-busy', 'true')
+    expect(other).not.toHaveAttribute('aria-busy')
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/projects/proj-1', { dropId: 'd1' })
   })
 
   it('a refusal says why, keeps the list open and frees the buttons', async () => {

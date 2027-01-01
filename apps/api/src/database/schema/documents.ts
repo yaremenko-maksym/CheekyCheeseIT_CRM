@@ -51,9 +51,8 @@ const inet = customType<{ data: string }>({
 // two-stage: owner/ADMIN soft-delete sets `deletedAt` + `deletedBy`;
 // ADMIN-only hard delete then removes the S3 object and the DB row.
 //
-// FK references from `users.avatar_document_id`, `projects.logo_document_id`,
-// `transactions.receipt_document_id` are added in subsequent migrations
-// (0011–0013) — this table does not depend on them.
+// `users.avatar_document_id` and `projects.logo_document_id` name a document
+// without a foreign key: the permanent delete clears them (`clearShownFile`).
 
 export const documents = pgTable(
   'documents',

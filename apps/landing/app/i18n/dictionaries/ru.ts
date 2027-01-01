@@ -19,7 +19,7 @@ import type { Dictionary } from '../dictionary'
  *
  * Every heading carries the SAME claim as the English — the registry is
  * `__tests__/heading-claims.ts`, and a test proves no heading escapes it.
- * Address form: «вы» со строчной, everywhere, no обращение на «Вы».
+ * Address form: lowercase «вы» everywhere, never the capitalised «Вы».
  * Industry terms stay in English where the Russian equivalent reads like a
  * textbook (senior, production, deploy, headless, MLOps, LLM/RAG), and the
  * choice is per TERM, not per occurrence. Key set MUST mirror `en.ts`
@@ -73,10 +73,10 @@ export const ru: Dictionary = {
     heroChip: 'Аутсорс и аутстаффинг · AI · EdTech · E-Commerce',
     heroH1Line1: 'Сложное —',
     heroH1Highlight: 'еженедельно',
-    // Ревью раунд 2 (HIGH-1): было «Три домена, которые знаем досконально» —
-    // граница, заявленная выше сгиба и раньше раздела услуг, где теперь
-    // сказано обратное. Формулировка намеренно НЕ повторяет заголовок
-    // («Домен любой») — то же утверждение, другие слова.
+    // Review round 2 (HIGH-1): this was "Three domains we know inside out", a
+    // limit stated above the fold and before the services section, which now
+    // says the opposite. The wording deliberately does NOT repeat the heading
+    // ("Any domain"): the same claim, other words.
     heroParagraph:
       'Senior-only студия для международных продуктовых команд. Работаем в любом домене, 4+ часа пересечения с вашим рабочим днём.',
     ctaStartProject: 'Начать проект',
@@ -151,9 +151,9 @@ export const ru: Dictionary = {
     challengeLabel: 'Задача',
     solutionLabel: 'Решение',
     servicesEyebrow: 'Услуги',
-    // task-domains-expansion — обе половины утверждения обязаны дожить до
-    // русского: домен любой И в трёх уже есть продакшен. Прежний заголовок
-    // («Три домена, ценой ошибок») обещал ровно три и ничего сверх них.
+    // task-domains-expansion — both halves of the claim must survive into
+    // Russian: any domain AND three already in production. The old heading
+    // ("Three domains, learned the hard way") promised exactly three and no more.
     servicesH2Line1: 'Домен любой,',
     servicesH2Line2: 'три уже в проде',
     servicesP:
@@ -191,9 +191,9 @@ export const ru: Dictionary = {
           'Headless-витрина для глобального DTC-бренда, оформление заказа и склад под нагрузкой — держат дни запусков и остаются быстрыми в любой точке мира.',
         bullets: ['Headless-витрины', 'Edge-оформление заказа и платежи', 'Склад и фулфилмент'],
       },
-      // Четвёртая карточка — та самая «не привязаны к домену», сказанная
-      // прямо. Придуманный четвёртый кейс сделал бы ложью обещание из
-      // раздела «Работы»: цифры там ровно те, что были.
+      // The fourth card is that same "not tied to a domain", said outright. An
+      // invented fourth case study would make the promise of the "Work" section
+      // a lie: the numbers there are exactly what they really were.
       {
         domain: 'open',
         domainLabel: 'Любой домен',
@@ -301,20 +301,20 @@ export const ru: Dictionary = {
     notFoundBody: 'Эта вакансия уже закрыта — но, возможно, есть другие.',
     backToCareers: 'Ко всем вакансиям',
     allRoles: 'Все вакансии',
-    // Отраслевой жаргон не переводим (скилл `copywriting` §5: FinTech, SaaS,
-    // iGaming на русском рынке живут как есть); обычные слова, у которых
-    // есть нормальный русский эквивалент, — переводим.
+    // Industry jargon is not translated (skill `copywriting` §5: FinTech, SaaS,
+    // iGaming live as they are on the Russian-language market); ordinary words
+    // that have a normal Russian equivalent are translated.
     domainLabels: {
       AI: 'AI / ML',
       EDTECH: 'EdTech',
       ECOMMERCE: 'E-Commerce',
       FINTECH: 'FinTech',
       IGAMING: 'iGaming',
-      // Раунд 2 (MED-3): единственное исключение из правила «обычные слова
-      // переводим». В русскоязычном IT-найме вертикаль называется именно
-      // «adult» латиницей («adult-индустрия», «adult-трафик»); «Взрослый
-      // контент» в теге вакансии читается как описание, а не как индустрия.
-      // es/pt переведены — там прижилось обратное.
+      // Round 2 (MED-3): the only exception to the rule "ordinary words are
+      // translated". Russian-language IT hiring calls this vertical "adult", in
+      // Latin letters («adult-индустрия», «adult-трафик»); «Взрослый контент» in a
+      // vacancy tag reads as a description, not as an industry.
+      // es/pt are translated: the opposite took hold there.
       ADULT: 'Adult',
       SAAS: 'SaaS',
       HEALTHTECH: 'HealthTech',

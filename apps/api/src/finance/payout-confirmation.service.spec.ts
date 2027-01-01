@@ -238,6 +238,15 @@ describe('validateTransaction — the transfer the receipt link names (#1721)', 
     expect(h.notify).toHaveBeenCalledTimes(1)
   })
 
+  it('validates when another income holds it (owner decision 2026-12-27)', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'inc-2' })
+    const h = harness()
+    await expect(
+      h.svc.validateTransaction('inc-1', 'validate', null, ADMIN),
+    ).resolves.toBeUndefined()
+    expect(h.notify).toHaveBeenCalledTimes(1)
+  })
+
   it('a reject never asks: a held transfer is a reason to reject', async () => {
     findConsumedMock.mockResolvedValue({ purpose: 'SALARY', referenceId: 'sal-1' })
     await harness().svc.validateTransaction('inc-1', 'reject', 'spent', ADMIN)
@@ -313,8 +322,11 @@ const RECIPIENT = { id: 'recipient-admin', role: 'ADMIN', archivedAt: null }
 
 const readBack = vi.fn(async (id: string) => `dto:${id}`)
 
-function confirmHarness(over: { payout?: Record<string, unknown>; user?: unknown } = {}) {
+function confirmHarness(
+  over: { payout?: Record<string, unknown>; user?: unknown; lockedRecipient?: object | null } = {},
+) {
   return makeHarness({
+    lockedRecipient: over.lockedRecipient,
     txRows: [payoutRow(over.payout), { id: 'credit-1' }],
     user: 'user' in over ? over.user : RECIPIENT,
   })
@@ -357,16 +369,39 @@ describe('confirmPayout — guards', () => {
   // OD-HASH: a long-enough string that is not an on-chain transfer hash is refused before
   // any read — the CRYPTO confirmation must name a real transfer to claim.
   it.each(['1234567890', '0xabcdef1234567890', `0x${'g'.repeat(64)}`])(
-    'CRYPTO with a non-hash %s → 400 FINANCE_TX_HASH_INVALID before the db',
+    'CRYPTO with a non-hash %s → 400 FINANCE_ETHEREUM_TX_HASH_INVALID before the db',
     async (txHash) => {
       const h = confirmHarness()
       await expect(
         h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash }, readBack),
-      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' },
+      })
       expect(h.txFindFirst).not.toHaveBeenCalled()
       expect(consumeTxHashMock).not.toHaveBeenCalled()
     },
   )
+
+  it.each([
+    [
+      'a link with two transfers',
+      `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`,
+      'FINANCE_TX_LINK_TWO_TRANSFERS',
+    ],
+    [
+      'a Tron link with 0x',
+      `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`,
+      'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    ],
+  ])('CRYPTO with %s → 400 %s before the db', async (_case, txHash, code) => {
+    const h = confirmHarness()
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash }, readBack),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(h.txFindFirst).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
 
   it('a whitespace-only hash is trimmed away and rejected', async () => {
     const h = confirmHarness()
@@ -539,6 +574,23 @@ describe('confirmPayout — guards', () => {
       status: 400,
       response: { code: 'FINANCE_RECIPIENT_ADMIN_ARCHIVED' },
     })
+  })
+
+  it.each([
+    ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_RECIPIENT_MUST_BE_ADMIN'],
+    [
+      'archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-01-01') },
+      'FINANCE_RECIPIENT_ADMIN_ARCHIVED',
+    ],
+    ['deleted', null, 'FINANCE_RECIPIENT_MUST_BE_ADMIN'],
+  ])('400 for a recipient %s after the read; nothing is written', async (_, locked, code) => {
+    const h = confirmHarness({ lockedRecipient: locked })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(h.updates).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
   })
 
   // S2 (D9): the credit row no longer copies the PAYOUT sender, so a PAYOUT

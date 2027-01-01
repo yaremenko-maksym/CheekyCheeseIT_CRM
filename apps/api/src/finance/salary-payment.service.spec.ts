@@ -15,7 +15,6 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   ADMIN,
   dialect,
-  errorSpy,
   EXPLORER_URL,
   HASH,
   IMPERSONATED,
@@ -191,6 +190,7 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
         action: 'TX_DATE_BACKDATED',
         metadata: { txDate: '2026-09-01', backdateReason: 'bank statement' },
       },
+      expect.objectContaining({ action: 'PAY' }),
     ])
   })
 
@@ -203,7 +203,7 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
       ADMIN,
     )
     expect(h.setCalls).toHaveLength(1)
-    expect(h.inserts).toHaveLength(0)
+    expect(h.inserts.map((i) => i.row['action'])).toEqual(['PAY'])
   })
 
   it('records nothing when a concurrent payment already took the row', async () => {
@@ -223,19 +223,65 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     expect(h.inserts).toHaveLength(0)
   })
 
-  it('lets an ADMIN pay a planned salary ahead on its own day, and on no other future day', async () => {
-    resolveForReal()
+  // Owner decision 2026-12-27. Today is 22 October, the salary is planned for the 31st.
+  describe('a planned salary an ADMIN pays early gets the real payment day', () => {
     const planned = () =>
-      make({ tx: pendingSalary({ txDate: new Date('2026-10-31T00:00:00.000Z') }) })
-    const own = planned()
-    await own.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-10-31' }, ADMIN)
-    expect(own.setCalls).toHaveLength(1)
+      make({
+        tx: pendingSalary({
+          txDate: new Date('2026-10-31T00:00:00.000Z'),
+          createdAt: new Date('2026-10-20T09:00:00.000Z'),
+        }),
+      })
 
-    const later = planned()
+    it.each([
+      { name: 'today', txDate: '2026-10-22', stored: '2026-10-22' },
+      {
+        name: 'an earlier day since the row was created',
+        txDate: '2026-10-20',
+        stored: '2026-10-20',
+      },
+      { name: 'no day sent', txDate: undefined, stored: '2026-10-22' },
+    ])('$name', async ({ txDate, stored }) => {
+      resolveForReal()
+      const h = planned()
+      await h.svc.paySalary(SALARY_ID, { ...personal, ...(txDate && { txDate }) }, ADMIN)
+      expect(h.setCalls).toHaveLength(1)
+      expect((h.setCalls[0]!.txDate as Date).toISOString().slice(0, 10)).toBe(stored)
+    })
+
+    it.each([
+      { name: 'its own planned day', txDate: '2026-10-31', code: 'FINANCE_TX_DATE_IN_FUTURE' },
+      { name: 'tomorrow', txDate: '2026-10-23', code: 'FINANCE_TX_DATE_IN_FUTURE' },
+      {
+        name: 'a day before the row existed',
+        txDate: '2026-10-19',
+        code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION',
+      },
+    ])('refuses $name', async ({ txDate, code }) => {
+      resolveForReal()
+      const h = planned()
+      await expect(
+        h.svc.paySalary(SALARY_ID, { ...personal, txDate }, ADMIN),
+      ).rejects.toMatchObject({ response: { code }, status: 400 })
+      expect(h.setCalls).toHaveLength(0)
+    })
+  })
+
+  it("refuses an ADMIN a day before the salary's own day once that day has come", async () => {
+    resolveForReal()
+    const h = make({
+      tx: pendingSalary({
+        txDate: new Date('2026-10-21T00:00:00.000Z'),
+        createdAt: new Date('2026-10-01T09:00:00.000Z'),
+      }),
+    })
     await expect(
-      later.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-11-01' }, ADMIN),
-    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
-    expect(later.setCalls).toHaveLength(0)
+      h.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-10-20' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION' },
+      status: 400,
+    })
+    expect(h.setCalls).toHaveLength(0)
   })
 
   // SR-809-M-1 (PR #868): omitting the date resolves to "now", and "now" is
@@ -341,6 +387,30 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
       response: { code: 'FINANCE_PAYER_ADMIN_ARCHIVED' },
       status: 400,
     })
+    expect(h.setCalls).toHaveLength(0)
+  })
+
+  it('locks the payer an ADMIN names before the row is written', async () => {
+    const h = make({ payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: null } })
+    await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN)
+    expect(h.payerLocks).toEqual([{ strength: 'share', params: ['p'], writesBefore: 0 }])
+  })
+
+  it.each([
+    ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN'],
+    [
+      'archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-12-01') },
+      'FINANCE_PAYER_ADMIN_ARCHIVED',
+    ],
+  ])('refuses a payer %s after the first read, nothing written', async (_state, locked, code) => {
+    const h = make({
+      payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: null },
+      lockedPayer: locked,
+    })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code }, status: 400 })
     expect(h.setCalls).toHaveLength(0)
   })
 
@@ -653,16 +723,12 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
     expect(h.auditRows[0]).toMatchObject({ actorId: ADMIN.id })
   })
 
-  it('swallows an audit-write failure: logs it and still returns the paid id', async () => {
+  it('a failed PAY entry fails the pay inside its transaction: no invoice', async () => {
     const h = make({ payer, auditError: new Error('audit down') })
-    const res = await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1' }, ADMIN)
-    expect(res).toEqual({ id: SALARY_ID })
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining(
-        `paySalary: failed to persist audit record for transaction=${SALARY_ID}`,
-      ),
-      expect.anything(),
-    )
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1' }, ADMIN),
+    ).rejects.toThrow('audit down')
+    expect(h.lifecycle.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 })
 
