@@ -1,7 +1,7 @@
 /**
  * PR #1526 (ACCOUNTANT removal) — /admin/contracts lists one template card per
- * contract target role: HR, SENIOR, JUNIOR, DROP and MANAGER, in that order. The
- * retired ACCOUNTANT role gets no card (ADMIN never signs a contract).
+ * role that signs a contract: HR, SENIOR, JUNIOR and DROP, in that order. ADMIN and
+ * MANAGER never sign one, and the retired ACCOUNTANT role gets no card either.
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -41,7 +41,7 @@ describe('/admin/contracts — template cards', () => {
     expect(screen.queryByTestId(/^contract-template-card-/)).toBeNull()
   })
 
-  it('renders exactly the HR, SENIOR, JUNIOR, DROP and MANAGER cards, in that order', () => {
+  it('renders exactly the HR, SENIOR, JUNIOR and DROP cards, in that order', () => {
     renderPage()
     const cards = screen.getAllByTestId(/^contract-template-card-/)
     expect(cards.map((c) => c.getAttribute('data-testid'))).toEqual([
@@ -49,12 +49,13 @@ describe('/admin/contracts — template cards', () => {
       'contract-template-card-senior',
       'contract-template-card-junior',
       'contract-template-card-drop',
-      'contract-template-card-manager',
     ])
   })
 
-  it('has no card for the retired ACCOUNTANT role or for ADMIN', () => {
+  it('has no card for the retired ACCOUNTANT role, for ADMIN, or for a stored MANAGER template', () => {
+    query = { data: [{ targetRole: 'MANAGER', isActive: true }], isLoading: false }
     renderPage()
+    expect(screen.queryByTestId('contract-template-card-manager')).not.toBeInTheDocument()
     expect(screen.queryByTestId('contract-template-card-accountant')).not.toBeInTheDocument()
     expect(screen.queryByTestId('contract-template-card-admin')).not.toBeInTheDocument()
   })

@@ -315,7 +315,7 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   },
   RESUME_RENDER_TIMEOUT: /* i18n */ {
     id: 'api-error.RESUME_RENDER_TIMEOUT',
-    message: 'Не вдалося зібрати PDF: верстка не вклалася в {seconds} с.',
+    message: 'PDF не вдалося зібрати за {seconds} с. Спробуйте ще раз або скоротіть резюме.',
   },
   RESUME_RENDER_TEMPLATE_FAILED: /* i18n */ {
     id: 'api-error.RESUME_RENDER_TEMPLATE_FAILED',
@@ -440,7 +440,7 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
   RESUME_DOCX_TOO_LARGE:
     'The unpacked DOCX is larger than {mb} MB, which does not look like a resume.',
   RESUME_RENDER_TIMEOUT:
-    'The PDF could not be built: the layout did not finish within {seconds} s.',
+    'The PDF could not be built within {seconds} s. Try again or shorten the resume.',
   RESUME_RENDER_TEMPLATE_FAILED:
     'The PDF could not be built from the resume template. Check the formatting or contact an admin.',
   RESUME_RENDER_FAILED: 'The resume PDF could not be built. Try again later.',

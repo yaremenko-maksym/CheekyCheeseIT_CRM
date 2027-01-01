@@ -125,7 +125,8 @@ export function Field({
           </p>
         ) : null}
         {error ? (
-          <p id={messageId} className="text-destructive [grid-area:1/1]">
+          // Announced when it appears: the focus may be on another control by then.
+          <p id={messageId} role="alert" className="text-destructive [grid-area:1/1]">
             {error}
           </p>
         ) : null}

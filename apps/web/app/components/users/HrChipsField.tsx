@@ -113,8 +113,11 @@ export function HrChipsField({
                       <span
                         className={cn(
                           'group inline-flex items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-0.5 pr-2 text-sm',
-                          locked && 'cursor-default',
+                          locked &&
+                            'cursor-default focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
                         )}
+                        // Not a tab stop: `RetryButton` puts the focus here, the field has no button then.
+                        tabIndex={locked ? -1 : undefined}
                         data-testid={`user-dialog-hr-chip-${u.id}`}
                       >
                         <Avatar className="h-6 w-6">

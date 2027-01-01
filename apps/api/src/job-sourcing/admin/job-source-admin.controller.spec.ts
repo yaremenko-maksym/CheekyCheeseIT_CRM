@@ -15,7 +15,6 @@ function harness() {
   const service = {
     listExcluded: vi.fn(async () => []),
     listSourceHealth: vi.fn(async () => []),
-    sourcingNotice: vi.fn(async () => 'AI_LIMITS_EXHAUSTED' as const),
     resetFailures: vi.fn(async () => undefined),
   }
   return {
@@ -31,14 +30,10 @@ describe('JobSourceAdminController', () => {
     expect(h.service.listExcluded).toHaveBeenCalledWith(ADMIN)
   })
 
-  it('the health list carries the AI-limits notice beside its items (H.8)', async () => {
+  it('the health list is the service list for this user', async () => {
     const h = harness()
-    expect(await h.controller.listSourceHealth(ADMIN)).toEqual({
-      items: [],
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-    })
+    expect(await h.controller.listSourceHealth(ADMIN)).toEqual({ items: [] })
     expect(h.service.listSourceHealth).toHaveBeenCalledWith(ADMIN)
-    expect(h.service.sourcingNotice).toHaveBeenCalledWith(ADMIN)
   })
 
   it('parses the reset body (trimmed) and passes id, body and caller', async () => {

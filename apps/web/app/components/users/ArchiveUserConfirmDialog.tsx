@@ -33,7 +33,11 @@ import {
 import { cn, isImeKey } from '@/lib/utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
-import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
+import {
+  isPlainUserArchive,
+  isUserArchiveImpact,
+  refreshAfterUserArchive,
+} from '@/hooks/use-archive'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useQuestion } from '@/hooks/use-double-press'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
@@ -205,7 +209,7 @@ function ArchiveDialog({
       }
       if (isUserSavedViewUnavailable(error)) {
         dropWrite(writeId)
-        refreshLists()
+        void refreshAfterUserArchive(queryClient)
         toast.error(getApiErrorMessage(error))
         return
       }
@@ -259,20 +263,9 @@ function ArchiveDialog({
     if (isOpen.current) void refetch()
   }
 
-  const refreshLists = () => {
-    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-    void queryClient.invalidateQueries({ queryKey: ['users'] })
-    void queryClient.invalidateQueries({ queryKey: ['user-profile', user.id] })
-    // DROP cascades team and projects like SENIOR.
-    if (user.role === 'SENIOR' || user.role === 'DROP') {
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    }
-  }
-
   const archived = ({ shown, session }: { shown: UserImpact; session: symbol }) => {
     dismiss()
-    refreshLists()
+    void refreshAfterUserArchive(queryClient)
     // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
     if (session !== feedbackSession()) return
     const name = user.displayName
@@ -286,7 +279,8 @@ function ArchiveDialog({
         undo: async () => restore.mutate(),
       })
     } else {
-      snackbar({ message })
+      const withTeam = (shown.role === 'SENIOR' || shown.role === 'DROP') && shown.teamName
+      snackbar({ message: withTeam ? msg`Архівовано разом із командою: ${name}` : message })
     }
   }
 

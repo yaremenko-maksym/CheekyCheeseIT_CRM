@@ -50,6 +50,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin Caller',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 // A role with no branch in the gates (allowlist proof, survives the enum narrowing).
@@ -237,6 +238,17 @@ describe('TransactionEntryService.createExpense', () => {
         ADMIN,
       ),
     ).rejects.toMatchObject({ response: { code: 'RECEIPT_REQUIRED' } })
+    expect(h.txInserted).toHaveLength(0)
+  })
+
+  it('refuses an explorer link that only a browser can read, in any currency', async () => {
+    const h = make()
+    await expect(
+      h.svc.createExpense(
+        { ...base, receiptExternalUrl: `https://tronscan.org./#/transaction/${'a'.repeat(64)}` },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
     expect(h.txInserted).toHaveLength(0)
   })
 

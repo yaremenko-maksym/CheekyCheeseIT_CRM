@@ -123,6 +123,12 @@ beforeEach(async () => {
 })
 
 describe('/team — nothing-found hint', () => {
+  it('a mistyped address opens the plain list', async () => {
+    address.search = { sort: 5, status: 'gone', q: 'x'.repeat(201) }
+    renderPage()
+    expect(await screen.findByText('Alpha')).toBeInTheDocument()
+  })
+
   it('no teams at all: a search shows no hint (the list is empty, not filtered)', async () => {
     teamsReply.current = Promise.resolve({ data: [] })
     const { client } = renderPage()

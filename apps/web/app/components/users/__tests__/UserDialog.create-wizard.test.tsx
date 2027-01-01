@@ -437,6 +437,45 @@ describe('UserDialog — locale field (task-i18n-stage2)', () => {
 // or blanking the `zod.EMAIL_INVALID`/`zod.DISPLAY_NAME_MIN` string
 // literals, left every existing test green.
 describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-2)', () => {
+  it('a name of spaces only is refused by the step button, with no blur before it', async () => {
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+    const name = screen.getByTestId('user-dialog-name')
+    fireEvent.change(name, { target: { value: '   ' } })
+    fireEvent.click(screen.getByTestId('wizard-next-btn'))
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('a submit with an empty email and name marks both and goes to the first of them', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    const email = screen.getByTestId('user-dialog-email')
+    const name = screen.getByTestId('user-dialog-name')
+    expect(await screen.findByText('Введіть email')).toBeInTheDocument()
+    expect(screen.getByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    // The name stands first in this form.
+    await waitFor(() => expect(name).toHaveFocus())
+    // Every error of the step is announced, and each field says its own name and error. The legal
+    // name and the salary are asked for on later steps.
+    expect(screen.getAllByRole('alert').map((line) => line.textContent)).toEqual([
+      'Ім’я: мінімум 2 символи',
+      'Введіть email',
+    ])
+    expect(email).toHaveAccessibleName(/Email/i)
+    expect(email).toHaveAccessibleDescription('Введіть email')
+    expect(name).toHaveAccessibleName(/Ім’я/)
+    expect(name).toHaveAccessibleDescription('Ім’я: мінімум 2 символи')
+
+    await user.type(email, 'new@example.com')
+    expect(screen.queryByText('Введіть email')).toBeNull()
+    expect(email).not.toHaveAttribute('aria-invalid')
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('shows EMAIL_REQUIRED once the work email is touched and cleared', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)

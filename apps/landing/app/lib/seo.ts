@@ -49,12 +49,12 @@ export interface HreflangAlternate {
  *
  * Reciprocal by construction: every locale's own page calls this with the
  * SAME locale-agnostic `path`, so all N locale pages for that logical
- * document emit the identical (N+1)-entry cluster — A ссылается на B, B на
- * A (plan §1's "взаимность обязательна"), verified by
+ * document emit the identical (N+1)-entry cluster — A links to B, B to
+ * A (plan §1's "reciprocity is mandatory"), verified by
  * `__tests__/seo.spec.ts`'s reciprocity test across every route.
  *
- * `excludeLocales` (plan §3/A10 "непереведённая — оригинал БЕЗ hreflang на
- * неё") drops locales a vacancy has no real translation for — the SAME
+ * `excludeLocales` (plan §3/A10 "untranslated — the original WITHOUT an hreflang
+ * to it") drops locales a vacancy has no real translation for — the SAME
  * exclusion set must be passed by every locale's page for that vacancy so
  * the cluster stays reciprocal even with omissions (see
  * `pages/vacancy-detail-page-content.tsx`).
@@ -367,7 +367,7 @@ const OCCUPATIONAL_CATEGORY = '15-1252.00'
  * `responsibilities`/`jobBenefits`/`workHours`) are all OPTIONAL admin-entered
  * data on the vacancy row (`packages/shared` `vacancySeoFieldsSchema`) —
  * each is only emitted when actually present, never invented/empty
- * (task-vacancy-i18n-jobposting: "пустых/выдуманных значений быть не должно").
+ * (task-vacancy-i18n-jobposting: "there must be no empty or invented values").
  * `industry`/`occupationalCategory` are always present (derived/constant, see
  * above) since they carry no risk of being fabricated per-vacancy data.
  *

@@ -1,10 +1,10 @@
 /**
- * FinanceTab search matches the company account by the text the operator SEES
- * («Рахунок компанії» in uk), never by the raw `COMPANY` code the server stores.
+ * FinanceTab search matches the parties by the text the operator SEES
+ * («Рахунок компанії» in uk), never by the raw codes the server stores.
  * Expected strings are literals from the uk catalog, not recomputed from code.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -12,9 +12,8 @@ const TARGET_ID = 'fe000000-0000-4000-8000-000000000003'
 
 const getMock = vi.fn()
 
-vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }),
-}))
+const viewer = vi.hoisted(() => ({ id: 'viewer-1', role: 'ADMIN', displayName: 'Mia Manager' }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: viewer }) }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('@/lib/axios', () => ({
   api: { get: (url: string) => getMock(url) },
@@ -62,7 +61,7 @@ function renderTab() {
   )
 }
 
-describe('FinanceTab — search by company-account display name', () => {
+describe('FinanceTab — search by the party names on the screen', () => {
   beforeEach(async () => {
     getMock.mockReset()
     await loadCatalog('uk')
@@ -76,12 +75,18 @@ describe('FinanceTab — search by company-account display name', () => {
             row('company-receiver', { type: 'COMPANY_DEPOSIT', receiverLabel: 'COMPANY' }),
             row('expense-category', { type: 'EXPENSE', receiverLabel: 'COMPANY' }),
             row('other', { senderLabel: 'Acme' }),
+            row('cash', { type: 'PAYOUT_CONFIRMED', senderLabel: 'PAYOUT_METHOD:CASH' }),
+            row('salary', { senderLabel: null }),
+            row('share', { type: 'MANAGER_PAYOUT', receiverId: null, senderName: 'Paying Admin' }),
           ],
         })
       return Promise.resolve({ data: { usdUah: '41.5', eurUah: '44.8' } })
     })
   })
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    viewer.role = 'ADMIN'
+  })
 
   async function search(q: string) {
     renderTab()
@@ -104,5 +109,29 @@ describe('FinanceTab — search by company-account display name', () => {
     expect(screen.queryByTestId('row-other')).not.toBeInTheDocument()
     // EXPENSE receiverLabel is a free-text category — stays raw and searchable.
     expect(screen.getByTestId('row-expense-category')).toBeInTheDocument()
+  })
+
+  const rowIds = () =>
+    screen.queryAllByTestId(/^row-/).map((r) => r.getAttribute('data-testid')!.slice(4))
+
+  it.each([
+    ['ADMIN', 'виплата готівкою', ['cash']],
+    ['ADMIN', 'payout_method', []],
+    ['ADMIN', 'cheekycheese', ['salary', 'share']],
+    ['ADMIN', 'paying admin', []],
+    // Only the viewer's own payout reaches a MANAGER, with the receiver stripped: the row names them.
+    ['ADMIN', 'mia manager', []],
+    ['MANAGER', 'mia manager', ['share']],
+  ])('%s searching "%s" finds the rows that show it', async (role, q, expected) => {
+    viewer.role = role
+    await search(q)
+    await waitFor(() => expect(rowIds().sort()).toEqual(expected))
+  })
+
+  it('searches in the new language after a switch', async () => {
+    await search('company account')
+    await waitFor(() => expect(rowIds()).toEqual([]))
+    await act(() => loadCatalog('en'))
+    expect(rowIds().sort()).toEqual(['company-receiver', 'company-sender'])
   })
 })

@@ -659,6 +659,22 @@ describe('a create that failed', () => {
     expect(http.post).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['FORBIDDEN_INSUFFICIENT_ROLE', 403, 'Недостатньо прав для виконання цієї дії'],
+    ['MANAGER_ASSIGN_NOT_A_MANAGER', 400, 'Обрана людина не є активним менеджером'],
+  ])(
+    'a refusal with %s is said in the form, which keeps what was typed',
+    async (code, status, text) => {
+      http.post.mockRejectedValueOnce(refused(status, code))
+      open()
+      await createJunior()
+      expect(await screen.findByTestId('user-create-failed')).toHaveTextContent(text)
+      press('user-dialog-submit')
+      await waitFor(() => expect(http.post).toHaveBeenCalledTimes(2))
+      expect(http.post.mock.calls[1]?.[1]).toEqual(http.post.mock.calls[0]?.[1])
+    },
+  )
+
   it('a refusal without a reason: a general one', async () => {
     http.post.mockRejectedValueOnce(WORDLESS)
     open()
@@ -1408,6 +1424,25 @@ describe('edit', () => {
     for (const act of screen.queryAllByTestId('user-dialog-money-confirm-act')) fireEvent.click(act)
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
     expect(http.patch.mock.calls[1]?.[1]).toMatchObject(sent)
+  })
+
+  it.each([
+    [
+      'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+      409,
+      'Запис змінився, поки ви з ним працювали. Оновіть сторінку та спробуйте ще раз',
+    ],
+    ['FORBIDDEN_INSUFFICIENT_ROLE', 403, 'Недостатньо прав для виконання цієї дії'],
+  ])('a save refused with %s says so and keeps what was typed', async (code, status, text) => {
+    http.patch.mockRejectedValueOnce(refused(status, code))
+    openEdit()
+    await ready()
+    type('user-dialog-name', 'Нове Ім’я')
+    press('user-dialog-submit')
+    expect(await screen.findByTestId('user-edit-failed')).toHaveTextContent(text)
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Нове Ім’я')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
   })
 
   it('after a refused save an old value is no change', async () => {

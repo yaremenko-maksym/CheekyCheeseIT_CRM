@@ -62,9 +62,13 @@ describe('Field', () => {
     expect(input).toHaveAccessibleDescription('З кодом країни')
     expect(input).not.toHaveAttribute('aria-invalid')
     expect(screen.getByText('З кодом країни')).not.toHaveClass('invisible')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Телефон')).not.toHaveClass('text-destructive')
     rerender(field({ hint: 'З кодом країни', error: 'Неправильний номер' }))
     expect(input).toHaveAccessibleDescription('Неправильний номер')
+    expect(screen.getByRole('alert')).toHaveTextContent('Неправильний номер')
     expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Телефон')).toHaveClass('text-destructive')
     // The hint keeps its room, so nothing moves.
     expect(screen.getByText('З кодом країни')).toHaveClass('invisible')
     expect(screen.getByText('З кодом країни')).not.toHaveAttribute('id')
@@ -74,6 +78,21 @@ describe('Field', () => {
     render(field({}))
     expect(screen.getByRole('textbox')).not.toHaveAttribute('aria-describedby')
     expect(screen.queryByText('*')).toBeNull()
+  })
+
+  it('a field with several controls leaves their names and descriptions to them', () => {
+    render(
+      <Field label="Ролі" error="Оберіть роль">
+        <input aria-label="Перша" aria-describedby="own" />
+        <input aria-label="Друга" />
+      </Field>,
+    )
+    expect(screen.getByRole('textbox', { name: 'Перша' })).toHaveAttribute(
+      'aria-describedby',
+      'own',
+    )
+    expect(screen.getByRole('textbox', { name: 'Друга' })).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByRole('alert')).toHaveTextContent('Оберіть роль')
   })
 
   it('a required field has a mark', () => {

@@ -16,18 +16,18 @@ import type { ContractNameKind } from './documents'
 export const CONTRACT_NAME_MESSAGES = {
   CONTRACT_SIGNED: /* i18n */ {
     id: 'document.contractName.CONTRACT_SIGNED',
-    message: 'Трудовий договір {contractNumber}',
+    message: 'Контракт співробітника {contractNumber}',
   },
   CONTRACT: /* i18n */ {
     id: 'document.contractName.CONTRACT',
-    message: 'Трудовий договір',
+    message: 'Контракт співробітника',
   },
   CONTRACT_TO_SIGN: /* i18n */ {
     id: 'document.contractName.CONTRACT_TO_SIGN',
-    message: 'Трудовий договір (очікує підпису)',
+    message: 'Контракт співробітника (очікує підпису)',
   },
   CONTRACT_DRAFT: /* i18n */ {
     id: 'document.contractName.CONTRACT_DRAFT',
-    message: 'Трудовий договір (чернетка)',
+    message: 'Контракт співробітника (чернетка)',
   },
 } satisfies Record<ContractNameKind, MessageDescriptor>

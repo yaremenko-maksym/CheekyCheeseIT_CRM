@@ -97,7 +97,7 @@ describe('«Архівувати» in the menu of a profile', () => {
     expect(api.delete).toHaveBeenCalledExactlyOnceWith('/users/u-1')
     expect(feedback().at(-1)?.message).toMatchObject({ values: { name: 'Ірина Мельник' } })
     const keys = refresh.mock.calls.map(([filters]) => filters!.queryKey)
-    for (const key of [['user-profile', 'u-1'], ['users'], ['users-admin']])
+    for (const key of [['user-profile'], ['users'], ['users-admin'], ['teams']])
       expect(keys).toContainEqual(key)
   })
 

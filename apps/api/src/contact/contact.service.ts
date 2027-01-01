@@ -17,7 +17,7 @@
  * the outgoing email.
  *
  * Security-critical (this endpoint sends real email — see task file
- * "Особое внимание"):
+ * "Special attention"):
  *   - `stripCrlf` (now `common/strip-crlf.ts` — the notification mailer needs
  *     the same control, see SR-M-1 on PR #673) removes `\r`/`\n` from every
  *     value that lands in an email HEADER-adjacent field (`subject`, the visible `name`/`company`/`email`
@@ -195,7 +195,7 @@ export class ContactService {
    * The shared retry loop (`sendWithRetry` in `./mailer-retry.util`); true once the
    * provider accepted the letter. On total failure: log via `TelemetryErrorsService`
    * (so a repeated-delivery-failure shows up in the telemetry digest an assistant
-   * reads — task §Ретрай).
+   * reads — task §Retry).
    */
   private async sendWithRetry(locale: Locale, input: SendEmailInput): Promise<boolean> {
     const failureReason = await sendWithRetry(

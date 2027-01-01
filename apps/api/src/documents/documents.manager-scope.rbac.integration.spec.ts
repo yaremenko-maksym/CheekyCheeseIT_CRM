@@ -29,6 +29,7 @@ const SEN_SHARED = nsId(NS, 12)
 const HR = nsId(NS, 13)
 const PROJ_A = nsId(NS, 30)
 const PROJ_B = nsId(NS, 31)
+const PROJ_A_ARCHIVED = nsId(NS, 32)
 const USERS = [JUN_A, JUN_B, SEN_SHARED, HR]
 const DOC = {
   RES_A: nsId(NS, 100),
@@ -62,7 +63,7 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
     const docs = [...Object.values(DOC), DELETED_RES_A]
     await q(`DELETE FROM document_access_log WHERE target_id = ANY($1::uuid[])`, [docs])
     await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [docs])
-    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [[PROJ_A, PROJ_B]])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [[PROJ_A, PROJ_B, PROJ_A_ARCHIVED]])
     await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR])
     await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
@@ -95,6 +96,11 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
        VALUES ($1, 'Documents A', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4),
               ($2, 'Documents B', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $5)`,
       [PROJ_A, PROJ_B, SEN_SHARED, app.manager.id, app.otherManager.id],
+    )
+    await q(
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, archived_at)
+       VALUES ($1, 'Documents A archived', 'Scope Co', 'Other', now(), $2, 1000, 'ACTIVE', $3, now())`,
+      [PROJ_A_ARCHIVED, SEN_SHARED, app.manager.id],
     )
     const rows: [string, string, string, string | null][] = [
       [DOC.RES_A, JUN_A, 'RESUME', null],
@@ -260,6 +266,42 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       [USERS],
     )
     expect(rows).toEqual([{ n: 8 }]) // the 7 live documents of USERS + DELETED_RES_A
+  })
+
+  it('upload: a LOGO of the own, for a live project of the manager or for none (owner 2026-12-27)', async () => {
+    const db = { db: drizzle(app.pool, { schema }) } as unknown as DatabaseService
+    const service = new DocumentsService(db, {} as never, {} as never, {} as never)
+    const file = {
+      // The PNG signature: the content check runs before the scope gate.
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]),
+      mimetype: 'image/png',
+      originalname: 'logo.png',
+    }
+    for (const projectId of [PROJ_A, undefined]) {
+      await expect(
+        assertManagerMayUpload(db, app.manager.id, 'LOGO', app.manager.id, undefined, projectId),
+      ).resolves.toBeUndefined()
+    }
+    for (const [ownerId, projectId, code] of [
+      [undefined, PROJ_B, 'MANAGER_PROJECT_OUT_OF_SCOPE'],
+      [undefined, PROJ_A_ARCHIVED, 'MANAGER_PROJECT_OUT_OF_SCOPE'],
+      [undefined, nsId(NS, 99), 'MANAGER_PROJECT_OUT_OF_SCOPE'],
+      [JUN_A, PROJ_A, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ] as const) {
+      await expect(
+        service.upload(sessionUser(app.manager), file, {
+          category: 'LOGO',
+          ownerId,
+          projectId,
+        } as never),
+        `${ownerId} ${projectId}`,
+      ).rejects.toMatchObject({ response: expect.objectContaining({ code, statusCode: 403 }) })
+    }
+    const { rows } = await q(
+      `SELECT count(*)::int AS n FROM documents WHERE category = 'LOGO' AND owner_id = ANY($1::uuid[])`,
+      [[app.manager.id, JUN_A]],
+    )
+    expect(rows).toEqual([{ n: 0 }])
   })
 
   it('upload picker (owner 2026-12-05 (b)): `?writable=true` offers exactly the owners the gate accepts', async () => {

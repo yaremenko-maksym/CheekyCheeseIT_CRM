@@ -72,6 +72,7 @@ const ADMIN_1: SessionUser = {
   email: 'br-admin@test.spec',
   displayName: 'BR Admin',
   avatarUrl: null,
+  locale: 'uk',
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
@@ -81,6 +82,7 @@ const SENIOR_1: SessionUser = {
   email: 'br-senior@test.spec',
   displayName: 'BR Senior',
   avatarUrl: null,
+  locale: 'uk',
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
@@ -90,6 +92,7 @@ const DROP_1: SessionUser = {
   email: 'br-drop@test.spec',
   displayName: 'BR Drop',
   avatarUrl: null,
+  locale: 'uk',
   role: 'DROP',
   seniorSharePercent: 26,
   legalFullName: null,
@@ -135,6 +138,13 @@ let balanceSvc: BalanceService
 let adminSummarySvc: AdminSummaryService
 let projectsSvc: ProjectsService
 let dbSvc: DatabaseService
+
+/** The company form of the reply; a MANAGER gets another one. */
+async function companySummary() {
+  const summary = await svc.getSummary(ADMIN_1)
+  if (!('totalIncome' in summary)) throw new Error('expected the company summary')
+  return summary
+}
 
 describe.skipIf(!hasDatabaseUrl())(
   'task-soft-delete-and-money-audit — balance regression (real-DB, AC4)',
@@ -218,7 +228,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('getSummary.totalIncome — insert + soft-delete an ADMIN_INCOME nets to the baseline', async () => {
-      const before = await svc.getSummary(ADMIN_1)
+      const before = await companySummary()
 
       const db = drizzle(_pool!, { schema })
       await db.insert(transactions).values(
@@ -236,12 +246,12 @@ describe.skipIf(!hasDatabaseUrl())(
         }),
       )
 
-      const afterInsert = await svc.getSummary(ADMIN_1)
+      const afterInsert = await companySummary()
       expect(afterInsert.totalIncome).toBeCloseTo(before.totalIncome + 1234.56, 6)
 
       await svc.adminDeleteTransaction(ALL_EXTRA_TX_IDS[0]!, 'regression test cleanup', ADMIN_1)
 
-      const afterDelete = await svc.getSummary(ADMIN_1)
+      const afterDelete = await companySummary()
       expect(afterDelete.totalIncome).toBeCloseTo(before.totalIncome, 6)
     })
 

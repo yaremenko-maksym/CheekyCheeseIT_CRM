@@ -94,7 +94,7 @@ export const RENDER_CPU_SECONDS = 30
 /** Address-space ceiling per render (`ulimit -v`, KiB) — 1.5 GiB. */
 export const RENDER_ADDRESS_SPACE_KB = 1_536_000
 
-/** Renders allowed to run at once, process-wide (task §2: "не более одного-двух"). */
+/** Renders allowed to run at once, process-wide (task §2: "no more than one or two"). */
 export const MAX_CONCURRENT_RENDERS = 2
 
 /** Lowest scheduling priority — the API always outranks a render. */

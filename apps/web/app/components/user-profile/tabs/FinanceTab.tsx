@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useLoadError } from '@/hooks/use-load-error'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { formatAmount } from '@/lib/format-amount'
@@ -23,9 +24,10 @@ import {
   STATUS_LABEL_MESSAGES,
   TYPE_LABEL_MESSAGES,
   typeLabelMessage,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '@/routes/_authenticated/finance/constants'
-import { withLocalizedCompanyLabels } from '@/routes/_authenticated/finance/components/counterparty-label'
+import { useShownPartyNames } from '@/routes/_authenticated/finance/components/transaction-row/shown-parties'
 import { TransactionRow } from '@/routes/_authenticated/finance/components/TransactionRow'
 import { SectionFailed, StaleNotice } from '../ProfileStates'
 import { TransactionDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog'
@@ -101,12 +103,14 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             .then((list) => list.filter((t) => t.senderId === userId || t.receiverId === userId)),
     staleTime: 30_000,
   })
-  const { data: transactions = NONE, isLoading } = query
+  // `isPending`, not `isLoading`: without a connection there is no answer yet either.
+  const { data: transactions = NONE, isPending } = query
+  const loadFailed = useLoadError(query) !== null && !query.data
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   const searchField = useRef<HTMLInputElement>(null)
@@ -175,9 +179,8 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     [transactions],
   )
 
-  // Same text the row prints for the company account — search must match what
-  // the operator SEES («Рахунок компанії»), never the raw `COMPANY` code.
-  const companyLabel = t`Рахунок компанії`
+  // Search must match the names the operator SEES («Рахунок компанії»), never a raw code.
+  const shownPartyNames = useShownPartyNames(role)
 
   const filtered = useMemo(() => {
     return txWithTimestamp
@@ -186,15 +189,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
         if (statusFilter !== 'all' && tx.status !== statusFilter) return false
         if (search) {
           const q = search.toLowerCase()
-          const shown = withLocalizedCompanyLabels(tx, companyLabel)
-          const haystack = [
-            tx.senderName,
-            tx.receiverName,
-            shown.senderLabel,
-            shown.receiverLabel,
-            tx.projectName,
-            tx.notes,
-          ]
+          const haystack = [...shownPartyNames(tx), tx.projectName, tx.notes]
             .filter(Boolean)
             .join(' ')
             .toLowerCase()
@@ -204,7 +199,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
       })
       .sort((a, b) => b.ts - a.ts)
       .map(({ tx }) => tx)
-  }, [txWithTimestamp, search, typeFilter, statusFilter, companyLabel])
+  }, [txWithTimestamp, search, typeFilter, statusFilter, shownPartyNames])
 
   const hasActive = search !== '' || typeFilter !== 'all' || statusFilter !== 'all'
 
@@ -220,20 +215,26 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
           <Trans>Усього виплачено цій людині</Trans>
         </p>
         <p
-          className="text-[28px] leading-9 font-semibold tabular-nums"
+          className="text-[28px] leading-9 font-semibold tabular-nums break-words"
           data-testid="total-earned-amount"
         >
-          {formatAmount(totalEarned.totalEarned, totalEarned.currency)}
+          {/* A plain space before the currency: a long amount wraps there, not inside a word. */}
+          {formatAmount(totalEarned.totalEarned, totalEarned.currency).replace(
+            `\u00a0${totalEarned.currency}`,
+            ` ${totalEarned.currency}`,
+          )}
         </p>
       </div>
     ) : null
 
   // Rows that did not come are not «none» (SP-M-5).
-  if (!isLoading && !query.data) {
+  if (loadFailed) {
     return (
       <>
         {earnedCard}
-        <SectionFailed query={query} />
+        <div data-testid="profile-transactions-error">
+          <SectionFailed query={query} />
+        </div>
       </>
     )
   }
@@ -241,7 +242,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     <>
       {earnedCard}
       {query.isError && <StaleNotice query={query} />}
-      <Card>
+      <Card data-testid="profile-transactions">
         <CardContent className="p-0">
           {/* Filter bar — same look as /finance; always visible (chrome-in-place) */}
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border">
@@ -256,10 +257,10 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 aria-label={t`Пошук`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                disabled={isLoading}
+                disabled={isPending}
               />
             </div>
-            <Select value={typeFilter} onValueChange={setTypeFilter} disabled={isLoading}>
+            <Select value={typeFilter} onValueChange={setTypeFilter} disabled={isPending}>
               <SelectTrigger className="h-11 w-auto min-w-32 max-w-44 text-sm lg:pointer-fine:h-9">
                 <SelectValue placeholder={typeFilterPlaceholder} />
               </SelectTrigger>
@@ -274,7 +275,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 ))}
               </SelectContent>
             </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isLoading}>
+            <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isPending}>
               <SelectTrigger className="h-11 w-auto min-w-32 max-w-44 text-sm lg:pointer-fine:h-9">
                 <SelectValue placeholder={statusFilterPlaceholder} />
               </SelectTrigger>
@@ -289,7 +290,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 ))}
               </SelectContent>
             </Select>
-            {hasActive && !isLoading && (
+            {hasActive && !isPending && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -307,7 +308,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             )}
           </div>
 
-          {isLoading ? (
+          {isPending ? (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -345,7 +346,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 </tbody>
               </table>
             </div>
-          ) : !isLoading && transactions.length === 0 ? (
+          ) : transactions.length === 0 ? (
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
               {managerViewsOther ? (
                 <Trans>Транзакцій у вашому доступі поки немає</Trans>

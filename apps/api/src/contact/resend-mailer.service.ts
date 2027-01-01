@@ -3,7 +3,7 @@
  *
  * Thin wrapper around the Resend HTTP API (`POST
  * https://api.resend.com/emails`) — plain `fetch`, no `resend` npm SDK (task
- * §Провайдер: "БЕЗ новых npm-зависимостей"). Fetch/AbortController pattern
+ * §Provider: "NO new npm dependencies"). Fetch/AbortController pattern
  * mirrors `TurnstileService.verify` / `GoogleIndexingService.fetchWithTimeout`.
  *
  * No-op-detection mode (mirrors `GoogleIndexingService`'s `RESEND_API_KEY`-
@@ -37,7 +37,7 @@ export interface SendEmailInput {
   text: string
   html: string
   /** Sets the outgoing email's `Reply-To` — the visitor's own address, so an
-   * ADMIN can reply directly from their inbox (task §Отправка). */
+   * ADMIN can reply directly from their inbox (task §Sending). */
   replyTo: string
 }
 

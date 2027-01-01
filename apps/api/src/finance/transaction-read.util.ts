@@ -7,6 +7,7 @@ import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { isFormerPartner, managerReadScope } from './manager-money-scope.util'
+import { sharedTransferIds } from './shared-transfer.util'
 import { mapTx, mapTxsForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import {
   assertTransactionReadAccess,
@@ -73,7 +74,9 @@ export async function loadTransactionForViewer(
   assertTransactionReadAccess(tx, currentUser)
   // (masking of the internal counterparty happens in mapTx below via `currentUser`)
   await enrichPayoutRequest(db, tx)
-  return mapTx(tx, currentUser)
+  const row = mapTx(tx, currentUser)
+  if (currentUser.role !== 'ADMIN') return row
+  return { ...row, isTransferShared: (await sharedTransferIds(db, [tx])).has(tx.id) }
 }
 
 /** Enrich payoutRequest with seniorSharePercent snapshot from first linked income tx (mutates). */

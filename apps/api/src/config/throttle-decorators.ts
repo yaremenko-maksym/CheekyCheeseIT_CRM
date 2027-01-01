@@ -116,7 +116,7 @@ export const AUTH_LIMIT = 10
 
 /**
  * Prod cap for telemetry error ingestion (POST /telemetry/errors).
- * task-telemetry-api contract: "~10/мин/юзер". The web SDK already dedupes
+ * task-telemetry-api contract: "~10/min/user". The web SDK already dedupes
  * to 1 report/fingerprint/session client-side, so genuine traffic per user
  * is far below this — it exists to block a buggy/malicious client loop.
  */
@@ -124,7 +124,7 @@ export const TELEMETRY_ERROR_LIMIT = 10
 
 /**
  * Prod cap for telemetry UX-event ingestion (POST /telemetry/events).
- * task-telemetry-api contract: "~30/мин/юзер". Higher than
+ * task-telemetry-api contract: "~30/min/user". Higher than
  * TELEMETRY_ERROR_LIMIT — batched (up to 50 events/request), and
  * route-enter/leave + click tracking legitimately fires more often during
  * normal CRM use.
@@ -133,8 +133,8 @@ export const TELEMETRY_EVENTS_LIMIT = 30
 
 /**
  * Prod cap for the public CSP-violation report endpoint (POST /public/csp-report).
- * task-csp-reports-and-flip §2 contract: "строгий rate-limit по IP (ориентир
- * 60/час)". PUBLIC + unauthenticated (any browser on the internet, no session)
+ * task-csp-reports-and-flip §2 contract: "strict rate limit per IP (about
+ * 60/hour)". PUBLIC + unauthenticated (any browser on the internet, no session)
  * — a genuine reporting browser can legitimately fire many reports per hour
  * while a page is loaded (one per distinct violated resource), so this is
  * an hourly bucket (see CSP_REPORT_TTL_MS in csp-reports.controller.ts), not

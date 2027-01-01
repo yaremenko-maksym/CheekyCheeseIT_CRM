@@ -43,7 +43,7 @@ const BY_INFERENCE_CODE: Readonly<Record<InferenceErrorCode, Attempt>> = {
   TIMEOUT: stopWith('TIMEOUT'),
   INVALID_OUTPUT: { failed: 'INVALID_OUTPUT' },
   LIMITS_EXHAUSTED,
-  // The router keeps the day's last share for interactive calls: the records wait for the next cycle.
+  // The router keeps the day's last share for interactive calls: the records are not extracted.
   RESERVED_FOR_INTERACTIVE: {
     stop: { kind: 'BUDGET_EXHAUSTED', cause: 'RESERVED_FOR_INTERACTIVE' },
   },
@@ -112,32 +112,22 @@ export const DEFAULT_ABANDONED_HOLD_MS = PORT_HTTP_TIMEOUT_MS * MAX_REQUESTS_PER
 /** Node clamps a larger timer delay to 1 ms. */
 export const MAX_TIMER_MS = 2 ** 31 - 1
 
-function timerMs(name: string, value: number): number {
+function timerMs(value: number): number {
   if (!Number.isInteger(value) || value <= 0 || value > MAX_TIMER_MS) {
-    throw new Error(`${name} must be an integer in 1..${MAX_TIMER_MS}, got ${String(value)}`)
+    throw new Error(`timeoutMs must be an integer in 1..${MAX_TIMER_MS}, got ${String(value)}`)
   }
   return value
 }
 
 export interface ModelStructurerOptions {
   readonly port: ExtractionPort
-  /** Shared by every HTML provider of the cycle. */
   readonly budget: ModelBudgetPort
   readonly timeoutMs?: number
-  /** After a timeout or an abort, the route stays busy until the call settles or this elapses. */
-  readonly abandonedHoldMs?: number
   /**
    * The route's input ceiling (`routerInputCeilingChars`): the page is cut so the user message fits
    * it, for hosted routes too, so evidence is one text per record (ADR 2.1). Unset: the port's cap.
    */
   readonly inputCeilingChars?: number
-  /**
-   * The cycle already knows every route is limit-blocked (the readiness answer, H.3): every record
-   * stops with LIMITS_EXHAUSTED and the port is never called.
-   */
-  readonly limitsExhausted?: boolean
-  /** Sees each port result that settled in time, before the guard reads it (the H.2 health flag). */
-  readonly onResult?: (result: { ok: boolean; code?: string }) => void
 }
 
 /**
@@ -148,20 +138,14 @@ export interface ModelStructurerOptions {
  */
 export class ModelStructurer implements HtmlStructurer {
   private readonly timeoutMs: number
-  private readonly abandonedHoldMs: number
   private queue: Promise<unknown> = Promise.resolve()
   /** The last abandoned call's hold; already resolved when nothing was abandoned. */
   private held: Promise<void> = Promise.resolve()
-  /** Latched by the first LIMITS_EXHAUSTED: no further port call in this cycle (H.2). */
-  private limitsExhausted: boolean
+  /** Latched by the first LIMITS_EXHAUSTED: no further port call by this structurer (H.2). */
+  private limitsExhausted = false
 
   constructor(private readonly options: ModelStructurerOptions) {
-    this.limitsExhausted = options.limitsExhausted === true
-    this.timeoutMs = timerMs('timeoutMs', options.timeoutMs ?? DEFAULT_STRUCTURER_TIMEOUT_MS)
-    this.abandonedHoldMs = timerMs(
-      'abandonedHoldMs',
-      options.abandonedHoldMs ?? DEFAULT_ABANDONED_HOLD_MS,
-    )
+    this.timeoutMs = timerMs(options.timeoutMs ?? DEFAULT_STRUCTURER_TIMEOUT_MS)
     const ceiling = options.inputCeilingChars
     if (ceiling !== undefined && (!Number.isFinite(ceiling) || ceiling <= 0)) {
       throw new Error(`inputCeilingChars must be a positive finite number, got ${String(ceiling)}`)
@@ -242,7 +226,7 @@ export class ModelStructurer implements HtmlStructurer {
     if (reservation === null) {
       return { stop: { kind: 'BUDGET_EXHAUSTED', cause: 'CYCLE_LIMIT' } }
     }
-    // One controller per call: the timeout and the cycle's signal both end up aborting it.
+    // One controller per call: the timeout and the caller's signal both end up aborting it.
     const controller = new AbortController()
     let call: Promise<ExtractionResult<ModelReply>>
     try {
@@ -265,7 +249,7 @@ export class ModelStructurer implements HtmlStructurer {
     let sent = true
     let usage: ModelUsage | undefined
     // Measured from the call's start: the timeout path must not shorten it.
-    const hold = holdUntilSettled(call, this.abandonedHoldMs)
+    const hold = holdUntilSettled(call, DEFAULT_ABANDONED_HOLD_MS)
     try {
       const settled = await settle(call, this.timeoutMs, signal)
       if ('stopped' in settled) {
@@ -274,7 +258,6 @@ export class ModelStructurer implements HtmlStructurer {
         return stopWith(settled.stopped)
       }
       const result = settled.value
-      this.options.onResult?.(result)
       if (!result.ok) {
         // NOT_CONFIGURED: the adapter had no route or key, so nothing was sent.
         sent = result.code !== 'NOT_CONFIGURED'

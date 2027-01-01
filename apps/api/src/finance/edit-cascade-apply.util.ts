@@ -22,7 +22,7 @@ import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
  * whose invoice must be voided and re-issued (AC11).
  *
  * NOTHING here recomputes a share. Every figure comes from `plan`, which is
- * `resolveEditCascade`'s output — ADR AC4 ("предпросмотр == факт" holds
+ * `resolveEditCascade`'s output — ADR AC4 ("preview == the fact" holds
  * because the description is ONE, not because two descriptions are kept in
  * step) and AC5 §4 (a share is never re-derived from a live resolver).
  */
@@ -87,8 +87,8 @@ export async function applyEditCascade(
     ) {
       // task-i18n-stage4-task2 Step 1 (COPY-H-api-4): the full divergence
       // detail (row id, both figures, the #598 pointer) stays server-side
-      // — the user-facing refusal is generic on purpose (lesson "разбор —
-      // в лог").
+      // — the user-facing refusal is generic on purpose (lesson "the analysis
+      // goes to the log").
       logger.warn(
         `Row ${derivativePlan.id} needsReconfirm: amount=${snap.amount} ` +
           `settled=${snap.settledAmount ?? 0} — see PR #598`,
@@ -96,7 +96,7 @@ export async function applyEditCascade(
       throw apiError('FINANCE_ROW_AMOUNT_MISMATCH', HttpStatus.BAD_REQUEST)
     }
 
-    // AC9 / addendum 3b, "Отдельно: settled_amount IS NULL" — the same
+    // AC9 / addendum 3b, "Separately: `settled_amount IS NULL`" — the same
     // shape as the check directly above, for the other way the accumulator
     // can fail to describe reality: it is not there at all.
     //
@@ -327,7 +327,7 @@ export async function applyEditCascade(
           originalCurrency: null,
           exchangeRate: null,
           // SR-L-2 (security-review, task 3b): `settleByAdmin` stamped this
-          // «Выплата … IOU (obligation …)», and after a revert that sentence
+          // "Payout … IOU (obligation …)", and after a revert that sentence
           // is false — the row is an IOU awaiting the remainder again, and
           // `notes` is what an operator reads in the transaction list.
           //
@@ -374,7 +374,7 @@ export async function applyEditCascade(
           // above; the triplet is being nulled by it; and `receipt_*`, though
           // this UPDATE leaves them alone, will be OVERWRITTEN by the next
           // settle — the row has one pair of receipt columns and the closure
-          // now has two payments (addendum 3b, "Семья однозначных колонок").
+          // now has two payments (addendum 3b, "The family of unambiguous columns").
           // `tx_date` is here for exactly the same reason (SR-M-1): the
           // revert leaves it alone because a date is a self-standing record,
           // but the row has ONE date column and the closure now has two
@@ -387,7 +387,7 @@ export async function applyEditCascade(
           //
           // This insert is inside the money transaction, so it is a RELIABLE
           // carrier. Money is still never computed from the journal
-          // (ADR AC5 п.9); this is provenance only.
+          // (ADR AC5 point 9); this is provenance only.
           before: {
             amount: snap.amount,
             type: snap.type,

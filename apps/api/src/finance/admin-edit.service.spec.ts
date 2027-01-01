@@ -37,6 +37,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin Caller',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
   legalFullName: null,
 }

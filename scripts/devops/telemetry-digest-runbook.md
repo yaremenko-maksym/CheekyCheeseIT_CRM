@@ -24,11 +24,11 @@ skipped with a notice. §4 lists all the guards.
 
 ## 2. Secrets: names and purpose
 
-| Secret                   | Where it is used                                                                                                                                 | Status                                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `TELEMETRY_DIGEST_TOKEN` | `deploy.yml` (write-env → `.env.production`) + `telemetry-digest.yml` (the `X-Telemetry-Token` header of the digest request)                     | Required (32+ hex bytes). `deploy.yml` fails loudly without it, as with `TURNSTILE_SECRET_KEY`.            |
-| `TELEMETRY_SESSION_SALT` | `deploy.yml` (write-env → `.env.production`): the daily salt for `telemetry_events.session_hash` in the API                                      | Required (32+ hex bytes). `deploy.yml` fails loudly without it.                                            |
-| `TELEMETRY_ISSUES_PAT`   | `telemetry-digest.yml` (`GH_TOKEN` for `gh issue create` / `gh search issues` / `gh label create` on the private repo) and the post-merge alerts | Optional for the run: without it the digest gives a `::warning` and skips (exit 0), so the run is NOT red. |
+| Secret                   | Where it is used                                                                                                                              | Status                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `TELEMETRY_DIGEST_TOKEN` | `deploy.yml` (write-env → `.env.production`) + `telemetry-digest.yml` (the `X-Telemetry-Token` header of the digest request)                  | Required (32+ hex bytes). `deploy.yml` fails loudly without it, as with `TURNSTILE_SECRET_KEY`.            |
+| `TELEMETRY_SESSION_SALT` | `deploy.yml` (write-env → `.env.production`): the daily salt for `telemetry_events.session_hash` in the API                                   | Required (32+ hex bytes). `deploy.yml` fails loudly without it.                                            |
+| `TELEMETRY_ISSUES_PAT`   | `telemetry-digest.yml` (`GH_TOKEN` for `gh issue create` / `gh issue list` / `gh label create` on the private repo) and the post-merge alerts | Optional for the run: without it the digest gives a `::warning` and skips (exit 0), so the run is NOT red. |
 
 Both required secrets live in GitHub → Settings → Secrets and variables → Actions, as
 **Repository secrets** of the public repo `CheekyCheeseIT_CRM` (both workflows of this
@@ -59,7 +59,7 @@ repo use them). To generate one: `openssl rand -hex 32`.
    Secrets and variables → Actions → `TELEMETRY_ISSUES_PAT` → Update).
 3. Revoke the old token (Developer settings → Personal access tokens →
    Fine-grained tokens → the old token → Delete).
-4. Smoke test (see §3): make sure `gh issue create` / `gh search issues` still work
+4. Smoke test (see §3): make sure `gh issue create` / `gh issue list` still work
    with the new token.
 
 ---
@@ -135,17 +135,23 @@ frames)` (see `apps/api/src/telemetry/fingerprint.ts`).
 - **Dedupe: two independent layers.**
   1. **API side:** the digest endpoint marks the errors it returned as `NOTIFIED`
      (idempotent through `since`), so an unchanged error does not come back in the next
-     hourly run.
-  2. **Workflow side:** `gh search issues` by the fingerprint prefix among the OPEN
-     issues of the private repo: a second guard against duplicates (for example, a
+     hourly run. The weekly jobs call the same endpoint with `errors=0`: it then returns
+     no errors and marks none.
+  2. **Workflow side:** the fingerprint prefix is looked up in the titles of the OPEN
+     issues of the private repo (`gh issue list`): a second guard against duplicates (for example, a
      repeated manual `workflow_dispatch` within the same hour).
 - **Regression** (an error with the status `RESOLVED` in the database is seen again; the
   API moves it back to `NEW` and returns it in the next digest): if an open issue with
   the same fingerprint prefix exists → `gh issue comment` ("Regression: the error is
   seen again. count=N, last_seen=…") instead of a new issue. If the issue was closed
-  (the usual fix flow: RESOLVED = closed by hand or automatically), `gh search issues
---state open` does not find it, and a NEW issue is created for the regression. That is
+  (the usual fix flow: RESOLVED = closed by hand or automatically), it is not in the list
+  of open issues, and a NEW issue is created for the regression. That is
   expected: the old issue is finished work, the new one is a new incident.
+- **A failed `gh` call** (or one that hangs for a minute): the API does not return the error again, so the step goes on with
+  the other errors and tries the failed ones once more after a minute. If one is still not
+  recorded, the run is red and its log names the fingerprints: open those issues by hand
+  from the `telemetry_errors` rows. A run that is cut (its 30-minute limit, a lost runner)
+  can still lose the errors it has not reached: find them the same way.
 
 ---
 

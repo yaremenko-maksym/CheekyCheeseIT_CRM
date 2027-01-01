@@ -32,6 +32,11 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock(
+  '../common/lock-session-actor',
+  () => import('../common/__test-helpers__/lock-session-actor-stub'),
+)
 vi.mock('../job-sourcing/dirty-producers')
 
 const adminUser: SessionUser = {
@@ -843,7 +848,7 @@ function buildHrScopingHarness({
                         if (!fields) return [{ ...projectRow }]
                         const row: Record<string, unknown> = {
                           ...projectRow,
-                          role: lastUserLookupId === 'junior-1' ? 'JUNIOR' : 'DROP',
+                          role: (await usersQueryFindFirst({ where: undefined })).role,
                           archivedAt: null,
                         }
                         return [Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]))]

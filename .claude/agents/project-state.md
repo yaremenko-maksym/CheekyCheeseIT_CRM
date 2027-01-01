@@ -100,11 +100,18 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   `ACCESS_POLICY` reason (#1427). Welcome to the Jungle — 403 from CloudFront; no adapter. Both are
   technical blocks under NO_EVASION, not open work.
 - **Removed:** The Muse — vendor removed the API, 404 on 2026-11-23.
+- **Vacancy listed by a second source (owner decision 2026-12-27):** a listing by any source that shares the
+  record keeps it from expiring and reopens it when closed. Only its owner, normally the first source, judges
+  absence; an owner that is deleted or no longer collected loses the record to the next source that lists it.
+  Limit: an owner that reads whole lists can still close a record another source lists (ADR 2026-11-01).
 - **Enabling:** new sources keep seeding `enabled = false`; an ADMIN enables one with the enable switch on
   the admin sources page (#1442, which also shows real runs and resets failures).
-- **Availability reconciliation** runs hourly and is switched on in prod (#1426), but its closures do not
-  fire yet: both closure paths need `FULL_INVENTORY` or `WINDOW` coverage and every prod run is `PARTIAL`
-  (backlog 470).
+- **Availability reconciliation** runs hourly and is switched on in prod (#1426). Both closure paths need a
+  run with `FULL_INVENTORY` or `WINDOW` coverage; a source we read only up to a page cap ends every run
+  `PARTIAL` and can never show that a posting is gone (backlog 470).
+- **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
+  first seen); 30 days when only sources that can never show a closure still list the vacancy.
+  For a record that several sources share, its owner decides which limit applies.
 - **Owner decisions 2026-11-21 (tasks in flight):**
   - HTML sources run **4 times a day** (task sources-15).
   - SmartRecruiters host budget **10 requests a minute** (task sources-15).
@@ -122,6 +129,17 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **NOT on-chain.** No Solidity / Hardhat / mainnet deploy / external audit / multisig. Risk M (not H).
 - **Company account:** a single wallet (USDT ERC-20) to which SENIORs and DROPs transfer money.
 - **Incoming confirmation:** the sender sends a **link to the transaction** → the backend verifies it via `etherscan.service.ts` (already exists). Confirmed (≥ the block threshold) → credit; pending → a **block-resolution progress bar** in the UI. Idempotent by `txHash`.
+- **One transfer, one settlement** (`consumed_tx_hashes`): a payout, a salary and a company deposit each need a
+  transfer that no other record holds. Incomes are the exception (owner decision 2026-12-27, #1721): two or more
+  incomes may name one transfer and none is refused. An income of a SENIOR or a DROP, an expense, an admin
+  transfer, a manager payout and a paid owed share never claim their transfer. Whatever the kinds, two live records
+  on one transfer show the ADMIN a warning in the list and in the windows. Four cases are normal and show none: the
+  incomes of the ADMIN and of the MANAGER of one project, exactly one share each; an income with its own payout;
+  owed shares that the ADMIN pays together, also after an edit reopened one; expenses with nothing but expenses.
+  `PAYOUT_CONFIRMED` and `PAYOUT_ADMIN` only repeat the transfer of their payout: they are not counted and carry no
+  warning, the payout does. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
+  A tronscan.org link counts too (`extractTransferHash`, 64 hex without 0x): its transfer is claimed and marked,
+  never verified on-chain. The typed hash of a payout or a salary stays 0x-only.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 
@@ -207,6 +225,9 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - DnD via dnd-kit with `closestCenter` (mandatory for a cross-column drag).
 - `position` — an integer, renormalized on each move.
 - Stages: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`.
+  The first move to HIRED must carry the project with a rate above 0, for every role that may move the card
+  (`INTERVIEW_HIRE_PROJECT_REQUIRED`; owner 2026-12-27). No project is created for an archived SENIOR,
+  whoever creates it.
   `SUBMITTED` is the first column (same order as the Postgres `interview_stage` enum): an HR submit from
   the vacancy queue lands there as the senior's interview card (#1431).
 - SENIOR has **no** access to the vacancy queue; the senior sees HR queue results only as Interviews cards.
@@ -219,11 +240,22 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - An HR cancel archives the card only while it is still in `SUBMITTED` (owner decision 2026-11-19).
   `ARCHIVED` does not record who archived a card, so an HR re-submit restores a card the senior archived
   themselves (backlog 468).
+- **Interview recordings are kept 12 months, then purged** (owner decision 2026-12-27, backlog 280), counted
+  from their arrival in the CRM, never from the recorder's clock. Deleting the interview purges them at
+  once. A purge clears the transcript, notes, analysis, title, meeting link, media files and file names; the
+  emptied row stays, so the CRM refuses the same recording (recorder source + recording id) when it is sent
+  again, through a second connection too. A copy already live in another connection is a recording of its own:
+  it stays until its own purge; if it is not linked, an ADMIN purges it through the API (the unmatched list in
+  the web app has no button for it). A recorder whose CRM destination was deleted and created again has a new source and new ids: what it sends counts as a
+  new recording.
+  Media that never got a recording row expires 12 months after its upload. The nightly job works in batches
+  and logs counts only. `meeting_recorder_audit_log` never holds a meeting link, only that it was set, changed
+  or cleared, so it is not pruned.
 
 ### 4.4. Finance
 
 - Workflow: SENIOR or DROP declares project income → ADMIN validates or rejects it (`PATCH /api/transactions/:id/validate`) → SENIOR or DROP creates a payout request and pays it (smart contracts were cancelled, see §1.1). The JUNIOR's salary is a separate fixed `SALARY` row. Of the profit left after the senior and drop shares, project expenses, junior salary and manager-settlement expenses, the MANAGER earns their snapshotted `managerSharePercent`; the rest of the profit is the ADMIN's.
-- Monthly salary (owner decision 2026-12-27): every JUNIOR who is not archived and has an amount gets one salary a month, the same rule as for HR. Projects play no part in who is paid: a junior on two projects gets one salary, and one on a DRAFT or REJECTED project or on none is paid too. The amount is always the junior's own `monthlySalary` (owner, 2026-12-27: "the junior gets only the salary set in their profile"); a project cannot set another one, and the columns `project_finance_settings.junior_salary_override` and `transactions.salary_override_conflict` are neither read nor written. A person who was invited and never signed in is paid too once an ADMIN set the amount. The row is booked on the ACTIVE, not archived project whose open membership covers the month (several: the earliest joined, then the lowest id); otherwise on no project. A project that was archived in an earlier month and restored in a later one does not count for the months between. The manager's charge follows `resolveJuniorSalaryAttribution`: also a project that ended during the month. A month at whose end an HR or JUNIOR was archived is not listed after their restore. A junior or HR without an amount is not paid and stands in the ADMIN's list of missing salaries.
+- Monthly salary (owner decision 2026-12-27): every JUNIOR who is not archived and has an amount gets one salary a month, the same rule as for HR. Projects play no part in who is paid: a junior on two projects gets one salary, and one on a DRAFT or REJECTED project or on none is paid too. The amount is always the junior's own `monthlySalary` (owner, 2026-12-27: "the junior gets only the salary set in their profile"); a project cannot set another one, and the old columns `project_finance_settings.junior_salary_override` and `transactions.salary_override_conflict` are dropped (`2026-12-28_drop_salary_override_columns.sql`). A person who was invited and never signed in is paid too once an ADMIN set the amount. The row is booked on the ACTIVE, not archived project whose open membership covers the month (several: the earliest joined, then the lowest id); otherwise on no project. A project that was archived in an earlier month and restored in a later one does not count for the months between. The manager's charge follows `resolveJuniorSalaryAttribution`: also a project that ended during the month. A month at whose end an HR or JUNIOR was archived is not listed after their restore. A junior or HR without an amount is not paid and stands in the ADMIN's list of missing salaries.
 - A planned salary (its day is still ahead) that an ADMIN pays early gets the real payment day, not the planned one; the day may go back to the day the row was created (owner, 2026-12-27). A MANAGER pays only from the salary's own day.
 - Transaction statuses (`transactionStatusEnum`): `PENDING → VALIDATED → PENDING_PAYMENT → PAID`, or `PENDING → REJECTED`. No current writer sets `LOCKED` or `PENDING_CASH_CONFIRM` (`accepted-tx-status.ts`).
 - Invoice statuses (`invoiceStatusSchema`): `PENDING → SIGNED`.

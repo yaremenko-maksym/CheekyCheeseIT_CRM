@@ -14,6 +14,10 @@ import type { UsersService } from './users.service'
 
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 
 const ACTOR_MAY_CREATE: Record<Role, boolean> = {
   ADMIN: true,

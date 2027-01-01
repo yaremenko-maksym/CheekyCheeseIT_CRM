@@ -295,7 +295,10 @@ function LoadedProfile({
               {!aside && nav}
             </OverviewTab>
           )}
-          {active === 'finance' && <FinanceTab userId={user.id} targetRole={user.role} />}
+          {active === 'finance' && (
+            // Another person: the list must not start with the failed load of the one before.
+            <FinanceTab key={user.id} userId={user.id} targetRole={user.role} />
+          )}
           {active === 'projects' && <ProjectsTab userId={user.id} role={user.role} />}
           {active === 'team' && <TeamTab userId={user.id} />}
           {active === 'interviews' && <InterviewsTab seniorId={user.id} />}

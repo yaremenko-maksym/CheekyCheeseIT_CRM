@@ -4,10 +4,11 @@
  * their real callbacks — component tests either mock the hook module or never assert on the toast
  * text.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import type { ReactNode } from 'react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { said } from '@/test/feedback'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
@@ -27,6 +28,7 @@ import {
   seniorShareErrorMessage,
   useApproveSeniorShareChange,
   useChangePersonalEmail,
+  useMe,
   useRejectSeniorShareChange,
   useResendPersonalEmailInvite,
   useUnarchiveUser,
@@ -108,6 +110,32 @@ describe('seniorShareErrorMessage — own default fallback (no `fallback` argume
   })
 })
 
+it('useMe: the address asked for, and the answer given back', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: { id: 'me' } })
+  const client = new QueryClient()
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  const { result } = renderHook(() => useMe(), { wrapper })
+  await waitFor(() => expect(result.current.data).toEqual({ id: 'me' }))
+  expect(api.get).toHaveBeenCalledExactlyOnceWith('/users/me')
+})
+
+const ARCHIVE_KEYS = [
+  ['user-profile'],
+  ['user-team'],
+  ['user-projects'],
+  ['users'],
+  ['users-admin'],
+  ['users-all'],
+  ['login-as-users'],
+  ['finance-salary-recipients'],
+  ['teams'],
+  ['team'],
+  ['projects'],
+  ['interviews', 'seniors'],
+]
+
 describe('useUser', () => {
   it('asks by itself, and again on a mount once the answer is stale', async () => {
     const answer = { user: { id: 'u1' }, permissions: {}, data: {} }
@@ -127,19 +155,19 @@ describe('useUser', () => {
 
 describe('useUnarchiveUser', () => {
   it.each([
-    ['SENIOR', 'Сеньйора та команду відновлено', true],
-    ['DROP', 'Дропа та команду відновлено', true],
-    ['HR', 'Користувача відновлено', false],
-  ] as const)('%s: the corner says "%s", team lists refresh: %s', async (role, expected, teams) => {
+    ['SENIOR', 'Сеньйора та команду відновлено'],
+    ['DROP', 'Дропа та команду відновлено'],
+    ['HR', 'Користувача відновлено'],
+  ] as const)('%s: the corner says "%s", every read it changes refreshes', async (role, expected) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
     const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderProbe(() => useUnarchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(said()).toEqual([expected]))
     expect(toast.success).not.toHaveBeenCalled()
-    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey)
     refresh.mockRestore()
-    expect(keys.includes('teams')).toBe(teams)
+    expect(keys).toEqual(ARCHIVE_KEYS)
   })
 
   it('error toast', async () => {
@@ -155,8 +183,6 @@ describe('useUnarchiveUser', () => {
 })
 
 describe('saved, but the answer is unavailable (#1880)', () => {
-  const ARCHIVE_KEYS = [['user-profile', 'user-1'], ['users'], ['users-admin']]
-
   it.each([
     [
       'useUnarchiveUser HR',
@@ -170,7 +196,7 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       'post',
       () => useUnarchiveUser('user-1', 'DROP'),
       undefined,
-      [...ARCHIVE_KEYS, ['teams']],
+      ARCHIVE_KEYS,
     ],
   ] as const)(
     '%s: shows the catalog text and refetches',

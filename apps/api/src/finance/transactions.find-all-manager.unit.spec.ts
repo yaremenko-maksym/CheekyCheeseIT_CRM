@@ -343,6 +343,35 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     ).toEqual(['t-a', 't-c'])
   })
 
+  it('only the ADMIN list says which incomes share one transfer (#1721)', async () => {
+    const receiptExternalUrl = `0x${'a'.repeat(64)}`
+    const rows = [
+      {
+        ...tx('t-a', 'SENIOR_INCOME', 'p-1'),
+        receiverId: 'sen-1',
+        fundingSource: null,
+        receiptExternalUrl,
+      },
+      {
+        ...tx('t-b', 'SENIOR_INCOME', 'p-1'),
+        receiverId: 'sen-1',
+        fundingSource: null,
+        receiptExternalUrl,
+      },
+      { ...tx('t-c', 'SENIOR_INCOME', 'p-1'), receiverId: 'sen-1' },
+    ]
+    const as = (role: string, id: string) => ({ ...manager, id, role }) as SessionUser
+    const admin = await setup(rows).svc.findAll(as('ADMIN', 'adm-1'))
+    expect(admin).toMatchObject(
+      [true, true, false].map((isTransferShared) => ({ isTransferShared })),
+    )
+    for (const viewer of [manager, as('SENIOR', 'sen-1')]) {
+      const seen = await setup(rows).svc.findAll(viewer)
+      expect(seen).toHaveLength(3)
+      for (const t of seen) expect(t).not.toHaveProperty('isTransferShared')
+    }
+  })
+
   it('a MANAGER partyUserId filter on himself keeps the whole money scope in SQL', async () => {
     const { svc, findMany } = setup([])
     await svc.findAll(manager, { partyUserId: 'mgr-1' })

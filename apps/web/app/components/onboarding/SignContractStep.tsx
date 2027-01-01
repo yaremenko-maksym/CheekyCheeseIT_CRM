@@ -362,7 +362,7 @@ export function SignContractStep() {
               disabled={isSignDisabled}
               aria-disabled={isSignDisabled}
               aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
-              className="w-full"
+              className="w-full max-lg:min-h-11"
             >
               {signMutation.isPending ? (
                 <>

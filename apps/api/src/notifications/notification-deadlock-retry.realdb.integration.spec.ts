@@ -11,6 +11,9 @@
  * row (`client.parkBefore`); the add starts and must be blocked on a lock; then the other goes on and
  * closes the cycle. `add.deadlocks` proves that the cycle happened.
  *
+ * An add by an HR locks the senior of the team before the team (#2042), so an edit of that senior and
+ * the add cannot form the cycle: the SR-H-1 cases check that neither side had a deadlock.
+ *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_user:password@127.0.0.1:5432/crm_scratch_x \
  *     pnpm --filter @crm/api exec vitest run notification-deadlock-retry.realdb.integration.spec
@@ -241,6 +244,7 @@ describe.skipIf(!hasDatabaseUrl())('a deadlock loses no notification (real DB)',
   beforeEach(async () => {
     other.parkBefore = undefined
     add.deadlocks = 0
+    other.deadlocks = 0
     await wipe()
     const db = other.svc.db
     const user = (id: string, role: 'ADMIN' | 'MANAGER' | 'SENIOR' | 'HR') => ({
@@ -298,11 +302,11 @@ describe.skipIf(!hasDatabaseUrl())('a deadlock loses no notification (real DB)',
 
   // SR-H-1 of #1716: whether the HR who acts is on the team is read again under the team lock.
   it.each([
-    ['is the deadlock victim', NEW_EMAIL, TEAM_ROW_LOCK, 1],
-    ['only waits for the edit', undefined, TEAM_AUDIT_INSERT, 0],
+    ['the senior', NEW_EMAIL, TEAM_ROW_LOCK],
+    ['the team', undefined, TEAM_AUDIT_INSERT],
   ])(
-    'SR-H-1: an HR whom the edit removes from the team adds nobody: the add %s',
-    async (_name, email, teamStatement, deadlocks) => {
+    'SR-H-1: an HR whom the edit removes from the team adds nobody: the add waits for %s',
+    async (_name, email, teamStatement) => {
       const [edit, added] = await race(editSenior([HR_ID], email), teamStatement, OTHER_HR)
 
       expect(edit).toMatchObject({ status: 'fulfilled' })
@@ -310,17 +314,17 @@ describe.skipIf(!hasDatabaseUrl())('a deadlock loses no notification (real DB)',
       expect(await joined()).toBe(0)
       expect(await told()).toEqual([])
       expect(await mails()).toBe(0)
-      expect(add.deadlocks).toBe(deadlocks)
+      expect([add.deadlocks, other.deadlocks]).toEqual([0, 0])
     },
   )
 
-  it('SR-H-1: an HR who stays on the team adds the member on the retry', async () => {
+  it('SR-H-1: an HR who stays on the team adds the member after the edit', async () => {
     const results = await race(editSenior([HR_ID, OTHER_HR_ID], NEW_EMAIL), TEAM_ROW_LOCK, OTHER_HR)
 
     expect(results).toMatchObject(BOTH_DONE)
     expect(await joined()).toBe(1)
     expect(await told()).toEqual(toldWith(4))
     expect(await mails()).toBe(3)
-    expect(add.deadlocks).toBe(1)
+    expect([add.deadlocks, other.deadlocks]).toEqual([0, 0])
   })
 })

@@ -680,16 +680,19 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
       // `hidden`: the spy never closes the dialog, which hides the rest of the page.
       const groups = await screen.findAllByRole('group', { hidden: true })
-      expect(groups.map((g) => g.textContent)).toEqual([ARCHIVED])
+      const withTeam = role === 'SENIOR' || role === 'DROP'
+      expect(groups.map((g) => g.textContent)).toEqual([
+        withTeam ? 'Архівовано разом із командою: Oleksiy Kovalenko' : ARCHIVED,
+      ])
       expect(toast.success).not.toHaveBeenCalled()
     },
   )
 
-  it.each(['SENIOR', 'DROP'] as const)(
-    '%s: also invalidates teams + projects queries on success (cascade side-effects)',
+  it.each(['SENIOR', 'DROP', 'HR', 'JUNIOR'] as const)(
+    '%s: refreshes the user lists, the teams and the projects on success',
     async (role) => {
       ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-        data: { type: 'user', role, pendingTransactions: [] },
+        data: { type: 'user', role, teamsCount: 1, pendingTransactions: [] },
       })
       ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
       const user = userEvent.setup()
@@ -708,32 +711,9 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       )
       expect(invalidatedKeys).toContainEqual(['teams'])
       expect(invalidatedKeys).toContainEqual(['projects'])
+      expect(invalidatedKeys).toContainEqual(['users-admin'])
     },
   )
-
-  it('JUNIOR: does NOT invalidate teams/projects queries on success (no cascade)', async () => {
-    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { type: 'user', role: 'JUNIOR', pendingTransactions: [] },
-    })
-    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    const user = userEvent.setup()
-    const { queryClient, onClose } = renderDialog(
-      makeUser({ role: 'JUNIOR', displayName: 'Oleksiy Kovalenko' }),
-    )
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
-
-    await screen.findByRole('alertdialog')
-    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
-    await user.click(screen.getByTestId('archive-confirm-submit'))
-
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
-    const invalidatedKeys = invalidateSpy.mock.calls.map(
-      (call) => (call[0] as { queryKey: unknown[] } | undefined)?.queryKey,
-    )
-    expect(invalidatedKeys).not.toContainEqual(['teams'])
-    expect(invalidatedKeys).not.toContainEqual(['projects'])
-    expect(invalidatedKeys).toContainEqual(['users-admin'])
-  })
 
   it.each(['Закрити', 'Escape'])(
     'while the DELETE runs «%s» closes the dialog and cancels nothing',
@@ -1773,13 +1753,20 @@ describe('ArchiveUserConfirmDialog (users list): main’s #1892 and #1900', () =
     expect(del).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['SENIOR', [['teams'], ['projects']]],
-    ['DROP', [['teams'], ['projects']]],
-    ['JUNIOR', []],
-  ] as const)(
+  it('a senior without a team: the snackbar names the senior alone', async () => {
+    get.mockResolvedValue({
+      data: { type: 'user', role: 'SENIOR', teamName: null, projectsCount: 1 },
+    })
+    del.mockResolvedValue({ data: {} })
+    renderDialog(makeUser({ role: 'SENIOR' }))
+    await typeName()
+    fireEvent.click(submit())
+    expect(await screen.findByText(/^Архівовано: /)).toBeInTheDocument()
+  })
+
+  it.each(['SENIOR', 'DROP', 'JUNIOR'] as const)(
     '%s archived without an answer: the catalog text, the lists refetch, the dialog stays (#1880)',
-    async (role, more) => {
+    async (role) => {
       get.mockResolvedValue({
         data: { type: 'user', role, teamsCount: 1, pendingTransactions: [] },
       })
@@ -1791,10 +1778,18 @@ describe('ArchiveUserConfirmDialog (users list): main’s #1892 and #1900', () =
 
       await vi.waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
       expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
-        ['users-admin'],
+        ['user-profile'],
+        ['user-team'],
+        ['user-projects'],
         ['users'],
-        ['user-profile', 'u-1'],
-        ...more,
+        ['users-admin'],
+        ['users-all'],
+        ['login-as-users'],
+        ['finance-salary-recipients'],
+        ['teams'],
+        ['team'],
+        ['projects'],
+        ['interviews', 'seniors'],
       ])
       expect(onClose).not.toHaveBeenCalled()
       expect(findWrite(WRITE)).toBeUndefined()

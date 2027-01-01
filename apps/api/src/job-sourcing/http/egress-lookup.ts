@@ -3,10 +3,9 @@ import { BlockList, isIP, type LookupFunction } from 'node:net'
 
 /**
  * Outbound egress guard for third-party source fetches (backlog 341 f): a host on the allow-list must
- * never resolve to an address inside our own network. `guardedLookup` is shaped as a socket `lookup`,
- * where it would vet the very addresses the socket connects to (rebinding-proof). Today `bounded-fetch`
- * can only call it BEFORE fetch (`assertEgressAllowed`), so a DNS answer that changes between that
- * check and fetch's own connect is not caught; see the shortcut note there.
+ * never resolve to an address inside our own network. `guardedLookup` is shaped as a socket `lookup`:
+ * `guardedFetch` connects with it, so it vets the very addresses the socket uses (rebinding-proof).
+ * `assertEgressAllowed` runs it once more BEFORE the request, so a plain refusal sends nothing.
  */
 const FORBIDDEN = new BlockList()
 for (const [network, prefix] of [

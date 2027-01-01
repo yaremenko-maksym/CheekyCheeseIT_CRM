@@ -60,7 +60,8 @@ function UsersPage() {
   // not ADMIN, but a direct redirect is cleaner and matches the spec.
   useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR'])
   const { user: me } = useAuth()
-  const search = Route.useSearch()
+  // The router puts the raw address under the checked one: a dropped bad value is still in it.
+  const search = parseUsersSearch(Route.useSearch())
   const navigate = Route.useNavigate()
 
   // Old links keep working: the validated search already says `status=archived`; rewriting it

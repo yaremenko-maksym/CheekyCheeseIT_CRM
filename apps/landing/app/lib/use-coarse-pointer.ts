@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 /**
  * Media-query-based touch/coarse-pointer detection (docs/design/landing-
- * redesign.md §M v3.3 п.2) — deliberately NOT user-agent sniffing, so it
+ * redesign.md §M v3.3 point 2) — deliberately NOT user-agent sniffing, so it
  * reacts correctly to hybrid devices (e.g. a laptop with a touchscreen that
  * also has a trackpad) and to DevTools device emulation toggling mid-session
  * (the `change` listener below). Used to gate scroll-linked JS decor

@@ -20,6 +20,11 @@ import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
@@ -141,6 +146,8 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
             const rows = (selectForUpdateOverride ?? [userRow]).map((r) => ({ ...r }))
             return Object.assign(Promise.resolve(rows), { limit: async () => rows })
           },
+          // `changeSalary` reads the locked before-row with a plain select.
+          then: (resolve: (v: unknown[]) => void) => resolve([{ ...userRow }]),
         }),
       }),
     }),
@@ -191,7 +198,7 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
   const service = new UsersService(
     db as never,
     accessService as never,
-    { record: vi.fn(async () => undefined) } as never,
+    { record: vi.fn(async () => undefined), diff: vi.fn(() => ({})) } as never,
     tosService as never,
     {} as never,
     {} as never,
@@ -248,8 +255,8 @@ describe('UsersService — SR-M-6: uniform lock order (users → approvals) on e
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
     await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR)
     // The reference order every other path must now match.
-    expect(h.lockOrder).toEqual(['users:for-update', 'approvals:proposeInTx'])
-    expect(h.selectForCalls).toEqual(['no key update'])
+    expect(h.lockOrder).toEqual(['users:for-update', 'users:for-update', 'approvals:proposeInTx'])
+    expect(h.selectForCalls).toEqual(['no key update', 'no key update'])
     expect(h.txUpdateCalls.length).toBeGreaterThan(0)
   })
 

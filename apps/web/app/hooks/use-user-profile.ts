@@ -5,6 +5,7 @@ import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto, UserProfileDto, UserWithPermissionsResponse } from '@crm/shared'
+import { refreshAfterUserArchive } from '@/hooks/use-archive'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import {
@@ -461,17 +462,9 @@ function useUnarchiveOptions(
     },
     /**
      * On any outcome: an error can follow a saved restore (USER_SAVED_VIEW_UNAVAILABLE).
-     * @returns the Users list refetch, for a caller that waits for it
+     * @returns the refetches, for a caller that waits for the Users list
      */
-    refresh: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      qc.invalidateQueries({ queryKey: ['users'] })
-      const listRefetch = qc.invalidateQueries({ queryKey: ['users-admin'] })
-      if (role === 'SENIOR' || role === 'DROP') {
-        qc.invalidateQueries({ queryKey: ['teams'] })
-      }
-      return listRefetch
-    },
+    refresh: () => refreshAfterUserArchive(qc),
     onSuccess: () => {
       const message = name
         ? role === 'SENIOR'

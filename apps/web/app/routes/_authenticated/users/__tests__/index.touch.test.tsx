@@ -277,6 +277,13 @@ it.each([375, 1280])(
   },
 )
 
+// What the router hands the page still has the raw value of a dropped one.
+it.each([375, 1280])('at %i a mistyped address opens the plain list', async (px) => {
+  address.search = { sort: 5, role: 'CEO', status: 'gone', q: 'x'.repeat(201) }
+  renderRoute(px)
+  expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+})
+
 // SR-L-1 (PR #1857): the open form of one ADMIN could go out as the first save of the next one.
 it('another ADMIN signs in under the open page: the form of the first one is gone', async () => {
   renderRoute(375)

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
@@ -111,6 +111,30 @@ function useTeamWriteFailure() {
 }
 
 // ── Archive mutation ──────────────────────────────────────────────────────────
+
+/**
+ * Every read that shows an archived or restored user, or a team, project or list that changes with them.
+ * One list for all roles: the server ends the memberships of an HR, a manager and a junior too.
+ */
+const USER_ARCHIVE_QUERY_KEYS = [
+  ['user-profile'],
+  ['user-team'],
+  ['user-projects'],
+  ['users'],
+  ['users-admin'],
+  ['users-all'],
+  ['login-as-users'],
+  ['finance-salary-recipients'],
+  ['teams'],
+  ['team'],
+  ['projects'],
+  ['interviews', 'seniors'],
+]
+
+/** @returns the refetches, for a caller that waits for the lists on the screen */
+export function refreshAfterUserArchive(qc: QueryClient): Promise<unknown> {
+  return Promise.all(USER_ARCHIVE_QUERY_KEYS.map((queryKey) => qc.invalidateQueries({ queryKey })))
+}
 
 /** `pair`: who goes to the archive with a team, `null` for nobody; only the toast differs. */
 export function useArchiveEntity(

@@ -43,7 +43,7 @@
     "tests/fixtures/user-form.ts": 1,
     "tests/hr-create-senior.spec.ts": 3,
     "tests/infra-network-log.spec.ts": 1,
-    "tests/interviews.spec.ts": 10,
+    "tests/interviews.spec.ts": 9,
     "tests/invoices-signing-flow.spec.ts": 15,
     "tests/job-queue-external-submission.spec.ts": 5,
     "tests/job-source-admin-responsive.spec.ts": 4,

@@ -1,25 +1,25 @@
 /**
- * Убрать переводы строк из значения, которое уезжает в ЗАГОЛОВОК письма.
+ * Removes line breaks from a value that goes into an email HEADER.
  *
- * Вынесено из `contact.service.ts` (где этот контроль появился первым и с
- * обоснованием) в общий модуль, когда понадобился второму отправителю —
- * письмам уведомлений (SR-M-1, security-review PR #673 круг 1). Рядом с
- * `escape-html.ts` и по той же причине: контроль, который обязаны наследовать
- * все, кто шлёт почту, не может жить приватной функцией одного сервиса.
+ * Moved out of `contact.service.ts` (where this control appeared first, with its
+ * reasoning) into a shared module when a second sender needed it — the notification
+ * emails (SR-M-1, security-review PR #673 round 1). It sits next to `escape-html.ts`
+ * for the same reason: a control that everyone who sends email must inherit cannot
+ * live as a private function of one service.
  *
- * **Зачем, если Resend принимает JSON, а не сырой SMTP.** Провайдер собирает
- * MIME сам, и доказать инъекцию через его API мы не берёмся. Но `\r\n` внутри
- * строки JSON — это ровно то, из чего заголовок собирается на той стороне, и
- * подсунуть туда лишнюю строку, похожую на заголовок, дешевле, чем доказывать,
- * что нельзя. Формулировка `contact.service.ts` дословно: «defense against
+ * **Why, if Resend takes JSON and not raw SMTP.** The provider assembles the MIME
+ * itself, and we do not claim to prove an injection through its API. But `\r\n` inside
+ * a JSON string is exactly what a header is assembled from on the other side, and
+ * slipping in an extra line that looks like a header is cheaper than proving that it
+ * cannot be done. The wording in `contact.service.ts`, verbatim: «defense against
  * header-injection even though Resend's API is JSON (not raw SMTP)».
  *
- * Применяется к `subject` и `reply_to` — и НЕ применяется к телу письма: там
- * перевод строки законен (text-версия из него и состоит) и безвреден.
+ * Applied to `subject` and `reply_to` — and NOT to the email body: a line break is
+ * legitimate there (the text version is made of them) and harmless.
  *
- * Схлопывает подряд идущие переводы в ОДИН пробел и обрезает края: тема,
- * склеенная в «Проект  Bcc: …», читалась бы как тема с двойным пробелом, а не
- * как заголовок.
+ * Collapses consecutive line breaks into ONE space and trims the edges: a subject
+ * glued into "Project  Bcc: …" would read as a subject with a double space, not as a
+ * header.
  */
 export function stripCrlf(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim()

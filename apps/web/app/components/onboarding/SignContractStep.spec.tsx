@@ -194,6 +194,12 @@ describe('SignContractStep', () => {
     expect(screen.getByTestId('confirm-checkbox')).toBeInTheDocument()
   })
 
+  it('the sign button is a full touch target below 1024 px', () => {
+    render(<SignContractStep />, { wrapper })
+
+    expect(screen.getByTestId('sign-button')).toHaveClass('max-lg:min-h-11')
+  })
+
   describe('under impersonation (backlog 212)', () => {
     beforeEach(() => {
       mockUser.impersonating = true

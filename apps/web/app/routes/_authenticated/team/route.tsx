@@ -28,7 +28,8 @@ function followOldAddress(navigate: ReturnType<typeof useNavigate>) {
 }
 
 function TeamsRoute() {
-  const search = Route.useSearch()
+  // The router puts the raw address under the checked one: a dropped bad value is still in it.
+  const search = parseTeamsSearch({ ...Route.useSearch() })
   const navigate = useNavigate()
   const { teamId } = useParams({ strict: false })
   const kind = useTeamFrame()

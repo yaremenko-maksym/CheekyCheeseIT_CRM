@@ -40,7 +40,7 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   uploadable category (`UPLOADABLE_PER_ROLE`), which opens `UploadDocumentDialog`.
 - Toolbar (`DocumentsToolbar.tsx`): search «Пошук за назвою…», category Select (default «Все категории» ⇒ all
   the role may see), owner Select (ADMIN, HR), sort Select (6 keys, default `date_desc`), list / grid toggle.
-- ADMIN only: a status toggle «Активні / Архів» (`includeDeleted=true` on the list query).
+- ADMIN only: a status toggle «Усі / Активні / Архів» (`includeDeleted=true` on the list query for «Усі» and «Архів»).
 - Counter (`DocumentsCounterText.tsx`): «N документів», «в архіві», «усі».
 - List (`DocumentsListSection.tsx`, `components/documents/document-list.tsx`): cards (grid) or rows; per-category
   empty states (Чеки, Рахунки point to Фінанси; Аватари, Логотипи point to profiles / projects).

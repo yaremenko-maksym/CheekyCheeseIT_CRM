@@ -3,11 +3,16 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { msg } from '@lingui/core/macro'
 import { Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
+import type { ApiErrorCode, TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  translateZodCode,
+  translateZodIssue,
+} from '@/lib/axios-utils'
 import { mayStillRun } from '@/lib/user-writes'
 import { isUnknownOutcome } from './user-dialog/useUserDialogMutations'
 import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
@@ -33,6 +38,8 @@ import {
 import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
 import { PendingLabel } from '@/components/users/PendingLabel'
+import { RetryButton } from '@/components/RetryButton'
+import { useLoadError } from '@/hooks/use-load-error'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
@@ -43,10 +50,19 @@ import { NEVER_PARKED } from '@/lib/never-parked'
  * and the button stays, so it keeps the focus. With no list held react-query is "pending" then, with
  * a held one it still says "error".
  */
-const readState = (query: UseQueryResult) => ({
+const useReadState = (query: UseQueryResult, open: boolean) => ({
   loading: query.isPending || (query.isError && query.isFetching),
-  canRetry: !query.isSuccess && query.errorUpdateCount > 0,
+  canRetry: useLoadError(query, open) !== null,
 })
+
+/** The refusals of `POST /users/me/rejoin-team` that are about the chosen drop team. */
+const TEAM_REFUSAL_CODES: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>([
+  'REJOIN_TEAM_MUST_BE_FORMER_MEMBER',
+  'TEAM_NOT_FOUND',
+  'TEAM_DROP_TEAMS_ONLY',
+  'TEAM_ALREADY_ARCHIVED',
+  'TEAM_ALREADY_HAS_SENIOR',
+])
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -96,8 +112,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
 
-  const hrRead = readState(hrQuery)
-  const dropTeamsRead = readState(dropTeamsQuery)
+  const hrRead = useReadState(hrQuery, open)
+  const dropTeamsRead = useReadState(dropTeamsQuery, open)
 
   // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
   const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
@@ -136,9 +152,10 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
               t`Не вдалося приєднатися до команди. Спробуйте ще раз трохи пізніше.`,
             ),
           )
-          // The team may have been taken or archived since the list was read, and the save has asked
-          // for both lists again. After a lost answer the choice stays: it may have been carried out.
-          form.setFieldValue('dropTeamId', '')
+          // The team was taken or archived since the list was read, and the save has asked for both
+          // lists again: choose from the new one. Any other error says nothing about the team.
+          const code = getApiErrorCode(err)
+          if (code && TEAM_REFUSAL_CODES.has(code)) form.setFieldValue('dropTeamId', '')
         }
       },
     }),
@@ -288,8 +305,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       <p>
                         <Trans>Спробуйте ще раз. Створити свою команду можна й зараз.</Trans>
                       </p>
-                      <Button
-                        type="button"
+                      <RetryButton
                         variant="secondary"
                         className="h-11 lg:pointer-fine:h-9"
                         aria-busy={dropTeamsQuery.isFetching || undefined}
@@ -299,7 +315,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         data-testid="rejoin-drop-teams-retry"
                       >
                         <Trans>Повторити</Trans>
-                      </Button>
+                      </RetryButton>
                     </div>
                   ) : null}
                 </RadioGroup>
@@ -362,8 +378,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                           )}
                         </span>{' '}
                         {hrRead.canRetry ? (
-                          <Button
-                            type="button"
+                          <RetryButton
                             variant="secondary"
                             className="h-11 not-italic lg:pointer-fine:h-9"
                             aria-busy={hrQuery.isFetching || undefined}
@@ -373,7 +388,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                             data-testid="rejoin-hr-retry"
                           >
                             <Trans>Повторити</Trans>
-                          </Button>
+                          </RetryButton>
                         ) : null}
                       </>
                     }

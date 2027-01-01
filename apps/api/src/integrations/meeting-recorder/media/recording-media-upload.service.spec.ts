@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { GoneException } from '@nestjs/common'
+import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -207,7 +208,7 @@ const validCreateInput = {
 
 function createFixture(
   options: {
-    connection?: { enabled: boolean } | null
+    connection?: { enabled: boolean; expectedSource?: string | null } | null
     existing?: Record<string, unknown> | null
     latest?: Record<string, unknown> | null
     quotaBytes?: string | null
@@ -218,13 +219,17 @@ function createFixture(
     head?: { bytes: number; mimeType: string } | null
     abortFails?: boolean
     recordingPurgedAt?: Date | null
+    rowsOfOtherConnections?: Array<{ purgedAt: Date | null }>
   } = {},
 ) {
   const selections: Array<{ table: unknown; selection: Record<string, unknown> | undefined }> = []
   const filters: Array<{ table: unknown; filter: unknown }> = []
   const inserts: Array<{ table: unknown; values: Record<string, unknown> }> = []
   const updates: Array<{ table: unknown; values: Record<string, unknown>; filter: unknown }> = []
-  const connection = options.connection === undefined ? { enabled: true } : options.connection
+  const connection =
+    options.connection === undefined
+      ? { enabled: true, expectedSource: null }
+      : options.connection && { expectedSource: null, ...options.connection }
   const connectionLock = vi.fn((mode: string) => {
     expect(mode).toBe('no key update')
     return { limit: async () => (connection ? [connection] : []) }
@@ -262,6 +267,12 @@ function createFixture(
                   options.recordingPurgedAt === undefined
                     ? []
                     : [{ purgedAt: options.recordingPurgedAt }],
+                orderBy: () => ({
+                  for: async (mode: string) => {
+                    expect(mode).toBe('share')
+                    return options.rowsOfOtherConnections ?? []
+                  },
+                }),
               }
             },
           }
@@ -383,6 +394,45 @@ describe('CRM media upload create contract', () => {
       purgedAt: interviewRecordings.purgedAt,
     })
   })
+
+  const SOURCE = 'urn:meeting-recorder:destination:producer_test'
+  const PURGED = { purgedAt: new Date('2026-10-24T12:00:00.000Z') }
+
+  it('SR-L-5: rejects media of a recording purged under another connection', async () => {
+    const { service, begin, filters } = createFixture({
+      connection: { enabled: true, expectedSource: SOURCE },
+      rowsOfOtherConnections: [{ purgedAt: null }, PURGED],
+    })
+
+    await expect(service.create(artifact.connectionId, validCreateInput)).rejects.toMatchObject({
+      status: 410,
+      response: { code: 'MEDIA_RECORDING_PURGED' },
+    })
+    expect(begin).not.toHaveBeenCalled()
+    const lookup = filters.filter((entry) => entry.table === interviewRecordings)[1]!
+    expect(new PgDialect().sqlToQuery(lookup.filter as SQL).params).toEqual([
+      SOURCE,
+      validCreateInput.recordingId,
+    ])
+  })
+
+  it.each([
+    ['is live there', { expectedSource: SOURCE, rows: [{ purgedAt: null }], own: undefined }],
+    ['is live in this connection', { expectedSource: SOURCE, rows: [PURGED], own: null }],
+    ['has no known source yet', { expectedSource: null, rows: [PURGED], own: undefined }],
+  ])(
+    'SR-L-5: accepts media when the recording %s',
+    async (_case, { expectedSource, rows, own }) => {
+      const { service } = createFixture({
+        connection: { enabled: true, expectedSource },
+        rowsOfOtherConnections: rows,
+        ...(own === undefined ? {} : { recordingPurgedAt: own }),
+      })
+      await expect(service.create(artifact.connectionId, validCreateInput)).resolves.toMatchObject({
+        state: 'uploading',
+      })
+    },
+  )
 
   it.each([
     [{}, 'missing fields'],
@@ -540,6 +590,7 @@ describe('CRM media upload create contract', () => {
         selections.find((entry) => entry.table === meetingRecorderConnections)?.selection,
       ).toEqual({
         enabled: meetingRecorderConnections.enabled,
+        expectedSource: meetingRecorderConnections.expectedSource,
       })
       expect(
         selections
@@ -1730,7 +1781,11 @@ describe('CRM media upload recovery', () => {
       select: vi.fn(() => ({
         from: (table: unknown) => {
           if (table === meetingRecorderConnections) {
-            return { where: () => ({ for: () => ({ limit: async () => [{ enabled: true }] }) }) }
+            return {
+              where: () => ({
+                for: () => ({ limit: async () => [{ enabled: true, expectedSource: null }] }),
+              }),
+            }
           }
           if (table === interviewRecordings) {
             return { where: () => ({ limit: async () => [] }) }
@@ -1802,7 +1857,11 @@ describe('CRM media upload recovery', () => {
       select: vi.fn(() => ({
         from: (table: unknown) => {
           if (table === meetingRecorderConnections) {
-            return { where: () => ({ for: () => ({ limit: async () => [{ enabled: true }] }) }) }
+            return {
+              where: () => ({
+                for: () => ({ limit: async () => [{ enabled: true, expectedSource: null }] }),
+              }),
+            }
           }
           if (table === interviewRecordings) {
             return { where: () => ({ limit: async () => [] }) }
@@ -1870,7 +1929,11 @@ describe('CRM media upload recovery', () => {
       select: vi.fn(() => ({
         from: (table: unknown) => {
           if (table === meetingRecorderConnections) {
-            return { where: () => ({ for: () => ({ limit: async () => [{ enabled: true }] }) }) }
+            return {
+              where: () => ({
+                for: () => ({ limit: async () => [{ enabled: true, expectedSource: null }] }),
+              }),
+            }
           }
           if (table === interviewRecordings) {
             return { where: () => ({ limit: async () => [] }) }

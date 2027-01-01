@@ -345,7 +345,7 @@ export class PayoutRequestService {
       // Step 5: create the placeholder PAYOUT row (PENDING_PAYMENT). Always
       // USDT (Phase 8 v2 — settlement with the company is in crypto; amount is
       // the USDT-converted payable). This row is visible in the transactions
-      // table immediately so the SENIOR can click «Оплатить» without waiting
+      // table immediately so the SENIOR can click "Pay" without waiting
       // for the payout_request detail page. The same row is mutated to PAID in
       // payPayoutRequest (txHash + status flip + fundingSource marker) — no
       // fresh PAYOUT is inserted there.
