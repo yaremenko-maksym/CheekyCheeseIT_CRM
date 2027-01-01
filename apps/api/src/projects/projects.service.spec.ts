@@ -33,10 +33,15 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
 // The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
-vi.mock(
-  '../common/lock-session-actor',
-  () => import('../common/__test-helpers__/lock-session-actor-stub'),
-)
+// Here he passes; the senior of the project is a SENIOR on his row, anyone else a JUNIOR.
+vi.mock('../common/lock-session-actor', () => ({
+  lockSessionActor: async (_tx: unknown, _actor: unknown, others: [string, string][]) =>
+    others.map(([id]) => ({
+      id: id.toLowerCase(),
+      role: id === 'senior-1' ? 'SENIOR' : 'JUNIOR',
+      archivedAt: null,
+    })),
+}))
 vi.mock('../job-sourcing/dirty-producers')
 
 const adminUser: SessionUser = {

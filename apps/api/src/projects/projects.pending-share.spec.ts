@@ -19,10 +19,12 @@ import { projectFinanceSettings, projects, transactions } from '../database/sche
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('../common/lock-order')
+vi.mock('../common/lock-session-actor')
 
 const adminUser: SessionUser = {
   id: 'admin-1',
@@ -155,6 +157,15 @@ function buildHarness(
       return { id, role: 'SENIOR' as const, archivedAt: null }
     }),
   )
+
+  vi.mocked(lockSessionActor).mockImplementation(async (tx, actor, others) => {
+    const where = (tx as unknown) === txHandle ? '' : ':wrong-tx'
+    lockOrder.push(`users:caller:${actor.id}${where}`)
+    return others.map(([id, strength]) => {
+      lockOrder.push(`users:${strength}:${id}`)
+      return { id, role: 'SENIOR' as const, archivedAt: null }
+    })
+  })
 
   const makeUpdateChain = (
     log: Array<{ table: unknown; values?: Record<string, unknown> }>,
@@ -998,9 +1009,8 @@ describe('ProjectsService.rejectSeniorShareChange — impersonation guard', () =
 // project row on every path. PR #1623 fix round 3 (SR-M-3) puts one more
 // lock in front: the `users` row the transaction's later FK writes reference
 // (audit `actor_id`, `project_finance_settings.updated_by`), `FOR KEY SHARE`,
-// so the global order is users -> approvals -> projects. Propose takes the
-// approver's row `FOR SHARE` (a role change or an archive waits for it); its approvals
-// insert takes the operator's KEY SHARE before the project write already.
+// so the global order is users -> approvals -> projects. The edit, propose and cancel take the
+// caller's row there, and propose the approver's in the same pass (`lockSessionActor`).
 // ---------------------------------------------------------------------------
 describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects) on every path', () => {
   it('propose (update) touches approvals before writing the project row', async () => {
@@ -1010,9 +1020,10 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
     })
     await h.service.update('proj-1', { seniorSharePercentOverride: 30 }, adminUser)
     expect(h.lockOrder).toEqual([
-      // The edit, a transaction of its own.
-      ...['projects:for-no-key-update', 'projects:update'],
-      ...['users:share:senior-1', 'approvals:proposeInTx'],
+      // Before any answer about the project, then the edit, each a transaction of its own.
+      ...['users:caller:admin-1'],
+      ...['users:caller:admin-1', 'projects:for-no-key-update', 'projects:update'],
+      ...['users:caller:admin-1', 'users:share:senior-1', 'approvals:proposeInTx'],
       ...['projects:for-no-key-update', 'projects:update'],
     ])
   })
@@ -1052,22 +1063,13 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
     const h = buildHarness({ pendingSeniorSharePercentOverride: 40 })
     await h.service.cancelSeniorShareChange('proj-1', adminUser)
     expect(h.lockOrder).toEqual([
-      'users:key-share:admin-1',
+      'users:caller:admin-1',
       'approvals:cancelInTx',
       'projects:for-update',
       'projects:update',
     ])
     // Same reasoning as the approve twin above.
     expect(h.selectForCalls).toEqual(['update'])
-  })
-
-  it('cancel under impersonation locks the real operator row, the audit actor', async () => {
-    const h = buildHarness({ pendingSeniorSharePercentOverride: 40 })
-    await h.service.cancelSeniorShareChange('proj-1', {
-      ...adminUser,
-      impersonatorId: 'real-admin',
-    })
-    expect(h.lockOrder[0]).toBe('users:key-share:real-admin')
   })
 })
 

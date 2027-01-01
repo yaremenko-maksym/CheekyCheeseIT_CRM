@@ -6,10 +6,10 @@
  * mutation gate can execute.
  */
 import { HttpException } from '@nestjs/common'
-import type { SessionUser } from '@crm/shared'
-import { describe, expect, it, vi } from 'vitest'
+import type { Role, SessionUser } from '@crm/shared'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { PG_DEADLOCK_DETECTED, PG_UNIQUE_VIOLATION } from '../database/pg-errors'
-import { users } from '../database/schema'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 /** The shape drizzle-orm surfaces: the SQLSTATE lives on `.cause`. */
@@ -28,18 +28,26 @@ const makeSvc = (transaction: ReturnType<typeof vi.fn>) =>
     {} as never,
   )
 
-type Actor = Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>
-const ADMIN: Actor = { id: 'admin-1', role: 'ADMIN' }
-const MANAGER: Actor = { id: 'manager-1', role: 'MANAGER' }
+const who = (id: string, role: Role) => ({ id, role }) as SessionUser
+const ADMIN = who('admin-1', 'ADMIN')
+const MANAGER = who('manager-1', 'MANAGER')
 
 const propose = (svc: ProjectShareChangeService, actor = ADMIN, value: number | null = 30) =>
   svc.proposeSeniorShareChange('proj-1', 'senior-1', value, actor, 'Acme', undefined)
 
-const SENIOR = { role: 'SENIOR', archivedAt: null as Date | null }
-/** A transaction that can only lock the approver's row. */
-const approverTx = {
-  select: () => ({ from: () => ({ where: () => ({ for: async () => [SENIOR] }) }) }),
-}
+type Person = { role: Role; archivedAt: Date | null }
+const SENIOR: Person = { role: 'SENIOR', archivedAt: null }
+/** What the first lock returns: the caller, who could not be asked himself, and the approver. */
+const people = (approver: Person | null) => [
+  { id: 'hr-1', role: 'HR' as const, archivedAt: null },
+  ...(approver ? [{ id: 'senior-1', ...approver }] : []),
+]
+vi.mock('../common/lock-session-actor')
+const lockCaller = vi.mocked(lockSessionActor)
+beforeEach(() => {
+  lockCaller.mockReset().mockResolvedValue(people(SENIOR))
+})
+const approverTx = { name: 'the transaction' }
 
 describe('ProjectShareChangeService.proposeSeniorShareChange — inside the attempt', () => {
   it('asks the project senior, and only them, to confirm', async () => {
@@ -67,16 +75,15 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
   /** Stops the body at the write: the test only asks whether it was reached. */
   const WRITTEN = new Error('reached the write')
 
-  function harness(rows: object[], approver: object | null = SENIOR) {
+  function harness(rows: object[], approver: Person | null = SENIOR) {
     const steps: string[] = []
     const tx = {
       select: () => ({
-        from: (table: unknown) => ({
+        from: () => ({
           where: () => ({
             for: async (mode: string) => {
-              const ofApprover = table === users
-              steps.push(`${ofApprover ? 'approver' : 'project'} ${mode}`)
-              return ofApprover ? (approver ? [approver] : []) : rows
+              steps.push(`project ${mode}`)
+              return rows
             },
           }),
         }),
@@ -86,6 +93,10 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
         throw WRITTEN
       },
     }
+    lockCaller.mockImplementation(async () => {
+      steps.push('people')
+      return people(approver)
+    })
     const proposeInTx = vi.fn(async (_tx: unknown, _input: unknown) => {
       steps.push('approval')
       return [{ id: 'approval-1' }]
@@ -109,7 +120,7 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
       {} as never,
       {} as never,
     )
-    return { svc, steps, ends, proposeInTx }
+    return { svc, steps, ends, proposeInTx, tx }
   }
 
   it.each([
@@ -138,18 +149,27 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
       expect(err.getStatus()).toBe(status)
       expect((err.getResponse() as { code?: string }).code).toBe(code)
       // Order approvals, then project: the one of approve, reject and cancel.
-      expect(h.steps).toEqual(['approver share', 'approval', 'project no key update'])
+      expect(h.steps).toEqual(['people', 'approval', 'project no key update'])
     },
   )
 
   it.each([
-    ['archived', { role: 'SENIOR', archivedAt: new Date() }, 'ENTITLEMENT_TARGET_ARCHIVED'],
-    ['a JUNIOR by now', { role: 'JUNIOR', archivedAt: null }, 'USER_NOT_SENIOR_OR_ADMIN'],
+    ['archived', { ...SENIOR, archivedAt: new Date() }, 'ENTITLEMENT_TARGET_ARCHIVED'],
+    ['a JUNIOR by now', { ...SENIOR, role: 'JUNIOR' as const }, 'USER_NOT_SENIOR_OR_ADMIN'],
     ['gone', null, 'USER_NOT_SENIOR_OR_ADMIN'],
   ])('the approver is %s: refused on the locked row, nothing opens', async (_l, approver, code) => {
     const h = harness([{ ...HIS }], approver)
     await expect(propose(h.svc)).rejects.toMatchObject({ status: 400, response: { code } })
-    expect(h.steps).toEqual(['approver share'])
+    expect(h.steps).toEqual(['people'])
+  })
+
+  it('the caller and the approver: one pass, before the approval row', async () => {
+    const h = harness([])
+    lockCaller.mockRejectedValue(WRITTEN)
+    await expect(propose(h.svc, MANAGER)).rejects.toBe(WRITTEN)
+    const allowed = ['ADMIN', 'MANAGER']
+    expect(lockCaller.mock.calls).toEqual([[h.tx, MANAGER, [['senior-1', 'share']], allowed]])
+    expect(h.steps).toEqual([])
   })
 
   it('an ADMIN approver is asked as a senior is', async () => {
@@ -164,7 +184,7 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
   ])('%s: written, proposed by the real operator', async (_l, actor, by) => {
     const h = harness([{ ...HIS }])
     await expect(propose(h.svc, actor)).rejects.toBe(WRITTEN)
-    expect(h.steps).toEqual(['approver share', 'approval', 'project no key update', 'write'])
+    expect(h.steps).toEqual(['people', 'approval', 'project no key update', 'write'])
     expect(h.proposeInTx.mock.calls[0]![1]).toMatchObject({ proposedByUserId: by })
   })
 
@@ -182,7 +202,7 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
     async (_l, value, now) => {
       const h = harness([{ ...HIS, ...now }])
       await expect(propose(h.svc, ADMIN, value)).resolves.toBeUndefined()
-      expect(h.steps).toEqual(['approver share', 'approval', 'project no key update'])
+      expect(h.steps).toEqual(['people', 'approval', 'project no key update'])
       expect(h.ends).toEqual(['rollback'])
     },
   )

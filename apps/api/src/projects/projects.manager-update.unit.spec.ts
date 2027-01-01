@@ -9,6 +9,11 @@ import { isExclusivelyMine } from '../common/manager-scope'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 vi.mock('../job-sourcing/dirty-producers')
+// Every new manager is a live MANAGER on the locked row too (project-drop-lock.unit.spec.ts).
+vi.mock('../common/lock-session-actor', () => ({
+  lockSessionActor: async (_tx: unknown, _actor: unknown, others: [string, string][]) =>
+    others.map(([id]) => ({ id, role: 'MANAGER', archivedAt: null })),
+}))
 // Round 5 (SO-R4-7): the drop's exclusivity is re-checked under the lock; its query is proven in
 // project-drop-lock.unit.spec.ts and the integration spec, so it is a double here.
 vi.mock('../common/manager-scope', async (importOriginal) => ({
@@ -425,10 +430,10 @@ describe('ProjectsService.update — the logo document', () => {
     return h
   }
 
-  it('the same logo sent again, in capitals, is no change and is not checked', async () => {
+  it('the same logo sent again, in capitals, is no change and is written', async () => {
     const h = withLogo()
     await h.svc.update('p-1', { logoDocumentId: LOGO.toUpperCase() }, who('admin-1', 'ADMIN'))
-    expect(h.db.db.transaction).toHaveBeenCalledTimes(1)
+    expect(h.set).toHaveBeenCalledTimes(1)
   })
 
   it('another logo is checked before anything is written', async () => {
@@ -436,6 +441,6 @@ describe('ProjectsService.update — the logo document', () => {
     await expect(
       h.svc.update('p-1', { logoDocumentId: LOGO.replace(/1$/, '2') }, who('admin-1', 'ADMIN')),
     ).rejects.toMatchObject({ response: { code: 'LOGO_DOCUMENT_NOT_FOUND' } })
-    expect(h.db.db.transaction).not.toHaveBeenCalled()
+    expect(h.set).not.toHaveBeenCalled()
   })
 })

@@ -92,6 +92,14 @@ describe('lockSessionActor', () => {
     await expect(same).rejects.toBeInstanceOf(ForbiddenException)
   })
 
+  it('refuses such a role with the code of the write, when it has one', async () => {
+    const own = new Error('the code of the write')
+    const refused = (role: Role) =>
+      lockSessionActor(double({ 'u-5': live(role) }).tx, manager, [], allowed, () => own)
+    await expect(refused('HR')).rejects.toBe(own)
+    await expect(refused('ADMIN')).rejects.toMatchObject({ status: 409 })
+  })
+
   it('answers 409 to a role that moved to another one that may', async () => {
     const moved = lockSessionActor(double({ 'u-5': live('ADMIN') }).tx, manager, [], allowed)
     await expect(moved).rejects.toMatchObject({

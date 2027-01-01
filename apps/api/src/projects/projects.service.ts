@@ -462,13 +462,17 @@ export class ProjectsService {
     // Field-scoped RBAC (shares: ADMIN and MANAGER; paymentType: ADMIN). HR edits the other fields.
     const role = currentUser.role
     assertWriteFinanceFieldsAllowed(data, role)
+    // The locked caller before any answer about the project; `writeProjectUpdate` locks him again.
+    if (PROJECT_WRITE_ROLES.includes(role)) {
+      await this.db.db.transaction((tx) =>
+        lockSessionActor(tx, currentUser, [], PROJECT_WRITE_ROLES),
+      )
+    }
     // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
     const managerId = await resolveManagerAssignment(this.db, data.managerId, currentUser)
 
     // Manager-role plan PR 3, part 2: a MANAGER edits his own project (scope checks below).
-    if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
-      throw new ForbiddenException()
-    }
+    if (!PROJECT_WRITE_ROLES.includes(role)) throw new ForbiddenException()
 
     const project = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, id),

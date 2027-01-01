@@ -8,12 +8,16 @@ import { HttpException } from '@nestjs/common'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { assertNotOwnSeniorShare, assertSeniorShareSettable } from './project-access.service'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 // PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
 vi.mock('../common/lock-order')
+vi.mock('../common/lock-session-actor')
+const lockCaller = vi.mocked(lockSessionActor)
 beforeEach(() => {
+  lockCaller.mockReset().mockResolvedValue([])
   vi.mocked(lockUserRowsFirst).mockResolvedValue([])
 })
 
@@ -37,8 +41,9 @@ function makeSvc(rows: unknown[]) {
     where: vi.fn().mockReturnThis(),
     limit: vi.fn().mockResolvedValue(rows),
   }
-  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({}))
   const select = vi.fn((_fields: Record<string, unknown>) => chain)
+  const tx = { select }
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
   const db = { db: { select, transaction } }
   const approvals = {
     cancelInTx: vi.fn().mockRejectedValue(REACHED),
@@ -52,7 +57,7 @@ function makeSvc(rows: unknown[]) {
     {} as never,
     {} as never,
   )
-  return { svc, transaction, approvals, select }
+  return { svc, transaction, approvals, select, tx }
 }
 
 const refusal = async (p: Promise<unknown>) => {
@@ -62,9 +67,9 @@ const refusal = async (p: Promise<unknown>) => {
 
 describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => {
   it('his live project: reaches the withdrawal', async () => {
-    const { svc, approvals } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
+    const { svc, approvals, tx } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await expect(svc.cancelSeniorShareChange('proj-1', user('MANAGER'))).rejects.toBe(REACHED)
-    expect(approvals.cancelInTx).toHaveBeenCalledWith({}, 'PROJECT_SENIOR_SHARE', 'proj-1')
+    expect(approvals.cancelInTx).toHaveBeenCalledWith(tx, 'PROJECT_SENIOR_SHARE', 'proj-1')
   })
 
   it('reads only the scope columns of the project', async () => {
@@ -111,13 +116,38 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
     ['a missing project', [], 404, 'PROJECT_NOT_FOUND'],
   ] as const) {
     it(`${label}: ${status} ${code}, nothing withdrawn`, async () => {
-      const { svc, transaction } = makeSvc([...rows])
+      const { svc, approvals } = makeSvc([...rows])
       const r = await refusal(svc.cancelSeniorShareChange('proj-1', user('MANAGER')))
       expect(r.status).toBe(status)
       expect(r.body).toMatchObject({ code })
-      expect(transaction).not.toHaveBeenCalled()
+      expect(approvals.cancelInTx).not.toHaveBeenCalled()
     })
   }
+
+  it.each(['ADMIN', 'MANAGER'] as const)(
+    'a locked %s who is refused: his own 403, before any read of the project',
+    async (role) => {
+      const { svc, approvals, select, tx } = makeSvc([])
+      lockCaller.mockImplementation(async (_tx, _actor, _others, _allowed, refuse) => {
+        throw refuse!()
+      })
+      const r = await refusal(svc.cancelSeniorShareChange('proj-1', user(role)))
+      expect(r).toMatchObject({
+        status: 403,
+        body: { code: 'SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY' },
+      })
+      const call = lockCaller.mock.calls[0]!.slice(0, 4)
+      expect(call).toEqual([tx, user(role), [], ['ADMIN', 'MANAGER']])
+      expect(select).not.toHaveBeenCalled()
+      expect(approvals.cancelInTx).not.toHaveBeenCalled()
+    },
+  )
+
+  it('an ADMIN has no scope: no read of it', async () => {
+    const { svc, select } = makeSvc([])
+    await expect(svc.cancelSeniorShareChange('proj-1', user('ADMIN'))).rejects.toBe(REACHED)
+    expect(select).not.toHaveBeenCalled()
+  })
 
   it('an HR is still refused with the admin-only code, without a project lookup', async () => {
     const { svc, transaction } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
@@ -134,13 +164,14 @@ describe('cancelSeniorShareChange — the project changed while the call waited'
   const HIS = { managerId: 'manager-1', archivedAt: null, seniorId: 'senior-1' }
 
   function waiting(locked: object) {
-    const { svc, approvals, transaction } = makeSvc([HIS])
+    const { svc, approvals, transaction } = makeSvc([])
     approvals.cancelInTx.mockResolvedValue(undefined)
     const update = vi.fn(() => {
       throw REACHED
     })
     const forLock = vi.fn((_mode: string) => ({ limit: async () => [locked] }))
-    const tx = { select: () => ({ from: () => ({ where: () => ({ for: forLock }) }) }), update }
+    const where = () => ({ limit: async () => [HIS], for: forLock })
+    const tx = { select: () => ({ from: () => ({ where }) }), update }
     transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => fn(tx))
     return { svc, approvals, update, forLock }
   }
