@@ -154,6 +154,14 @@ for (const width of [320, 375, 768, 1024, 1280, 1440])
       }) => {
         if (letters === 'wide') await useWideLetters(page)
         await page.setViewportSize({ width, height: 900 })
+        // A scrollbar that takes room, as on Linux and Windows: the least room of the strip on any system.
+        await page.addInitScript(() =>
+          document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style')
+            style.textContent = '::-webkit-scrollbar { width: 15px }'
+            document.head.append(style)
+          }),
+        )
         let rows: Row[] = []
         let hold = Promise.resolve()
         await open(page, [], { user: { ...USERS.senior, locale }, path: '/login' })
@@ -197,6 +205,7 @@ for (const width of [320, 375, 768, 1024, 1280, 1440])
         }
         expect(places).toEqual(still)
         // From 1024 px the title has one line, so the strip is no higher than it has to be.
+        await page.evaluate(() => document.fonts.ready.then(() => undefined))
         const lines = await page.locator('#company-share-cta-title').evaluate((title) => {
           const text = document.createRange()
           text.selectNodeContents(title)

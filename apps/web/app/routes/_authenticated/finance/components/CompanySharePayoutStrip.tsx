@@ -65,7 +65,7 @@ export function CompanySharePayoutStrip({
       data-testid={isLoading ? 'company-share-cta-loading' : 'company-share-cta-strip'}
       aria-hidden={isLoading || undefined}
       className={cn(
-        'flex w-full flex-col items-start gap-1.5 rounded-2xl border border-primary/25 bg-primary/8 p-4 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_12.5rem_auto] xl:grid-cols-[auto_minmax(0,1fr)_13.5rem_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5 lg:py-3',
+        'flex w-full flex-col items-start gap-1.5 rounded-2xl border border-primary/25 bg-primary/8 p-4 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_11.5rem_auto] xl:grid-cols-[auto_minmax(0,1fr)_13.5rem_auto] lg:items-center lg:gap-x-3 xl:gap-x-4 lg:gap-y-0.5 lg:py-3',
         // The same lines, unseen: they give the grey strip the height of the answer.
         isLoading &&
           'animate-pulse border-transparent bg-muted *:invisible motion-reduce:animate-none',
