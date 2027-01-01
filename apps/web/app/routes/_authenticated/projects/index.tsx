@@ -122,7 +122,7 @@ function ProjectsScreen() {
 
   const [showCreate, setShowCreate] = useState(false)
   const [searchText, setSearchText] = useState('')
-  const [ownerId, setOwnerId] = useState('ALL')
+  const [pickedOwnerId, setOwnerId] = useState('ALL')
   const [sort, setSort] = useState<ProjectSort>('companyName:asc')
 
   // One answer backs the active, pending and rejected views (`projectsOfView`), so switching between
@@ -167,6 +167,9 @@ function ProjectsScreen() {
       .filter((u) => u.role === 'SENIOR' || leads.has(u.id))
       .sort((a, b) => compareNames(locale)(a.displayName, b.displayName))
   }, [people.data, inView, locale])
+  // A person gone from the list has no name to show, so the page filters by nobody. Without a list
+  // the choice stands.
+  const ownerId = people.data?.every((u) => u.id !== pickedOwnerId) ? 'ALL' : pickedOwnerId
   const ownerName = people.data?.find((u) => u.id === ownerId)?.displayName
 
   const shown = useMemo(() => {

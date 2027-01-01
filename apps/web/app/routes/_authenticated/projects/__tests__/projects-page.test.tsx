@@ -332,6 +332,71 @@ describe('search, filter and order', () => {
     expect(screen.getByTestId('projects-search-input')).toHaveValue('')
   })
 
+  describe('a chosen person and the list of people', () => {
+    const chosen = async () => {
+      const { client } = renderPage()
+      await waitFor(() => expect(rows()).toHaveLength(2))
+      await pick('projects-senior-filter', 'Anna Kit')
+      expect(rows()).toEqual(['Alpha'])
+      return client
+    }
+    const filter = () => screen.getByTestId('projects-senior-filter')
+
+    it('a person gone from the list filters nothing, and every place says so', async () => {
+      const client = await chosen()
+      replies.users = ok(PEOPLE.filter((person) => person.id !== ANNA))
+      await act(() => client.invalidateQueries({ queryKey: ['users'] }))
+      await waitFor(() => expect(filter()).toHaveAccessibleName('Відповідальний: усі'))
+      expect(filter()).not.toHaveClass('bg-yellow-subtle')
+      expect(rows()).toEqual(['Alpha', 'Beta'])
+      expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 2 з 2')
+      await userEvent.type(screen.getByTestId('projects-search-input'), 'zzz')
+      expect(screen.getByTestId('projects-no-match')).not.toHaveTextContent('Відповідальний')
+      await userEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
+      expect(rows()).toEqual(['Alpha', 'Beta'])
+      await pick('projects-senior-filter', 'Lena Lead (адміністратор)')
+      expect(rows()).toEqual(['Beta'])
+    })
+
+    it('while the list is loading the choice stays in force', async () => {
+      const client = await chosen()
+      replies.users = never
+      act(() => void client.resetQueries({ queryKey: ['users'] }))
+      expect(client.getQueryData(['users'])).toBeUndefined()
+      expect(rows()).toEqual(['Alpha'])
+      expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 1 з 2')
+      expect(filter()).toHaveClass('bg-yellow-subtle')
+    })
+
+    it('a list that did not load leaves the choice in force, and names it once it is there', async () => {
+      const client = await chosen()
+      replies.users = down
+      await act(() => client.resetQueries({ queryKey: ['users'] }))
+      const again = await screen.findByTestId('projects-owners-retry')
+      expect(rows()).toEqual(['Alpha'])
+      replies.users = ok(PEOPLE)
+      await userEvent.click(again)
+      expect(await screen.findByTestId('projects-senior-filter')).toHaveAccessibleName(
+        'Відповідальний: Anna Kit',
+      )
+      expect(rows()).toEqual(['Alpha'])
+    })
+
+    it.each([
+      ['read again', ok(PEOPLE)],
+      ['not read again', down],
+    ])('a person in the list stays chosen when it is %s', async (_how, reply) => {
+      const client = await chosen()
+      const reads = get.mock.calls.length
+      replies.users = reply
+      await act(() => client.invalidateQueries({ queryKey: ['users'] }))
+      expect(get.mock.calls.length).toBeGreaterThan(reads)
+      expect(filter()).toHaveAccessibleName('Відповідальний: Anna Kit')
+      expect(filter()).toHaveClass('bg-yellow-subtle')
+      expect(rows()).toEqual(['Alpha'])
+    })
+  })
+
   it('without the people the create form offers no drop', async () => {
     replies.users = down
     renderPage()
