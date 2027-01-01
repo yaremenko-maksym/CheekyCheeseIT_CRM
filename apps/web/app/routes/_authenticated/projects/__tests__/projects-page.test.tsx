@@ -382,6 +382,16 @@ describe('search, filter and order', () => {
       expect(rows()).toEqual(['Alpha'])
     })
 
+    it('the reset brings every row back also without the list', async () => {
+      const client = await chosen()
+      replies.users = down
+      await act(() => client.resetQueries({ queryKey: ['users'] }))
+      await screen.findByTestId('projects-owners-retry')
+      await userEvent.type(screen.getByTestId('projects-search-input'), 'zzz')
+      await userEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
+      expect(rows()).toEqual(['Alpha', 'Beta'])
+    })
+
     it.each([
       ['read again', ok(PEOPLE)],
       ['not read again', down],
