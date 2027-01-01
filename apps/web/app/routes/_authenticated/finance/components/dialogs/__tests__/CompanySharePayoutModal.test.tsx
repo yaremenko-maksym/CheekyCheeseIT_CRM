@@ -230,6 +230,27 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     })
   })
 
+  it('a chosen income that left the list is not counted; without any the request cannot be made', () => {
+    const modal = (validatedTxs: TransactionDto[]) => (
+      <QueryClientProvider client={qc}>
+        <CompanySharePayoutModal open onClose={vi.fn()} validatedTxs={validatedTxs} />
+      </QueryClientProvider>
+    )
+    const qc = new QueryClient()
+    const euro = { ...TX_A2, currency: 'EUR' as const }
+    const view = render(modal([TX_A1, euro, TX_B1]), { wrapper: I18nTestProvider })
+    const total = () => screen.queryByTestId('company-share-selection-total')
+    expect(total()).toHaveTextContent('2 проєкти, 3 доходи')
+    view.rerender(modal([TX_A1, euro]))
+    expect(total()).toHaveTextContent('1 проєкт, 2 доходи')
+    view.rerender(modal([TX_A1]))
+    expect(total()).toHaveTextContent('1 проєкт, 1 дохід')
+    expect(screen.getByTestId('company-share-create-payout')).toBeEnabled()
+    view.rerender(modal([]))
+    expect(total()).toBeNull()
+    expect(screen.getByTestId('company-share-create-payout')).toBeDisabled()
+  })
+
   it('SOL5-M-4: an unknown outcome on a selected income says so and «Зрозуміло» lets the next request go', async () => {
     const tx = makeTx({ id: 'held-inc', projectId: PROJECT_A, projectName: 'Project Alpha' })
     resetRowWrites()

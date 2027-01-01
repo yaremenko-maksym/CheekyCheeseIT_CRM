@@ -573,7 +573,7 @@ export function CompanySharePayoutModal({
                   )}
                 </div>
 
-                {selected.size > 0 &&
+                {selectedTxs.length > 0 &&
                   (hasMixedCurrencies ? (
                     <div
                       className="rounded-lg border border-border bg-muted/30 p-3 space-y-2 text-sm"
@@ -586,7 +586,7 @@ export function CompanySharePayoutModal({
                         <span className="flex flex-wrap justify-end gap-x-3 font-medium">
                           <ProjectsAndIncomes
                             projects={new Set(selectedTxs.map((tx) => tx.projectId)).size}
-                            incomes={selected.size}
+                            incomes={selectedTxs.length}
                           />
                         </span>
                       </div>
@@ -626,7 +626,7 @@ export function CompanySharePayoutModal({
                         <span className="flex flex-wrap justify-end gap-x-3 font-medium">
                           <ProjectsAndIncomes
                             projects={new Set(selectedTxs.map((tx) => tx.projectId)).size}
-                            incomes={selected.size}
+                            incomes={selectedTxs.length}
                           />
                         </span>
                       </div>
@@ -698,7 +698,7 @@ export function CompanySharePayoutModal({
                   })
                 }
                 isPending={createMutation.isPending}
-                disabled={selected.size === 0 || impersonating}
+                disabled={selectedTxs.length === 0 || impersonating}
                 aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
                 className="max-sm:min-h-11"
               >
