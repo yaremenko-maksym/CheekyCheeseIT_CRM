@@ -83,7 +83,7 @@ export function ProjectSelectSection({
                   ROW_VALUE,
                   // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                   // A long name takes two lines; the row grows for it and is never cut to one.
-                  'h-auto min-h-12 whitespace-normal text-left [&>span]:line-clamp-none [&>svg]:shrink-0 [&>svg]:-rotate-90',
+                  'h-auto min-h-12 gap-2 whitespace-normal text-left [&>span]:line-clamp-none [&>svg]:shrink-0 [&>svg]:-rotate-90',
                   fieldErrors.project && 'border-destructive text-destructive',
                 )}
                 aria-labelledby="create-transaction-project-label"

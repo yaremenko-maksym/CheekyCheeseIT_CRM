@@ -108,6 +108,9 @@ for (const width of [320, 820, 1440]) {
     const mark = project.getByText('(в архіві)')
     await expect(mark).toBeInViewport({ ratio: 1 })
     expect(await mark.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    const markBox = (await mark.boundingBox())!
+    const chevronBox = (await project.locator('svg').boundingBox())!
+    expect(Math.round(chevronBox.x - markBox.x - markBox.width)).toBeGreaterThanOrEqual(8)
 
     await pickKind(sheet, 'expense')
     await sheet.getByRole('combobox', { name: /Валюта/ }).click()
