@@ -22,6 +22,11 @@ import { UsersService } from './users.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -33,7 +38,10 @@ type DrizzleDb = { db: NodePgDatabase<typeof schema> }
 
 const makeAccessService = (): UsersAccessService => ({}) as unknown as UsersAccessService
 const makeAuditLogService = (): AuditLogService =>
-  ({ record: vi.fn().mockResolvedValue(undefined) }) as unknown as AuditLogService
+  ({
+    diff: vi.fn().mockReturnValue({}),
+    record: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as AuditLogService
 const makeTosService = () =>
   ({ getLatestAcceptanceForUser: vi.fn().mockResolvedValue(null) }) as never
 
@@ -43,11 +51,15 @@ const cancelInTx = vi.fn(async (_tx: unknown, _type: string, _id: string) => und
 /** The cancel of the pending project share proposals. */
 const cancelPendingOfSeniorInTx = vi.fn(async (..._args: unknown[]) => undefined)
 
-const makeUsersService = (db: DrizzleDb, shareStatus = 'NONE'): UsersService =>
+const makeUsersService = (
+  db: DrizzleDb,
+  shareStatus = 'NONE',
+  audit = makeAuditLogService(),
+): UsersService =>
   new UsersService(
     db as never,
     makeAccessService() as never,
-    makeAuditLogService() as never,
+    audit as never,
     makeTosService(),
     {} as never,
     {} as never,
@@ -252,6 +264,24 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     expect(result.role).toBe('HR')
   })
 
+  it('records the change as role_change on the transaction of the write', async () => {
+    const existing = { ...makeDbUser(SENIOR_ID, 'SENIOR'), monthlySalary: '900.00' }
+    const audit = makeAuditLogService()
+    vi.mocked(audit.diff).mockReturnValue({ role: { before: 'SENIOR', after: 'HR' } })
+    const db = makeDb({ existingUser: existing, updatedUser: makeDbUser(SENIOR_ID, 'HR') })
+
+    await makeUsersService(db, 'NONE', audit).changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'role_change',
+        targetId: SENIOR_ID,
+        actorId: ADMIN_ACTOR.id,
+      }),
+      expect.anything(),
+    )
+  })
+
   // Owner decision 2026-12-25: a pending share proposal is cancelled when the person stops being a senior.
   describe('the pending share proposal', () => {
     const hrRow = { ...makeDbUser(SENIOR_ID, 'HR'), monthlySalary: '900.00' }
@@ -292,9 +322,8 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       const [handle, ...subject] = cancelInTx.mock.calls[0]!
       expect(handle).not.toBe(db)
       expect(subject).toEqual(['USER_SENIOR_SHARE', SENIOR_ID, undefined])
-      // The operator first, then the person.
-      // The operator, the person, then the person again by the withdrawal of the own proposal.
-      expect(lockModes).toEqual(['key share', 'update', 'update'])
+      // The person, then again by the withdrawal of the own proposal.
+      expect(lockModes).toEqual(['update', 'update'])
       // The mirror column first, the role last.
       expect(writes).toEqual([
         expect.objectContaining({ pendingSeniorSharePercent: null }),
@@ -312,7 +341,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       const { lockModes } = await change({ from: 'JUNIOR' })
       expect(cancelInTx).not.toHaveBeenCalled()
       expect(cancelPendingOfSeniorInTx).not.toHaveBeenCalled()
-      expect(lockModes).toEqual(['key share', 'no key update'])
+      expect(lockModes).toEqual(['no key update'])
     })
 
     // Owner decision 2026-12-26: the proposals of the person's projects end with their own.
@@ -328,9 +357,17 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       expect([seniorId, operatorId]).toEqual([SENIOR_ID, by])
     })
 
-    it('the role read under the lock decides, not the read before it', async () => {
-      await change({ from: 'JUNIOR', lockedRole: 'SENIOR' })
-      expect(cancelInTx).toHaveBeenCalledOnce()
+    it('a role that moved between the first read and the lock: 409, nothing withdrawn', async () => {
+      vi.mocked(markUserEditDirty).mockClear()
+      await expect(change({ from: 'JUNIOR', lockedRole: 'SENIOR' })).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+          statusCode: 409,
+        }),
+      })
+      expect(cancelInTx).not.toHaveBeenCalled()
+      expect(cancelPendingOfSeniorInTx).not.toHaveBeenCalled()
+      expect(markUserEditDirty).not.toHaveBeenCalled()
     })
 
     it('a deadlock is retried', async () => {
@@ -404,8 +441,10 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     })
 
     it('a SENIOR who stays a SENIOR is not counted (legacy data keeps its edits)', async () => {
-      const { done } = change({ regularTeams: ['t-1', 't-2'] }, 'SENIOR')
+      const lockModes: string[] = []
+      const { done } = change({ regularTeams: ['t-1', 't-2'], lockModes }, 'SENIOR')
       await expect(done).resolves.toMatchObject({ role: 'SENIOR' })
+      expect(lockModes).toEqual(['no key update'])
     })
 
     it('the role changed before the lock: 409, nothing written', async () => {

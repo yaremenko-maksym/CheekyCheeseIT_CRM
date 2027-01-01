@@ -5,7 +5,7 @@ import type { ProjectDetailDto, TransactionDto } from '@crm/shared'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import { TransactionDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog'
 import { TransactionRow } from '@/routes/_authenticated/finance/components/TransactionRow'
-import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import { todayRateStaleTime, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,7 +39,7 @@ export function ProjectTransactions({
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   if (!user) return null

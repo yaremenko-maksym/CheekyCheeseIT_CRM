@@ -13,6 +13,14 @@ vi.mock('./team-membership-read.util', async (original) => ({
   ...(await original<object>()),
   assertUserRole: async () => undefined,
 }))
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<object>()),
+  lockTiesOf: async () => undefined,
+}))
+vi.mock('./team-access.util', async (original) => ({
+  ...(await original<object>()),
+  lockTeamActor: async () => [{ id: 'sen-1', role: 'SENIOR', archivedAt: null }],
+}))
 vi.mock('./team-members-write.util', async (original) => ({
   ...(await original<object>()),
   addTeamMembers: async () => undefined,

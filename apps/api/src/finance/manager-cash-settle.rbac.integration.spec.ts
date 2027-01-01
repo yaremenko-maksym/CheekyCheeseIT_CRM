@@ -194,7 +194,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       const res = await settle(who, id, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xpm7b',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0xad3eb06ac7221d9a11e957e0f4d1a7ff478a25e68ddcde872068120ea4e125ef',
       })
       expect(res.status).toBe(400)
       // The Zod filter lists field paths only to an ADMIN; other roles get the bare 400.

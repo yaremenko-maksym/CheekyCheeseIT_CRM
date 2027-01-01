@@ -474,21 +474,7 @@ describe('ModelStructurer — LIMITS_EXHAUSTED latches for the cycle (H.2)', () 
     expect(budget.snapshot()).toEqual({ committed: 1, reserved: 0, totalTokens: 0 })
   })
 
-  it('a structurer built limit-exhausted (the readiness answer) never calls the port', async () => {
-    const fake = fakePort(ok)
-    const budget = new InMemoryModelBudget(20)
-    const structurer = new ModelStructurer({ port: fake.port, budget, limitsExhausted: true })
-    const outcome = await structurer.structure(request([rec('1'), rec('2')]))
-    expect(outcome).toEqual({
-      kind: 'LIMITS_EXHAUSTED',
-      remainingIds: ['1', '2'],
-      perRecordIssues: [],
-    })
-    expect(fake.calls).toHaveLength(0)
-    expect(budget.snapshot()).toEqual({ committed: 0, reserved: 0, totalTokens: 0 })
-  })
-
-  it('a new structurer (the next cycle in which the record is due) calls the port again', async () => {
+  it('a new structurer calls the port again', async () => {
     const first = setup(limits)
     await first.structurer.structure(request([rec('1')]))
     const next = setup(ok)
@@ -497,29 +483,9 @@ describe('ModelStructurer — LIMITS_EXHAUSTED latches for the cycle (H.2)', () 
     expect(next.calls).toHaveLength(1)
   })
 
-  it('onResult sees each port result once, in order; a latched run reports nothing', async () => {
-    const seen: { ok: boolean; code?: string | undefined }[] = []
-    const fake = fakePort((_req, call) => (call === 1 ? ok() : limits()))
-    const structurer = new ModelStructurer({
-      port: fake.port,
-      budget: new InMemoryModelBudget(20),
-      onResult: (result) => seen.push({ ok: result.ok, code: result.code }),
-    })
-    await structurer.structure(request([rec('1'), rec('2'), rec('3')]))
-    await structurer.structure(request([rec('4')]))
-    expect(seen).toEqual([
-      { ok: true, code: undefined },
-      { ok: false, code: 'LIMITS_EXHAUSTED' },
-    ])
-  })
-
   it('an ai-input gate refusal still wins over the latch', async () => {
-    const fake = fakePort(ok)
-    const structurer = new ModelStructurer({
-      port: fake.port,
-      budget: new InMemoryModelBudget(20),
-      limitsExhausted: true,
-    })
+    const { structurer } = setup(limits)
+    await structurer.structure(request([rec('1')]))
     expect((await structurer.structure(request([rec('1')], { aiInput: 'no' }))).kind).toBe(
       'SKIPPED_AI_INPUT_NO',
     )
@@ -787,7 +753,7 @@ describe('ModelStructurer — one call in flight per route', () => {
     }) as typeof setTimeout)
     const budget = new InMemoryModelBudget(1)
     const { port } = fakePort(never)
-    const structurer = new ModelStructurer({ port, budget, timeoutMs: 5, abandonedHoldMs: 600_000 })
+    const structurer = new ModelStructurer({ port, budget, timeoutMs: 5 })
     await expect(structurer.structure(request([rec('1')]))).resolves.toMatchObject({
       code: 'TIMEOUT',
     })
@@ -809,7 +775,6 @@ describe('ModelStructurer — one call in flight per route', () => {
       port: fake.port,
       budget,
       timeoutMs: 1_000,
-      abandonedHoldMs: 30_000,
     })
     const first = structurer.structure(request([rec('1')]))
     await vi.advanceTimersByTimeAsync(1_000)
@@ -834,29 +799,23 @@ describe('ModelStructurer — one call in flight per route', () => {
     })
   })
 
-  it.each(['timeoutMs', 'abandonedHoldMs'] as const)(
-    '%s accepts 1 and 2^31-1 (the largest timer delay Node honours)',
-    (name) => {
+  it('timeoutMs accepts 1 and 2^31-1 (the largest timer delay Node honours)', () => {
+    const { port } = fakePort(ok)
+    expect(MAX_TIMER_MS).toBe(2_147_483_647)
+    for (const timeoutMs of [1, 2_147_483_647]) {
+      expect(
+        () => new ModelStructurer({ port, budget: new InMemoryModelBudget(20), timeoutMs }),
+      ).not.toThrow()
+    }
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648])(
+    'rejects timeoutMs = %s',
+    (timeoutMs) => {
       const { port } = fakePort(ok)
-      expect(MAX_TIMER_MS).toBe(2_147_483_647)
-      for (const value of [1, 2_147_483_647]) {
-        expect(
-          () => new ModelStructurer({ port, budget: new InMemoryModelBudget(), [name]: value }),
-        ).not.toThrow()
-      }
+      expect(
+        () => new ModelStructurer({ port, budget: new InMemoryModelBudget(20), timeoutMs }),
+      ).toThrow(/^timeoutMs must be an integer in 1\.\.2147483647, got /)
     },
   )
-
-  it.each(
-    (['timeoutMs', 'abandonedHoldMs'] as const).flatMap((name) =>
-      [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648].map(
-        (value) => [name, value] as const,
-      ),
-    ),
-  )('rejects %s = %s', (name, value) => {
-    const { port } = fakePort(ok)
-    expect(
-      () => new ModelStructurer({ port, budget: new InMemoryModelBudget(), [name]: value }),
-    ).toThrow(new RegExp(`^${name} must be an integer in 1\\.\\.2147483647, got `))
-  })
 })

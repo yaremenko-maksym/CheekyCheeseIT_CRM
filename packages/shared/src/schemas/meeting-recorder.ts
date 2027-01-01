@@ -425,6 +425,12 @@ export const meetingRecorderRecordingDetailSchema = meetingRecorderRecordingSumm
   .strict()
 export type MeetingRecorderRecordingDetailDto = z.infer<typeof meetingRecorderRecordingDetailSchema>
 
+/**
+ * The unmatched list shows at most this many recordings, newest first. The API sends one more
+ * when older ones exist, so the screen can say so.
+ */
+export const MEETING_RECORDER_UNMATCHED_LIMIT = 500
+
 export const meetingRecorderUnmatchedRecordingSchema = meetingRecorderRecordingSummarySchema
   .extend({
     interviewId: z.null(),

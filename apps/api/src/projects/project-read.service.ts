@@ -165,8 +165,8 @@ export class ProjectReadService {
 
     let filtered = allProjects as ProjectWithRelations[]
 
-    // task-project-draft-status, item 4 ("узкий путь к черновику") + decision
-    // Д1: a DRAFT/REJECTED project is dropped from the list UNLESS the viewer
+    // task-project-draft-status, item 4 ("a narrow path to the draft") + decision
+    // D1: a DRAFT/REJECTED project is dropped from the list UNLESS the viewer
     // is ADMIN or was invited to approve it (senior/drop, current OR any past
     // generation — see `ApprovalsService.isApprover`'s own doc for why "ever
     // asked" is correct here). Runs BEFORE the per-role filters below.

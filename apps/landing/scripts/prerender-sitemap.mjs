@@ -10,7 +10,7 @@ function localePrefix(locale) {
 /**
  * Mirrors `app/lib/api.ts` `fetchVacancyHreflangExcludes()` (plain-Node ESM
  * duplication, same rationale as SITE_ORIGIN/LOCALES above) — round-4
- * "дорезка": the public API only reports `isFallback` for the ONE `?locale=`
+ * "final trim": the public API only reports `isFallback` for the ONE `?locale=`
  * a request asked about (server-side resolution, no `translations` field is
  * ever exposed publicly), so this reads each NON-default locale's OWN
  * PUBLISHED list (`perLocaleVacancies`, fetched once per locale in `main()`

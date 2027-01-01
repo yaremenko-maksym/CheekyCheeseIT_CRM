@@ -336,12 +336,12 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
 
   /**
    * CR-M-5 / SR-M-1: archiving the acting MANAGER while he rotates. Tx A replays the lock order of
-   * `UserArchiveService.archive` (the MANAGER's `users` row FOR UPDATE, its archive and membership writes, then a `team_audit_log` insert on
-   * this team, whose FK takes KEY SHARE on the team row). The rotate holds the team row and waits on
-   * the MANAGER's `users` row at its own audit insert. A team lock of FOR UPDATE closed the cycle (40P01,
-   * a 500); FOR NO KEY UPDATE lets A's KEY SHARE through, so A commits and the rotate completes.
+   * `UserArchiveService.archive` (the MANAGER's `users` row FOR UPDATE, its archive and membership writes,
+   * then a `team_audit_log` insert on this team, whose FK takes KEY SHARE on the team row). The rotate
+   * waits on the MANAGER's `users` row before it holds the team row, so A commits, and the rotate then
+   * reads an archived actor.
    */
-  it('MANAGER rotate vs an archive of that MANAGER: no deadlock, A commits and the rotate is 2xx', async () => {
+  it('MANAGER rotate vs an archive of that MANAGER: no deadlock, A commits and the rotate is 403', async () => {
     const mgr: Session = { id: MGR_RACE, email: `${MGR_RACE}@rotate.spec`, role: 'MANAGER' }
     const a = await app.pool.connect()
     let rotation: Promise<HttpResult> | undefined
@@ -364,7 +364,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       for (let i = 0; i < 200 && !waiting; i++) {
         const res = await q(
           `SELECT 1 FROM pg_stat_activity
-            WHERE $1 = ANY(pg_blocking_pids(pid)) AND query ILIKE '%team_audit_log%'`,
+            WHERE $1 = ANY(pg_blocking_pids(pid)) AND query ILIKE '%"users"%for share%'`,
           [aPid],
         )
         waiting = (res.rowCount ?? 0) > 0
@@ -372,7 +372,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       }
       expect(waiting).toBe(true)
 
-      // A's audit insert on the team the rotate holds: its FK takes KEY SHARE on DROP_RACE.
+      // A's audit insert on the team: its FK takes KEY SHARE on DROP_RACE.
       const aInsert = await a
         .query(
           `INSERT INTO team_audit_log (actor_id, target_id, action, changes)
@@ -387,8 +387,9 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       await a.query('COMMIT')
 
       const res = await rotation
-      expect(reachedReason(res)).toBeNull()
-      expect(await activeMembers(DROP_RACE)).toEqual([FREE_RACE])
+      expect(res.status).toBe(403)
+      expect(codeOf(res)).toBe('FORBIDDEN_INSUFFICIENT_ROLE')
+      expect(await activeMembers(DROP_RACE)).toEqual([OLD_RACE])
     } finally {
       await a.query('ROLLBACK').catch(() => undefined)
       a.release()

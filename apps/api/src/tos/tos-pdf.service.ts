@@ -2,7 +2,7 @@
  * ToS PDF rendering service.
  *
  * Generates a clean, document-quality PDF for a Terms of Service body.
- * Deliberately NO contract chrome (no «Контракт №», no signature block,
+ * Deliberately NO contract chrome (no "Contract №" line, no signature block,
  * no QR / verify footer) — the output is a pure formatted document.
  *
  * Reuses:

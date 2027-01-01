@@ -23,7 +23,7 @@ function AnimatedChip({
 }) {
   // Entrance is spread across the first 40% of the container's scroll
   // progress range so chips ripple in left-to-right instead of popping in
-  // all at once (§M.1.1 "chip-волна").
+  // all at once (§M.1.1 "chip wave").
   const start = (index / total) * 0.4
   const opacity = useTransform(scrollYProgress, [start, start + 0.2], [0, 1])
   const y = useTransform(scrollYProgress, [start, start + 0.2], [10, 0])
@@ -43,7 +43,7 @@ export function TechStackChips({ stack }: { stack: string[] }) {
   const coarse = useCoarsePointer()
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 0.6'] })
 
-  // §M v3.3 п.2 — ambient chip-wave has no natural one-shot equivalent;
+  // §M v3.3 point 2 — ambient chip-wave has no natural one-shot equivalent;
   // touch merges into the SAME static fallback as reduced-motion.
   if (reduced || coarse) {
     // `ref` MUST still be attached here even though its value goes unused —

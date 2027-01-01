@@ -56,7 +56,7 @@ export function makeDeps(opts: {
   lockedMembers?: unknown[]
   /**
    * The `users` rows a removal locks, by id, over the defaults: the shared `admin` and `manager`,
-   * `hr-1`, and `imp-as`, an ADMIN someone else acts as.
+   * `hr-1`, and `imp-as`, an ADMIN whom the ADMIN `real-op` acts as.
    */
   lockedUsers?: Record<string, { role: string; archivedAt?: Date }>
   /** Another add brought the member back first: the reactivation changes no row. */
@@ -104,6 +104,7 @@ export function makeDeps(opts: {
     'mgr-1': { role: 'MANAGER' },
     'hr-1': { role: 'HR' },
     'imp-as': { role: 'ADMIN' },
+    'real-op': { role: 'ADMIN' },
     ...opts.lockedUsers,
   }
   const txSelect = vi.fn((fields?: Record<string, unknown>) => ({

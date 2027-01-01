@@ -27,11 +27,11 @@ import { TeamReconcileService } from './team-reconcile.service'
     // forwardRef) — ApprovalsModule only depends on DatabaseModule, so there
     // is no cycle to break.
     ApprovalsModule,
-    // task-notification-types-producers (позиция 6): производитель «ждёт
-    // решения: новая доля» для базовой доли. Обычный импорт, как и
-    // ApprovalsModule выше и по той же причине: NotificationsModule — лист
-    // графа, он зависит только от DatabaseModule (см. его собственный
-    // комментарий о том, почему из него убран AuthModule).
+    // task-notification-types-producers (position 6): the producer of "awaiting
+    // decision: a new share" for the default share. A plain import, like
+    // ApprovalsModule above and for the same reason: NotificationsModule imports only
+    // DatabaseModule, TelemetryModule and MailerModule, and none of them leads back
+    // here (see its own comment on why AuthModule was removed from it).
     NotificationsModule,
     forwardRef(() => FinanceModule),
     forwardRef(() => TeamsModule),

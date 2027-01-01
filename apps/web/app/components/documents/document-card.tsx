@@ -163,7 +163,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             </Badge>
           ) : null}
         </div>
-        {isImage ? (
+        {isImage && !isDeleted ? (
           <DocumentImage
             docId={doc.id}
             alt={displayName}
@@ -332,6 +332,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="outline"
+              className="max-lg:min-h-11"
               onClick={() => restore.mutate(doc.id)}
               disabled={restore.isPending}
               data-testid="document-restore"
@@ -345,6 +346,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="destructive"
+              className="max-lg:min-h-11"
               onClick={() => setConfirmHardDelete(true)}
               disabled={hardDelete.isPending}
               data-testid="document-hard-delete"

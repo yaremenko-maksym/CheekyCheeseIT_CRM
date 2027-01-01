@@ -10,10 +10,11 @@ import { resolveLocale, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { userEmailInvites, userEmails } from '../database/schema'
 import { DatabaseService } from '../database/database.service'
-import { uniqueViolationConstraint } from '../database/pg-errors'
+import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
 import { AuditLogService, REDACTED_TOKEN } from './audit-log.service'
 import { generateInviteToken, hashInviteToken, INVITE_TOKEN_TTL_MS } from './invite-token.util'
+import { lockWriteActor, type WriteActor } from './manager-user-writes'
 import { assertEmailAvailable, writeUserEmailOrConflict } from './user-emails.util'
 import { loadUserById } from './user-read.util'
 
@@ -115,36 +116,45 @@ export class PersonalEmailInviteService {
    */
   async resendPersonalEmailInvite(
     userId: string,
-    actorId: string,
+    actor: WriteActor,
   ): Promise<{ rawToken: string; email: string; displayName: string; locale: Locale }> {
     const target = await loadUserById(this.db.db, userId)
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    const row = await this.db.db.query.userEmails.findFirst({
-      // Stryker disable next-line StringLiteral: same class as buildProfileView's identical suppression above — `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised end-to-end against real Postgres by user-email-invites.integration.spec.ts, which seeds a PERSONAL row and resends against it.
-      where: and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
-    })
-    if (!row) throw apiError('PERSONAL_EMAIL_NOT_SET', HttpStatus.BAD_REQUEST)
-    if (row.canLogin) {
-      throw apiError('PERSONAL_EMAIL_ALREADY_VERIFIED', HttpStatus.CONFLICT)
-    }
-    const rawToken = await this.issuePersonalEmailInviteTx(this.db.db, row.id)
-    // security-review PR #623 round 4 (SR-M-12): this was the only write
-    // endpoint on UsersController with no audit trail — reissues a
-    // credential AND sends mail, both auditable elsewhere in this file.
-    // Written directly (not via the `@AuditLog` decorator): the decorator's
-    // automatic before/after diff (`AuditInterceptor`) compares the `users`
-    // TABLE row — a resend touches `user_email_invites` only, which the
-    // diff never sees, so decorating the controller method alone would
-    // silently record nothing.
-    await this.auditLogService.record({
-      actorId,
-      targetId: userId,
-      action: 'personal_email_invite_resend',
-      changes: { personalEmailInvite: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
-    })
+    const { rawToken, email } = await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockWriteActor(tx, actor, [[userId, 'no key update']])
+        // Locked, so an accept or a change of the address has committed or waits.
+        const [row] = await tx
+          .select()
+          .from(userEmails)
+          .where(
+            // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts, which seeds a PERSONAL row and resends against it.
+            and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
+          )
+          .for('no key update')
+        if (!row) throw apiError('PERSONAL_EMAIL_NOT_SET', HttpStatus.BAD_REQUEST)
+        if (row.canLogin) {
+          throw apiError('PERSONAL_EMAIL_ALREADY_VERIFIED', HttpStatus.CONFLICT)
+        }
+        const rawToken = await this.issuePersonalEmailInviteTx(tx, row.id)
+        // security-review PR #623 round 4 (SR-M-12): a resend reissues a credential and sends mail,
+        // so it has its own record: it touches `user_email_invites` only, which a diff of the
+        // `users` row never sees. In the transaction: a failed record keeps the old invite.
+        await this.auditLogService.record(
+          {
+            actorId: actor.impersonatorId ?? actor.id,
+            targetId: userId,
+            action: 'personal_email_invite_resend',
+            changes: { personalEmailInvite: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
+          },
+          tx,
+        )
+        return { rawToken, email: row.email }
+      }),
+    )
     return {
       rawToken,
-      email: row.email,
+      email,
       displayName: target.displayName,
       // The INVITEE's stored language (corrupt/absent degrades to `uk`) — the caller renders the
       // mail in it; the admin's request locale is never consulted.
@@ -192,7 +202,7 @@ export class PersonalEmailInviteService {
   async changePersonalEmail(
     userId: string,
     newEmail: string | null,
-    actorId: string,
+    actor: WriteActor,
   ): Promise<{ rawToken: string; email: string; displayName: string; locale: Locale } | null> {
     const target = await loadUserById(this.db.db, userId)
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -226,8 +236,6 @@ export class PersonalEmailInviteService {
       await assertEmailAvailable(this.db.db, newEmail, userId)
     }
 
-    let personalInviteToken: string | undefined
-
     // SR-H-5 (security-review PR #623 round 5): lock-ordering invariant —
     // any transaction that writes BOTH `user_emails` AND `user_email_invites`
     // MUST touch `user_emails` FIRST. This transaction already does (delete
@@ -235,41 +243,53 @@ export class PersonalEmailInviteService {
     // the invariant lives here as a comment because `acceptPersonalEmailInvite`
     // is the OTHER writer of this same pair and had it backwards (see that
     // method's own copy of this comment for the mechanism and the proof).
-    await this.db.db.transaction(async (tx) => {
-      if (existingRow) {
-        // Cascades to the invite row (schema.ts, ON DELETE CASCADE) — the
-        // OLD token, wherever it is, stops matching anything the instant
-        // this commits, same guarantee a resend already gives the token
-        // itself (issuePersonalEmailInviteTx's onConflictDoUpdate). This
-        // DELETE is also where the lock-ordering invariant above matters:
-        // the cascade acquires the invite row's lock AFTER this one, so
-        // this statement's position (before any `user_email_invites` write
-        // in this transaction) is what keeps this side of the pair correct.
-        await tx.delete(userEmails).where(eq(userEmails.id, existingRow.id))
-      }
-      if (newEmail) {
+    const written = await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockWriteActor(tx, actor, [[userId, 'no key update']])
+        // Read again: another change of this address may have committed since the read above.
+        const [current] = await tx
+          .select()
+          .from(userEmails)
+          .where(
+            // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts.
+            and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
+          )
+        if ((current?.email ?? null) === newEmail) return null
+        // PII-redacted, mirrors AuditLogService.diff()'s SENSITIVE_FIELDS
+        // treatment of `email`: record THAT the address changed, never to what.
+        await this.auditLogService.record(
+          {
+            actorId: actor.impersonatorId ?? actor.id,
+            targetId: userId,
+            action: 'personal_email_changed',
+            changes: { personalEmail: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
+          },
+          tx,
+        )
+        if (current) {
+          // Cascades to the invite row (schema.ts, ON DELETE CASCADE) — the
+          // OLD token, wherever it is, stops matching anything the instant
+          // this commits, same guarantee a resend already gives the token
+          // itself (issuePersonalEmailInviteTx's onConflictDoUpdate). This
+          // DELETE is also where the lock-ordering invariant above matters:
+          // the cascade acquires the invite row's lock AFTER this one, so
+          // this statement's position (before any `user_email_invites` write
+          // in this transaction) is what keeps this side of the pair correct.
+          await tx.delete(userEmails).where(eq(userEmails.id, current.id))
+        }
+        if (!newEmail) return {}
         const rows = await writeUserEmailOrConflict(() =>
           tx.insert(userEmails).values({ userId, email: newEmail, kind: 'PERSONAL' }).returning(),
         )
         const row = rows[0]
-        if (row) {
-          personalInviteToken = await this.issuePersonalEmailInviteTx(tx, row.id)
-        }
-      }
-    })
+        return { token: row ? await this.issuePersonalEmailInviteTx(tx, row.id) : undefined }
+      }),
+    )
+    if (!written) return null
 
-    // PII-redacted, mirrors AuditLogService.diff()'s SENSITIVE_FIELDS
-    // treatment of `email`: record THAT the address changed, never to what.
-    await this.auditLogService.record({
-      actorId,
-      targetId: userId,
-      action: 'personal_email_changed',
-      changes: { personalEmail: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
-    })
-
-    if (newEmail && personalInviteToken) {
+    if (newEmail && written.token) {
       return {
-        rawToken: personalInviteToken,
+        rawToken: written.token,
         email: newEmail,
         displayName: target.displayName,
         locale: resolveLocale([target.locale]),

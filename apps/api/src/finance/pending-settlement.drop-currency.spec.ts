@@ -44,7 +44,10 @@ const SOURCE_TX_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const ADMIN_PAYER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 // S2: with no explicit payer the sole active ADMIN pays (pre-read + in-tx re-check).
-vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+vi.mock('./sole-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sole-admin')>()),
+  resolveSoleAdmin: vi.fn(),
+}))
 beforeEach(() => {
   vi.mocked(resolveSoleAdmin).mockResolvedValue({ id: ADMIN_PAYER_ID, walletUsdtErc20: null })
 })
@@ -344,7 +347,10 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 }
 
-const RECEIPT_EXPLORER = { receiptExternalUrl: 'https://etherscan.io/tx/0xdropcurrency' }
+const RECEIPT_EXPLORER = {
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0xef7801b32819234dd308109684c856148823d0b9a13833a0ed9af3c360b3a2ca',
+}
 const RECEIPT_FILE = { receiptExternalUrl: 'https://drive.google.com/file/dropcurrency' }
 
 describe('settleByAdmin — DROP obligation, currency conversion (task-drop-payout-currency)', () => {

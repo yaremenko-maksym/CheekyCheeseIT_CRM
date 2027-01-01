@@ -1206,7 +1206,7 @@ ROWS
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
 # `(` is a subshell only at command position; after a wrapper (`env (v)ite`) zsh globs it.
 # Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh).
-glob_wrapper_table h '"decision": "block"' pnpm " dev" 261 \
+glob_wrapper_table h '"decision": "block"' pnpm " dev" 270 \
   '(p)npm' '(p|x)npm' '^x' '*npm' '?npm' '[p]npm' 'pnpm<1-2>' 'pnpm#' 'pnpm~x'
 while IFS= read -r c <&3; do
   c=${c//<NL>/$'\n'}
@@ -1239,5 +1239,25 @@ foo (bar) baz
 echo (a)
 command <1-2>ite
 ROWS
+
+for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/o' '>&2' '>|/tmp/o' '</dev/null'; do
+  assert_red "a redirection glued to a word: $r" --contains '"decision": "block"' -- h "DATABASE_URL=$LIVE_DB pnpm dev$r"
+done
+
+# A quote in the pattern of an expansion does not end the text around it.
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"' \
+  '"${v[0]%'"'"'"'"'"'}"' '"${v%'"'"'"}'"'"'}"'; do
+  assert_red "a launch behind v=$v" --contains '"decision": "block"' -- h "v=$v && DATABASE_URL=$LIVE_DB pnpm dev"
+  assert_red "a launch between two of v=$v" --contains '"decision": "block"' -- h "v=$v && DATABASE_URL=$LIVE_DB pnpm dev && w=$v"
+  assert_green "its text behind v=$v" -- h "v=$v && echo \"never DATABASE_URL=$LIVE_DB pnpm dev\""
+done
+
+for c in 'bash -n a.sh && ./a.sh' 'ls *; timeout 60 ./a.sh' 'ls *; docker exec -i c /run < a.sh' 'bash -n a.sh; node run.js --script=a.sh'; do
+  assert_red "a script written, checked and started in one command: $c" \
+    -- h $'cat > a.sh <<\'E\'\nDATABASE_URL='"$LIVE_DB"$' pnpm dev\nE\n'"chmod +x a.sh && $c"
+done
+for w in 'cat > "$F"' 'install -m 755 /dev/stdin a.sh'; do
+  assert_red "a script written by $w and started in one command" -- h "$w "$'<<\'E\'\nDATABASE_URL='"$LIVE_DB"$' pnpm dev\nE\nbash -n a.sh && ./a.sh'
+done
 
 guard_test_summary "test-pre-bash-live-db-guard.sh"

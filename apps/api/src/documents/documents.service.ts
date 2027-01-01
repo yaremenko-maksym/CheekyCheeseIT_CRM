@@ -48,6 +48,7 @@ import { DatabaseService } from '../database/database.service'
 // before this merge, a leftover from the round-2 accountant-scoping
 // revert).
 import { documents, invoiceSignatures, nonDeletedTransactions, users } from '../database/schema'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { HrAccessService } from '../common/hr-access.service'
 import { getHrSeniorIds, getTeammateIds } from './document-scope.util'
 import { buildListWhere } from './document-visibility.util'
@@ -58,9 +59,11 @@ import {
   lockDocumentForDelete,
 } from './document-delete-guard.util'
 import {
+  clearShownFile,
   deleteS3Keys as deleteS3KeysUtil,
   executeHardDelete,
   hardDeleteById,
+  restartIfShown,
 } from './document-hard-delete.util'
 import { presignDocument, presignThumbnail } from './document-presign.util'
 import { CompressionService, CompressionError, detectMimeFromBuffer } from './compression.service'
@@ -409,7 +412,7 @@ export class DocumentsService {
     //   - no COUNTERPARTY signature exists yet in `invoice_signatures`
     //   - the viewer is the expected counterparty (SENIOR_INCOME ⇒ sender;
     //     SALARY ⇒ receiver)
-    // The UI uses this to render an «Требует подписи» badge + a banner at
+    // The UI uses this to render an "awaiting signature" badge + a banner at
     // the top of /crm/documents.
     const viewerId = actor.id
     // security-review PR #456 round 2: every reference below is to
@@ -700,17 +703,21 @@ export class DocumentsService {
       throw apiError('DOCUMENT_HARD_DELETE_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
 
-    await this.db.db.transaction(async (tx) => {
-      const doc = await lockDocumentForDelete(tx, docId)
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await clearShownFile(tx, docId)
+        const doc = await lockDocumentForDelete(tx, docId)
 
-      if (!doc.deletedAt) {
-        throw apiError('DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE', HttpStatus.BAD_REQUEST)
-      }
+        if (!doc.deletedAt) {
+          throw apiError('DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE', HttpStatus.BAD_REQUEST)
+        }
 
-      await assertNotOwnedByTransaction(tx, doc.id)
+        await assertNotOwnedByTransaction(tx, doc.id)
+        await restartIfShown(tx, doc.id)
 
-      await executeHardDelete({ db: tx }, this.s3, this.logger, doc)
-    })
+        await executeHardDelete({ db: tx }, this.s3, this.logger, doc)
+      }),
+    )
   }
 
   // -------------------------------------------------------------------------

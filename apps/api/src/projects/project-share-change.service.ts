@@ -604,7 +604,6 @@ export class ProjectShareChangeService {
       await db.insert(projectFinanceSettings).values({
         projectId,
         seniorSharePercentOverride: override,
-        juniorSalaryOverride: null,
         updatedBy: actorId,
       })
     }

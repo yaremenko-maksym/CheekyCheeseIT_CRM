@@ -314,7 +314,7 @@ export class SeniorResumesService {
     if (!updated) return this.verification.resolveMiss(existing.id)
     await this.verification.deleteStagedObject(existing.stagedPdfS3Key)
     // The data changed, so the PDF is stale. Queued, never rendered here: the
-    // save must not wait on a typesetter (task §2, "рендер вне пути запроса").
+    // save must not wait on a typesetter (task §2, "rendering outside the request path").
     await this.enqueueRender(updated.id, target)
     return this.toResponse(updated, viewer, scope)
   }

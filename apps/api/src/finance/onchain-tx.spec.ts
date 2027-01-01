@@ -1,3 +1,4 @@
+import { extractOnChainTxHash } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -7,8 +8,10 @@ import {
   normalizeOnChainTxHash,
   settlementConsumesTransfer,
   txHashOrRefuse,
+  txHashRefusal,
   usdtToMinorUnits,
 } from './onchain-tx'
+import { consumedTxHashes } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -148,7 +151,19 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
     ['an explorer transaction link that ends at the segment', 'https://etherscan.io/tx'],
     ['an explorer transaction link with a query instead of a hash', 'https://etherscan.io/tx?x=1'],
     ['an explorer hash link without 0x', `https://etherscan.io/tx/${'a'.repeat(64)}`],
-    ['a fragment transaction link', `https://tronscan.org/#/tx/${'a'.repeat(64)}`],
+    [
+      'a TRON link with a hash one character short',
+      `https://tronscan.org/#/transaction/${'a'.repeat(63)}`,
+    ],
+    [
+      'a TRON link with a hash one character long',
+      `https://tronscan.org/#/transaction/${'a'.repeat(65)}`,
+    ],
+    ['a TRON transaction link with no hash', 'https://tronscan.org/#/transaction/'],
+    [
+      'a host in front of a backslash',
+      `https://evil.example\\@tronscan.org/#/transaction/${'a'.repeat(64)}`,
+    ],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
@@ -170,7 +185,7 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
     ['an address page', `https://etherscan.io/address/0x${'a'.repeat(40)}`],
     ['a token page', `https://etherscan.io/token/0x${'a'.repeat(40)}`],
     ['an address list page', `https://etherscan.io/txs?a=0x${'a'.repeat(40)}`],
-    ['a TRON transaction page', `https://tronscan.org/#/transaction/${'a'.repeat(64)}`],
+    ['a TRON address page', 'https://tronscan.org/#/address/TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf'],
     ['a file link', 'https://files.example.com/receipt-0x1.pdf'],
     ["a bank's own transaction page", 'https://bank.example.com/tx/123'],
   ])('%s is no hash attempt and stays accepted', (_case, raw) => {
@@ -179,6 +194,9 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
 
   it('a valid hash, bare or in a link, is returned normalised', () => {
     expect(txHashOrRefuse(`https://etherscan.io/tx/0x${'A'.repeat(64)}`)).toBe(real)
+    expect(txHashOrRefuse(`https://tronscan.org/#/transaction/${'A'.repeat(64)}`)).toBe(
+      'a'.repeat(64),
+    )
   })
 })
 
@@ -277,6 +295,77 @@ describe('consumeTxHash / findConsumedTxHash — registry plumbing', () => {
     expect(result).toEqual({ claimed: true, reclaimedAfterRelease: false })
   })
 
+  describe('an income on a transfer that is already claimed (owner decision 2026-12-27)', () => {
+    /** The partial unique index as a double: DO NOTHING returns no row, a plain insert raises. */
+    function heldBy(purpose: string) {
+      const dup = Object.assign(new Error('dup'), { code: '23505' })
+      const plain = vi.fn().mockRejectedValue(dup)
+      const lock = vi.fn().mockResolvedValue([{ purpose }])
+      const tried = vi.fn().mockResolvedValue([])
+      const limit = vi.fn().mockResolvedValue([])
+      const select = vi.fn((_columns: unknown) => ({
+        from: () => ({ where: () => ({ for: lock, orderBy: () => ({ limit }) }) }),
+      }))
+      const handle = {
+        insert: () => ({
+          values: () => ({
+            returning: plain,
+            onConflictDoNothing: () => ({ returning: tried }),
+          }),
+        }),
+        select,
+      } as unknown as DrizzleTx
+      const claim = (as: 'ADMIN_INCOME' | 'SALARY' | 'PAYOUT' | 'COMPANY_DEPOSIT') =>
+        consumeTxHash(handle, {
+          txHash: '0x' + 'b'.repeat(64),
+          purpose: as,
+          referenceId: 'ref-2',
+          consumedByUserId: 'user-1',
+        })
+      return { claim, plain, lock, tried, select, dup }
+    }
+
+    it('an income claims nothing when another income holds it', async () => {
+      const h = heldBy('ADMIN_INCOME')
+      await expect(h.claim('ADMIN_INCOME')).resolves.toEqual({
+        claimed: false,
+        reclaimedAfterRelease: false,
+      })
+      expect(h.lock).toHaveBeenCalledExactlyOnceWith('share')
+      expect(h.tried).toHaveBeenCalledExactlyOnceWith({ id: consumedTxHashes.id })
+      expect(h.select).toHaveBeenCalledExactlyOnceWith({ purpose: consumedTxHashes.purpose })
+      expect(h.plain).not.toHaveBeenCalled()
+    })
+
+    it('an income claims a transfer whose holder was released in between', async () => {
+      const h = heldBy('PAYOUT')
+      h.lock.mockResolvedValue([])
+      h.plain.mockResolvedValue([{ id: 'claim-1' }])
+      await expect(h.claim('ADMIN_INCOME')).resolves.toEqual({
+        claimed: true,
+        reclaimedAfterRelease: false,
+      })
+      expect(h.plain).toHaveBeenCalledExactlyOnceWith({ id: consumedTxHashes.id })
+    })
+
+    it.each(['PAYOUT', 'SALARY', 'COMPANY_DEPOSIT'])(
+      'an income meets the unique index when a %s holds it',
+      async (purpose) => {
+        const h = heldBy(purpose)
+        await expect(h.claim('ADMIN_INCOME')).rejects.toBe(h.dup)
+      },
+    )
+
+    it.each(['PAYOUT', 'SALARY', 'COMPANY_DEPOSIT'] as const)(
+      'a %s meets the unique index when an income holds it',
+      async (purpose) => {
+        const h = heldBy('ADMIN_INCOME')
+        await expect(h.claim(purpose)).rejects.toBe(h.dup)
+        expect(h.lock).not.toHaveBeenCalled()
+      },
+    )
+  })
+
   it('findConsumedTxHash normalises before looking up, and skips markers', async () => {
     const findFirst = vi.fn().mockResolvedValue({ purpose: 'COMPANY_DEPOSIT' })
     const db = { query: { consumedTxHashes: { findFirst } } } as unknown as Pick<DrizzleTx, 'query'>
@@ -305,5 +394,35 @@ describe('settlementConsumesTransfer — which settlement spends its transfer', 
   it('COMPANY_DEPOSIT consumes only once credited', () => {
     expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: true })).toBe(true)
     expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: false })).toBe(false)
+  })
+})
+
+describe('one transfer, one key', () => {
+  const hex = 'a'.repeat(64)
+
+  // Payouts and typed hashes read with extractOnChainTxHash, incomes and salary links with
+  // normalizeOnChainTxHash. A payout may refuse a link, but it never claims it under another key.
+  it.each([
+    ['a bare hash', `0x${hex}`, `0x${hex}`, `0x${hex}`],
+    ['an Etherscan link', `https://etherscan.io/tx/0x${hex.toUpperCase()}`, `0x${hex}`, `0x${hex}`],
+    ['a Tronscan link', `https://tronscan.org/#/transaction/${hex}`, hex, null],
+    ['a Tronscan link with 0x', `https://tronscan.org/#/transaction/0x${hex}`, hex, null],
+  ])('%s', (_case, raw, incomeKey, payoutKey) => {
+    expect(normalizeOnChainTxHash(raw)).toBe(incomeKey)
+    expect(extractOnChainTxHash(raw)).toBe(payoutKey)
+  })
+
+  it('a link that names two transfers is refused in its own words', () => {
+    const raw = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${hex}`
+    expect(() => txHashOrRefuse(raw)).toThrow(
+      expect.objectContaining({
+        status: 400,
+        response: expect.objectContaining({ code: 'FINANCE_TX_LINK_TWO_TRANSFERS' }),
+      }),
+    )
+    expect(txHashRefusal('0xabc').getResponse()).toMatchObject({ code: 'FINANCE_TX_HASH_INVALID' })
+    expect(txHashRefusal('0xabc', 'FINANCE_ETHEREUM_TX_HASH_INVALID').getResponse()).toMatchObject({
+      code: 'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    })
   })
 })

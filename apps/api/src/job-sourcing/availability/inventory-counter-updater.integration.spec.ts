@@ -583,10 +583,9 @@ describe.skipIf(!hasDatabaseUrl())('inventory-miss counter updater (r5 Task 4.6 
     ).rejects.toThrow(/does not belong/)
   })
 
-  it('PINS A DELIBERATE RULE (SR-H-2, backlog 346 v): reconcile follows the OWNER source runs only — a sibling JSEARCH_API source still listing the record does not keep it open or reopen it', async () => {
-    // Current, intentional behaviour, not a bug fix: the owner is the source that created the record
-    // (job_source_records.source_id). If the owner stops listing an identity a sibling (same type and
-    // namespace) still lists, the record closes and STAYS closed until the OWNER lists it again.
+  it('backlog 346 v (owner decision 2026-12-27): a sibling JSEARCH_API source that lists the record reopens it', async () => {
+    // The owner is the source that created the record (job_source_records.source_id): its runs judge
+    // absence. A sibling (same type and namespace) that lists the record afterwards proves it live.
     const ns = `ns-${tag()}`
     const jsearch = async (query: string): Promise<string> => {
       const { rows } = await q(
@@ -627,8 +626,17 @@ describe.skipIf(!hasDatabaseUrl())('inventory-miss counter updater (r5 Task 4.6 
     })
     await addMembership(siblingRun, recordId, await newRevision(recordId))
 
+    // A run under the sibling's former config is no evidence of what it lists now.
+    await q(`UPDATE job_sources SET config_version = config_version + 1 WHERE id = $1`, [sibling])
     expect(await reopenObservedRecord(db, input)).toEqual({ reopened: false })
-    expect((await recordState(recordId)).availability).toBe('CLOSED')
+    await q(`UPDATE job_sources SET config_version = config_version - 1 WHERE id = $1`, [sibling])
+    expect(await reopenObservedRecord(db, input)).toEqual({ reopened: true })
+    expect((await recordState(recordId)).availability).toBe('OPEN')
+    // The owner is still collected, so it keeps the record.
+    const { rows: after } = await q(`SELECT source_id FROM job_source_records WHERE id = $1`, [
+      recordId,
+    ])
+    expect(after[0].source_id).toBe(owner)
   })
 
   it('enqueue atomicity: a failed opportunity enqueue rolls back the counter and the close', async () => {

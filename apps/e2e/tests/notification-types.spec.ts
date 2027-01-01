@@ -197,7 +197,10 @@ test.describe('N1–N3 — попап выводит строку по типу'
     await expect(asAdmin.getByTestId(`notification-item-${MISSING_ID}-action`)).toHaveText(
       'Команду видалено',
     )
-    await asAdmin.getByTestId(`notification-item-${MISSING_ID}-open`).click()
+    const row = asAdmin.getByTestId(`notification-item-${MISSING_ID}-open`)
+    await expect(row).toHaveAttribute('aria-disabled', 'true')
+    // `force`: an aria-disabled row can still be pressed, but Playwright waits for it to be enabled.
+    await row.click({ force: true })
     // Остались там же, где были: белого экрана и 404 не случилось.
     await expect(asAdmin).toHaveURL(/\/$/)
   })
@@ -244,7 +247,10 @@ test.describe('N5 — архив и причина отказа (круг 2: QA-
     await expect(asAdmin.getByTestId(`notification-item-${ARCHIVED_ID}-action`)).toHaveText(
       'Проєкт в архіві',
     )
-    await asAdmin.getByTestId(`notification-item-${ARCHIVED_ID}-open`).click()
+    const row = asAdmin.getByTestId(`notification-item-${ARCHIVED_ID}-open`)
+    await expect(row).toHaveAttribute('aria-disabled', 'true')
+    // `force`: an aria-disabled row can still be pressed, but Playwright waits for it to be enabled.
+    await row.click({ force: true })
     await expect(asAdmin).toHaveURL(/\/$/)
   })
 

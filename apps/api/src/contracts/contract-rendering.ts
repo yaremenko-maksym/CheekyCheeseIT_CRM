@@ -113,7 +113,7 @@ export function buildContractVariableMap(
   /**
    * Salary: "<amount> <currency>" where amount has trailing ".00" stripped.
    * Examples: "800.00" → "800 USD"; "1234.50" → "1234.50 USD".
-   * Falls back to 'не вказано' when monthlySalary is null/empty.
+   * Falls back to the "not specified" text when monthlySalary is null/empty.
    */
   let salary: string
   if (user.monthlySalary != null && String(user.monthlySalary).trim() !== '') {
@@ -128,11 +128,11 @@ export function buildContractVariableMap(
 
   /**
    * Smart composite requisites: select the relevant value based on paymentMethod
-   * so templates using {{requisites}} never produce "не вказаноне вказано".
+   * so templates using {{requisites}} never print the "not specified" text twice in a row.
    *
-   *   USDT_ERC20  → wallet address (or 'не вказано' if blank)
-   *   BANK_UAH_FOP → ФОП fields joined (or 'не вказано' if all blank)
-   *   null/other  → 'не вказано' (single occurrence)
+   *   USDT_ERC20  → wallet address (or the "not specified" text if blank)
+   *   BANK_UAH_FOP → FOP fields joined (or the "not specified" text if all blank)
+   *   null/other  → the "not specified" text (single occurrence)
    */
   let requisites: string
   if (user.paymentMethod === 'USDT_ERC20') {
@@ -174,8 +174,8 @@ export function buildContractVariableMap(
 
   return {
     ...companyValues,
-    // Fallback chain: legal ФИО → platform displayName → 'не вказано' (AC1).
-    // legalFullName is set by ADMIN (Cyrillic ФИО for the contract).
+    // Fallback chain: full legal name → platform displayName → "not specified" text (AC1).
+    // legalFullName is set by ADMIN (the full name in Cyrillic for the contract).
     // Fallback through displayName preserves backward compat for users
     // created before this field was introduced.
     employeeName: user.legalFullName?.trim() || user.displayName || 'не вказано',
@@ -188,7 +188,7 @@ export function buildContractVariableMap(
     requisites,
     salary,
     // New in contract-variables v2 (PR #147 backend extension).
-    // Empty string '' = not set → frontend shows "не заполнено" indicator.
+    // Empty string '' = not set → frontend shows the "not filled in" indicator.
     rnokpp: user.bankUahRnokpp?.trim() ?? '',
     phone: user.phone?.trim() ?? '',
     salaryCurrency: user.salaryCurrency ?? '',

@@ -50,7 +50,7 @@ function makeHarness(opts: {
 
   const inserted: unknown[] = []
   const updated: unknown[] = []
-  const joinLock = makeJoinLock()
+  const joinLock = makeJoinLock({ [ADMIN.id]: 'ADMIN' })
   joinLock.roles[opts.addedUser.id] = opts.addedUser.role
   const members = opts.members.map((m) => ({
     id: m.id,

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
-import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
+import { DROP_PROJECT_SENIOR_SHARE_PERCENT, kyivToday } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
@@ -52,7 +52,7 @@ export function useCreateProjectForm({
       seniorSharePercentOverride: DROP_PROJECT_SENIOR_SHARE_PERCENT as number,
       rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
-      startDate: new Date().toISOString().slice(0, 10),
+      startDate: kyivToday(),
       techStack: '',
       teamSize: '',
       benefits: '',

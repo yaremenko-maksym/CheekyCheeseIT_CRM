@@ -10,6 +10,7 @@ import {
 } from './job-source.provider'
 import { MAX_FEED_BYTES, type RawRssItem, parseRssItems } from './rss'
 import { assertEgressAllowed } from './http/egress-lookup'
+import { guardedFetch } from './http/guarded-fetch'
 import { SourceBlockedError, refusalKind } from './http/source-errors'
 
 /**
@@ -240,7 +241,7 @@ export class DouRssProvider implements JobSourceProvider {
 
   private async readFeed(url: string, signal: AbortSignal): Promise<string> {
     await assertEgressAllowed(new URL(url).hostname, signal)
-    const response = await fetch(url, {
+    const response = await guardedFetch(url, {
       signal,
       // The feed answers directly; a 3xx is an error below, since only this host was checked above.
       redirect: 'manual',

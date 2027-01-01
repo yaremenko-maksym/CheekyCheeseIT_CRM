@@ -19,6 +19,7 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
@@ -185,6 +186,79 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     })
     expect(screen.getByTestId('user-dialog-bank-rnokpp')).toHaveValue('1234567890')
     expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Іваненко Іван')
+  })
+
+  const pressEscape = (field: HTMLElement) => fireEvent.keyDown(field, { key: 'Escape' })
+  const pressCornerX = () => {
+    const x = screen.getByTestId('dialog-close')
+    expect(fireEvent.mouseDown(x)).toBe(false)
+    fireEvent.click(x)
+  }
+
+  it.each([
+    ['Escape', pressEscape],
+    ['the corner X', pressCornerX],
+  ])('%s in a changed email asks about it first and keeps the dialog', async (_what, press) => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    const onClose = vi.fn()
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+
+    press(email)
+    const warning = screen.getByTestId('email-change-warning')
+    expect(warning).toHaveTextContent('new@example.com')
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(within(warning).getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() => expect(screen.getByTestId('dialog-close')).toHaveFocus())
+    expect(email).toHaveValue(fullProfileResponse.user.email)
+  })
+
+  it.each([
+    ['goes away after the save', null],
+    ['changes', { ...slimListItem, id: 'junior-8' }],
+  ])('the open question about the email leaves with its user, when the user %s', (_what, next) => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    const { rerender } = render(dialog(slimListItem))
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    pressEscape(email)
+    expect(screen.getByTestId('email-change-warning')).toBeInTheDocument()
+
+    rerender(dialog(next))
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+  })
+
+  it.each([
+    ['the stored email', 'user-dialog-email', null],
+    ['an emptied email', 'user-dialog-email', ''],
+    ['a changed name', 'user-dialog-name', 'Інше імʼя'],
+  ])('Escape and the corner X in %s close the dialog at once', (_what, testId, value) => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    const onClose = vi.fn()
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
+    const field = screen.getByTestId(testId)
+    field.focus()
+    if (value !== null) fireEvent.change(field, { target: { value } })
+    pressEscape(field)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    pressCornerX()
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+  })
+
+  it('Escape in the email of a new user, who has no stored one, closes the dialog at once', () => {
+    const onClose = vi.fn()
+    render(<UserDialog mode="create" open onClose={onClose} />)
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    pressEscape(email)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('fetches the single-resource profile for the edited user', () => {

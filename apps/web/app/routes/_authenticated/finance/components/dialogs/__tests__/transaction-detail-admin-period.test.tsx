@@ -49,6 +49,15 @@ function renderDetail(tx: TransactionDto, onClose: () => void = () => {}) {
 
 const ROW = MANAGER_DTO.authoredHandoverOwnLink
 
+describe('TransactionDetailDialog — a transfer that another income names too (#1721)', () => {
+  it.each([true, false, undefined])('isTransferShared %s', (isTransferShared) => {
+    renderDetail({ ...ROW, isTransferShared })
+    expect(screen.queryAllByTestId('tx-shared-transfer-note')).toHaveLength(
+      isTransferShared ? 1 : 0,
+    )
+  })
+})
+
 describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
   it('control: the same row without adminPeriod offers replace receipt and quick payout', async () => {
     renderDetail(ROW)
@@ -59,8 +68,8 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
 
   it('footer buttons keep a 44px touch target on mobile', async () => {
     renderDetail(ROW)
-    expect(await screen.findByTestId('detail-quick-payout')).toHaveClass('min-h-11', 'sm:min-h-8')
-    expect(screen.getByTestId('detail-close')).toHaveClass('min-h-11', 'sm:min-h-8')
+    expect(await screen.findByTestId('detail-quick-payout')).toHaveClass('min-h-11', 'lg:min-h-8')
+    expect(screen.getByTestId('detail-close')).toHaveClass('min-h-11', 'lg:min-h-8')
   })
 
   it('the type pill leads the title as a one-line pill (it must not wrap at 320px)', async () => {

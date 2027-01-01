@@ -485,9 +485,9 @@ describe('UsersController.resendPersonalEmailInvite', () => {
 
     const result = await controller.resendPersonalEmailInvite(admin, 'user-id-1')
 
-    // SR-M-12 (security-review PR #623 round 4): the actor id is threaded
+    // SR-M-12 (security-review PR #623 round 4): the actor is threaded
     // through so UsersService can write its own audit record.
-    expect(usersService.resendPersonalEmailInvite).toHaveBeenCalledWith('user-id-1', 'admin-id-1')
+    expect(usersService.resendPersonalEmailInvite).toHaveBeenCalledWith('user-id-1', admin)
     expect(inviteMailer.sendInvite).toHaveBeenCalledWith({
       to: 'ivan.personal@gmail.com',
       displayName: 'Ivan Petrov',
@@ -591,7 +591,7 @@ describe('UsersController.changePersonalEmail', () => {
     expect(usersService.changePersonalEmail).toHaveBeenCalledWith(
       'user-id-1',
       'new.personal@gmail.com',
-      'admin-id-1',
+      admin,
     )
     expect(inviteMailer.sendInvite).toHaveBeenCalledWith({
       to: 'new.personal@gmail.com',
@@ -637,7 +637,7 @@ describe('UsersController.changePersonalEmail', () => {
       personalEmail: null,
     })
 
-    expect(usersService.changePersonalEmail).toHaveBeenCalledWith('user-id-1', null, 'admin-id-1')
+    expect(usersService.changePersonalEmail).toHaveBeenCalledWith('user-id-1', null, admin)
     expect(inviteMailer.sendInvite).not.toHaveBeenCalled()
     expect(result).toEqual({ ok: true, delivered: null })
   })
@@ -751,6 +751,20 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
       expect(action).toBe('salary_change')
     },
   )
+
+  // These writes record themselves in their own transaction: the interceptor must not record them too.
+  it.each([
+    ['updateMe'],
+    ['updateMeRequisites'],
+    ['updateUser'],
+    ['changeRole'],
+    ['changeRequisites'],
+    ['setNote'],
+  ])('%s carries no @AuditLog', (method) => {
+    const handler = UsersController.prototype[method as keyof UsersController] as object
+
+    expect(Reflect.getMetadata(AUDIT_LOG_KEY, handler)).toBeUndefined()
+  })
 })
 
 // #1615 g3 review round 1: a unit double for the MANAGER preview gate, which the mutation gate cannot

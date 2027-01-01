@@ -25,6 +25,7 @@ import { apiError } from '../common/api-error'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { HrAccessService } from '../common/hr-access.service'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
@@ -35,6 +36,7 @@ import {
   assertSeniorShareSettable,
   ProjectAccessService,
   PROJECT_APPROVAL_SUBJECT_TYPE,
+  PROJECT_WRITE_ROLES,
 } from './project-access.service'
 import { ProjectArchiveService } from './project-archive.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
@@ -105,8 +107,7 @@ export class ProjectsService {
         this.read,
         this.shareChange,
       )
-    this.interviewSeed =
-      interviewSeed ?? new ProjectInterviewSeedService(db, approvals, notifications)
+    this.interviewSeed = interviewSeed ?? new ProjectInterviewSeedService(approvals, notifications)
     this.scopedRead = scopedRead ?? new ProjectScopedReadService(db, hrAccess, approvals)
   }
 
@@ -190,9 +191,7 @@ export class ProjectsService {
     const role = currentUser.role
     assertWriteFinanceFieldsAllowed(data, role)
 
-    if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
-      throw new ForbiddenException()
-    }
+    if (!PROJECT_WRITE_ROLES.includes(role)) throw new ForbiddenException()
     // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his. Runs
     // before any lookup (review round 2, SO-4): an id outside his scope is a 403, never a 404 / 400.
     await this.access.assertManagerMayStaff([data.seniorId, data.dropId], currentUser)
@@ -202,18 +201,21 @@ export class ProjectsService {
    * QA-M-40: the gates `create()` runs, for the project a move to HIRED creates from the hire
    * dialog's values (`PATCH /interviews/:id/move` with `project`). The senior is the interview's,
    * so it exists and is a senior; there is never a drop. Runs before the move's transaction, so a
-   * refusal leaves the card where it was.
+   * refusal leaves the card where it was. A SENIOR passes for his own card only (owner decision
+   * 2026-12-27: he enters the rate of the project he is hired to); `POST /projects` stays closed to him.
    */
   async assertMayCreateFromInterview(
     seniorId: string,
     project: HiredProjectDto,
     currentUser: SessionUser,
   ): Promise<void> {
-    await this.assertMayCreateProject({ seniorId, dropId: null }, currentUser)
-    if (currentUser.role !== 'MANAGER') {
-      await this.access.assertHrCanManageProject({ seniorId, dropId: null }, currentUser)
+    if (currentUser.role !== 'SENIOR' || currentUser.id !== seniorId) {
+      await this.assertMayCreateProject({ seniorId, dropId: null }, currentUser)
+      if (currentUser.role !== 'MANAGER') {
+        await this.access.assertHrCanManageProject({ seniorId, dropId: null }, currentUser)
+      }
     }
-    await assertLogoDocument(this.db.db, project.logoDocumentId, null)
+    await assertLogoDocument(this.db.db, project.logoDocumentId, null, currentUser)
   }
 
   async create(data: CreateProjectDto, currentUser: SessionUser) {
@@ -267,18 +269,11 @@ export class ProjectsService {
           ? DROP_PROJECT_SENIOR_SHARE_PERCENT
           : null
 
-    // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
-    // drop's team (none or two different ones: NULL, ADMIN assigns).
-    const managerId =
-      role === 'MANAGER'
-        ? currentUser.id
-        : await resolveTeamManagerId(this.db.db, [data.seniorId, resolvedDropId])
-
     // Validate logo document FK before insert — if it points at a non-LOGO
     // document or a deleted row, fail with 400 instead of catching a DB
     // constraint violation. Project does not exist yet, so projectId is null.
     if (data.logoDocumentId !== undefined && data.logoDocumentId !== null) {
-      await assertLogoDocument(this.db.db, data.logoDocumentId, null)
+      await assertLogoDocument(this.db.db, data.logoDocumentId, null, currentUser)
     }
 
     // task-project-draft-status, decision Д1: "Строки согласования создаются
@@ -291,10 +286,29 @@ export class ProjectsService {
     // (spec §3 decision 4, "Проект подтверждают оба").
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
-    // A drop's add to the senior's team locks the same two rows the other way round (#1690); this
-    // transaction can be the deadlock victim, and then it runs again.
+    // This transaction can be the victim of a deadlock with another write, and then it runs again.
     const insertDraft = async (tx: DrizzleTx) => {
+      // The caller, with everyone `lockProjectStaff` locks below as strongly, in one pass.
+      const seniorLock = [data.seniorId, role === 'MANAGER' ? 'update' : 'no key update'] as const
+      const dropLock = resolvedDropId === null ? [] : [[resolvedDropId, 'update'] as const]
+      await lockSessionActor(tx, currentUser, [seniorLock, ...dropLock], PROJECT_WRITE_ROLES)
+      // An HR's team scope again: a removal from the team this create waited for counts. Before the
+      // staff checks: out of his scope he is told nothing about the senior.
+      if (role !== 'MANAGER') {
+        await this.access.assertHrCanManageProject(
+          { seniorId: data.seniorId, dropId: null },
+          currentUser,
+          { db: tx },
+        )
+      }
       await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
+      // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
+      // drop's team (none or two different ones: NULL, ADMIN assigns). Read after the locks: a team
+      // write this create waited for counts.
+      const managerId =
+        role === 'MANAGER'
+          ? currentUser.id
+          : await resolveTeamManagerId(tx, [data.seniorId, resolvedDropId])
       const [inserted] = await tx
         .insert(projects)
         .values({
@@ -327,7 +341,7 @@ export class ProjectsService {
         .returning()
       // Stryker disable next-line ConditionalExpression: defensive-only — a single-row `.insert(...).values({...}).returning()` with no `WHERE` cannot return an empty array on a real Postgres (it either inserts the one row or the whole INSERT throws), so no mock or integration fixture can construct the `!inserted` branch without lying about what Postgres does. Same class as the "practically unreachable, kept for type-narrowing" defensive branches already accepted elsewhere in this codebase (e.g. `pending-settlement.service.ts`'s own `if (!source)` comment).
       if (!inserted) throw new Error('Failed to insert project')
-      await bindLogoDocument(tx, data.logoDocumentId, inserted.id)
+      await bindLogoDocument(tx, data.logoDocumentId, inserted.id, currentUser)
 
       // Mirror to project_finance_settings so the existing
       // transactions.service.ts SENIOR_INCOME calc keeps reading the same
@@ -337,7 +351,7 @@ export class ProjectsService {
         await this.shareChange.syncFinanceSettingsOverride(
           inserted.id,
           override,
-          currentUser.id,
+          currentUser.impersonatorId ?? currentUser.id,
           tx,
         )
       }
@@ -549,9 +563,9 @@ export class ProjectsService {
         currentUser,
       )
 
-    // Validate the logo FK before applying (null clears the document path).
-    if (data.logoDocumentId !== undefined) {
-      await assertLogoDocument(this.db.db, data.logoDocumentId, id)
+    // Validate a new logo before applying. A re-sent one is no change, whoever uploaded it.
+    if (data.logoDocumentId?.toLowerCase() !== project.logoDocumentId) {
+      await assertLogoDocument(this.db.db, data.logoDocumentId, project.id, currentUser)
     }
     // task-pending-share (position 5): `seniorSharePercentOverride` is
     // DELIBERATELY excluded from the patch — `overrideEffective` is routed
@@ -733,8 +747,8 @@ export class ProjectsService {
   createFromInterview(
     interview: Interview & { senior: User | null },
     currentUser: SessionUser,
-    tx?: DrizzleTx,
-    project?: HiredProjectDto,
+    tx: DrizzleTx,
+    project: HiredProjectDto,
   ) {
     return this.interviewSeed.createFromInterview(interview, currentUser, tx, project)
   }

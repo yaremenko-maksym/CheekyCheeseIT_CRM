@@ -65,7 +65,7 @@ export class AuthController {
   private readonly logger = new Logger(AuthController.name)
   private readonly frontendUrl: string
   private readonly isProduction: boolean
-  // Cookie hardening (security-audit authz-hardening, "плюс" finding): the
+  // Cookie hardening (security-audit authz-hardening, "plus" finding): the
   // `__Host-` prefix makes the browser itself enforce Secure + Path=/ + no
   // Domain attribute on this cookie — a session cookie with `Domain` set
   // (or none, relying on default-domain matching) is shared with any
@@ -177,7 +177,7 @@ export class AuthController {
   /**
    * task-user-emails-invite (spec §2, §5) — the invite email's link points
    * here directly (see PersonalEmailInviteMailerService), same pattern the
-   * login page's own "Войти с Google" button already uses (a plain link
+   * login page's own "Sign in with Google" button already uses (a plain link
    * straight to a backend endpoint that redirects to Google — no frontend
    * page needed for this step).
    *
@@ -267,10 +267,10 @@ export class AuthController {
     }
 
     if (isInviteRound) {
-      // Invite-accept branch (task §2 — "Точка приёма"). No session is
+      // Invite-accept branch (task §2, the accept endpoint). No session is
       // minted here — Google has confirmed WHO is in the browser, but that
       // is all this branch does anything with. The person still has to hit
-      // the ordinary "Войти с Google" button afterwards to actually sign
+      // the ordinary "Sign in with Google" button afterwards to actually sign
       // in, same as anyone else.
       try {
         await this.usersService.acceptPersonalEmailInvite(
@@ -478,7 +478,8 @@ export class AuthController {
    * under `impersonatorUserEmailId` — NOT under `userEmailId` itself; this
    * token has no `user_emails` row of its own (see `jwtPayloadSchema`'s doc,
    * case 1). `stopImpersonating` reads it back to restore the admin's row
-   * binding on the way out — see that field's own doc for the full
+   * binding on the way out, and `JwtAuthGuard` checks that row on every
+   * request in between — see that field's own doc for the full
    * rationale and the reproduction it closes.
    */
   @Post('impersonate')
@@ -570,8 +571,8 @@ export class AuthController {
     }
 
     const admin = await this.usersService.findById(currentUser.impersonatorId)
-    if (!admin || admin.role !== 'ADMIN') {
-      // Safety check: if the original admin was demoted or deleted, reject.
+    if (!admin || admin.role !== 'ADMIN' || admin.archivedAt) {
+      // Safety check: if the original admin was demoted, archived or deleted, reject.
       throw apiError('IMPERSONATION_ORIGIN_UNAVAILABLE', HttpStatus.UNAUTHORIZED)
     }
 
@@ -665,7 +666,7 @@ export class AuthController {
     await reply.redirect(`${this.frontendUrl}/login`, 302)
   }
 
-  // DEV ONLY — быстрый вход по email без Google OAuth
+  // DEV ONLY: quick login by email, without Google OAuth
   @Post('dev-login')
   @Public()
   @AuthThrottle()

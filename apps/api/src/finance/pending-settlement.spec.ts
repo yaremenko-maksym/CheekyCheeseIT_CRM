@@ -22,7 +22,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { kyivToday } from '@crm/shared'
-import { pendingObligations, transactions } from '../database/schema'
+import { pendingObligations, transactionAuditLog, transactions } from '../database/schema'
 import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import { apiError } from '../common/api-error'
@@ -32,7 +32,10 @@ import { resolveSoleAdmin } from './sole-admin'
 
 // S2 (company-account removal, D7): settle-by-admin resolves the sole active ADMIN
 // as the default payer (and re-checks it inside the settle tx). Stubbed here.
-vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+vi.mock('./sole-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sole-admin')>()),
+  resolveSoleAdmin: vi.fn(),
+}))
 const resolveSoleAdminMock = vi.mocked(resolveSoleAdmin)
 beforeEach(() => {
   resolveSoleAdminMock.mockReset()
@@ -601,23 +604,17 @@ function makeService(initial: Partial<MockState> = {}) {
 // ── settleByAdmin ─────────────────────────────────────────────────────────
 
 describe('PendingSettlementService.settleByAdmin', () => {
-  // The mock client has no `insert`, so the post-commit audit write always throws here: the
-  // settle must still succeed, and the failure must be logged with the settled row's id.
-  it('swallows an audit-write failure: logs it and still settles', async () => {
-    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
-    try {
-      const { svc, getFlips } = makeService()
-      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
-      expect(getFlips()).toHaveLength(1)
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          `settleByAdmin: failed to persist audit record for transaction=${SOURCE_TX_ID}: `,
-        ),
-        expect.anything(),
-      )
-    } finally {
-      errorSpy.mockRestore()
-    }
+  // The mock's base client has no `insert`: a PAY entry written outside the transaction would throw.
+  it('writes the PAY entry in the settle transaction', async () => {
+    const { svc, getInsertsFor } = makeService()
+    await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
+    expect(getInsertsFor(transactionAuditLog)).toEqual([
+      expect.objectContaining({
+        actorId: settlerAdmin.id,
+        targetId: SOURCE_TX_ID,
+        action: 'PAY',
+      }),
+    ])
   })
 
   it('closes COMPANY obligation by flipping the source IOU to SENIOR_INCOME in place (no second tx)', async () => {
@@ -943,7 +940,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
         svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN_PAYER_ID,
-          receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+          receiptExternalUrl:
+            'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         }),
       ).rejects.toThrow(/changed after loading/)
       expect(getFlips()).toHaveLength(0)
@@ -1336,7 +1334,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xtopup',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0xe0bacadf818dd11789ae5e8ecd5424b1e2266e90e57b9db84e489354b382ce2e',
           }),
         ).rejects.toThrow(/from the same source/)
         expect(getFlips()).toHaveLength(0)
@@ -1364,7 +1363,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xtopup',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0xe0bacadf818dd11789ae5e8ecd5424b1e2266e90e57b9db84e489354b382ce2e',
           }),
         ).rejects.toMatchObject({
           response: { code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH', statusCode: 400 },
@@ -1404,7 +1404,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_2_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xotheradmin',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0x3da42c754c6e2fc86376b10b775379819f09bd47d234161d08994b2d348cf70f',
           }),
         ).rejects.toThrow(/from the same source/)
         expect(getFlips()).toHaveLength(0)
@@ -1423,7 +1424,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xsameadmin',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0x647e43ce306a71b2e4fea81602b362395d86c1ec5550dfea30fa49150592028c',
           }),
         ).resolves.toBeDefined()
         expect(state.sourceTxs.get(SOURCE_TX_ID)!['settledAmount']).toBe('680.000000')
@@ -1463,7 +1465,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_2_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xotheradmin',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0x3da42c754c6e2fc86376b10b775379819f09bd47d234161d08994b2d348cf70f',
           })
         } catch (e) {
           caught = e
@@ -1484,7 +1487,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_2_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xnolabel',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0xd1f24e4cef21c988126707fdce3d34ec6400544ea818a7ac18486af4e80a815f',
           })
         } catch (e) {
           caught = e
@@ -1503,7 +1507,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xnoperson',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0x798b2194065e94363a85a6a783dff0603548f1f090e404404bb5b187c33da46d',
           })
         } catch (e) {
           caught = e
@@ -1536,7 +1541,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xfirst',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0xa7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e',
           }),
         ).resolves.toBeDefined()
         expect(getFlips()).toHaveLength(1)
@@ -1832,7 +1838,8 @@ describe('settle senior IOU — funding (S2: always ADMIN_PERSONAL)', () => {
   const COMPANY_FUNDING = {
     fundingSource: 'COMPANY_ACCOUNT' as const,
     currency: 'USDT' as const,
-    receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    receiptExternalUrl:
+      'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
   }
   // BIZ-03 fix: ADMIN_PERSONAL currency must match obligation.currency (USDT).
   // Using USD here would trigger the new currency-guard → BadRequestException.
@@ -1841,7 +1848,8 @@ describe('settle senior IOU — funding (S2: always ADMIN_PERSONAL)', () => {
     payerAdminId: ADMIN_PAYER_2_ID,
     currency: 'USDT' as const,
     // task-receipts-backend: settle proof (USDT → explorer link).
-    receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    receiptExternalUrl:
+      'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
   }
 
   // ── legacy COMPANY_ACCOUNT body (S2) ────────────────────────────────────────
@@ -1898,7 +1906,8 @@ describe('settle senior IOU — funding (S2: always ADMIN_PERSONAL)', () => {
     await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, adminUser, {
       fundingSource: 'ADMIN_PERSONAL',
       currency: 'USDT',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     })
     const row = settledTx()!
     // adminUser.id === ADMIN_PAYER_ID, but the sole ADMIN is ADMIN_PAYER_2_ID.
@@ -1917,7 +1926,8 @@ describe('settle senior IOU — funding (S2: always ADMIN_PERSONAL)', () => {
     await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN_PAYER_2_ID,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     })
     const row = settledTx()!
     expect(row['currency']).toBe('USDT')
@@ -1929,7 +1939,8 @@ describe('settle senior IOU — funding (S2: always ADMIN_PERSONAL)', () => {
     const { svc, settledTx } = makeService()
     await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, {
       fundingSource: 'COMPANY_ACCOUNT',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     })
     const row = settledTx()!
     expect(row['currency']).toBe('USDT')
@@ -2053,7 +2064,8 @@ describe('settleByAdmin — S2 sole-admin payer and debtor types', () => {
       await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_PAYER_2_ID,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xexplicit',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x3b283e93debf035e990dfce1f21468476dc57c69313c5574f43ad1a185840277',
       })
       const row = settledTx()!
       expect(row['fundingSource']).toBe('ADMIN_PERSONAL')
@@ -2224,7 +2236,8 @@ describe('settleByAdmin — business-date upper bound (SR-809-M-2 / CR-809-H-1)'
   const settleFunding = (txDate: string) => ({
     fundingSource: 'ADMIN_PERSONAL' as const,
     payerAdminId: ADMIN_PAYER_ID,
-    receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    receiptExternalUrl:
+      'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     txDate,
   })
 

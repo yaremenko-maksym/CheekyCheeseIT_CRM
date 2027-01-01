@@ -577,6 +577,8 @@ describe('the percentages are read on the transaction of the income (#1982)', ()
       expect(h.inserted).toEqual([])
     })
 
+    // The first lookup runs before the transaction. A refusal inside it asks again: a twin may have
+    // booked this income first, and that is what made the refusal true.
     it.each([
       ['another refusal', apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST), 2],
       ['a failure that is no refusal', new Error('connection lost'), 1],

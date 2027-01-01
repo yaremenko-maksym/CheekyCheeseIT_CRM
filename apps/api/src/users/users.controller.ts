@@ -281,18 +281,17 @@ export class UsersController {
   }
 
   @Patch('me')
-  @AuditLog('profile_edit')
   async updateMe(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     const dto = updateProfileSchema.parse(body)
     await this.usersService.updateProfile(
       currentUser.id,
       compact(dto) as Parameters<typeof this.usersService.updateProfile>[1],
+      currentUser,
     )
     return this.profileResponse(currentUser, currentUser.id)
   }
 
   @Patch('me/requisites')
-  @AuditLog('requisites_edit')
   async updateMeRequisites(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     const dto = paymentRequisitesSchema.parse(body)
     if (
@@ -304,6 +303,7 @@ export class UsersController {
     await this.usersService.updateRequisites(
       currentUser.id,
       dto as Parameters<typeof this.usersService.updateRequisites>[1],
+      currentUser,
     )
     return this.profileResponse(currentUser, currentUser.id)
   }
@@ -404,7 +404,6 @@ export class UsersController {
 
   @Patch(':id')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('profile_edit')
   async updateUser(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -426,7 +425,6 @@ export class UsersController {
 
   @Patch(':id/role')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('role_change')
   async changeRole(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -443,7 +441,6 @@ export class UsersController {
 
   @Patch(':id/salary')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('salary_change')
   async changeSalary(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -533,7 +530,6 @@ export class UsersController {
 
   @Patch(':id/requisites')
   @Roles('ADMIN')
-  @AuditLog('requisites_edit')
   async changeRequisites(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -551,13 +547,13 @@ export class UsersController {
     await this.usersService.updateRequisites(
       id,
       dto as Parameters<typeof this.usersService.updateRequisites>[1],
+      currentUser,
     )
     return this.profileResponse(currentUser, id)
   }
 
   @Patch(':id/note')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('note_set')
   async setNote(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -596,7 +592,7 @@ export class UsersController {
     // Deliberately NO `@RequestLocale()` here: the only request present is the admin's, and its
     // cookie / `Accept-Language` would write the invitee's mail in the admin's language.
     const { rawToken, email, displayName, locale } =
-      await this.usersService.resendPersonalEmailInvite(id, currentUser.id)
+      await this.usersService.resendPersonalEmailInvite(id, currentUser)
     // copy-review PR #623 (COPY-M-1): report whether the mail actually left
     // this process — the frontend toast must not claim "отправлено" when
     // sendInvite silently no-op'd (missing API key) or exhausted its retries.
@@ -642,11 +638,7 @@ export class UsersController {
     @Body() body: unknown,
   ) {
     const dto = changePersonalEmailSchema.parse(body)
-    const result = await this.usersService.changePersonalEmail(
-      id,
-      dto.personalEmail,
-      currentUser.id,
-    )
+    const result = await this.usersService.changePersonalEmail(id, dto.personalEmail, currentUser)
     if (!result) return { ok: true, delivered: null }
     const delivered = await this.inviteMailer.sendInvite({
       to: result.email,
@@ -685,7 +677,7 @@ export class UsersController {
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    await this.usersService.unarchive(id, currentUser.id)
+    await this.usersService.unarchive(id, currentUser.id, currentUser)
     return this.profileResponse(currentUser, id)
   }
 

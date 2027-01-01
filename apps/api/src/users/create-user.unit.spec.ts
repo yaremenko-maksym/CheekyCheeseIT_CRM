@@ -16,6 +16,7 @@
  * NOT stubbed: they run for real over the double, so their observable effect
  * (the lower(email) probe, 23505 -> 409) is pinned too.
  */
+import { Logger } from '@nestjs/common'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import {
   CREATED,
@@ -29,7 +30,11 @@ import {
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { joinJuniorProject } from './junior-project.util'
-import type { AppRole } from './users.service'
+
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // Proven in junior-project.util.unit.spec.ts; here only who calls it, and when.
@@ -354,10 +359,10 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('zero values are kept: seniorSharePercent=0 and monthlySalary=0 are written (not skipped as falsy)', async () => {
     const h = makeHarness()
-    // ACCOUNTANT: a JUNIOR / HR may not be created with a zero salary (MONTHLY_SALARY_REQUIRED).
+    // SENIOR: a JUNIOR / HR may not be created with a zero salary (MONTHLY_SALARY_REQUIRED).
     await h.service.createUser(
       baseInput({
-        role: 'ACCOUNTANT' as unknown as AppRole,
+        role: 'SENIOR',
         seniorSharePercent: 0,
         monthlySalary: 0,
       }),
@@ -369,9 +374,7 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('monthlySalary null / salaryCurrency omitted -> columns absent; seniorSharePercent omitted -> app default 40', async () => {
     const h = makeHarness()
-    await h.service.createUser(
-      baseInput({ role: 'ACCOUNTANT' as unknown as AppRole, monthlySalary: null }),
-    )
+    await h.service.createUser(baseInput({ role: 'SENIOR', monthlySalary: null }))
     const v = usersInsertValues(h.log)
     expect(v).not.toHaveProperty('monthlySalary')
     expect(v).not.toHaveProperty('salaryCurrency')
@@ -387,7 +390,7 @@ describe('UsersService.createUser — users insert payload', () => {
 })
 
 describe('UsersService.createUser — transactional write, audit, invite', () => {
-  it('JUNIOR without extras: full ordered sequence, writes on the tx handle, audit has actorId null', async () => {
+  it('JUNIOR without extras: full ordered sequence, writes on the tx handle, the audit record names the operator', async () => {
     const h = makeHarness()
     const result = await h.service.createUser(baseInput())
 
@@ -434,12 +437,11 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           verifiedAt: FIXED_NOW,
         },
       },
-      { op: 'tx-end' },
       {
         op: 'audit',
         args: [
           {
-            actorId: null,
+            actorId: 'admin-1',
             targetId: 'user-new',
             action: 'profile_created',
             changes: {
@@ -447,21 +449,30 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
               role: { before: null, after: 'JUNIOR' },
             },
           },
+          h.tx,
         ],
       },
+      { op: 'tx-end' },
     ])
     // the lower(email) probe runs on the plain db handle, not the tx
     expect(h.db.query.userEmails.findFirst).toHaveBeenCalledTimes(1)
     expect(h.tx.insert).toHaveBeenCalledTimes(2)
   })
 
-  it('audit records the persisted row values (not the input) and never an actor / impersonator', async () => {
+  it('audit records the persisted row values (not the input) and the ADMIN behind an impersonation', async () => {
     const h = makeHarness({ created: { ...CREATED, displayName: 'DB Name', role: 'HR' } })
-    await h.service.createUser(baseInput({ role: 'HR', actorId: 'admin-7', actorRole: 'ADMIN' }))
+    await h.service.createUser(
+      baseInput({
+        role: 'HR',
+        actorId: 'admin-7',
+        actorRole: 'ADMIN',
+        impersonatorId: 'admin-real',
+      }),
+    )
     expect(h.auditRecord).toHaveBeenCalledTimes(1)
     expect(h.auditRecord.mock.calls[0]).toEqual([
       {
-        actorId: null,
+        actorId: 'admin-real',
         targetId: 'user-new',
         action: 'profile_created',
         changes: {
@@ -469,6 +480,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           role: { before: null, after: 'HR' },
         },
       },
+      h.tx,
     ])
   })
 
@@ -485,8 +497,8 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
       'insert',
       'insert',
       'issueInvite',
-      'tx-end',
       'audit',
+      'tx-end',
       'sendInvite',
     ])
     const emailInserts = inserts(h.log, 'user_emails')
@@ -590,10 +602,25 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
     expect(h.auditRecord).not.toHaveBeenCalled()
   })
 
-  it('transaction yielding no rows -> Error "Failed to create user" before audit', async () => {
-    const h = makeHarness({ txReturnsEmpty: true })
-    await expect(h.service.createUser(baseInput())).rejects.toThrow('Failed to create user')
-    expect(h.auditRecord).not.toHaveBeenCalled()
+  it('a failed audit record fails the creation inside the transaction: no mail', async () => {
+    const h = makeHarness()
+    h.auditRecord.mockRejectedValueOnce(new Error('audit down'))
+    await expect(h.service.createUser(baseInput({ personalEmail: 'me@home.com' }))).rejects.toThrow(
+      'audit down',
+    )
+    expect(h.log.at(-1)).toMatchObject({ op: 'issueInvite' })
+    expect(h.sendInvite).not.toHaveBeenCalled()
+  })
+
+  it('a failed invite mail: the user is returned, the log names the user and the error only', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined)
+    const h = makeHarness()
+    h.sendInvite.mockRejectedValueOnce(new TypeError('me@home.com refused'))
+    await expect(h.service.createUser(baseInput({ personalEmail: 'me@home.com' }))).resolves.toBe(
+      CREATED,
+    )
+    expect(error.mock.calls).toEqual([['invite mail of user user-new failed: TypeError']])
+    error.mockRestore()
   })
 })
 
@@ -623,18 +650,23 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'tx-begin',
       'lock',
       'lock',
+      'lock',
+      'lock',
       'users',
       'user_emails',
       'teams',
       'team_members',
-      'tx-end',
       'audit',
+      'tx-end',
     ])
+    // Twice: with the operator's row in one id order, then for their role and archive state.
     expect(h.joinLock.locks).toEqual([
       ['share', 'hr-1'],
       ['share', 'hr-2'],
+      ['share', 'hr-1'],
+      ['share', 'hr-2'],
     ])
-    expect(txLog.slice(5, 7)).toEqual([
+    expect(txLog.slice(7, 9)).toEqual([
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
       // backlog 408: one multi-row insert, creator first, then hrIds in order
       {
@@ -748,8 +780,8 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'insert',
       'insert',
       'join-project',
-      'tx-end',
       'audit',
+      'tx-end',
     ])
   })
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { jobSourceTypeSchema } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fakeCollectionContext } from '../../test/fake-collection-context'
@@ -1555,10 +1555,9 @@ describe('the manifest stays out of the production build', () => {
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
       const p = join(dir, e.name)
       if (e.isDirectory()) return e.name === 'node_modules' ? [] : sources(p)
-      return p.endsWith('.ts') ? [p] : []
+      return p.endsWith('.ts') ? [p.split(sep).join('/')] : []
     })
-  const isTest = (p: string) =>
-    /\.(spec|test)\.ts$/.test(p) || p.includes(`${join('src', 'test')}/`)
+  const isTest = (p: string) => /\.(spec|test)\.ts$/.test(p) || p.includes('src/test/')
   const isManifest = (p: string) => /providers\/manifest[^/]*\.ts$/.test(p)
 
   it('the build tsconfig excludes every manifest module', () => {

@@ -1173,6 +1173,23 @@ describe('notificationActions — крайние случаи', () => {
     ).toEqual([{ label: 'Відкрити команду', href: '/team', disabled: false }])
   })
 
+  it('an invoice notice opens its invoice, and nothing once the transaction is in the trash', () => {
+    const notice = {
+      ...base,
+      type: 'INVOICE_SIGN_REQUIRED',
+      subjectType: 'TRANSACTION' as const,
+      subjectId: uuid,
+      data: null,
+      link: `/documents?category=INVOICE&openTx=${uuid}`,
+    }
+    expect(notificationActions(notice, UK)).toEqual([
+      { label: 'Підписати рахунок', href: notice.link, disabled: false },
+    ])
+    expect(notificationActions({ ...notice, subjectMissing: true }, UK)).toEqual([
+      { label: 'Транзакцію видалено', href: null, disabled: true },
+    ])
+  })
+
   // COPY-M-3 / `actionLabelForLink`: APPROVAL_CONFIRMED/APPROVAL_REJECTED не
   // входят в `ACTION_LABELS` (у них своя подпись через `actionLabelFor` на
   // ВЕРХНЕЙ ветке — subjectType/subjectId), но если malformed-запись всё же

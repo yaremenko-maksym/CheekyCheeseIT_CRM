@@ -4,23 +4,14 @@
  * against the JSON fixture the web tests import, so a mapper change that the web tests would not
  * see fails here. `UPDATE_MANAGER_DTO_FIXTURE=1` rewrites the fixture from the mapper.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { transactionSchema, type SessionUser } from '@crm/shared'
+import { REPO_ROOT } from '../test/__test-helpers__/repo-root'
 import { mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 
-function repoRoot(): string {
-  let dir = __dirname
-  while (!existsSync(join(dir, 'pnpm-workspace.yaml'))) {
-    const parent = dirname(dir)
-    if (parent === dir) throw new Error('pnpm-workspace.yaml not found above the spec')
-    dir = parent
-  }
-  return dir
-}
-
 const FIXTURE = join(
-  repoRoot(),
+  REPO_ROOT,
   'apps/web/app/routes/_authenticated/finance/components/__tests__/__fixtures__/manager-mapped-dtos.json',
 )
 
@@ -216,7 +207,7 @@ const ROWS = {
     senderId: ME,
     sender: { displayName: 'Manager Name', role: 'MANAGER' },
   }),
-  // An expense an ADMIN booked and paid: masked.
+  // An expense an ADMIN booked and paid: the company is its sender, the rest is masked.
   foreignExpense: row({
     ...EXPENSE,
     id: '00000000-0000-4000-8000-000000000015',
@@ -330,6 +321,10 @@ describe('the manager-mapped DTO fixture (SO-7)', () => {
     expect(f.ownExpense?.senderName).toBe('Manager Name')
     expect(f.ownExpense?.receiverLabel).toBe('Office rent')
     expect(f.foreignExpense?.senderName).toBeNull()
+    expect(f.foreignExpense?.senderId).toBeNull()
+    expect(f.foreignExpense?.senderLabel).toBe('CheekyCheeseIT')
+    expect(f.ownExpense?.senderLabel).toBeNull()
+    expect(f.otherManagerPaidSalary?.senderLabel).toBeNull()
     expect(f.foreignExpense?.receiverLabel).toBeNull()
     expect(f.payableSalaryAdminFile?.payKeepsReceipt).toBe(true)
     expect(f.payableSalaryAdminFile?.receiptDocumentId).toBeNull()

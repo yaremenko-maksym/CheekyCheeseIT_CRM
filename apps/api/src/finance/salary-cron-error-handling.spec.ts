@@ -90,7 +90,7 @@ describe('SalaryCronService — error handling (AC1)', () => {
     // Logger.error was called (from within createMonthlySalaries stub) but
     // the cron's own outer catch should NOT have fired (createMonthlySalaries resolved).
     // The cron-level error message contains "failed for month" — must NOT appear.
-    const cronLevelError = loggerErrorSpy.mock.calls.find((args) =>
+    const cronLevelError = loggerErrorSpy.mock.calls.find((args: unknown[]) =>
       String(args[0]).includes('failed for month'),
     )
     expect(cronLevelError).toBeUndefined()

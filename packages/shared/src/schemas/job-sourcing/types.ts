@@ -120,7 +120,6 @@ import type {
   jobSourceBudgetStateSchema,
   jobSourceListSchema,
   jobSourceSchema,
-  sourcingNoticeSchema,
 } from './source-budgets'
 import type {
   createJobQueueTeamTriageGrantSchema,
@@ -166,7 +165,6 @@ export type CreateJobExclusionDto = z.infer<typeof createJobExclusionSchema>
 export type JobCollectionResultDto = z.infer<typeof jobCollectionResultSchema>
 export type JobCollectionFailureDto = z.infer<typeof jobCollectionFailureSchema>
 export type JobCollectionRunDto = z.infer<typeof jobCollectionRunSchema>
-export type SourcingNotice = z.infer<typeof sourcingNoticeSchema>
 export type JobSourceBudgetWindow = z.infer<typeof jobSourceBudgetWindowSchema>
 export type JobSourceBudgetState = z.infer<typeof jobSourceBudgetStateSchema>
 export type JobSourceTriggerMode = z.infer<typeof jobSourceTriggerModeSchema>

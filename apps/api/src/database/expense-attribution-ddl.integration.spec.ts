@@ -29,16 +29,14 @@ const MIGRATION_PATH = path.resolve(
 )
 const SCRATCH_NAME = /^crm_scratch_expattr_[0-9a-f]{12}$/
 const ADMIN_ID = 'a0000000-0000-4000-8000-0000000000e2'
-const NEW_COLUMNS = ['expense_category', 'expense_scope', 'salary_override_conflict']
+const NEW_COLUMNS = ['expense_category', 'expense_scope']
 
 /** Every column the file adds, as `relation.column`, sorted. */
 const ADDED = [
   'non_deleted_transactions.expense_category',
   'non_deleted_transactions.expense_scope',
-  'non_deleted_transactions.salary_override_conflict',
   'transactions.expense_category',
   'transactions.expense_scope',
-  'transactions.salary_override_conflict',
 ]
 const VIEW = 'non_deleted_transactions'
 const VIEW_DEF = `SELECT * FROM transactions WHERE deleted_at IS NULL`
@@ -80,8 +78,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await pool.query(`DROP VIEW IF EXISTS ${VIEW}`)
       await pool.query(
         `ALTER TABLE transactions DROP COLUMN IF EXISTS expense_category,
-           DROP COLUMN IF EXISTS expense_scope,
-           DROP COLUMN IF EXISTS salary_override_conflict`,
+           DROP COLUMN IF EXISTS expense_scope`,
       )
       await pool.query(`DROP TYPE IF EXISTS expense_category`)
       await pool.query(`DROP TYPE IF EXISTS expense_scope`)
@@ -149,7 +146,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expense_scope: ['PROJECT', 'GENERAL', 'MANAGER_SETTLEMENT'],
       })
       const row = await pool.query(
-        `SELECT expense_category, expense_scope, salary_override_conflict, receiver_label
+        `SELECT expense_category, expense_scope, receiver_label
          FROM non_deleted_transactions WHERE id = $1`,
         [txId],
       )
@@ -158,7 +155,6 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           expense_category: null,
           expense_scope: null,
-          salary_override_conflict: null,
           receiver_label: 'Bank fee',
         },
       ])
@@ -189,17 +185,22 @@ describe.skipIf(!hasDatabaseUrl())(
       }
     })
 
-    it('a database with the columns but the old view (db:push) gets the view re-created', async () => {
+    it.each([
+      ['both columns', NEW_COLUMNS],
+      ['only expense_scope', ['expense_scope']],
+    ])('a view that lacks %s is re-created', async (_name, missing) => {
       const cols = await pool.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns
          WHERE table_name = 'transactions' AND NOT (column_name = ANY($1))
          ORDER BY ordinal_position`,
-        [NEW_COLUMNS],
+        [missing],
       )
       const list = cols.rows.map((r) => `"${r.column_name}"`).join(', ')
       await pool.query(`DROP VIEW ${VIEW}`)
       await pool.query(`CREATE VIEW ${VIEW} AS ${VIEW_DEF.replace('SELECT *', `SELECT ${list}`)}`)
-      expect((await addedColumns()).filter((c) => c.startsWith(`${VIEW}.`))).toEqual([])
+      expect(await addedColumns()).toEqual(
+        ADDED.filter((c) => !missing.some((column) => c === `${VIEW}.${column}`)),
+      )
 
       await pool.query(migrationSql)
 

@@ -258,7 +258,10 @@ describe.skipIf(!hasDatabaseUrl())(
       const p = await seedPayout()
       await expect(
         svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: `${H}f` }),
-      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' },
+      })
       expect(await statusOf(p.payoutTxId)).toBe('PENDING_PAYMENT')
       expect(await registryFor(H)).toEqual([])
     }, 30_000)
@@ -302,14 +305,17 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(claims).toEqual([])
     }, 30_000)
 
-    it('(e) a 10+ character string that is not a transfer hash → 400 FINANCE_TX_HASH_INVALID, nothing written', async () => {
+    it('(e) a 10+ character string that is not a transfer hash → 400 FINANCE_ETHEREUM_TX_HASH_INVALID, nothing written', async () => {
       const p = await seedPayout()
       await expect(
         svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, {
           method: 'CRYPTO',
           txHash: 'not-a-transfer-hash',
         }),
-      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' },
+      })
       expect(await statusOf(p.payoutTxId)).toBe('PENDING_PAYMENT')
       expect(await confirmedFor(p)).toEqual([])
     }, 30_000)

@@ -3,7 +3,7 @@ import { cpuMs, expectScaling } from './scaling'
 
 /** The helper is an oracle for the ReDoS specs, so it is tested like one: it must be able to fail. */
 describe('expectScaling (test helper)', () => {
-  it('times each side exactly three times, the small side first', () => {
+  it('times each side exactly three times, the small side first, when the bound holds', () => {
     const calls: string[] = []
     expectScaling(
       () => calls.push('small'),
@@ -13,16 +13,33 @@ describe('expectScaling (test helper)', () => {
     expect(calls).toEqual(['small', 'small', 'small', 'big', 'big', 'big'])
   })
 
-  it('fails when the big side costs more than factor x small + slack', () => {
-    // 200 ms of CPU, not of wall clock: on a loaded host a wall-clock spin gets a fraction of a
-    // core and could cost less than the slack, so this case would stop proving anything.
-    const busy = (): number => {
-      const started = process.cpuUsage()
-      let spins = 0
-      while (process.cpuUsage(started).user < 200_000) spins += 1
-      return spins
+  // CPU milliseconds, not wall clock: on a loaded host a wall-clock spin gets a fraction of a core
+  // and could cost less than the slack, so these cases would stop proving anything.
+  const burn = (ms: number): number => {
+    const started = process.cpuUsage()
+    let spins = 0
+    while (process.cpuUsage(started).user < ms * 1000) spins += 1
+    return spins
+  }
+
+  it('fails when the big side costs more than factor x small + slack in every round', () => {
+    let runs = 0
+    const big = (): void => {
+      runs += 1
+      burn(200)
     }
-    expect(() => expectScaling(() => undefined, busy, 8)).toThrow()
+    expect(() => expectScaling(() => undefined, big, 8)).toThrow()
+    expect(runs).toBe(9)
+  })
+
+  it('times another round after a miss, so a busy moment does not fail linear work', () => {
+    let runs = 0
+    const big = (): void => {
+      runs += 1
+      if (runs <= 3) burn(200)
+    }
+    expectScaling(() => undefined, big, 8)
+    expect(runs).toBe(6)
   })
 
   it('counts CPU time, not time the process spends descheduled', () => {

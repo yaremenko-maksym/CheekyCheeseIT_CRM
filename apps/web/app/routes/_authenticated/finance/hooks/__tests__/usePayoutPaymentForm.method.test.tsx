@@ -150,9 +150,15 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
     act(() => onSuccess(undefined, undefined, onMutate()))
     expect(invalidateQueriesMock.mock.calls.map((c) => c[0])).toEqual([
       { queryKey: ['transactions'] },
+      { queryKey: ['transaction'] },
+      { queryKey: ['profile-transactions'] },
+      { queryKey: ['profile-total-earned'] },
       { queryKey: ['payout-requests'] },
-      { queryKey: ['payout-request', 'payout-1'] },
+      { queryKey: ['payout-request'] },
+      { queryKey: ['pending-obligations'] },
       { queryKey: ['finance-summary'] },
+      { queryKey: ['documents'] },
+      { queryKey: ['invoices'] },
       { queryKey: ['notifications'] },
     ])
     expect(toast.success).toHaveBeenCalledWith('Виплату підтверджено вручну', {

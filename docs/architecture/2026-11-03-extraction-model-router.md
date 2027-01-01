@@ -7,6 +7,9 @@ answers D7 and accepts the recommendations for D4 and D5. Task: r5 Task 5.4c (pl
 `docs/superpowers/plans/2026-10-10-vacancy-sourcing-plan.r5.md`, Task 5.4 amendment of 2026-11-03 and §"Model split —
 owner decision, 2026-10-18").
 
+**Superseded in part 2026-12-27 (owner decision).** The model stage of HTML collection (its wiring in H.3 and the "limits used up"
+notice in H.8) is removed: no production code ever called it. The worker and its router stay for the other AI tasks.
+
 **Amended 2026-11-08 — hosted-only (owner decision).** The local model is withdrawn; the router uses free Gemini, Groq
 and OpenRouter models only, and an all-exhausted day shows a localized notice. See "Amendment 2026-11-08 — hosted-only"
 below; it supersedes the parts of the earlier amendments and sections that it names.

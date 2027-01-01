@@ -31,7 +31,7 @@ import {
 } from '../database/schema'
 
 /**
- * The three actionable in-flight statuses surfaced in the «Активные транзакции»
+ * The three actionable in-flight statuses surfaced in the "Active transactions"
  * table. PAID / VALIDATED / REJECTED / LOCKED are terminal-or-resolved and
  * intentionally excluded. PENDING_CASH_CONFIRM is kept for legacy rows that may
  * still carry it. Single source of truth for both the query filter and the spec.
@@ -46,7 +46,7 @@ export class AdminSummaryService {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
   /**
-   * ADMIN dashboard «центр действий» snapshot — KPI counters + the actionable
+   * ADMIN dashboard "action center" snapshot — KPI counters + the actionable
    * transaction pipeline. ADMIN-only (defense-in-depth alongside the controller
    * RolesGuard — every other role throws 403 here too, so the company-wide
    * aggregate never leaks even if the guard wiring regresses).
@@ -185,7 +185,7 @@ export class AdminSummaryService {
         // task-project-draft-status, fixed in security-review round 2
         // (SPEC-M-1): joined against `confirmedProjects`, not the raw table
         // — and NOT against `visibleProjects` either. A transaction can only
-        // ever have been created against an `ACTIVE` project (Д2 refuses
+        // ever have been created against an `ACTIVE` project (decision D2 of that task refuses
         // transaction creation on a DRAFT/REJECTED one, and no code path
         // ever moves `status` back off `ACTIVE`), so this join could never
         // have been hiding a DRAFT/REJECTED leak. `visibleProjects`'s EXTRA
@@ -231,7 +231,7 @@ export class AdminSummaryService {
       amount: r.amount,
       // Real DB transaction currency, passed straight through (validated against
       // `currencyEnumSchema` by the `adminSummarySchema.parse` below). Identical to
-      // the Финансы page — no lossy payment-rail mapping.
+      // the Finance page — no lossy payment-rail mapping.
       currency: r.currency,
       txDate: r.txDate.toISOString(),
       // Linked payout_request id (PAYOUT rows) — lets the dashboard open the SAME

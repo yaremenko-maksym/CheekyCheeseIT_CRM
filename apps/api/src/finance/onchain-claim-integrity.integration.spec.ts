@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { transactions } from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { requireFromApi } from '../test/__test-helpers__/compiled-api'
 import {
@@ -12,6 +13,7 @@ import {
 } from '../test/__test-helpers__/manager-deny-app'
 import { waitUntilBlockedBy } from './__test-helpers__/real-locks'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { namedTransferHash, namesTransferIn } from './onchain-tx'
 
 /**
  * Issue #1697 over the real app and a real DB: a settled money row that stores an on-chain hash
@@ -86,6 +88,8 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
   }
 
   beforeAll(async () => {
+    // The cases release more hashes in a minute than one ADMIN may in production.
+    process.env['THROTTLE_RELAXED'] = 'true'
     app = await bootManagerDenyApp(NS)
     await cleanup()
     await cleanupPeople()
@@ -123,6 +127,7 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
     await cleanup()
   })
   afterAll(async () => {
+    delete process.env['THROTTLE_RELAXED']
     if (app) {
       await cleanup()
       await cleanupPeople()
@@ -212,6 +217,14 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       [hash],
     )
   const claimOf = (id: string, purpose = 'SALARY') => [{ purpose, reference_id: id }]
+  const droppedEntries = async (id: string) =>
+    (
+      await q(
+        `SELECT 1 FROM transaction_audit_log
+         WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
+        [id],
+      )
+    ).length
   const incomeId = async (notes: string) =>
     (await q<{ id: string }>(`SELECT id FROM transactions WHERE notes = $1`, [notes]))[0]?.id
   async function seedIncome(link: string) {
@@ -483,6 +496,17 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       expect(held.id).toBeUndefined()
     })
 
+    it('a transfer that a project income holds is accepted and validated, with the mark', async () => {
+      const hash = newHash()
+      const held = await seedIncome(linkOf(hash))
+      const id = await declared(hash)
+      okay(await decide(id, 'validate'))
+      expect((await rowOf(id)).status).toBe('VALIDATED')
+      expect(await activeClaims(hash)).toEqual(claimOf(held, 'ADMIN_INCOME'))
+      const seen = okay(await app.call(app.admin, 'GET', url(id))).body
+      expect(seen).toMatchObject({ isTransferShared: true })
+    })
+
     it('a change to a spent transfer is refused at every entrance', async () => {
       const spent = newHash()
       await paidSalary(spent)
@@ -542,6 +566,391 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
     })
   })
 
+  /** Owner decision 2026-12-27: accepted, never refused; the ADMIN sees it on both rows. */
+  describe('a second income on one transfer (#1721)', () => {
+    const sharedMark = async (who: Session, id: string) =>
+      (okay(await app.call(who, 'GET', url(id))).body as { isTransferShared?: boolean })
+        .isTransferShared
+
+    it('two incomes race for one hash: both are recorded, one claims it, the ADMIN is warned', async () => {
+      const hash = newHash()
+      const notes = [randomUUID(), randomUUID()]
+      const answers = await race(
+        hash,
+        notes.map((n) => async () => (await adminIncome(app.admin, linkOf(hash), n)).res),
+      )
+      answers.forEach(okay)
+      const ids = (await Promise.all(notes.map(incomeId))) as string[]
+      const claims = await activeClaims(hash)
+      expect(claims).toHaveLength(1)
+      expect(claims[0]!.purpose).toBe('ADMIN_INCOME')
+      expect(ids).toContain(claims[0]!.reference_id)
+      for (const id of ids) {
+        expect((await rowOf(id)).tx_hash).toBe(hash)
+        expect(await sharedMark(app.admin, id)).toBe(true)
+      }
+    })
+
+    it('an income of the manager on the transfer of the admin: only the ADMIN sees the mark', async () => {
+      const hash = newHash()
+      const first = await seedIncome(linkOf(hash))
+      expect(await sharedMark(app.admin, first)).toBe(false)
+      const { res, notes } = await adminIncome(app.manager, linkOf(hash))
+      okay(res)
+      const second = (await incomeId(notes))!
+      expect(await activeClaims(hash)).toEqual(claimOf(first, 'ADMIN_INCOME'))
+      expect(await sharedMark(app.admin, first)).toBe(true)
+      expect(await sharedMark(app.admin, second)).toBe(true)
+      expect(await sharedMark(app.manager, second)).toBeUndefined()
+    })
+
+    it('a salary and a payout are still refused while an income holds the transfer', async () => {
+      const hash = newHash()
+      const id = await seedIncome(linkOf(hash))
+      expect(refusalOf(await pay(app.admin, await seedSalary(), { txHash: hash }))).toEqual(
+        CONSUMED,
+      )
+      expect(refusalOf(await confirm(await seedPayout(), hash))).toEqual(CONSUMED)
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
+    })
+
+    it('a release passes the claim to the other income, so the transfer never becomes free', async () => {
+      const hash = newHash()
+      const first = await seedIncome(linkOf(hash))
+      const second = await seedIncome(linkOf(hash))
+      okay(await remove(first))
+      expect(okay(await release(hash)).body).toMatchObject({ heldBy: second })
+      expect(await activeClaims(hash)).toEqual(claimOf(second, 'ADMIN_INCOME'))
+      expect(refusalOf(await pay(app.admin, await seedSalary(), { txHash: hash }))).toEqual(
+        CONSUMED,
+      )
+      okay(await restore(first))
+      expect(await activeClaims(hash)).toEqual(claimOf(second, 'ADMIN_INCOME'))
+
+      const alone = newHash()
+      okay(await remove(await seedIncome(linkOf(alone))))
+      expect(okay(await release(alone)).body).toMatchObject({ heldBy: null })
+      expect(await activeClaims(alone)).toEqual([])
+    })
+
+    it('dropping a link is journalled only for the income that holds the transfer, at both entrances', async () => {
+      for (const drop of [adminEdit, (id: string, link: string) => attach(app.admin, id, link)]) {
+        const hash = newHash()
+        const [holder, second] = [await seedIncome(linkOf(hash)), await seedIncome(linkOf(hash))]
+        okay(await drop(second, PLAIN_LINK))
+        expect((await rowOf(second)).tx_hash).toBe(hash)
+        expect(await droppedEntries(second)).toBe(0)
+        okay(await drop(holder, PLAIN_LINK))
+        expect(await droppedEntries(holder)).toBe(1)
+        expect(await activeClaims(hash)).toEqual(claimOf(holder, 'ADMIN_INCOME'))
+
+        const freed = newHash()
+        const released = await seedIncome(linkOf(freed))
+        okay(await release(freed))
+        okay(await drop(released, PLAIN_LINK))
+        expect(await droppedEntries(released)).toBe(0)
+      }
+    })
+
+    /** A validated income of the SENIOR, which claims nothing by design. */
+    async function seniorIncome(hash: string, payoutRequestId: string | null = null) {
+      const id = randomUUID()
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, project_id, period_month,
+           tx_date, created_by, receipt_external_url, payout_request_id)
+         VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 500, 'USDT', $2, $3, '2026-12', now(), $2, $4, $5)`,
+        [id, SENIOR, SENIOR_PROJECT, linkOf(hash), payoutRequestId],
+      )
+      return id
+    }
+
+    it('a salary on the transfer of a senior income is paid, both rows carry the mark, also after a restore', async () => {
+      const hash = newHash()
+      const income = await seniorIncome(hash)
+      expect(await sharedMark(app.admin, income)).toBe(false)
+      const salary = await paidSalary(hash)
+      for (const id of [income, salary]) expect(await sharedMark(app.admin, id)).toBe(true)
+      const list = okay(await app.call(app.admin, 'GET', `/api/transactions?type=SALARY`)).body as {
+        id: string
+        isTransferShared?: boolean
+      }[]
+      expect(list.find((row) => row.id === salary)).toMatchObject({ isTransferShared: true })
+
+      okay(await remove(income))
+      expect(await sharedMark(app.admin, salary)).toBe(false)
+      okay(await restore(income))
+      for (const id of [income, salary]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('an expense on the transfer of a payout: both carry the mark', async () => {
+      const hash = newHash()
+      const payout = await seedPayout()
+      okay(await confirm(payout, hash))
+      const expense = randomUUID()
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, sender_id, period_month, tx_date, created_by, receipt_external_url)
+         VALUES ($1, 'EXPENSE', 'PAID', 500, 'USDT', $2, '2026-12', now(), $2, $3)`,
+        [expense, SENIOR, linkOf(hash)],
+      )
+      for (const id of [payout, expense]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('two owed senior shares paid with one transfer carry no mark, a client income on it does', async () => {
+      const hash = newHash()
+      const shares = [await seniorIncome(hash), await seniorIncome(hash)]
+      for (const id of shares) expect(await sharedMark(app.admin, id)).toBe(true)
+      await q(`UPDATE transactions SET funding_source = 'ADMIN_PERSONAL' WHERE id = ANY($1)`, [
+        shares,
+      ])
+      for (const id of shares) expect(await sharedMark(app.admin, id)).toBe(false)
+      const income = await seedIncome(linkOf(hash))
+      for (const id of [...shares, income]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('a share settled with the transfer of its own income or of a salary: accepted, never claimed, both rows carry the mark', async () => {
+      const settledShare = async (incomeHash: string, shareHash: string) => {
+        const notes = randomUUID()
+        okay(
+          await app.call(app.admin, 'POST', '/api/finance/usdt-income', {
+            projectId: USDT_PROJECT,
+            amount: 100,
+            currency: 'USDT',
+            receiverId: app.admin.id,
+            idempotencyKey: randomUUID(),
+            receiptExternalUrl: linkOf(incomeHash),
+            notes,
+          }),
+        )
+        const income = (await incomeId(notes))!
+        const [share] = await q<{ id: string }>(
+          `SELECT id FROM transactions
+           WHERE type = 'SENIOR_PENDING_PAYOUT' AND status = 'PENDING_PAYMENT' AND receiver_id = $1`,
+          [SENIOR],
+        )
+        okay(
+          await app.call(
+            app.admin,
+            'POST',
+            `/api/pending-settlements/by-source-transaction/${share!.id}/settle-admin`,
+            {
+              fundingSource: 'ADMIN_PERSONAL',
+              currency: 'USDT',
+              receiptExternalUrl: linkOf(shareHash),
+            },
+          ),
+        )
+        expect((await rowOf(share!.id)).status).toBe('PAID')
+        return { income, share: share!.id }
+      }
+
+      const hash = newHash()
+      const own = await settledShare(hash, hash)
+      expect(await activeClaims(hash)).toEqual(claimOf(own.income, 'ADMIN_INCOME'))
+      for (const id of [own.income, own.share]) expect(await sharedMark(app.admin, id)).toBe(true)
+
+      const salaryHash = newHash()
+      const salary = await paidSalary(salaryHash)
+      const { income, share } = await settledShare(newHash(), salaryHash)
+      expect(await activeClaims(salaryHash)).toEqual(claimOf(salary))
+      for (const id of [salary, share]) expect(await sharedMark(app.admin, id)).toBe(true)
+      expect(await sharedMark(app.admin, income)).toBe(false)
+    })
+
+    it('the payout of a senior income on the same transfer carries no mark, a foreign one does', async () => {
+      const hash = newHash()
+      const [request] = await q<{ id: string }>(
+        `INSERT INTO payout_requests (senior_id, income_amount, payable_amount, contract_address)
+         VALUES ($1, 500, 300, '0xclaims') RETURNING id`,
+        [SENIOR],
+      )
+      const income = await seniorIncome(hash, request!.id)
+      const own = await seedPayout()
+      await q(`UPDATE transactions SET payout_request_id = $2, tx_hash = $3 WHERE id = $1`, [
+        own,
+        request!.id,
+        hash,
+      ])
+      for (const id of [income, own]) expect(await sharedMark(app.admin, id)).toBe(false)
+
+      const foreign = await seedPayout()
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [
+        foreign,
+        linkOf(hash),
+      ])
+      for (const id of [income, foreign]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('the SQL condition finds a transfer exactly where the code reads one', async () => {
+      const hash = newHash()
+      const other = newHash()
+      const shapes: [string | null, string | null][] = [
+        [null, linkOf(hash)],
+        [null, linkOf(hash.toUpperCase().replace('0X', '0x'))],
+        [hash.toUpperCase().replace('0X', '0x'), null],
+        [null, `https://example.com/?u=https%3A%2F%2Fetherscan.io%2Ftx%2F${hash}`],
+        [null, `https://example.com/?ref=${hash}#log`],
+        [null, `${linkOf(hash)}?next=${other}`],
+        [null, `${linkOf(other)}?next=${hash}`],
+        [other, linkOf(hash)],
+        ['0xSIM-1', linkOf(hash)],
+        [null, linkOf(`${hash}0`)],
+        [null, linkOf(hash.slice(0, -1))],
+        [null, `https://example.com/a${hash}`],
+        [null, `https://example.com/x${hash}`],
+        [null, null],
+      ]
+      const db = drizzle(app.pool, { schema: { transactions } })
+      const named: string[] = []
+      for (const [txHash, link] of shapes) {
+        const id = await seedPayout()
+        await q(`UPDATE transactions SET tx_hash = $2, receipt_external_url = $3 WHERE id = $1`, [
+          id,
+          txHash,
+          link,
+        ])
+        if (namedTransferHash({ txHash, receiptExternalUrl: link }) === hash) named.push(id)
+      }
+      const found = await db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(namesTransferIn([hash]))
+      expect(found.map((row) => row.id).sort()).toEqual(named.sort())
+      expect(named).toHaveLength(8)
+    })
+
+    it('an income moves onto a transfer another income holds', async () => {
+      const hash = newHash()
+      const first = await seedIncome(linkOf(hash))
+      const second = await seedIncome(linkOf(newHash()))
+      okay(await attach(app.admin, second, linkOf(hash)))
+      expect((await rowOf(second)).tx_hash).toBe(hash)
+      expect(await activeClaims(hash)).toEqual(claimOf(first, 'ADMIN_INCOME'))
+    })
+  })
+
+  describe('a Tron transfer', () => {
+    const newTron = () => randomBytes(32).toString('hex')
+    const tronLink = (hash: string) => `https://tronscan.org/#/transaction/${hash}`
+    const isMarked = async (id: string) =>
+      (okay(await app.call(app.admin, 'GET', url(id))).body as { isTransferShared?: boolean })
+        .isTransferShared
+
+    it('a paid salary claims it under the hash without 0x, once, until a release', async () => {
+      const hash = newTron()
+      const first = await seedSalary()
+      const second = await seedSalary()
+      const upper = tronLink(hash.toUpperCase())
+      okay(await pay(app.manager, first, { receiptExternalUrl: upper }))
+      expect(await rowOf(first)).toMatchObject({ status: 'PAID', tx_hash: hash })
+      expect(await activeClaims(hash)).toEqual(claimOf(first))
+
+      const other = { receiptExternalUrl: `https://www.tronscan.org/transaction/${hash}?lang=en` }
+      expect(refusalOf(await pay(app.admin, second, other))).toEqual(CONSUMED)
+      expect(await rowOf(second)).toMatchObject({ status: 'PENDING', tx_hash: null })
+
+      okay(await remove(first))
+      okay(await release(hash))
+      okay(await pay(app.admin, second, other))
+      expect(await activeClaims(hash)).toEqual(claimOf(second))
+      expect(refusalOf(await restore(first))).toEqual({
+        status: 400,
+        code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED',
+      })
+    })
+
+    it('two salaries race for it: one is paid, the other is refused', async () => {
+      const hash = newTron()
+      const ids = [await seedSalary(), await seedSalary()]
+      const answers = await race(
+        hash,
+        ids.map((id) => () => pay(app.admin, id, { receiptExternalUrl: tronLink(hash) })),
+      )
+      expect(answers.filter((res) => res.status < 300)).toHaveLength(1)
+      expect(await activeClaims(hash)).toHaveLength(1)
+    })
+
+    it('an income claims it, a second income and an expense get the mark', async () => {
+      const hash = newTron()
+      const income = await seedIncome(tronLink(hash))
+      expect(await activeClaims(hash)).toEqual(claimOf(income, 'ADMIN_INCOME'))
+      expect(await isMarked(income)).toBe(false)
+      const { res, notes } = await adminIncome(app.manager, tronLink(hash))
+      okay(res)
+      const expense = randomUUID()
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, sender_id, period_month, tx_date, created_by, receipt_external_url)
+         VALUES ($1, 'EXPENSE', 'PAID', 500, 'USDT', $2, '2026-12', now(), $2, $3)`,
+        [expense, SENIOR, tronLink(hash)],
+      )
+      for (const id of [income, await incomeId(notes), expense]) {
+        expect(await isMarked(id!)).toBe(true)
+      }
+      const paid = await pay(app.admin, await seedSalary(), { receiptExternalUrl: tronLink(hash) })
+      expect(refusalOf(paid)).toEqual(CONSUMED)
+    })
+
+    it('a link with a cut hash is refused with nothing written', async () => {
+      const cut = tronLink(newTron().slice(1))
+      const { res, notes } = await adminIncome(app.admin, cut)
+      expect(refusalOf(res)).toEqual(INVALID)
+      expect(await incomeId(notes)).toBeUndefined()
+      const salary = await seedSalary()
+      expect(refusalOf(await pay(app.admin, salary, { receiptExternalUrl: cut }))).toEqual(INVALID)
+      expect((await rowOf(salary)).status).toBe('PENDING')
+    })
+
+    it('a deleted row that never claimed it claims it on restore', async () => {
+      const hash = newTron()
+      const id = await seedIncome(PLAIN_LINK)
+      await q(`UPDATE transactions SET receipt_external_url = $2, tx_hash = NULL WHERE id = $1`, [
+        id,
+        tronLink(hash),
+      ])
+      okay(await remove(id))
+      okay(await restore(id))
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
+    })
+
+    it('the SQL condition finds it exactly where the code reads it', async () => {
+      const hash = newTron()
+      const shapes: [string | null, string | null][] = [
+        [null, tronLink(hash)],
+        [null, `HTTPS://WWW.TRONSCAN.ORG/#/TRANSACTION/${hash.toUpperCase()}`],
+        [null, `https://me@tronscan.org:443/transaction/${hash}?lang=en`],
+        [null, `https://tronscan.org/?u=%23%2Ftransaction%2F${hash}`],
+        [null, tronLink(`0x${hash}`)],
+        [null, `https://tronscan.org/${hash}`],
+        [hash.toUpperCase(), null],
+        [hash, PLAIN_LINK],
+        // None of these names the Tron transfer.
+        [null, tronLink(`${hash}a`)],
+        [null, tronLink(`a${hash}`)],
+        [null, `https://files.example.com/${hash}`],
+        [null, `https://nottronscan.org/${hash}`],
+        [null, `https://evil.example\\@tronscan.org/${hash}`],
+        [null, `https://tronscan.org:x@evil.example/${hash}`],
+        [null, linkOf(`0x${hash}`)],
+        [`0x${hash}`, null],
+      ]
+      const named: string[] = []
+      for (const [txHash, link] of shapes) {
+        const id = await seedPayout()
+        await q(`UPDATE transactions SET tx_hash = $2, receipt_external_url = $3 WHERE id = $1`, [
+          id,
+          txHash,
+          link,
+        ])
+        if (namedTransferHash({ txHash, receiptExternalUrl: link }) === hash) named.push(id)
+      }
+      const found = await drizzle(app.pool, { schema: { transactions } })
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(namesTransferIn([hash]))
+      expect(found.map((row) => row.id).sort()).toEqual(named.sort())
+      expect(named).toHaveLength(8)
+    })
+  })
+
   describe('a restore of a row that never claimed its transfer (#1688)', () => {
     /** Deleted rows as old code left them: a settled row with no claim. */
     async function deletedIncome(hash: string) {
@@ -597,28 +1006,124 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
     })
 
-    /** Production has such rows (#1688): the hash is only in the link, and two may share it. */
-    it('two paid salaries that share one unclaimed transfer stay editable and restorable', async () => {
-      const link = linkOf(newHash())
-      const ids = [await seedSalary(), await seedSalary()]
-      for (const id of ids) {
-        okay(await pay(app.admin, id, {}))
-        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, link])
-      }
-      for (const id of ids) {
+    /** Old rows (#1688) carry the hash only in the receipt link. */
+    const linkOnlySalary = async (hash: string): Promise<string> => {
+      const id = await seedSalary()
+      okay(await pay(app.admin, id, {}))
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      return id
+    }
+
+    it('of two paid salaries that share one unclaimed transfer, the first restored takes it', async () => {
+      const hash = newHash()
+      const [first, second] = [await linkOnlySalary(hash), await linkOnlySalary(hash)]
+      for (const id of [first, second]) {
         okay(await app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { notes: 'checked' }))
         okay(await remove(id))
-        okay(await restore(id))
-        expect(await rowOf(id)).toMatchObject({ status: 'PAID', receipt_external_url: link })
-        expect(await isDeleted(id)).toBe(false)
       }
+      okay(await restore(first))
+      expect(await activeClaims(hash)).toEqual(claimOf(first))
+      expect(refusalOf(await restore(second))).toEqual(RESTORE_CONSUMED)
+      expect(await isDeleted(second)).toBe(true)
+    })
+
+    it('a link-only salary restored after a release holds its transfer again, whatever is in the trash', async () => {
+      const hash = newHash()
+      const [id, trashed] = [await linkOnlySalary(hash), await linkOnlySalary(hash)]
+      okay(await remove(trashed))
+      okay(await remove(id))
+      okay(await restore(id))
+      okay(await remove(id))
+      okay(await release(hash))
+
+      okay(await restore(id))
+
+      expect(await activeClaims(hash)).toEqual(claimOf(id))
+      expect(refusalOf(await confirm(await seedPayout(), hash))).toEqual(CONSUMED)
+    })
+
+    it('dropping the link of a salary that holds its transfer only by the link is journalled', async () => {
+      const hash = newHash()
+      const id = await linkOnlySalary(hash)
+      const drop = () =>
+        app.call(app.admin, 'PATCH', url(id, '/admin-edit'), {
+          receiptExternalUrl: 'https://drive.example/receipt',
+        })
+      // Nobody claimed the transfer: nothing to journal.
+      okay(await drop())
+      expect(await droppedEntries(id)).toBe(0)
+
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      okay(await remove(id))
+      okay(await restore(id))
+      okay(await drop())
+      expect(await droppedEntries(id)).toBe(1)
+      expect(await activeClaims(hash)).toEqual(claimOf(id))
+    })
+
+    it.each([
+      ['only by the link', false],
+      ['by its recorded hash', true],
+    ])(
+      'a link to another transfer is journalled: the salary held the first one %s',
+      async (_, recorded) => {
+        const [first, second] = [newHash(), newHash()]
+        const id = await linkOnlySalary(first)
+        const pointAt = (hash: string) =>
+          app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { receiptExternalUrl: linkOf(hash) })
+        if (recorded) await q(`UPDATE transactions SET tx_hash = $2 WHERE id = $1`, [id, first])
+        okay(await remove(id))
+        okay(await restore(id))
+        expect(await activeClaims(first)).toEqual(claimOf(id))
+
+        okay(await pointAt(second))
+
+        expect(await activeClaims(first)).toEqual(claimOf(id))
+        expect(await activeClaims(second)).toEqual(claimOf(id))
+        const log = await q(
+          `SELECT 1 FROM transaction_audit_log
+         WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
+          [id],
+        )
+        expect(log).toHaveLength(1)
+      },
+    )
+
+    /** How one of those two gets its own link back: an ordinary admin edit is enough. */
+    it('a corrected link claims its own transfer and leaves the shared one unclaimed', async () => {
+      const shared = newHash()
+      const own = newHash()
+      const [right, wrong] = [await seedSalary(), await seedSalary()]
+      for (const id of [right, wrong]) {
+        okay(await pay(app.admin, id, {}))
+        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [
+          id,
+          linkOf(shared),
+        ])
+      }
+      // The whole request of the edit window, unchanged fields included.
+      okay(
+        await app.call(app.admin, 'PATCH', url(wrong, '/admin-edit'), {
+          amount: 500,
+          currency: 'USD',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: linkOf(own),
+        }),
+      )
+      expect(await rowOf(wrong)).toEqual({
+        status: 'PAID',
+        tx_hash: own,
+        receipt_external_url: linkOf(own),
+      })
+      expect(await activeClaims(own)).toEqual(claimOf(wrong))
+      expect(await q(`SELECT 1 FROM consumed_tx_hashes WHERE tx_hash = $1`, [shared])).toEqual([])
+      expect(await rowOf(right)).toMatchObject({ receipt_external_url: linkOf(shared) })
     })
 
     it('a link-only salary stays deleted once a payout has spent its transfer', async () => {
       const hash = newHash()
-      const id = await seedSalary()
-      okay(await pay(app.admin, id, {}))
-      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      const id = await linkOnlySalary(hash)
       okay(await remove(id))
       const payout = await seedPayout()
       okay(await confirm(payout, hash))
@@ -694,8 +1199,9 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
         referenceId: id,
         referent: { exists: true, type: 'ADMIN_INCOME', deletedAt: null },
       })
-      const { res } = await adminIncome(app.admin, linkOf(old))
-      expect(refusalOf(res)).toEqual(CONSUMED)
+      // Another income may name it (#1721); the claim stays where it is.
+      await seedIncome(linkOf(old))
+      expect(await activeClaims(old)).toEqual(claimOf(id, 'ADMIN_INCOME'))
     })
 
     it('a deleted holder is named to an ADMIN; a MANAGER gets the generic answer, same shape', async () => {

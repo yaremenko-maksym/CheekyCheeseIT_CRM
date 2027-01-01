@@ -64,7 +64,7 @@ export interface GenerateContractPdfParams {
   /**
    * A3-1: signature block logic driven by this field.
    *   - Non-empty → render real signature (name + date + QR).
-   *   - Empty string '' → render «Потрібен підпис учасника» (unsigned preview mode).
+   *   - Empty string '' → render "participant signature required" (unsigned preview mode).
    * isPreview removed — this field is the single conditional.
    * IP address removed from output (AC7) — stored in DB for audit only.
    */
@@ -248,7 +248,8 @@ export class ContractPdfService {
     // Pre-process: group consecutive table rows into blocks so we can hand
     // them off to the two-column renderer as a unit while leaving all other
     // lines on the original single-column path.
-    // Drop manual signature-placeholder rows (e.g. `| Підпис: \_\_\_ | Signature: \_\_\_ |`)
+    // Drop manual signature-placeholder rows (a Ukrainian "signature" label and blanks in
+    // the left cell, `Signature: \_\_\_` in the right one)
     // from bilingual contracts — signatures are rendered in the dedicated block
     // below, not as blank fill-in lines. Single-column bodies are left untouched
     // to preserve their byte-identical determinism.
@@ -421,7 +422,7 @@ export class ContractPdfService {
 
     if (bilingual) {
       // ── Style A: clean electronic signature; brand mark on the company side ──
-      // role label · name on a signature rule · "✓ Підписано електронно" + date.
+      // role label · name on a signature rule · the ✓ signed-electronically mark + date.
       const colWidth = contentWidth / 2 - 30
       const blockTopY = cursor.y
 

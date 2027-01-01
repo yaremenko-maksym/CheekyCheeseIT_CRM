@@ -2,8 +2,10 @@ import { HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, or } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import { isExclusivelyMine, type ScopeDb } from '../common/manager-scope'
+import { asLockedUser } from '../common/as-locked-user'
+import { lockUserRowsFirst } from '../common/lock-order'
 import type { Role } from '@crm/shared'
-import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import { projectMembers, projects, teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -145,28 +147,29 @@ export async function assertActorMayWriteUser(
 }
 
 /**
- * Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, inside the write's transaction and
- * after a row lock on the target user, the way `UserArchiveService.archive` does it. The check
- * before the transaction answers 403 before anything is read; this one closes the gap between that
- * check and the write. An ADMIN write takes no extra lock. Returns the target's role read under the
- * lock (`undefined` for an ADMIN), so a gate that depends on it sees a concurrent role change
- * (round 4, SO-R3-2).
+ * The first statement of a user write: locks the actor (the impersonated user, under impersonation),
+ * the real operator and `others` in one id order, and returns the rows. Refuses with `refusal` when
+ * the actor's row no longer has the role the gates before the transaction passed him on; an archived
+ * actor, and a real operator who is no active ADMIN any more, as `asLockedUser` does. The caller runs
+ * its access gate before this, so a refused actor locks nobody, and once more after it. A write
+ * on the actor himself locks him once, in the stronger of the two.
  */
-export async function lockAndAssertActorMayWriteUser(
+export async function lockWriteActor(
   tx: DrizzleTx,
   actor: WriteActor,
-  userId: string,
-): Promise<Role | undefined> {
-  if (actor.role !== 'MANAGER') return undefined
-  const [locked] = await tx
-    .select({ role: users.role })
-    .from(users)
-    .where(eq(users.id, userId))
-    .for('update')
-  await assertManagerMayWriteUser({ db: tx }, actor.id, userId)
-  // Stryker disable next-line OptionalChaining: equivalent — with no row the user is not exclusively
-  // his, so the assertion above has already thrown and `?.` vs `.` is never observed.
-  return locked?.role
+  others: ReadonlyArray<readonly [userId: string, strength: 'share' | 'no key update' | 'update']>,
+  refusal:
+    | 'FORBIDDEN_INSUFFICIENT_ROLE'
+    | 'DROP_ARCHIVE_ADMIN_ONLY'
+    | 'DROP_CREATE_ADMIN_ONLY' = 'FORBIDDEN_INSUFFICIENT_ROLE',
+): Promise<Array<Pick<User, 'id' | 'role' | 'archivedAt'>>> {
+  const locked = await lockUserRowsFirst(tx, [
+    [actor.id, 'share'],
+    [actor.impersonatorId ?? actor.id, 'share'],
+    ...others,
+  ])
+  if (asLockedUser(actor, locked).role !== actor.role) throw apiError(refusal, HttpStatus.FORBIDDEN)
+  return locked
 }
 
 /**

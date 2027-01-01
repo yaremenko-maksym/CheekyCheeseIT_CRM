@@ -397,7 +397,8 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
         receiverId: ADMIN_B_ID,
         amount: 100,
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
       },
       caller,
     )
@@ -420,7 +421,8 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
           receiverId: 'cccccccc-0000-0000-0000-000000000003',
           amount: 100,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+          receiptExternalUrl:
+            'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         },
         caller,
       ),
@@ -463,7 +465,8 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
         receiverId: ADMIN_B_ID,
         amount: 100,
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
       },
       caller,
     )
@@ -487,7 +490,8 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
           receiverId: ADMIN_A_ID,
           amount: 100,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+          receiptExternalUrl:
+            'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         },
         caller,
       ),
@@ -743,6 +747,7 @@ describe('AC4 BIZ-17 — updateDropIncome: resubmit REJECTED DROP_INCOME', () =>
           // (called by updateDropIncome) now chains `.returning(...)` and
           // checks the affected row count — the stub must expose it.
           const dbtx = {
+            select: liveReceiptSelect,
             update: () => ({
               set: () => ({
                 where: () => ({ returning: () => Promise.resolve([{ id: fullTx.id }]) }),

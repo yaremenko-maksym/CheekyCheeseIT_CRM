@@ -43,7 +43,7 @@ export function ScrollReveal({
   // isn't time) — a sharp deceleration toward the end of the range instead
   // of a linear approach.
   const yMotion = useTransform(scrollYProgress, [0, 0.6, 1], [y, y * 0.22, 0])
-  // §M v3.3 п.2 — touch/coarse-pointer devices: a one-shot IntersectionObserver-
+  // §M v3.3 point 2 — touch/coarse-pointer devices: a one-shot IntersectionObserver-
   // backed reveal instead of the continuous per-scroll-frame `useTransform`
   // above (nulling the iOS "everything feels janky" main-thread cost).
   // `useScroll`'s MotionValue is still created unconditionally either way —

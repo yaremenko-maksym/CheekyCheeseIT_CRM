@@ -257,8 +257,8 @@ export class ApplicationsService {
     // vacancy, without ever needing a real resume. Moving the check after
     // file-shape validation closed the FREE, file-less version — but a
     // probe supplying a syntactically valid throwaway PDF could still
-    // observe the honest 429 and learn the same fact (MED-4: "запрос с
-    // любым валидным PDF по-прежнему различает «откликался» и «нет»").
+    // observe the honest 429 and learn the same fact (MED-4: "a request with
+    // any valid PDF still tells 'applied' from 'did not apply'").
     // Round-1 fix: mimic the honeypot branch's contract exactly — the
     // RESPONSE for a duplicate is `{ ok: true }`, identical in status code
     // and shape to a genuine first-time submission, no matter what the
@@ -425,8 +425,8 @@ export class ApplicationsService {
    *
    * `fullName`/`email`/`telegram`/`linkedinUrl`/`githubUrl` are
    * deliberately NOT touched — the owner's instruction scoped the update to
-   * "резюме, размер, сопроводительное, время" (resume, size, cover letter,
-   * time); email is the dedup key so it cannot change, and re-scoping the
+   * "the resume, the size, the cover letter, the time"; email is the dedup key
+   * so it cannot change, and re-scoping the
    * other contact fields was never asked for.
    */
   private async updateDuplicateApplication(
@@ -538,7 +538,7 @@ export class ApplicationsService {
 
   /**
    * task-candidate-card-resume (AC2/AC3) — presigned URL for the in-CRM
-   * resume preview (CandidateCard "Просмотр"). Deliberately NOT gated by
+   * resume preview (CandidateCard "View"). Deliberately NOT gated by
    * `@Roles('ADMIN','HR')` at the controller (`vacancies.controller.ts` —
    * RolesGuard is a no-op without that decorator, see roles.guard.ts) —
    * RBAC lives here instead, and denial is a 404, not `getResumeUrl`'s 403.

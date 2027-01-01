@@ -13,6 +13,7 @@ import { getHrScope } from '../common/hr-access.service'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
 import { projects } from '../database/schema'
+import { bindLogoDocument } from './project-logo.util'
 import { lockActiveDrop, lockProjectStaff, writeProjectUpdate } from './project-update-data.util'
 
 vi.mock('../job-sourcing/dirty-producers')
@@ -24,6 +25,8 @@ vi.mock('../common/hr-access.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/hr-access.service')>()),
   getHrScope: vi.fn(),
 }))
+vi.mock('./project-logo.util', () => ({ bindLogoDocument: vi.fn() }))
+const bindLogo = vi.mocked(bindLogoDocument)
 const exclusive = vi.mocked(isExclusivelyMine)
 const hrScope = vi.mocked(getHrScope)
 const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
@@ -119,7 +122,8 @@ describe('lockActiveDrop', () => {
 })
 
 // Review round 6 on PR #1559 (SO-R5-E2): a MANAGER's create locks the senior's user row before the
-// drop's and re-runs the exclusivity check on the transaction; the ADMIN locks the drop only.
+// drop's and re-runs the exclusivity check on the transaction. Owner decision 2026-12-27: every other
+// role locks and re-checks the senior too, so nobody creates a project for an archived one.
 describe('lockProjectStaff', () => {
   // Round 7 (SO-R6-E2): the senior row read under the lock is re-checked as create checks it.
   const SENIOR_LOCK = [
@@ -130,11 +134,21 @@ describe('lockProjectStaff', () => {
   ]
   const SENIOR = { role: 'SENIOR', archivedAt: null }
 
-  it('the ADMIN: no senior lock, the drop is locked as before', async () => {
-    const h = lockingTx([ACTIVE_DROP])
-    await lockProjectStaff(h.tx as never, 's1', 'd1', ADMIN)
-    expect(h.steps).toEqual(LOCK_STEPS)
-    expect(exclusive).not.toHaveBeenCalled()
+  const SENIOR_READ = [...SENIOR_LOCK.slice(0, -1), 'for no key update']
+
+  it.each([ADMIN, HR])(
+    '$role: the senior row is locked and re-checked, then the drop; no exclusivity read',
+    async (actor) => {
+      const h = lockingTx([SENIOR], [ACTIVE_DROP])
+      await lockProjectStaff(h.tx as never, 's1', 'd1', actor)
+      expect(h.steps).toEqual([...SENIOR_READ, ...LOCK_STEPS])
+      expect(exclusive).not.toHaveBeenCalled()
+    },
+  )
+
+  it('an ADMIN may be the senior of a project', async () => {
+    const h = lockingTx([{ role: 'ADMIN', archivedAt: null }])
+    await expect(lockProjectStaff(h.tx as never, 's1', null, ADMIN)).resolves.toBeUndefined()
   })
 
   it('a MANAGER: the senior row is locked first, then re-checked on the tx, then the drop', async () => {
@@ -153,31 +167,33 @@ describe('lockProjectStaff', () => {
     expect(h.steps).toEqual(SENIOR_LOCK)
   })
 
-  it.each([
-    ['gone', [], 404, 'SENIOR_NOT_FOUND'],
-    [
-      'no longer a SENIOR or ADMIN',
-      [{ role: 'JUNIOR', archivedAt: null }],
-      400,
-      'USER_NOT_SENIOR_OR_ADMIN',
-    ],
-    [
-      'archived',
-      [{ role: 'SENIOR', archivedAt: new Date() }],
-      400,
-      'ARCHIVED_USER_CANNOT_JOIN_PROJECT',
-    ],
-  ])(
-    'a MANAGER whose senior is %s under the lock: refused, the drop is never read',
-    async (_l, rows, status, code) => {
-      const h = lockingTx(rows, [ACTIVE_DROP])
-      await expect(lockProjectStaff(h.tx as never, 's1', 'd1', MANAGER)).rejects.toMatchObject({
-        status,
-        response: { code },
-      })
-      expect(h.steps).toEqual(SENIOR_LOCK)
-    },
-  )
+  describe.each([MANAGER, ADMIN, HR])('$role', (actor) => {
+    it.each([
+      ['gone', [], 404, 'SENIOR_NOT_FOUND'],
+      [
+        'no longer a SENIOR or ADMIN',
+        [{ role: 'JUNIOR', archivedAt: null }],
+        400,
+        'USER_NOT_SENIOR_OR_ADMIN',
+      ],
+      [
+        'archived',
+        [{ role: 'SENIOR', archivedAt: new Date() }],
+        400,
+        'ARCHIVED_USER_CANNOT_JOIN_PROJECT',
+      ],
+    ])(
+      'a senior %s under the lock: refused, the drop is never read',
+      async (_l, rows, status, code) => {
+        const h = lockingTx(rows, [ACTIVE_DROP])
+        await expect(lockProjectStaff(h.tx as never, 's1', 'd1', actor)).rejects.toMatchObject({
+          status,
+          response: { code },
+        })
+        expect(h.steps).toEqual(actor.role === 'MANAGER' ? SENIOR_LOCK : SENIOR_READ)
+      },
+    )
+  })
 
   it('a MANAGER whose senior stopped being exclusively his: 403, the drop is never read', async () => {
     exclusive.mockResolvedValue(false)
@@ -237,6 +253,32 @@ describe('writeProjectUpdate', () => {
     expect(h.set).toHaveBeenCalledWith(data)
     expect(markProjectEditDirty).toHaveBeenCalledWith(h.tx, 'p1', ACTIVE_PROJECT, data)
     expect(h.findUser).not.toHaveBeenCalled()
+  })
+
+  // Backlog 585: the logo file of an edit is bound to the project in the edit's transaction.
+  it.each([
+    ['a new logo', { logoDocumentId: 'doc-2' }, true],
+    ['the logo it already has', { logoDocumentId: 'doc-1' }, false],
+    ['the logo it already has, in upper case', { logoDocumentId: 'DOC-1' }, false],
+    ['a cleared logo', { logoDocumentId: null }, false],
+    ['an edit without a logo', { name: 'X' }, false],
+  ])('%s: the file is bound = %s', async (_l, patch, binds) => {
+    const h = harness([{ ...ACTIVE_PROJECT, logoDocumentId: 'doc-1' }])
+    bindLogo.mockClear()
+    await writeProjectUpdate(h.db as never, project, patch, undefined, ADMIN, onDraft)
+    // Null and undefined bind nothing: `bindLogoDocument` returns before its write.
+    const calls = bindLogo.mock.calls.filter(([, documentId]) => documentId)
+    expect(calls).toEqual(binds ? [[h.tx, 'doc-2', 'p1', ADMIN]] : [])
+    expect(h.set).toHaveBeenCalledWith(patch)
+  })
+
+  it('a logo file of another project: the edit is refused', async () => {
+    const h = harness([{ ...ACTIVE_PROJECT, logoDocumentId: null }])
+    bindLogo.mockRejectedValueOnce(new Error('taken'))
+    const patch = { logoDocumentId: 'doc-2' }
+    await expect(
+      writeProjectUpdate(h.db as never, project, patch, undefined, ADMIN, onDraft),
+    ).rejects.toThrow('taken')
   })
 
   it('the project is gone under the lock: 404, nothing written', async () => {

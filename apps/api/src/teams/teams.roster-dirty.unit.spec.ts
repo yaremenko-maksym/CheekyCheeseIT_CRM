@@ -20,10 +20,11 @@ const admin = { id: 'admin-1', role: 'ADMIN' } as SessionUser
 const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null }
 /**
  * `rotateSenior`'s first reads (SR-M-3, SR-L-4, PR #1620): the team, the new senior and his teams
- * unlocked, then the senior's users row locked before the team row (SR-L-1).
+ * unlocked, then the users rows of the session user and the senior locked before the team row (SR-L-1).
  */
 const SENIOR = [{ role: 'SENIOR', archivedAt: null }]
-const ROTATE_READS = [[TEAM], SENIOR, [], SENIOR, [TEAM]]
+const ACTOR = [{ role: 'ADMIN', archivedAt: null }]
+const ROTATE_READS = [[TEAM], SENIOR, [], ACTOR, SENIOR, [TEAM]]
 
 /** A handle whose every select resolves to the next queued result; writes resolve to `written`. */
 function handle(selects: unknown[][], written: unknown[] = [TEAM]) {
