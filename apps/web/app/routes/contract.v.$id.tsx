@@ -30,7 +30,7 @@ async function fetchContract(id: string): Promise<ContractVerifyResponse | null>
     credentials: 'omit',
   })
   if (res.status === 404 || res.status === 400) return null
-  if (!res.ok) throw new Error(`Contract check failed: ${res.status}`)
+  if (!res.ok) throw new Error()
   return contractVerifyResponseSchema.parse(await res.json())
 }
 
@@ -42,14 +42,15 @@ function PublicContractVerifyPage() {
     queryFn: () => fetchContract(id),
     retry: false,
     // Offline the request fails and offers a retry, instead of waiting behind the skeleton.
+    // Stryker disable next-line StringLiteral: with `retry: false` query-core only asks if the mode is 'online', so '' acts as 'always'
     networkMode: 'always',
   })
   // A retry puts the query back to pending; the failed card stays until there is an answer.
   const failed = isError || (isPending && errorUpdateCount > 0)
 
   const retry = async () => {
-    if (isFetching) return
-    const { isSuccess } = await refetch()
+    // A press while a check runs joins it and sends nothing.
+    const { isSuccess } = await refetch({ cancelRefetch: false })
     // The answer replaces the card and its button: keep the keyboard focus on the page content.
     if (isSuccess) mainRef.current?.focus()
   }
@@ -148,6 +149,7 @@ function FailedState({ busy, onRetry }: { busy: boolean; onRetry: () => void }) 
         {busy && (
           <LoaderCircle
             aria-hidden
+            data-testid="contract-verify-spinner"
             className="absolute left-2 animate-spin motion-reduce:animate-none"
           />
         )}

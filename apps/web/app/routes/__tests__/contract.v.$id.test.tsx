@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const params = vi.hoisted(() => ({ id: '' }))
+const registered = vi.hoisted(() => ({ path: '' }))
 vi.mock('@tanstack/react-router', () => ({
-  createFileRoute: () => (opts: Record<string, unknown>) => ({ ...opts, useParams: () => params }),
+  createFileRoute: (path: string) => (opts: Record<string, unknown>) => {
+    registered.path = path
+    return { ...opts, useParams: () => params }
+  },
 }))
 
 import { Route } from '../contract.v.$id'
@@ -20,13 +24,16 @@ const answer = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status })
 
 function show() {
-  return render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient()
+  const page = () => (
+    <QueryClientProvider client={client}>
       <I18nTestProvider>
         <Page />
       </I18nTestProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const view = render(page())
+  return { client, unmount: view.unmount, rerender: () => view.rerender(page()) }
 }
 
 beforeEach(async () => {
@@ -35,13 +42,23 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', fetchMock)
   await loadCatalog('uk')
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.unstubAllGlobals()
+})
 
 describe('public contract check page', () => {
+  it('lives at the path that is printed on the contracts', () => {
+    expect(registered.path).toBe('/contract/v/$id')
+  })
+
   it('announces the check while it runs, under one h1', () => {
     fetchMock.mockReturnValue(new Promise(() => {}))
     show()
     expect(screen.getByRole('status')).toHaveTextContent('Перевіряємо контракт')
+    expect(screen.getByTestId('contract-verify-loading')).toBeVisible()
+    // It takes the focus from the code only, never from the Tab key.
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1')
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Перевірка контракту')
   })
@@ -59,10 +76,9 @@ describe('public contract check page', () => {
     expect(screen.getByRole('status')).toHaveTextContent(title)
     expect(within(signed).getByText('CHK-7F3A9C')).toBeVisible()
     expect(signed).toHaveTextContent(day)
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringMatching(new RegExp(`/contracts/verify/${ID}$`)),
-      { credentials: 'omit' },
-    )
+    expect(fetchMock).toHaveBeenCalledWith(`http://localhost:3001/api/contracts/verify/${ID}`, {
+      credentials: 'omit',
+    })
   })
 
   it.each([
@@ -87,6 +103,7 @@ describe('public contract check page', () => {
   it.each([
     ['the rate limit', () => Promise.resolve(answer(429))],
     ['a server error', () => Promise.resolve(answer(500))],
+    ['an error whose body reads as a contract', () => Promise.resolve(answer(503, SIGNED))],
     ['a lost connection', () => Promise.reject(new TypeError('Failed to fetch'))],
     [
       'an answer of another shape',
@@ -121,9 +138,11 @@ describe('public contract check page', () => {
     const card = await screen.findByTestId('contract-verify-failed')
     const button = screen.getByRole('button', { name: 'Повторити' })
     button.focus()
+    expect(within(button).queryByTestId('contract-verify-spinner')).toBeNull()
 
     fireEvent.click(button)
     await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    expect(within(button).getByTestId('contract-verify-spinner')).toBeVisible()
     fireEvent.click(button)
 
     expect(screen.getByTestId('contract-verify-failed')).toBe(card)
@@ -135,8 +154,70 @@ describe('public contract check page', () => {
 
     finish(answer(429))
     await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    expect(within(button).queryByTestId('contract-verify-spinner')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Не вдалося перевірити контракт')
     expect(button).toHaveFocus()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again for another id and never shows the contract of the first one', async () => {
+    const other = '9b1f6f7e-7a53-4c1e-8f43-0a6f5a0c2b11'
+    fetchMock
+      .mockResolvedValueOnce(answer(200, SIGNED))
+      .mockResolvedValueOnce(answer(200, { ...SIGNED, contractNumber: 'CHK-0000BB' }))
+    const { client, rerender } = show()
+    await screen.findByText('CHK-7F3A9C')
+    // Under a name of its own: the client is shared with every other query of the app.
+    expect(client.getQueryData(['contract-verify', ID])).toEqual(SIGNED)
+
+    params.id = other
+    rerender()
+
+    expect(screen.queryByText('CHK-7F3A9C')).toBeNull()
+    expect(screen.getByTestId('contract-verify-loading')).toBeVisible()
+    expect(await screen.findByText('CHK-0000BB')).toBeVisible()
+    expect(String(fetchMock.mock.calls[1]![0])).toContain(other)
+  })
+
+  it('says offline that the check failed, and does not wait for the network', async () => {
+    onlineManager.setOnline(false)
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    show()
+    expect(await screen.findByTestId('contract-verify-failed')).toBeVisible()
+  })
+
+  it('sends a retry once also after an answer that was there before', async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer(200, SIGNED))
+      .mockResolvedValueOnce(answer(500))
+      .mockReturnValue(new Promise(() => {}))
+    const { client } = show()
+    await screen.findByTestId('contract-verify-signed')
+    void client.invalidateQueries()
+    await screen.findByTestId('contract-verify-failed')
+
+    const button = screen.getByRole('button', { name: 'Повторити' })
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    fireEvent.click(button)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+  })
+
+  it('takes an answer that comes after the page is closed', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    let finish = (_response: Response) => {}
+    fetchMock
+      .mockResolvedValueOnce(answer(500))
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const { client, unmount } = show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
+    unmount()
+
+    finish(answer(200, SIGNED))
+    await waitFor(() => expect(client.getQueryData(['contract-verify', ID])).toEqual(SIGNED))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
   })
 })
