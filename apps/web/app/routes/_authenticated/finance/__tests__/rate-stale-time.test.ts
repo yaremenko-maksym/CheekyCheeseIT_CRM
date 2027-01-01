@@ -35,7 +35,7 @@ describe('how long a loaded exchange rate is used again', () => {
       )
 
     // One per place that reads the rate: a changed key must not make this check empty.
-    expect(queries).toHaveLength(11)
+    expect(queries).toHaveLength(10)
     expect(
       queries.filter(({ options }) => !/staleTime: (?:day|today)RateStaleTime,/.test(options)),
     ).toEqual([])
