@@ -8,6 +8,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { UserProfileDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { purgePersistedBeforeReload } from '@/lib/persister'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -79,6 +80,9 @@ function LoginAsPageContent({ meId }: { meId: string }) {
     onError: (err: unknown) => {
       const errMessage = err instanceof Error ? err.message : String(err)
       toast.error(t`Не вдалося увійти: ${errMessage}`)
+      if (getApiErrorCode(err) === 'IMPERSONATION_TARGET_ARCHIVED') {
+        void queryClient.invalidateQueries({ queryKey: ['login-as-users'] })
+      }
       setConfirm(null)
     },
   })
@@ -154,6 +158,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
                   <div
                     key={u.id}
                     className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-muted/50 transition-colors"
+                    data-list-row
                     data-testid={`login-as-row-${u.id}`}
                   >
                     <UserAvatar

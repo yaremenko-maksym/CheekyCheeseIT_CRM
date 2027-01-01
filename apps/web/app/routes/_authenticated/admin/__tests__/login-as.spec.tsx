@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
 
@@ -373,5 +374,40 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: user is archived')
     })
+    await waitFor(() =>
+      expect(screen.queryByTestId('login-as-confirm-dialog')).not.toBeInTheDocument(),
+    )
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId(`login-as-btn-${SENIOR_USER.id}`)).toHaveFocus()
+  })
+
+  it('a refusal for an archived person reads the list again, the focus goes to the next row', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('archived', undefined, undefined, undefined, {
+        status: 403,
+        statusText: '',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: {
+          statusCode: 403,
+          code: 'IMPERSONATION_TARGET_ARCHIVED',
+          message: 'archived',
+        },
+      }),
+    )
+    const user = userEvent.setup()
+    await openDialogFor(user, SENIOR_USER.id)
+    vi.mocked(api.get).mockResolvedValue({
+      data: [{ ...SENIOR_USER, archivedAt: '2026-01-01T00:00:00.000Z' }, JUNIOR_USER],
+    })
+
+    await user.click(screen.getByTestId('login-as-confirm-ok'))
+
+    await waitFor(() =>
+      expect(screen.queryByTestId(`login-as-row-${SENIOR_USER.id}`)).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId(`login-as-row-${JUNIOR_USER.id}`)).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: archived')
+    await waitFor(() => expect(screen.getByTestId(`login-as-btn-${JUNIOR_USER.id}`)).toHaveFocus())
   })
 })
