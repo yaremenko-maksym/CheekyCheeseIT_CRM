@@ -139,36 +139,63 @@ for (const [locale, name] of [
       expect(hidden).toEqual([0, 0])
     })
 
-for (const width of [320, 375, 768, 1024, 1440])
+// Twelve projects and large amounts: nothing of them is as narrow as in the grey strip.
+const SHARES = {
+  'one currency': ['USDT'],
+  'two currencies': ['USDT', 'EUR'],
+  'three currencies': ['USDT', 'EUR', 'UAH'],
+  'four currencies': ['USDT', 'EUR', 'UAH', 'USD'],
+}
+for (const width of [320, 375, 768, 1024, 1280, 1440])
   for (const locale of ['uk', 'en'] as const)
     for (const letters of ['usual', 'wide'])
       test(`${width}, ${locale}, ${letters} letters: the list of a SENIOR stands still when the company share comes`, async ({
         page,
       }) => {
         if (letters === 'wide') await useWideLetters(page)
-        let answer = () => {}
-        const hold = new Promise<void>((done) => (answer = done))
         await page.setViewportSize({ width, height: 900 })
-        // Twelve projects and a large amount: nothing of it is as narrow as in the grey strip.
-        const incomes = Array.from({ length: 12 }, (_, i) =>
-          row(i + 1, { status: 'VALIDATED', amount: '90000.00', projectId: idOf(700 + i) }),
-        )
-        await open(page, incomes, {
-          user: { ...USERS.senior, locale },
-          hold,
+        let rows: Row[] = []
+        let hold = Promise.resolve()
+        await open(page, [], { user: { ...USERS.senior, locale }, path: '/login' })
+        await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), async (r) => {
+          await hold
+          await jsonValid(r, transactionSchema.array(), rows)
         })
-        const grey = page.getByTestId('company-share-cta-loading')
-        await expect(grey).toBeVisible()
-        await shot(page, `share-grey-${width}-${locale}-${letters}`)
-        const before = await box(grey)
-        const search = page.getByRole('searchbox').or(page.getByTestId('finance-search-field'))
-        const list = (await box(search.first())).y
-        answer()
-        const strip = page.getByTestId('company-share-cta-strip')
-        await expect(strip).toBeVisible()
-        await shot(page, `share-${width}-${locale}-${letters}`)
-        expect(await box(strip)).toEqual(before)
-        expect((await box(search.first())).y).toBe(list)
+        const places: Record<string, unknown> = {}
+        const still: Record<string, unknown> = {}
+        for (const [name, currencies] of Object.entries(SHARES)) {
+          rows = Array.from({ length: 12 }, (_, i) =>
+            row(i + 1, {
+              status: 'VALIDATED',
+              amount: '290000.00',
+              currency: currencies[i % currencies.length],
+              projectId: idOf(700 + i),
+            }),
+          )
+          let answer = () => {}
+          hold = new Promise<void>((done) => (answer = done))
+          await page.goto('/finance')
+          const grey = page.getByTestId('company-share-cta-loading')
+          await expect(grey).toBeVisible()
+          const file = `share-${currencies.length}-${width}-${locale}-${letters}`
+          await shot(page, `${file}-grey`)
+          const search = page.getByRole('searchbox').or(page.getByTestId('finance-search-field'))
+          const before = { strip: await box(grey), list: (await box(search.first())).y }
+          answer()
+          const strip = page.getByTestId('company-share-cta-strip')
+          await expect(strip).toBeVisible()
+          const pay = strip.getByTestId('company-share-cta-button')
+          await expect(pay).toBeInViewport({ ratio: 1 })
+          await expect
+            .poll(() =>
+              pay.evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished')),
+            )
+            .toBe(true)
+          await shot(page, file)
+          still[name] = before
+          places[name] = { strip: await box(strip), list: (await box(search.first())).y }
+        }
+        expect(places).toEqual(still)
       })
 
 for (const width of [320, 375, 768])

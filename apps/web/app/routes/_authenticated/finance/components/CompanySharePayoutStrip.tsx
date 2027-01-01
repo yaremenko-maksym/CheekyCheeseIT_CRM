@@ -57,6 +57,7 @@ export function CompanySharePayoutStrip({
 
   if (!isLoading && outstanding.length === 0) return null
 
+  const source = <Trans>За підтвердженими доходами, які ще не включено в заявку на виплату</Trans>
   // §5 SENIOR (R3-18): a card with one CTA «Сплатити компанії». Phone / tablet stack it across the
   // list column, the button full width under the text; desktop lays it out in one line.
   return (
@@ -98,13 +99,26 @@ export function CompanySharePayoutStrip({
         className="text-2xl font-bold tabular-nums lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-w-[16ch] lg:text-right lg:text-[17px] lg:text-primary"
         data-testid="company-share-cta-amount"
       >
-        {amountLabel || fmtAmount(0, 'USDT')}
-      </p>
-      <p className="text-sm text-muted-foreground lg:col-start-2 lg:row-start-2 lg:text-xs">
         {isMixedCurrency ? (
-          <Trans>Кілька валют. Точна сума у вікні оплати</Trans>
+          // Sums of several currencies are small: together they fill the room of one.
+          <span className="flex min-h-8 items-center text-xs leading-4 lg:min-h-0 lg:w-[22ch] lg:justify-end lg:leading-[13px]">
+            {amountLabel}
+          </span>
         ) : (
-          <Trans>За підтвердженими доходами, які ще не включено в заявку на виплату</Trans>
+          amountLabel || fmtAmount(0, 'USDT')
+        )}
+      </p>
+      <p className="grid text-sm text-muted-foreground *:col-start-1 *:row-start-1 lg:col-start-2 lg:row-start-2 lg:text-xs">
+        {isMixedCurrency ? (
+          <>
+            <span>
+              <Trans>Кілька валют. Точна сума у вікні оплати</Trans>
+            </span>
+            {/* Unseen, it keeps the lines of the usual text. */}
+            <span className="invisible">{source}</span>
+          </>
+        ) : (
+          <span>{source}</span>
         )}
       </p>
       <Button

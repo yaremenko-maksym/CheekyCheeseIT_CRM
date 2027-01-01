@@ -242,5 +242,8 @@ describe('CompanySharePayoutStrip', () => {
     expect(screen.getByTestId('company-share-cta-strip')).toHaveTextContent(
       'Кілька валют. Точна сума у вікні оплати',
     )
+    // Both sums in the room of one, and the usual text unseen: the strip is as high as the grey one.
+    expect(screen.getByText(/USDT \+ .*EUR/)).toHaveClass('text-xs')
+    expect(screen.getByText(/^За підтвердженими доходами/)).toHaveClass('invisible')
   })
 })
