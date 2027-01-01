@@ -408,6 +408,16 @@ function FinancePage() {
     search: urlSearch,
     isPage: isDetailPage,
   })
+  // A page that begins inside a detail has no place in the list: the row of that detail gives it one.
+  const [firstId] = useState(urlSearch.tx ?? null)
+  const isPlaced = useRef(false)
+  useEffect(() => {
+    if (isPlaced.current || !isDetailPage || !detailTx || detailTx.id !== firstId) return
+    const row = document.querySelector(`li[data-tx-id="${CSS.escape(detailTx.id)}"]`)
+    if (!row) return
+    row.scrollIntoView({ block: 'center' })
+    isPlaced.current = true
+  }, [detailTx, firstId, isDetailPage, pendingTransactions])
   const isDetailPending = isDetailPage && detailId !== null && txFetching
   const missingNotice = isMissing ? <MissingDetailNotice onDismiss={forgetMissing} /> : null
   // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
@@ -521,7 +531,8 @@ function FinancePage() {
   const seniorStrip = isSenior ? (
     <CompanySharePayoutStrip
       transactions={transactions}
-      isLoading={txLoading}
+      // Grey for as long as the rows under it are.
+      isLoading={touchList ? pendingTransactions : showSkeleton}
       currentUserId={userId}
       onOpen={() => {
         // Stryker disable next-line ArrayDeclaration: an id that no income has preselects nothing.
@@ -550,6 +561,7 @@ function FinancePage() {
       onSearchChange={onSearchChange}
       onDetail={openRow}
       selectedId={split ? (detailTx?.id ?? null) : null}
+      firstId={firstId}
       actionHandlers={rowActionHandlers}
       hasRowMenus={device === 'tablet' && !split}
       updatedAt={txUpdatedAt}
@@ -601,7 +613,14 @@ function FinancePage() {
           className={cn(touchList && 'px-4', !isPaned && LIST_GUTTER)}
         >
           {/* Header */}
-          <div className="flex items-start justify-between">
+          <div
+            className={cn(
+              'flex items-start justify-between',
+              // The column of the list under it, without its gutters.
+              // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout only; happy-dom computes no layout.
+              touchList && !isPaned && 'max-w-[calc(560px-2rem)]',
+            )}
+          >
             <div />
             {/* Icon-only below `sm`, and `flex-wrap` as the safety net (foundation.md §10). The senior pays
               from the strip above the list: one payout call to action (R3-18). */}
@@ -627,8 +646,8 @@ function FinancePage() {
                   aria-label={t`Перевірити хеш`}
                 >
                   {/* A narrow tablet has no room for three labels in one row. */}
-                  <Hash className="h-4 w-4 min-[760px]:mr-1" />
-                  <span className="hidden min-[760px]:inline">{t`Перевірити хеш`}</span>
+                  <Hash className="h-4 w-4 min-[900px]:mr-1" />
+                  <span className="hidden min-[900px]:inline">{t`Перевірити хеш`}</span>
                 </Button>
               )}
               {!isPhone && createButton}

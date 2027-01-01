@@ -954,7 +954,9 @@ for (const locale of ['uk', 'en'] as const)
         const buttons = ['salary-gap', 'check-hash', 'create-transaction'].map((id) =>
           root.querySelector(`[data-testid="finance-${id}-button"]`)!.getBoundingClientRect(),
         )
-        const end = left + list.clientWidth - margin
+        // The rows by touch are a column that may end before the page does, in a card with a border of 1 px.
+        const row = list.querySelector('li[data-tx-id]')
+        const end = row ? row.getBoundingClientRect().right + 1 : left + list.clientWidth - margin
         return {
           scrollbar: outer - list.clientWidth,
           startsInside: Math.min(...buttons.map((b) => b.left)) >= left + margin,

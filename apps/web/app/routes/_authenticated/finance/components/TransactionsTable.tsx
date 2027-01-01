@@ -554,7 +554,9 @@ export function TransactionsTable({
               'ml-auto shrink-0 whitespace-nowrap pl-2 text-right text-sm text-muted-foreground tabular-nums @min-[960px]:min-w-33',
               // §3.3: below a 960 px toolbar the preset takes the count's room and the pager shows the
               // total. The count stays a live region (sr-only), and stays visible with no pager.
-              showPreset && view.showPager && 'sr-only @min-[960px]:not-sr-only',
+              showPreset &&
+                view.showPager &&
+                'sr-only @min-[960px]:not-sr-only @min-[960px]:ml-auto @min-[960px]:pl-2',
             )}
           >
             {!hasData

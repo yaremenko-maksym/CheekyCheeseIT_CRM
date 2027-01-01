@@ -69,7 +69,7 @@ export function SalaryList({
     body = (
       <ul className={LIST_CARD}>
         {rows.map((tx) => (
-          <li key={tx.id} data-testid="salary-list-row">
+          <li key={tx.id} data-tx-id={tx.id} data-testid="salary-list-row">
             <ListRow
               title={tx.salaryMonth ? formatMonthLabel(tx.salaryMonth, locale) : t`Без місяця`}
               meta={

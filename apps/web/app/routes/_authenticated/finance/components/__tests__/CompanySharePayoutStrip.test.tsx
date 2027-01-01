@@ -72,17 +72,21 @@ describe('CompanySharePayoutStrip', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('renders nothing while transactions are still loading (no empty->filled flash)', () => {
-    const { container } = render(
-      <CompanySharePayoutStrip
-        transactions={[makeTx()]}
-        isLoading
-        currentUserId={ME}
-        onOpen={vi.fn()}
-      />,
+  it('is grey and silent while the transactions load', () => {
+    render(
+      <CompanySharePayoutStrip transactions={[]} isLoading currentUserId={ME} onOpen={vi.fn()} />,
       { wrapper: I18nTestProvider },
     )
-    expect(container).toBeEmptyDOMElement()
+    expect(screen.getByTestId('company-share-cta-loading')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('company-share-cta-loading')).toHaveClass(
+      'rounded-2xl',
+      '*:invisible',
+    )
+    // As many lines as an answer has.
+    expect(screen.getByText('1 проєкт')).toBeInTheDocument()
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent(/0,00\D?USDT/)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('company-share-cta-strip')).not.toBeInTheDocument()
   })
 
   it('ignores VALIDATED income already attached to a payout request', () => {
@@ -143,6 +147,21 @@ describe('CompanySharePayoutStrip', () => {
       { wrapper: I18nTestProvider },
     )
     expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('740,00 USDT')
+  })
+
+  it('shows what it holds once the transactions are there', () => {
+    render(
+      <CompanySharePayoutStrip
+        transactions={[makeTx()]}
+        isLoading={false}
+        currentUserId={ME}
+        onOpen={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    const strip = screen.getByTestId('company-share-cta-strip')
+    expect(strip).not.toHaveClass('*:invisible')
+    expect(strip).not.toHaveAttribute('aria-hidden')
   })
 
   it('follows the list: a new income is counted at once', () => {

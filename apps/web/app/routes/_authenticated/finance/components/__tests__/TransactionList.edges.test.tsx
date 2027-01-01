@@ -193,6 +193,18 @@ describe('TransactionList search box (debounced)', () => {
 })
 
 describe('TransactionList batches (R3-07)', () => {
+  it('a page that began inside a later batch lists up to its row', () => {
+    const transactions = many(60)
+    const { rerender } = setup({ transactions })
+    const ids = () => rows().map((el) => el.dataset['txId'])
+    const first = transactions.find((tx) => !ids().includes(tx.id))!
+    rerender({ transactions, firstId: first.id })
+    expect(ids()).toHaveLength(51)
+    expect(ids().at(-1)).toBe(first.id)
+    rerender({ transactions, firstId: 'of-another-filter' })
+    expect(ids()).toHaveLength(50)
+  })
+
   it('shows the first 50 rows of 60 and no end line, without an observer in the browser', () => {
     setup({ transactions: many(60) })
     expect(rows()).toHaveLength(50)

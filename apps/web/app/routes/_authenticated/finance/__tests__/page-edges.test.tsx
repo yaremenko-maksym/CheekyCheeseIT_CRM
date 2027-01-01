@@ -54,6 +54,7 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+import { spyOnScroll } from '@/test/scroll-spy'
 import { Route } from '../index'
 
 beforeAll(async () => {
@@ -794,6 +795,57 @@ describe('/finance: the open transaction and the address', () => {
       expect(steps()).toHaveLength(count)
     },
   )
+
+  it.each([
+    ['mobile', 1],
+    ['desktop', 0],
+  ] as const)(
+    '%s: a page that begins inside a detail brings its row into view: %i',
+    async (at, n) => {
+      device.current = at
+      rows.push(tx({}))
+      url.search = { tx: 'tx-1' }
+      const scrolled = spyOnScroll()
+      const { again } = renderPage()
+      await screen.findByTestId('detail-facts')
+      const toRow = (calls: [unknown, ...unknown[]][]) =>
+        calls.filter(([el]) => (el as HTMLElement).dataset['txId'] === 'tx-1')
+      expect(toRow(await scrolled())).toEqual(
+        Array(n).fill([expect.any(HTMLLIElement), { block: 'center' }]),
+      )
+      // The row has its place now: the same detail opened again leaves the list where it is.
+      url.search = {}
+      again()
+      await waitFor(() => expect(screen.queryByTestId('detail-facts')).not.toBeInTheDocument())
+      url.search = { tx: 'tx-1' }
+      again()
+      await screen.findByTestId('detail-facts')
+      expect(toRow(await scrolled())).toEqual([])
+    },
+  )
+
+  it('a detail whose row the filter hides opens, and the list stays where it is', async () => {
+    device.current = 'mobile'
+    rows.push(tx({}))
+    url.search = { tx: 'tx-1', q: 'нічого такого' }
+    const scrolled = spyOnScroll()
+    renderPage()
+    expect(await screen.findByTestId('detail-facts')).toBeInTheDocument()
+    expect((await scrolled()).filter(([el]) => el instanceof HTMLLIElement)).toEqual([])
+  })
+
+  it.each([
+    ['mobile', 1],
+    ['desktop', 0],
+  ] as const)('%s: the grey company share comes with the grey rows', async (at, first) => {
+    device.current = at
+    viewer.role = 'SENIOR'
+    apiGet.mockImplementation(() => new Promise(() => undefined))
+    renderPage()
+    await act(async () => {})
+    expect(screen.queryAllByTestId('company-share-cta-loading')).toHaveLength(first)
+    expect(await screen.findByTestId('company-share-cta-loading')).toBeInTheDocument()
+  })
 
   it('the address changes under the page: the detail opens and closes with it', async () => {
     device.current = 'mobile'

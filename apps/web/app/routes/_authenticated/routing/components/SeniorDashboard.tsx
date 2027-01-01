@@ -77,6 +77,7 @@ export function SeniorDashboard() {
     queryFn: () => financeApi.getTransactions(),
     staleTime: 30_000,
   })
+  const { showSkeleton: isStripGrey } = useRoutePending(txLoading)
   useSettleRowWrites(transactions, dataUpdatedAt)
 
   // task-company-share-cta. Owned here (not inside InProgressPanel) so the
@@ -131,7 +132,7 @@ export function SeniorDashboard() {
             долгом. Не зависит от summary isLoading/isError — своя проверка. */}
         <CompanySharePayoutStrip
           transactions={transactions}
-          isLoading={txLoading}
+          isLoading={isStripGrey}
           currentUserId={user?.id ?? ''}
           onOpen={() => openPayout([])}
         />

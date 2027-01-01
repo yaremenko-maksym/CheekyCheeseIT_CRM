@@ -86,6 +86,8 @@ export interface TransactionListProps {
   onDetail: (tx: TransactionDto) => void
   /** The selected row of the tablet pane (≥ 900): `bg-raised` + `aria-current`. */
   selectedId?: string | null
+  /** The transaction the page began with: its row is listed from the start, whatever its batch. */
+  firstId?: string | null
   /** `dataUpdatedAt` of the list query: the stamp of the refetch-failed notice (§9.3). */
   updatedAt?: number
   /** Row writes for the swipe tiles (§6.2); without them no row swipes. */
@@ -154,6 +156,7 @@ export function TransactionList({
   onSearchChange,
   onDetail,
   selectedId = null,
+  firstId = null,
   actionHandlers,
   updatedAt,
   hasRowMenus = false,
@@ -212,7 +215,8 @@ export function TransactionList({
     setLimitKey(searchKey)
     setLimit(BATCH)
   }
-  const shown = view.rows.slice(0, limit)
+  const firstCount = view.rows.findIndex((tx) => tx.id === firstId) + 1
+  const shown = view.rows.slice(0, Math.max(limit, firstCount))
   const hasMore = view.rows.length > shown.length
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -551,7 +555,8 @@ export function TransactionList({
                 variant="outline"
                 aria-label={`${i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}: ${queueCount}`}
                 onClick={() => onSearchChange(patchSearch(search, { queue: 'validate' }))}
-                className="h-11 shrink-0 rounded-full bg-surface px-4"
+                // At 320 px a count of two digits leaves the English label no room for the wide padding.
+                className="h-11 shrink-0 rounded-full bg-surface px-4 max-[339px]:gap-1 max-[339px]:px-2"
               >
                 {i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}
                 <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
