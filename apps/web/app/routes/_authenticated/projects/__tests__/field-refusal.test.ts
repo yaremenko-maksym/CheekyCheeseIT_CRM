@@ -20,6 +20,10 @@ describe('fieldRefusal', () => {
     })
   })
 
+  it.each(['DROP_NOT_FOUND', 'USER_NOT_DROP', 'DROP_ARCHIVED'])('%s is about the drop', (code) => {
+    expect(fieldRefusal(refusal(code))?.field).toBe('dropId')
+  })
+
   it.each([
     ['a refusal about no field', refusal('PROJECT_NOT_FOUND')],
     ['an error without a code', new Error('boom')],

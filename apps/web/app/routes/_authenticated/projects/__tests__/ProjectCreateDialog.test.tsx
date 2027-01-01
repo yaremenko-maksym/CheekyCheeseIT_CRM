@@ -43,6 +43,8 @@ let formHandle: CreateForm | null = null
 let dialogOpen = true
 /** Closes the form as its own close does, and opens it again. */
 let reopen: () => void = () => {}
+/** What the list of people says when it is read again. */
+let offerDrops: (drops: typeof DROPS) => void = () => {}
 
 function Harness({
   canEditPaymentType,
@@ -56,6 +58,8 @@ function Harness({
   dropUsers: { id: string; displayName: string }[]
 }) {
   const [showCreate, setShow] = useState(true)
+  const [drops, setDrops] = useState(dropUsers)
+  offerDrops = setDrops
   const setShowCreate = (open: boolean) => {
     dialogOpen = open
     setShow(open)
@@ -77,7 +81,7 @@ function Harness({
       canEditPaymentType={canEditPaymentType}
       canEditSeniorShare={canEditSeniorShare}
       seniorUsers={seniorUsers}
-      dropUsers={dropUsers}
+      dropUsers={drops}
     />
   )
 }
@@ -418,6 +422,74 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
       act(() => reopen())
       expect(seniorSelect()).toHaveValue('')
       expect(atField()).toBeUndefined()
+    })
+  })
+
+  describe('a refused drop', () => {
+    const OTHER = { id: '44444444-4444-4444-8444-444444444444', displayName: 'Drop Two' }
+    const dropSelect = () => screen.getByTestId('create-project-drop-select')
+    /** Refused, and then the list is read again: it has `left`. */
+    const refuse = async (code: string, left: typeof DROPS) => {
+      post.mockRejectedValueOnce({
+        response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+      })
+      mount({ dropUsers: [...DROPS, ...left] })
+      fillRequired()
+      fireEvent.change(dropSelect(), { target: { value: DROP_ID } })
+      expect(await submitAndGetBody()).toMatchObject({ dropId: DROP_ID })
+      await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+      act(() => offerDrops(left))
+    }
+    const sendAgain = async () => {
+      fireEvent.click(screen.getByTestId('project-form-submit'))
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+      return post.mock.calls[1]![1] as Record<string, unknown>
+    }
+
+    it.each([
+      ['DROP_NOT_FOUND', 'Дропа не знайдено', []],
+      ['USER_NOT_DROP', 'Цей користувач не дроп', []],
+      ['DROP_ARCHIVED', 'Дропа вже заархівовано', []],
+      ['DROP_ARCHIVED', 'Дропа вже заархівовано', [OTHER]],
+    ])('%s: %s, with %j left: the next press sends what is shown', async (code, text, left) => {
+      await refuse(code, left)
+      expect(dropSelect()).toHaveValue('')
+      expect(dropSelect()).toHaveDisplayValue('Без дропа')
+      expect(dropSelect()).toHaveAttribute('aria-invalid', 'true')
+      expect(dropSelect()).toHaveAccessibleDescription(text)
+      expect(dropSelect()).toHaveClass('w-full', 'border-destructive')
+      expect(screen.getByText('Дроп (необов’язково)')).toHaveClass('text-destructive')
+      expect(screen.queryByTestId('create-project-senior-share-section')).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('TechCorp AI')).toHaveValue(' Acme ')
+      const body = await sendAgain()
+      expect(body).not.toHaveProperty('dropId')
+      expect(body).not.toHaveProperty('seniorSharePercentOverride')
+      expect(body).toMatchObject({ seniorId: SENIOR_ID, companyName: 'Acme' })
+    })
+
+    it('another drop takes the reason away and is the one that is sent', async () => {
+      await refuse('DROP_ARCHIVED', [OTHER])
+      fireEvent.change(dropSelect(), { target: { value: OTHER.id } })
+      expect(screen.queryByText('Дропа вже заархівовано')).not.toBeInTheDocument()
+      expect(dropSelect()).not.toHaveAttribute('aria-invalid')
+      expect(dropSelect()).not.toHaveAttribute('aria-describedby')
+      expect(dropSelect()).toHaveClass('w-full', 'border-input-border')
+      expect(screen.getByText('Дроп (необов’язково)')).not.toHaveClass('text-destructive')
+      expect(await sendAgain()).toMatchObject({ dropId: OTHER.id })
+    })
+
+    it('a refused senior brings no field of a drop when there is none', async () => {
+      post.mockRejectedValueOnce({
+        response: {
+          status: 404,
+          data: { statusCode: 404, code: 'SENIOR_NOT_FOUND', message: 'refused' },
+        },
+      })
+      mount()
+      fillRequired()
+      await submitAndGetBody()
+      await screen.findByText('Сеньйора не знайдено')
+      expect(screen.queryByTestId('create-project-drop-select')).not.toBeInTheDocument()
     })
   })
 

@@ -84,6 +84,7 @@ export function ProjectCreateDialog({
 }: ProjectCreateDialogProps) {
   const { t } = useLingui()
   const dropSeniorPct = DROP_PROJECT_SENIOR_SHARE_PERCENT
+  const dropError = refusal?.field === 'dropId' ? refusal.text : undefined
   return (
     <ProjectFormPanel
       open={showCreate}
@@ -324,21 +325,31 @@ export function ProjectCreateDialog({
 
       {/* Drop role - phase 2. Optional Select shown only when at least
                 one DROP user exists. Empty = «не выбран» — regular senior-
-                project (legacy regression path). Otherwise — drop-project. */}
-      {dropUsers.length > 0 && (
+                project (legacy regression path). Otherwise — drop-project.
+                A refused drop may have been the only one: the field stays and says why. */}
+      {(dropUsers.length > 0 || dropError) && (
         <createForm.Field name="dropId">
           {(field: AnyField) => (
             <div className="space-y-1.5">
-              <Label htmlFor="create-project-drop">{t`Дроп (необов’язково)`}</Label>
+              <Label
+                htmlFor="create-project-drop"
+                className={cn(dropError && 'text-destructive')}
+              >{t`Дроп (необов’язково)`}</Label>
               <select
                 id="create-project-drop"
                 data-testid="create-project-drop-select"
-                className="w-full rounded-md border border-input-border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+                className={cn(
+                  'w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring',
+                  dropError ? 'border-destructive' : 'border-input-border',
+                )}
                 value={field.state.value}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                  clearRefusal('dropId')
                   field.handleChange(e.target.value)
-                }
+                }}
                 onBlur={field.handleBlur}
+                aria-invalid={dropError ? true : undefined}
+                aria-describedby={dropError ? 'create-project-drop-error' : undefined}
               >
                 <option value="">{t`Без дропа`}</option>
                 {dropUsers.map((u) => (
@@ -347,6 +358,11 @@ export function ProjectCreateDialog({
                   </option>
                 ))}
               </select>
+              {dropError && (
+                <p id="create-project-drop-error" className="text-xs text-destructive">
+                  {dropError}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {t`Якщо обрано, надходження за проєктом підуть через дропа. Діє частка з профілю дропа (5%, якщо її не змінювали).`}
               </p>

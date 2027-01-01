@@ -924,6 +924,44 @@ test.describe('Projects list v2', () => {
     await expect(dialog).toHaveCount(0)
   })
 
+  test('create with a drop archived meanwhile: the field says why, and the next press sends what it shows', async ({
+    asAdmin: page,
+  }) => {
+    const sent: Record<string, unknown>[] = []
+    await openCreate(page, 1440)
+    // After the refusal the list of people has no drop any more.
+    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
+      sent.length > 0 ? jsonValid(r, userProfileSchema.array(), []) : r.fallback(),
+    )
+    await page.route(new RegExp(`${API_RE}/projects$`), (r) => {
+      if (r.request().method() !== 'POST') return r.fallback()
+      sent.push(r.request().postDataJSON() as Record<string, unknown>)
+      if (sent.length > 1) return r.fallback()
+      const code = 'DROP_ARCHIVED'
+      return jsonValid(r, apiErrorEnvelopeSchema, { statusCode: 400, code, message: code }, 400)
+    })
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('AI Platform v2').fill('Каталог')
+    await dialog.getByPlaceholder('TechCorp AI').fill('Northwind Labs')
+    await dialog
+      .getByLabel(assertInCatalog(uk, 'Сеньйор'), { exact: true })
+      .selectOption({ label: 'Senior Dev' })
+    await dialog.getByPlaceholder('5000').fill('4000')
+    const drop = dialog.getByTestId('create-project-drop-select')
+    await drop.selectOption({ label: USERS.drop.displayName })
+    await dialog.getByTestId('project-form-submit').click()
+    await expect(drop).toHaveAccessibleDescription('Дропа вже заархівовано')
+    await expect(drop.locator('option')).toHaveText([assertInCatalog(uk, 'Без дропа')])
+    await expect(drop).toHaveValue('')
+    await onEveryWidth(page, 'create-drop-refused', dialog)
+    await dialog.getByTestId('project-form-submit').click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toMatchObject({ dropId: USERS.drop.id })
+    expect(sent[1]).not.toHaveProperty('dropId')
+    expect(sent[1]).toMatchObject({ name: 'Каталог', companyName: 'Northwind Labs' })
+  })
+
   test('create without an answer: no second request until the check settles it', async ({
     asAdmin: page,
   }) => {

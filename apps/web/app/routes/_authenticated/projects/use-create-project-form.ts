@@ -104,8 +104,8 @@ export function useCreateProjectForm({
     const refused = fieldRefusal(result.error)
     // Another value chosen after the press was not refused.
     if (!refused || createForm.state.values[refused.field] !== data[refused.field]) return
-    // The refreshed list may have no such senior: a select would show "not chosen" and keep the id.
-    if (refused.field === 'seniorId') createForm.setFieldValue('seniorId', '')
+    // The refreshed list may have no such person: a select would show "not chosen" and keep the id.
+    if (refused.field !== 'logoDocumentId') createForm.setFieldValue(refused.field, '')
     setRefusal(refused)
   }
 
