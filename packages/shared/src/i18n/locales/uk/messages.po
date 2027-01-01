@@ -1849,10 +1849,6 @@ msgstr "Опублікувати нову версію умов (v{0})?"
 msgid "Дашборд"
 msgstr "Дашборд"
 
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "Архівовано разом із командою: {name}"
-msgstr "Архівовано разом із командою: {name}"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновити транзакцію?"
 msgstr "Відновити транзакцію?"
@@ -9618,6 +9614,10 @@ msgstr "Розділи, що не вмістилися на панелі."
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант."
 msgstr "Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант."
+
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "{name}: архівовано разом із командою"
+msgstr "{name}: архівовано разом із командою"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
 msgid "Картку «{name}» відпущено на стадії «{stage}»."

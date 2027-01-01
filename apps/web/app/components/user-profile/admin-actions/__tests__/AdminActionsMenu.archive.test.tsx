@@ -23,9 +23,10 @@ vi.mock('@tanstack/react-router', async (original) => ({
   useBlocker: () => ({ status: 'idle' }),
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { clearSnackbars } from '@/lib/undo-toast'
-import { dropWrite } from '@/lib/user-writes'
+import { dropWrite, findWrite } from '@/lib/user-writes'
 import { UserWriteBanners } from '@/components/users/UserWriteBanners'
 import { AdminActionsMenu } from '../AdminActionsMenu'
 
@@ -131,6 +132,26 @@ describe('«Архівувати» in the menu of a profile', () => {
     rerender(HR)
     await act(() => new Promise((done) => setTimeout(done, 30)))
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('someone else archived the person a moment ago: the reason, the page is read again, nothing to repeat', async () => {
+    vi.mocked(api.delete).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: { statusCode: 400, code: 'USER_ALREADY_ARCHIVED', message: 'x' },
+      },
+    })
+    const told = vi.spyOn(toast, 'error')
+    const client = show()
+    const refresh = vi.spyOn(client, 'invalidateQueries')
+    await archive()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(told).toHaveBeenCalledExactlyOnceWith('Користувача вже заархівовано')
+    const keys = refresh.mock.calls.map(([filters]) => filters!.queryKey)
+    expect(keys).toEqual(expect.arrayContaining([['user-profile'], ['users-admin']]))
+    expect(findWrite('archive-u-1')).toBeUndefined()
+    await waitFor(() => expect(screen.getByTestId('admin-actions-trigger')).toHaveFocus())
   })
 
   it('an archived person is brought back from the menu with one request', async () => {

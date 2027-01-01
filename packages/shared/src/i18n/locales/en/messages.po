@@ -1849,10 +1849,6 @@ msgstr "Publish new Terms version (v{0})?"
 msgid "Дашборд"
 msgstr "Dashboard"
 
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "Архівовано разом із командою: {name}"
-msgstr "Archived with the team: {name}"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновити транзакцію?"
 msgstr "Restore transaction?"
@@ -9618,6 +9614,10 @@ msgstr "Sections that did not fit on the rail."
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант."
 msgstr "The new template or formatting did not pass the check. The previous version stays."
+
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "{name}: архівовано разом із командою"
+msgstr "{name}: archived with the team"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
 msgid "Картку «{name}» відпущено на стадії «{stage}»."

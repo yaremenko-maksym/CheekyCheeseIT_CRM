@@ -20,7 +20,12 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import { getApiErrorMessage, hasNoAnswer, isUserSavedViewUnavailable } from '@/lib/axios-utils'
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  hasNoAnswer,
+  isUserSavedViewUnavailable,
+} from '@/lib/axios-utils'
 import { feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import {
   checkWrite,
@@ -227,7 +232,15 @@ function ArchiveDialog({
             }
           },
         })
+        return
+      }
+      // Someone else was faster: nothing is left to confirm or to repeat.
+      if (getApiErrorCode(error) === 'USER_ALREADY_ARCHIVED') {
+        dismiss()
+        toast.error(getApiErrorMessage(error))
       } else fail(sent.shown)
+      // A refusal may mean that the page shows an older state of the person.
+      void refreshAfterUserArchive(queryClient)
     },
   })
 
@@ -280,7 +293,7 @@ function ArchiveDialog({
       })
     } else {
       const withTeam = (shown.role === 'SENIOR' || shown.role === 'DROP') && shown.teamName
-      snackbar({ message: withTeam ? msg`Архівовано разом із командою: ${name}` : message })
+      snackbar({ message: withTeam ? msg`${name}: архівовано разом із командою` : message })
     }
   }
 

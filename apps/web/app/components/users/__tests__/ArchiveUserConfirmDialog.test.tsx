@@ -682,7 +682,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       const groups = await screen.findAllByRole('group', { hidden: true })
       const withTeam = role === 'SENIOR' || role === 'DROP'
       expect(groups.map((g) => g.textContent)).toEqual([
-        withTeam ? 'Архівовано разом із командою: Oleksiy Kovalenko' : ARCHIVED,
+        withTeam ? 'Oleksiy Kovalenko: архівовано разом із командою' : ARCHIVED,
       ])
       expect(toast.success).not.toHaveBeenCalled()
     },
@@ -1798,7 +1798,7 @@ describe('ArchiveUserConfirmDialog (users list): main’s #1892 and #1900', () =
     },
   )
 
-  it('another archive error does not refetch the lists', async () => {
+  it('a refused archive stays in the dialog with its reason, and the person and the lists are read again', async () => {
     get.mockResolvedValue({
       data: { type: 'user', role: 'SENIOR', teamsCount: 1, pendingTransactions: [] },
     })
@@ -1808,7 +1808,8 @@ describe('ArchiveUserConfirmDialog (users list): main’s #1892 and #1900', () =
     await typeName()
     fireEvent.click(submit())
     expect(await screen.findByTestId('archive-failed')).toBeInTheDocument()
-    expect(refresh).not.toHaveBeenCalled()
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey)
+    expect(keys).toEqual(expect.arrayContaining([['user-profile'], ['users-admin'], ['teams']]))
   })
 
   it('opened offline: the error shows instead of the skeleton, the reconnect loads the consequences', async () => {
