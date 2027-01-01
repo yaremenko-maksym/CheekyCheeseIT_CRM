@@ -229,6 +229,36 @@ describe('MoveSnackbar', () => {
       expect(dismissMock).toHaveBeenCalledWith('t1')
     })
 
+    it('ends when the open detail switches to its edit form', async () => {
+      const detail = await openDialog('dialog')
+      render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+      expect(dismissMock).not.toHaveBeenCalled()
+
+      await act(async () => {
+        const form = document.createElement('div')
+        form.dataset.dismissMoveSnackbar = ''
+        detail.append(form)
+      })
+
+      expect(dismissMock).toHaveBeenCalledWith('t1')
+    })
+
+    it('ends for the notifications menu but not an ordinary menu', async () => {
+      render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+      await openDialog('menu')
+      expect(dismissMock).not.toHaveBeenCalled()
+
+      const panel = document.createElement('div')
+      panel.setAttribute('role', 'menu')
+      panel.dataset.dismissMoveSnackbar = ''
+      onTestFinished(() => panel.remove())
+      await act(async () => {
+        document.body.append(panel)
+      })
+
+      expect(dismissMock).toHaveBeenCalledWith('t1')
+    })
+
     it('stops watching once it is gone', async () => {
       // catches: a closed snackbar dismissing its id again on every later dialog
       const { unmount } = render(<MoveSnackbar toastId="t1" message="Перенесено" />)

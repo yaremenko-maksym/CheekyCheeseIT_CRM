@@ -187,7 +187,7 @@ function InterviewEditForm({ form }: { form: InterviewForm }): React.JSX.Element
   const { t } = useLingui()
   const domainId = useId()
   return (
-    <div className="flex flex-col gap-4">
+    <div data-dismiss-move-snackbar className="flex flex-col gap-4">
       <div className="space-y-3">
         <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
           <Trans>Основне</Trans>

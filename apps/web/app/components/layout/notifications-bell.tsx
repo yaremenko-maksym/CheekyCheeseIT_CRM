@@ -146,6 +146,7 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
         align="end"
         aria-label={t`Сповіщення`}
         className="w-80 p-0"
+        data-dismiss-move-snackbar
         data-testid="notifications-bell-dropdown"
       >
         <header className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
