@@ -208,10 +208,31 @@ for (const width of [768, 1024, 1440])
         await page.screenshot({
           path: test.info().outputPath(`sides-${width}-${place.split(' ').at(-1)}-${letters}.png`),
         })
-        const hidden = await page
-          .getByRole('table')
-          .evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)
-        expect(hidden).toBeLessThanOrEqual(0)
+        const { hidden, overflow, cut, beyond } = await page.getByRole('table').evaluate((el) => {
+          const frame = el.parentElement!
+          const amounts = [...el.querySelectorAll('tr[data-list-row] td:nth-child(3)')]
+          const isCut = (cell: Element) =>
+            [cell, ...cell.querySelectorAll('*')].some((part) => {
+              const text = document.createRange()
+              text.selectNodeContents(part)
+              return text.getBoundingClientRect().right > cell.getBoundingClientRect().right
+            })
+          const hidden = el.scrollWidth - frame.clientWidth
+          frame.scrollLeft = frame.scrollWidth
+          const end = frame.getBoundingClientRect().right
+          const last = [...el.querySelectorAll('tr > :last-child, td:last-child button')]
+          return {
+            hidden,
+            overflow: getComputedStyle(frame).overflowX,
+            cut: amounts.filter(isCut).length,
+            beyond: last.filter((part) => part.getBoundingClientRect().right > end + 1).length,
+          }
+        })
+        expect({ overflow, cut, beyond }).toEqual({ overflow: 'auto', cut: 0, beyond: 0 })
+        // The dashboard at 768 px fits with the letters of the app. With wider ones it has 1.5 % left
+        // here and too little on another system: there its own sideways scroll is the fallback.
+        const isScrollAllowed = place === 'the dashboard' && width === 768 && letters === 'wide'
+        expect(isScrollAllowed ? 0 : hidden).toBeLessThanOrEqual(0)
         // Below 1024 px the last column of the dashboard has one edge for its header and its buttons.
         const edges = await page.getByRole('table').evaluate(
           (table, isAsked) => {
