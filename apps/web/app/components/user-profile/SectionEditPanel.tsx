@@ -128,7 +128,7 @@ export function useSectionSave() {
       snackbar({ message })
       return
     }
-    let sent = false
+    let sent: boolean
     const undoFailed = async (error: unknown) => {
       if (isUserSavedViewUnavailable(error)) return onError(error)
       if (error instanceof MovedError) {
@@ -138,7 +138,7 @@ export function useSectionSave() {
       }
       const session = feedbackSession()
       // Without an answer the value itself tells whether the undo was carried out.
-      const stays = !sent || !hasNoAnswer(error) || (await undo.still?.().catch(() => false))
+      const stays = !sent || !hasNoAnswer(error) || (await undo.still?.().catch(() => undefined))
       if (session !== feedbackSession()) return
       if (stays) {
         toast.error(i18n._(msg`Не вдалося скасувати, зміни залишилися`), {

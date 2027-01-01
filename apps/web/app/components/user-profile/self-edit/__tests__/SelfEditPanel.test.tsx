@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateProfileSchema, type UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { SelfEditPanel } from '../SelfEditPanel'
 import type { SelfEditGroup } from '../self-request'
@@ -203,6 +204,11 @@ describe('contacts', () => {
     },
   )
 
+  const UNKNOWN = [
+    'Невідомо, чи зміни скасовано',
+    { description: 'Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз.' },
+  ]
+
   it('an undo that was lost on the way and did its work is not called a failure', async () => {
     open('contacts')
     type('Telegram', 'oleh_new')
@@ -213,11 +219,29 @@ describe('contacts', () => {
     http.get.mockResolvedValue({ data: { user: { ...now, telegram: null } } })
     http.patch.mockRejectedValueOnce(noAnswer())
     await undo()
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledExactlyOnceWith('Невідомо, чи зміни скасовано', {
-        description: 'Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз.',
-      }),
-    )
+    await waitFor(() => expect(toastError).toHaveBeenCalledExactlyOnceWith(...UNKNOWN))
+  })
+
+  it('an undo without an answer, and the value cannot be read either: not known', async () => {
+    open('contacts')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    http.get.mockResolvedValueOnce({ data: { user: cachedUser() } })
+    http.get.mockRejectedValue(noAnswer())
+    http.patch.mockRejectedValueOnce(noAnswer())
+    await undo()
+    await waitFor(() => expect(toastError).toHaveBeenCalledExactlyOnceWith(...UNKNOWN))
+  })
+
+  it('an undo that is done but cannot be shown says so, not that the change stays', async () => {
+    open('contacts')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    http.patch.mockRejectedValueOnce(SAVED_VIEW_ERROR)
+    await undo()
+    await waitFor(() => expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
   })
 
   it('an undo pressed without a connection: nothing was sent, so the change stays', async () => {
@@ -245,6 +269,25 @@ describe('contacts', () => {
     act(() => clearSnackbars())
     await act(async () => fail(refused('Ні')))
     expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('another account signs in while a lost undo is looked up: no message and no undo for them', async () => {
+    open('contacts')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    const now = { data: { user: cachedUser() } }
+    let answer!: (value: typeof now) => void
+    http.get.mockClear()
+    http.get.mockResolvedValueOnce(now)
+    http.get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    http.patch.mockRejectedValueOnce(noAnswer())
+    await undo()
+    await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2))
+    act(() => clearSnackbars())
+    await act(async () => answer(now))
+    expect(toastError).not.toHaveBeenCalled()
+    expect(feedback()).toHaveLength(0)
   })
 
   it.each([
