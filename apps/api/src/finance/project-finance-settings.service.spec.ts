@@ -162,6 +162,14 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 30 } }])
   })
 
+  it('stores the ADMIN behind an impersonated session as the author', async () => {
+    const { db, insertCalls } = makeDb({ project: { status: 'ACTIVE' }, existing: undefined })
+    const svc = new ProjectFinanceSettingsService(db as never)
+    const actor = { ...user('ADMIN'), impersonatorId: 'operator' }
+    await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 30 }, actor)
+    expect(insertCalls[0]?.values).toMatchObject({ updatedBy: 'operator' })
+  })
+
   it('updates (no insert) when a row exists', async () => {
     const { db, insertCalls, setCalls } = makeDb({
       project: { status: 'ACTIVE' },

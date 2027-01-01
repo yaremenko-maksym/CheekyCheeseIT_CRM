@@ -71,7 +71,7 @@ export class ProjectFinanceSettingsService {
     // is decided on the locked row and again on every attempt.
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        // The caller, who is `updated_by` too, before any answer about the project.
+        // The caller, and the ADMIN behind him (`updated_by`), before any answer about the project.
         await lockSessionActor(tx, currentUser, [], ['ADMIN'])
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -101,7 +101,7 @@ export class ProjectFinanceSettingsService {
 
         const fsValues = {
           seniorSharePercentOverride: share,
-          updatedBy: currentUser.id,
+          updatedBy: currentUser.impersonatorId ?? currentUser.id,
           updatedAt: new Date(),
         }
 
