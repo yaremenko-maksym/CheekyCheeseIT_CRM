@@ -371,7 +371,8 @@ test('1440: the keyboard in the list or the menu does not drop a changed upload 
     await way.focus()
     await page.keyboard.press('Enter')
     await answer('Залишитися')
-    await expect(page).toHaveURL(/\/documents/)
+    await expect(way).toBeFocused()
+    await expect(page).toHaveURL(/\/documents$/)
     await expect(scan).toBeChecked()
   }
   await row.focus()

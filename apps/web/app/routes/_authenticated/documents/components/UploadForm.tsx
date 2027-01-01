@@ -67,7 +67,7 @@ export function UploadForm({
   /** Fixed by the page when the file was picked; `null` before that. */
   target: UploadTarget | null
   onFile: (file: File | null) => void
-  /** Whether the form holds a choice that closing it would lose. */
+  /** Whether the form holds a file or a choice that closing it would lose. */
   onChanged: (changed: boolean) => void
   /** A way out that the person took: the page may ask first. */
   onLeave: () => void
@@ -90,6 +90,7 @@ export function UploadForm({
   // Stryker disable next-line StringLiteral: the reason is a label for a person who debugs a held reload
   useReloadGuard(open, 'dirty-form')
   const changed =
+    file !== null ||
     category !== target?.category ||
     ownerId !== target?.ownerId ||
     (isContract && projectId !== undefined)

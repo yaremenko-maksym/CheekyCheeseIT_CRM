@@ -221,6 +221,7 @@ export function DocumentsPage({
     target: UploadTarget
   } | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  // Stryker disable next-line BooleanLiteral: the form reports its state when it is mounted, before it can open
   const [uploadChanged, setUploadChanged] = useState(false)
   const asksFirst = uploadOpen && uploadChanged
   // What the person wanted instead of the changed form; it waits for the answer.

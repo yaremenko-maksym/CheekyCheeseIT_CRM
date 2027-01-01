@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_WHITELIST } from '@crm/shared'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
 import { isReloadHeld } from '@/lib/reload-guard'
@@ -166,6 +166,7 @@ describe('upload', () => {
     await form()
     expect(isReloadHeld()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Вийти' }))
     await waitFor(() => expect(isReloadHeld()).toBe(false))
   })
 
@@ -208,6 +209,7 @@ describe('upload', () => {
     const ROOM = 'min-[90rem]:pr-[484px]'
     expect(box).toHaveClass(ROOM)
     fireEvent.click(await screen.findByRole('button', { name: 'Старе.pdf' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Вийти' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull())
     const panel = await screen.findByRole('dialog', { name: 'Старе.pdf' })
     expect(box).toHaveClass(ROOM)
@@ -368,6 +370,7 @@ describe('upload', () => {
       pick(pdf('Інший.pdf'))
       expect(await form()).toHaveTextContent('Інший.pdf')
       fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Вийти' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(isReloadHeld()).toBe(false)
     })
@@ -390,6 +393,7 @@ describe('upload', () => {
       pick(pdf())
       await form()
       fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Вийти' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       await choose('documents-category-filter', 'Скани')
       pick(pdf())
@@ -514,7 +518,7 @@ describe('upload', () => {
   })
 })
 
-describe('a form with a choice of the person asks before it goes', () => {
+describe('a form with a file or a choice of the person asks before it goes', () => {
   const question = () => screen.findByRole('alertdialog', { name: 'Вийти без збереження?' })
   const noQuestion = () => expect(screen.queryByRole('alertdialog')).toBeNull()
   const answer = (name: 'Вийти' | 'Залишитися') =>
@@ -525,6 +529,11 @@ describe('a form with a choice of the person asks before it goes', () => {
     pick(pdf())
     await form()
     return page
+  }
+  /** The form without a file: the replacement could not be sent. */
+  const loseFile = async () => {
+    pick(new File(['x'], 'x.txt', { type: 'text/plain' }))
+    await screen.findByRole('button', { name: 'Обрати файл' })
   }
   const touch = () => fireEvent.click(screen.getByRole('radio', { name: 'Скан' }))
   const press = (name: string) => () => fireEvent.click(screen.getByRole('button', { name }))
@@ -539,6 +548,10 @@ describe('a form with a choice of the person asks before it goes', () => {
   })
 
   it.each(WAYS)('%s: stays with its fields, or goes', async (_name, leave) => {
+    // No page is waiting here: an answer must not fail on the router.
+    const failed = vi.fn()
+    window.addEventListener('error', failed)
+    onTestFinished(() => window.removeEventListener('error', failed))
     await openForm()
     touch()
     leave()
@@ -553,18 +566,53 @@ describe('a form with a choice of the person asks before it goes', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     noQuestion()
     expect(api.post).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
   })
 
-  it.each(WAYS)('%s: an untouched form goes at once', async (_name, leave) => {
+  it.each(WAYS)('%s: a chosen file alone is enough', async (_name, leave) => {
     await openForm()
+    leave()
+    await question()
+    answer('Залишитися')
+    await waitFor(noQuestion)
+    expect(await form()).toHaveTextContent('Резюме, Ірина Тест.pdf')
+  })
+
+  it.each(['mobile', 'tablet'] as const)('the sheet on %s asks too', async (device) => {
+    screenState.device = device
+    screenState.wide = false
+    await openForm()
+    for (const leave of [WAYS[1][1], WAYS[2][1]]) {
+      leave()
+      await question()
+      answer('Залишитися')
+      await waitFor(noQuestion)
+      await form()
+    }
+    press('Скасувати')()
+    await question()
+    answer('Вийти')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it.each(WAYS)('%s: with no file and no choice the form goes at once', async (_name, leave) => {
+    await openForm()
+    await loseFile()
     leave()
     noQuestion()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('a row opened with the keyboard waits for the answer', async () => {
+  it('with no file and no choice a row opens at once', async () => {
+    await openForm()
+    await loseFile()
+    fireEvent.click(screen.getByRole('button', { name: 'Старе.pdf' }))
+    expect(await screen.findByRole('dialog', { name: 'Старе.pdf' })).toBeInTheDocument()
+    noQuestion()
+  })
+
+  it('a row opened with the keyboard waits for the answer, and keeps the focus', async () => {
     const { seen } = await openForm()
-    touch()
     const row = screen.getByRole('button', { name: 'Старе.pdf' })
     row.focus()
     await userEvent.keyboard('{Enter}')
@@ -574,6 +622,7 @@ describe('a form with a choice of the person asks before it goes', () => {
     await waitFor(noQuestion)
     await form()
     expect(screen.queryByRole('dialog', { name: 'Старе.pdf' })).toBeNull()
+    await waitFor(() => expect(row).toHaveFocus())
     fireEvent.click(row)
     await question()
     answer('Вийти')
@@ -627,6 +676,7 @@ describe('a form with a choice of the person asks before it goes', () => {
     const proceed = vi.fn()
     const reset = vi.fn()
     await openForm()
+    await loseFile()
     expect(router.disabled).toBe(true)
     router.blocker = { status: 'blocked', proceed, reset }
     touch()
@@ -642,6 +692,9 @@ describe('a form with a choice of the person asks before it goes', () => {
 
   it('counts a category, an owner and the project of a contract, and no choice that was taken back', async () => {
     await openForm()
+    expect(router.disabled).toBe(false)
+    await loseFile()
+    expect(router.disabled).toBe(true)
     touch()
     expect(router.disabled).toBe(false)
     fireEvent.click(screen.getByRole('radio', { name: 'Резюме' }))
@@ -652,6 +705,7 @@ describe('a form with a choice of the person asks before it goes', () => {
 
   it('counts a project only while the file is a contract', async () => {
     await openForm('SENIOR', 'CONTRACT')
+    await loseFile()
     expect(router.disabled).toBe(true)
     await screen.findByTestId('upload-project')
     await waitFor(() => expect(requests('/projects')).toHaveLength(1))

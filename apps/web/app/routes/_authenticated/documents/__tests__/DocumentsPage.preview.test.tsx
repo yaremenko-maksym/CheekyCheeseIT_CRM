@@ -946,6 +946,24 @@ describe('a file that could not be read', () => {
       expect(await screen.findByTitle(`Попередній перегляд: ${NAME}`)).toBeInTheDocument()
     })
 
+    it('opened again it offers one try after another', async () => {
+      const { reads } = await failOnce()
+      await close()
+      server.get[path] = failing
+      await openRow(NAME)
+      for (const n of [2, 3, 4]) {
+        await reads(n)
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Повторити' })).not.toHaveAttribute(
+            'aria-busy',
+          ),
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+      }
+      await reads(5)
+      expect(screen.getByTestId('document-preview-failed')).toBeInTheDocument()
+    })
+
     it('opened again after another document it only loads', async () => {
       screenState.wide = true
       const { reads, release } = await failOnce()
