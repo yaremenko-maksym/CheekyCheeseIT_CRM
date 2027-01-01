@@ -32,6 +32,8 @@ export interface RowWrite {
   isEdit?: boolean
   /** Its values are still in this tab. After a reload nobody can compare them any more. */
   isHeld?: boolean
+  /** Shared by every row of one write: «Зрозуміло» on one of them ends them all. Never on an edit. */
+  writeId?: string
   /**
    * What a change of the manager sent. No status tells whether it landed: `useCheckRow` compares
    * these values with the journal of the row.
@@ -138,6 +140,7 @@ function readStored(): Map<string, RowWrite> {
         // an entry without a time waits for a fetch made after this load
         at: typeof w.at === 'number' ? w.at : Date.now(),
         ...(w.isEdit === true && { isEdit: true }),
+        ...(typeof w.writeId === 'string' && { writeId: w.writeId }),
         ...(attribution.success && { attribution: attribution.data }),
       })
     }
@@ -163,6 +166,7 @@ function persist(changed: Iterable<string>) {
           prevKey: w.prevKey,
           at: w.at,
           ...(w.isEdit && { isEdit: true }),
+          ...(w.writeId && { writeId: w.writeId }),
           ...(w.attribution && { attribution: w.attribution }),
         })
       else stored.delete(id)
@@ -185,6 +189,12 @@ function set(id: string, w: RowWrite | undefined) {
   if (w) next.set(id, w)
   else next.delete(id)
   commit(next, [id])
+}
+
+function end(ids: string[]) {
+  const next = new Map(writes)
+  for (const id of ids) next.delete(id)
+  commit(next, ids)
 }
 
 export function loadRowWritesFromStorage(): void {
@@ -241,6 +251,7 @@ export async function trackRowWrite<T>(
     const held = writes.get(row.id)
     if (held) throw new RowWriteHeldError(held.phase)
   }
+  const writeId = crypto.randomUUID()
   const mark = (phase: RowWritePhase | undefined) => {
     const next = new Map(writes)
     const at = Date.now()
@@ -250,7 +261,7 @@ export async function trackRowWrite<T>(
           phase,
           prevKey: rowWriteKey(row),
           at,
-          ...(isEdit && { isEdit, isHeld: true }),
+          ...(isEdit ? { isEdit, isHeld: true } : { writeId }),
           ...(attribution && { attribution }),
         })
       else next.delete(row.id)
@@ -287,10 +298,16 @@ export async function trackRowWrite<T>(
 export const isUnknownAction = (write: RowWrite | undefined): boolean =>
   write?.phase === 'unknown' && !write.isEdit
 
-/** «Зрозуміло» (A-3). It does not end an edit: the server may still carry it out. */
+/**
+ * «Зрозуміло» (A-3). It ends the marker on every row of that write: the next one covers them all
+ * again, and not each of them is on a page where its own could be ended. It does not end an edit:
+ * the server may still carry it out.
+ */
 export function acknowledgeRowWrite(id: string): void {
   const write = writes.get(id)
-  if (write && !write.isEdit) set(id, undefined)
+  if (!write || write.isEdit) return
+  const isSameWrite = (w: RowWrite) => !!w.writeId && w.writeId === write.writeId
+  end([id, ...[...writes].filter(([, w]) => isSameWrite(w)).map(([other]) => other)])
 }
 
 /** An edit is settled by its values. */
@@ -313,14 +330,12 @@ const isLostEditOver = (w: RowWrite, fetchedAt: number): boolean =>
 /**
  * A response fetched after the marker was set (`fetchedAt` = the query's `dataUpdatedAt`) that
  * returns the row in another state than before the write ends its marker. Older data (a hydrated
- * cache, another filter's cache) never does (SOL3-M-3).
+ * cache, another filter's cache) never does (SOL3-M-3). The other rows of the write keep theirs: this
+ * list may not hold them, or show them as they were, and another action may have moved this one.
  */
 export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): void {
   const ended = endedWrites(rows, fetchedAt)
-  if (!ended.length) return
-  const next = new Map(writes)
-  for (const id of ended) next.delete(id)
-  commit(next, ended)
+  if (ended.length) end(ended)
 }
 
 function endedWrites(rows: readonly RowLike[], fetchedAt: number): string[] {

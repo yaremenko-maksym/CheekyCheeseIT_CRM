@@ -379,6 +379,63 @@ describe('marker end (§9.2 «Marker ends»)', () => {
     acknowledgeRowWrite('t1')
     expect(getRowWrite('t1')).toBeUndefined()
   })
+  describe('a write over several rows', () => {
+    const lost = (ids: string[]) =>
+      trackRowWrite(
+        ids.map((id) => ({ ...tx, id })),
+        () => Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+      ).catch(() => undefined)
+    const phases = (...ids: string[]) => ids.map((id) => getRowWrite(id)?.phase)
+
+    it('«Зрозуміло» on one row ends the marks of that write and of no other', async () => {
+      await lost(['a1', 'a2'])
+      await lost(['b1', 'b2'])
+      acknowledgeRowWrite('a2')
+      expect(phases('a1', 'a2')).toEqual([undefined, undefined])
+      expect(phases('b1', 'b2', 't1')).toEqual(['unknown', 'unknown', 'unknown'])
+    })
+
+    it('the same after a reload, and the stored marks go with it', async () => {
+      await lost(['a1', 'a2'])
+      vi.resetModules()
+      const fresh = await import('../row-writes')
+      expect(fresh.getRowWrite('a1')?.phase).toBe('unknown')
+      fresh.acknowledgeRowWrite('a1')
+      expect(fresh.getRowWrite('a2')).toBeUndefined()
+      expect(fresh.getRowWrite('t1')?.phase).toBe('unknown')
+      const stored = JSON.parse(localStorage.getItem(ROW_WRITES_STORAGE_KEY)!) as [string][]
+      expect(stored.map(([id]) => id)).toEqual(['t1'])
+    })
+
+    it('marks stored without an id of their write end one by one', () => {
+      const old = { phase: 'unknown', prevKey: 'PENDING|', at: 1 }
+      localStorage.setItem(
+        ROW_WRITES_STORAGE_KEY,
+        JSON.stringify([
+          ['o1', old],
+          ['o2', { ...old, writeId: 7 }],
+        ]),
+      )
+      loadRowWritesFromStorage()
+      expect(getRowWrite('o2')).toEqual(old)
+      acknowledgeRowWrite('o1')
+      expect(phases('o1', 'o2')).toEqual([undefined, 'unknown'])
+    })
+
+    it('a fresh list ends the mark of the row that moved on, not of the others', async () => {
+      await lost(['a1', 'a2'])
+      settleRowWrites(
+        [
+          { ...tx, id: 'a1', status: 'PAID' },
+          { ...tx, id: 'a2' },
+        ],
+        Date.now() + 1,
+      )
+      expect(phases('a1', 'a2')).toEqual([undefined, 'unknown'])
+      acknowledgeRowWrite('a2')
+      expect(getRowWrite('a2')).toBeUndefined()
+    })
+  })
   it('survives a reload through storage', async () => {
     vi.resetModules()
     const fresh = await import('../row-writes')
@@ -609,7 +666,12 @@ describe('an edit of the values of a row', () => {
 
   it('any other write on its way leaves none', () => {
     void trackRowWrite(EDITED, () => new Promise(() => {}))
-    expect(getRowWrite('e1')).toEqual({ phase: 'pending', prevKey: 'PENDING|', at: 1_000_000 })
+    expect(getRowWrite('e1')).toEqual({
+      phase: 'pending',
+      prevKey: 'PENDING|',
+      at: 1_000_000,
+      writeId: expect.any(String),
+    })
     expect(stored()).toEqual([])
   })
 

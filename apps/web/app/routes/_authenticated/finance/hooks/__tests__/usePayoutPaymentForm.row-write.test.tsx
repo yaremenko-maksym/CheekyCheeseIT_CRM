@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
+import { acknowledgeRowWrite, getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
 
 const { getPayoutRequest, payPayoutRequest, manualConfirmPayout } = vi.hoisted(() => ({
   getPayoutRequest: vi.fn(),
@@ -97,6 +97,30 @@ describe('usePayoutPaymentForm row writes (SOL5-M-2)', () => {
     expect(payPayoutRequest).not.toHaveBeenCalled()
     expect(result.current.payError).toBe('Недоступно: результат попередньої дії ще невідомий')
   })
+
+  it.each([
+    ['submitPayment', payPayoutRequest],
+    ['submitManual', manualConfirmPayout],
+  ] as const)(
+    '%s without an answer: «Зрозуміло» on the payout row lets the next one go',
+    async (submit, send) => {
+      const lost = Object.assign(new Error('x'), { response: { status: 504 } })
+      await trackRowWrite({ ...income, id: 'other' }, () => Promise.reject(lost)).catch(
+        () => undefined,
+      )
+      send.mockRejectedValue(lost)
+      const { result, onAutoClose } = setup()
+      await waitFor(() => expect(result.current.payout).toBeDefined())
+      act(() => result.current[submit]())
+      await waitFor(() => expect(onAutoClose).toHaveBeenCalledTimes(1))
+      act(() => acknowledgeRowWrite('pay-1'))
+      act(() => result.current[submit]())
+      await waitFor(() => expect(onAutoClose).toHaveBeenCalledTimes(2))
+      expect(send).toHaveBeenCalledTimes(2)
+      // The mark of another action stays.
+      expect(getRowWrite('other')?.phase).toBe('unknown')
+    },
+  )
 
   it('a payout with no linked rows leaves no hold: an unknown pay does not refuse the next one', async () => {
     getPayoutRequest.mockResolvedValue({ ...payout, transactions: undefined })
