@@ -1,5 +1,6 @@
 /**
- * finance-payout-manual.spec.ts: an ADMIN confirms a payout by hand from its details, in a real browser.
+ * finance-payout-manual.spec.ts: an ADMIN confirms a payout by hand from its details, and what its payer
+ * reads before the transfer, in a real browser.
  * Mocked: the way to the form, its size and what it sends are asked, not the rules of the server.
  */
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
@@ -124,5 +125,57 @@ for (const width of [320, 820, 1440]) {
     await shot('after')
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({ method: 'CASH', note: 'Передано особисто' })
+  })
+}
+
+// The person copies this number into a wallet, so none of it may be cut, rounded or broken in two.
+for (const locale of ['uk', 'en'] as const) {
+  test(`${locale}, 320px: the amount to transfer is shown with all its decimals, in one line`, async ({
+    page,
+  }) => {
+    const shown = locale === 'uk' ? /123\s456,123456\sUSDT/ : /123,456\.123456\sUSDT/
+    const request = { ...payout(false), payableAmount: '123456.123456' }
+    await page.setViewportSize({ width: 320, height: 800 })
+    await mockAuthAs(page, { ...USERS.senior, locale })
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+      jsonValid(r, transactionSchema.array(), [row(false)]),
+    )
+    await page.route(new RegExp(`${API_RE}/transactions/${ROW}$`), (r) =>
+      jsonValid(r, transactionSchema, row(false)),
+    )
+    await page.route(new RegExp(`${API_RE}/payout-requests/${PAYOUT}$`), (r) =>
+      jsonValid(r, payoutRequestSchema, request),
+    )
+    await page.goto('/finance')
+    const line = page.getByTestId('finance-list-row').getByRole('button')
+    await page.getByTestId(`tx-row-${ROW}`).or(line).first().click()
+    await page.getByTestId('row-action-pay').click()
+    const dialog = page.getByTestId('payout-detail-dialog')
+    await expect(dialog.getByTestId('payout-detail-payable')).toBeVisible()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: test.info().outputPath(`amount-${locale}.png`) })
+    for (const id of ['payout-detail-payable', 'payout-detail-instruction']) {
+      const place = dialog.getByTestId(id)
+      await expect(place).toContainText(shown)
+      const number = await place.evaluate((el, pattern) => {
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        while (texts.nextNode()) {
+          const found = new RegExp(pattern).exec(texts.currentNode.textContent ?? '')
+          if (!found) continue
+          range.setStart(texts.currentNode, found.index)
+          range.setEnd(texts.currentNode, found.index + found[0].length)
+        }
+        const boxes = [...range.getClientRects()]
+        return {
+          lines: new Set(boxes.map((box) => Math.round(box.top))).size,
+          right: Math.max(...boxes.map((box) => box.right)),
+        }
+      }, shown.source)
+      expect(number.lines).toBe(1)
+      const around = (await dialog.boundingBox())!
+      expect(number.right).toBeLessThanOrEqual(around.x + around.width - 16)
+    }
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   })
 }

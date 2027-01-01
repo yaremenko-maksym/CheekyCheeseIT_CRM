@@ -174,6 +174,19 @@ export function formatMoney(
   return `${body} ${currency}`
 }
 
+/**
+ * The amount a person has to transfer themselves, with every decimal it has: at least two, at most
+ * the six that are stored. `Intl` reads the decimal text itself, so no digit is lost in a float; the
+ * types of ES2022 do not know that it can.
+ */
+export function formatTransferAmount(amount: string, currency: 'USDT', locale: Locale): string {
+  const body = new Intl.NumberFormat(INTL_TAG[locale], {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(amount as unknown as number)
+  return `${body}\u00a0${currency}`
+}
+
 /** How many decimals two different amounts, and their difference, need to show: two, or up to the six stored. */
 export function decimalsToTellApart(a: number, b: number): number {
   let decimals = 2

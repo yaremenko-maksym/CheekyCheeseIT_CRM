@@ -15,9 +15,9 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import { extractOnChainTxHash, formatDate } from '@crm/shared'
+import { extractOnChainTxHash, formatDate, formatTransferAmount } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -124,14 +124,15 @@ export function PayoutPaymentForm({
   const onChainHash = extractOnChainTxHash(txHash)
   const formError = (isPaid && payError) || manualError
   const payErrorCode = getApiErrorCode(payMutation.error)
-  // Nobody looked at the hash, so the panel must not call it refused or ask to check it.
-  const verifierUnavailable = payErrorCode === 'FINANCE_TX_VERIFIER_UNAVAILABLE'
+  // Only a 400 says something of the hash. Any other answer, or none because nothing was sent, means
+  // that nobody looked at it: the panel must not call it refused or ask to check it.
+  const isHashUnchecked = getAxiosStatus(payMutation.error) !== 400
   // The hash names the right transfer: the text of the code already says to wait or to pay again.
   const hashIsRight =
     payErrorCode === 'FINANCE_TX_PENDING_ONCHAIN' ||
     payErrorCode === 'FINANCE_TX_NOT_CONFIRMED_ONCHAIN' ||
     payErrorCode === 'FINANCE_TX_REVERTED_ONCHAIN'
-  const askToCheckHash = !verifierUnavailable && !hashIsRight
+  const askToCheckHash = !isHashUnchecked && !hashIsRight
 
   return (
     <div className="space-y-4">
@@ -161,8 +162,8 @@ export function PayoutPaymentForm({
               «куда» (the sole ADMIN's USDT wallet address, company-account removal S2) so the SENIOR reads it top-down
               as a single transfer instruction (design spec §3.2). */}
           <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
-            {/* Amount row */}
-            <div className="flex items-center justify-between gap-3">
+            {/* Amount row: a long amount goes under its label on a phone. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-xs text-muted-foreground shrink-0">
                 <Trans>До сплати</Trans>
               </span>
@@ -170,7 +171,7 @@ export function PayoutPaymentForm({
                 className="text-xl font-bold tabular-nums text-primary"
                 data-testid="payout-detail-payable"
               >
-                {fmtAmount(payout.payableAmount, 'USDT')}
+                {formatTransferAmount(payout.payableAmount, 'USDT', locale)}
               </span>
             </div>
 
@@ -234,10 +235,13 @@ export function PayoutPaymentForm({
                       </p>
                     </div>
                   )}
-                  <p className="text-[11px] text-muted-foreground">
+                  <p
+                    className="text-[11px] text-muted-foreground"
+                    data-testid="payout-detail-instruction"
+                  >
                     <Trans>
-                      Переведіть {fmtAmount(payout.payableAmount, 'USDT')} на адресу гаманця
-                      адміністратора (ERC-20), потім вставте хеш транзакції.
+                      Переведіть {formatTransferAmount(payout.payableAmount, 'USDT', locale)} на
+                      адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції.
                     </Trans>
                   </p>
                 </div>
@@ -614,7 +618,7 @@ export function PayoutPaymentForm({
                   <div className="flex items-center gap-2">
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                     <p className="text-xs font-medium text-destructive">
-                      {verifierUnavailable ? (
+                      {isHashUnchecked ? (
                         <Trans>Транзакцію не перевірено</Trans>
                       ) : (
                         <Trans>Транзакцію не прийнято</Trans>

@@ -15290,7 +15290,7 @@ msgstr "Не вдалося завантажити змінні контракт
 msgid "Навичка {n}"
 msgstr "Навичка {n}"
 
-#. placeholder {0}: fmtAmount(payout.payableAmount, 'USDT')
+#. placeholder {0}: formatTransferAmount(payout.payableAmount, 'USDT', locale)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Переведіть {0} на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції."
 msgstr "Переведіть {0} на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції."

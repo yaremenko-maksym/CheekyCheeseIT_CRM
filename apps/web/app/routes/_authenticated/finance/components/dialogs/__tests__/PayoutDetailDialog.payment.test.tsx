@@ -40,6 +40,7 @@ import { spyOnScroll } from '@/test/scroll-spy'
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { createQueryClient } from '@/lib/query-client'
+import { resetRowWrites, trackRowWrite } from '../../../row-writes'
 import { PayoutDetailDialog } from '../PayoutDetailDialog'
 
 const HASH = `0x${'ab'.repeat(32)}`
@@ -57,18 +58,20 @@ function refusal(code: ApiErrorCode, status: number): Reply {
 }
 
 let status = 'PENDING'
+let payable = '1300'
+let linked: object[] = []
 function payoutOf(id: string) {
   return {
     id,
     seniorId: 'user-1',
     seniorName: `Senior ${id}`,
     incomeAmount: '5000',
-    payableAmount: '1300',
+    payableAmount: payable,
     contractAddress: `0x${'a'.repeat(40)}`,
     txHash: null,
     txFromAddress: null,
     status,
-    transactions: [],
+    transactions: linked,
     createdAt: '2026-06-20T00:00:00.000Z',
     updatedAt: '2026-06-20T00:00:00.000Z',
   }
@@ -80,6 +83,9 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   role = 'SENIOR'
   status = 'PENDING'
+  payable = '1300'
+  linked = []
+  resetRowWrites()
   writes.length = 0
   replyToWrite = () => ({ status: 200, data: {} })
   api.defaults.adapter = async (config: AxiosRequestConfig) => {
@@ -422,6 +428,23 @@ describe('the optional hash of a manual confirmation', () => {
   })
 })
 
+describe('the amount to transfer is shown with all its decimals', () => {
+  it.each([
+    ['uk', '123.456789', '123,456789 USDT'],
+    ['uk', '100.000000', '100,00 USDT'],
+    ['uk', '9007199254.740993', '9 007 199 254,740993 USDT'],
+    ['en', '1234.500000', '1,234.50 USDT'],
+    ['en', '0.100100', '0.1001 USDT'],
+  ] as const)('%s: %s', async (locale, amount, shown) => {
+    await loadCatalog(locale)
+    payable = amount
+    renderDialog()
+    const total = await screen.findByTestId('payout-detail-payable')
+    expect(total).toHaveTextContent(shown)
+    expect(screen.getByTestId('payout-detail-instruction')).toHaveTextContent(` ${shown} `)
+  })
+})
+
 describe('the refusal panel', () => {
   const PAYER_TEXT = 'Перевірте хеш і спробуйте знову.'
 
@@ -452,7 +475,7 @@ describe('the refusal panel', () => {
     ['FINANCE_TX_NOT_FOUND_ONCHAIN', 400],
     ['FINANCE_TX_PENDING_ONCHAIN', 400],
     ['FINANCE_TX_REVERTED_ONCHAIN', 400],
-    ['FINANCE_TX_HASH_HELD_BY_DELETED', 409],
+    ['FINANCE_TX_HASH_HELD_BY_DELETED', 400],
     // A 5xx: the text of the code must win over the generic server error.
     ['FINANCE_TX_VERIFIER_UNAVAILABLE', 503],
   ] as const)('shows the text of %s (HTTP %i) and sends once', async (code, status) => {
@@ -477,6 +500,43 @@ describe('the refusal panel', () => {
       expect(panel).not.toHaveTextContent('ручним підтвердженням')
     },
   )
+
+  // The same when the answer is not about the hash, or there is none: nothing was sent.
+  it('a payment that was not sent offline says so and nothing about the hash', async () => {
+    renderDialog()
+    const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    type(await hashField(), HASH)
+    submit()
+    const panel = await screen.findByRole('alert')
+    line.mockRestore()
+    expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).toHaveTextContent('Немає з’єднання. Нічого не змінено')
+    expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+    expect(writes).toEqual([])
+  })
+
+  it('a payment held by an earlier one says so and nothing about the hash', async () => {
+    const row = { id: 'pay-1', type: 'PAYOUT', status: 'PENDING_PAYMENT', amount: '1' }
+    linked = [row]
+    await trackRowWrite(row, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog()
+    type(await hashField(), HASH)
+    submit()
+    const panel = await screen.findByRole('alert')
+    expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).toHaveTextContent('Недоступно: результат попередньої дії ще невідомий')
+    expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+    expect(writes).toEqual([])
+  })
+
+  it('another wallet in the meantime is no refusal of the hash', async () => {
+    renderDialog()
+    const panel = await refuse(refusal('FINANCE_PAYOUT_WALLET_NOT_CURRENT', 409))
+    expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+  })
 
   // The hash is right: the payer has to wait, or to send the money again. Their text says it.
   it.each(
