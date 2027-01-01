@@ -341,7 +341,7 @@ export function buildEditUpdatePayload(
       | 'bankUahIban'
       | 'bankUahRnokpp'
       | 'bankUahBankName',
-  ) => !!editingUser && value[field].trim() !== (editingUser[field] ?? '')
+  ) => !!editingUser && value[field].trim() !== (editingUser[field] ?? '').trim()
   const paymentMethod = payoutMethod(value.role, value.paymentMethod)
   const usdt = paymentMethod === 'USDT_ERC20'
   const paymentChanged =

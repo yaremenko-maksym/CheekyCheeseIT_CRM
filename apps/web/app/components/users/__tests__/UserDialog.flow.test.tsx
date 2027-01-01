@@ -1391,6 +1391,33 @@ describe('edit', () => {
     }
   })
 
+  it('a salary stored elsewhere while the form is open stays: a new name goes alone', async () => {
+    const { client } = openEdit()
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    const user = { ...OLEH_FULL, monthlySalary: '1200.00' }
+    profileAnswer = async () => ({ data: { user, permissions: {}, data: {} } })
+    await act(() => client.invalidateQueries({ queryKey: ['user-profile', 'u1'] }))
+    expect(client.getQueryData(['user-profile', 'u1'])).toMatchObject({ user })
+    // The answer is there, and the form has drawn itself with it.
+    await settle()
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalled())
+    expect(http.patch.mock.calls).toEqual([['/users/u1', { displayName: 'Олег Ткаченко' }]])
+  })
+
+  it('outer spaces in the stored payout details are no change: a new name goes alone', async () => {
+    const user = { ...OLEH_FULL, bankUahRecipient: ' Ткач Олег ', bankUahBankName: 'Банк ' }
+    profileAnswer = async () => ({ data: { user, permissions: {}, data: {} } })
+    openEdit()
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await settle()
+    expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull()
+    expect(http.patch.mock.calls).toEqual([['/users/u1', { displayName: 'Олег Ткаченко' }]])
+  })
+
   // A check read the old salary, but the first save may still be on its way: the old value is sent.
   it.each([
     // The server has the old value now, so there is no change of money to ask about.
@@ -1728,6 +1755,35 @@ describe('edit', () => {
       ])
     },
   )
+
+  it('the old email typed back after the profile was saved and the share refused is sent', async () => {
+    const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+    profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
+    http.patch
+      .mockResolvedValueOnce({ data: { ...boss, email: 'tkach@example.com' } })
+      .mockRejectedValueOnce(WORDLESS)
+    openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
+    await ready()
+    const save = async () => {
+      press('user-dialog-submit')
+      fireEvent.click(await screen.findByTestId('email-change-warning-act'))
+      fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    }
+    type('user-dialog-email', 'tkach@example.com')
+    const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
+    fireEvent.change(share, { target: { value: '45' } })
+    fireEvent.blur(share)
+    await save()
+    await screen.findByTestId('user-edit-share-failed')
+    http.patch.mockClear()
+    type('user-dialog-email', OLEH.email)
+    await save()
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+    expect(http.patch.mock.calls).toEqual([
+      ['/users/u1', { email: OLEH.email }],
+      ['/users/u1/manager-share', { managerSharePercent: 45 }],
+    ])
+  })
 
   // #1880: the profile is saved, but neither the answer nor a new look at it shows what is stored.
   describe.each([

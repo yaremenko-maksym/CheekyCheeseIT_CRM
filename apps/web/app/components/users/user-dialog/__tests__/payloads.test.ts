@@ -1103,6 +1103,19 @@ describe('buildEditUpdatePayload', () => {
       expect('paymentMethod' in p).toBe(false)
     })
 
+    it('outer spaces in the stored bank details are no change: the bank name goes alone', () => {
+      const user = { ...BANK_SNAPSHOT, bankUahRecipient: ' R ', bankUahBankName: 'B ' }
+      const sent = (over: Partial<EditUserFormValue>) =>
+        Object.keys(
+          buildEditUpdatePayload(
+            bankValue({ bankUahRecipient: ' R ', bankUahBankName: 'B ', ...over }),
+            { ...EDIT_DEPS, editingUser: user },
+          ),
+        ).filter((key) => /^(payment|wallet|bank)/.test(key))
+      expect(sent({})).toEqual([])
+      expect(sent({ bankUahBankName: 'B2' })).toEqual(['bankUahBankName'])
+    })
+
     it.each([
       ['bankUahRecipient', { bankUahRecipient: 'R2' }],
       ['bankUahIban', { bankUahIban: 'UA2' }],
