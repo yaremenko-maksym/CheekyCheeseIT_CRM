@@ -1389,9 +1389,18 @@ describe('the heartbeat, the deadline and the end of a run', () => {
         return batch('EXHAUSTED')
       },
     })
-    await w.worker.runDue({ cycleId: uuid(1) })
-    const beatsAtEnd = beats
-    await sleep(120)
+    // Fake clock: the late request (50 ms) always comes after the run's end (45 ms).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let beatsAtEnd = -1
+    try {
+      const running = w.worker.runDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(45)
+      await running
+      beatsAtEnd = beats
+      await vi.advanceTimersByTimeAsync(120)
+    } finally {
+      vi.useRealTimers()
+    }
     expect(beats).toBe(beatsAtEnd)
     expect((late as { code?: string } | null)?.code).toBe('CANCELLED')
     expect(sends).toBe(0)
@@ -1779,12 +1788,19 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
       await w.worker.runDue({ cycleId: uuid(1) })
       refuse(0)
       await vi.waitFor(() => expect(state.attempts).toBe(1))
-      const stop = w.worker.onModuleDestroy()
-      await sleep(5)
-      refuse(1)
-      await sleep(5)
-      firstWritten()
-      await stop
+      // Fake clock: the ban write budget (5 s) cannot run out between the shutdown and `firstWritten`.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const stop = w.worker.onModuleDestroy()
+        await vi.advanceTimersByTimeAsync(5)
+        refuse(1)
+        await vi.advanceTimersByTimeAsync(5)
+        firstWritten()
+        await vi.advanceTimersByTimeAsync(20)
+        await stop
+      } finally {
+        vi.useRealTimers()
+      }
       expect(state.atClose).toBe(2)
     })
 
