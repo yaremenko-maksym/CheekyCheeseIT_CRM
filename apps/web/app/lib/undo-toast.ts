@@ -77,6 +77,10 @@ export function snackbar(p: {
 /** Why an undo sent nothing: what its save stored is not there any more. */
 export const UNDO_MOVED = msg`Нічого не змінено: відтоді тут уже зберегли інше значення`
 
+// «Скасувати» alone is «Cancel» in the catalog.
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
+const UNDO_LABEL = msg({ message: 'Скасувати', context: 'undo' })
+
 /**
  * «Скасувати» for an action that already has a real reversal endpoint. The message names the
  * object and the change («Архівовано: Олена Коваль»).
@@ -114,7 +118,7 @@ export function undoToast(p: {
   push({
     kind: 'undo',
     message: p.message,
-    action: { label: p.label ?? msg({ message: 'Скасувати', context: 'undo' }), run },
+    action: { label: p.label ?? UNDO_LABEL, run },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
     ...(p.subject ? { subject: p.subject } : {}),
   })
