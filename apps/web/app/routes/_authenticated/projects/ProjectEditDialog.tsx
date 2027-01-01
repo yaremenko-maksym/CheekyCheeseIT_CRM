@@ -121,6 +121,7 @@ export function ProjectEditDialog({
     if (result.kind === 'unknown' || result.kind === 'blocked') return
     if (result.kind !== 'saved') {
       sent.current = null
+      // Stryker disable next-line ConditionalExpression: any other result has no error, and that names no field
       const refused = result.kind === 'refused' ? fieldRefusal(result.error) : null
       // Another logo chosen after the press was not refused. No other field here has such a refusal.
       if (

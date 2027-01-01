@@ -9,7 +9,7 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { NEW_PROJECT } from './project-writes'
-import { fieldRefusal, type FieldRefusal } from './field-refusal'
+import { fieldRefusal, type FieldRefusal, type RefusedField } from './field-refusal'
 import { useProjectWriter } from './use-project-writer'
 
 /** The list of projects as the page reads it, `useQuery` in `projects/index.tsx`. */
@@ -99,6 +99,7 @@ export function useCreateProjectForm({
       t`Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
     )
     if (result.kind === 'saved') created(result.data.data)
+    // Stryker disable next-line ConditionalExpression: any other result has no error, and that names no field
     if (result.kind !== 'refused') return
     const refused = fieldRefusal(result.error)
     // Another value chosen after the press was not refused.
@@ -181,7 +182,8 @@ export function useCreateProjectForm({
     writer,
     dirty,
     refusal,
-    clearRefusal: () => setRefusal(null),
+    /** A new value takes away the reason at its own field only. */
+    clearRefusal: (field: RefusedField) => setRefusal((now) => (now?.field === field ? null : now)),
     close,
     onSettled: (result: 'saved' | 'unchanged') => {
       if (result === 'saved') created()

@@ -407,6 +407,40 @@ describe.each(DIALOGS.slice(0, 2))('$dialog dialog, a refused logo', ({ dialog, 
   })
 })
 
+describe('create dialog, a refusal and a change of the other field', () => {
+  const pick = () =>
+    user.upload(
+      screen.getByTestId('image-upload-field-file-input'),
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    )
+  const refuse = async (code: string) => {
+    send.mockRejectedValue({
+      response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+    })
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+  }
+
+  it('a new logo keeps the reason at the senior', async () => {
+    await DIALOGS[1]!.open()
+    await refuse('SENIOR_NOT_FOUND')
+    await screen.findByText('Сеньйора не знайдено')
+    await pick()
+    await screen.findByRole('img', { name: 'doc-1' })
+    expect(screen.getByLabelText('Сеньйор')).toHaveAccessibleDescription('Сеньйора не знайдено')
+  })
+
+  it('another senior keeps the reason at the logo', async () => {
+    await DIALOGS[1]!.open()
+    await pick()
+    await screen.findByRole('img', { name: 'doc-1' })
+    await refuse('LOGO_DOCUMENT_DELETED')
+    await screen.findByText('Документ логотипа видалено')
+    await user.selectOptions(screen.getByLabelText('Сеньйор'), '')
+    expect(screen.getByLabelText('Сеньйор')).toHaveValue('')
+    expect(screen.getByText('Документ логотипа видалено')).toBeInTheDocument()
+  })
+})
+
 it('edit dialog: opened again, it has no reason at the logo', async () => {
   const { rerender } = render(editTree({ logoDocumentId: 'doc-1' }), { wrapper: I18nTestProvider })
   await user.type(nameBox(), ' 2')

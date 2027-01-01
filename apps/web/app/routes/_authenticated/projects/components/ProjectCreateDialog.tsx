@@ -260,7 +260,7 @@ export function ProjectCreateDialog({
                 )}
                 value={field.state.value}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-                  clearRefusal()
+                  clearRefusal('seniorId')
                   field.handleChange(e.target.value)
                 }}
                 onBlur={field.handleBlur}
@@ -430,7 +430,7 @@ export function ProjectCreateDialog({
                 externalUrl: values.logoExternalUrl,
               }}
               onChange={(v) => {
-                clearRefusal()
+                clearRefusal('logoDocumentId')
                 createForm.setFieldValue('logoDocumentId', v.documentId)
                 createForm.setFieldValue('logoExternalUrl', v.externalUrl)
               }}
