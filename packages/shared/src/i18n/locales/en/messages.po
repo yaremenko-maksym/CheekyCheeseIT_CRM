@@ -5014,6 +5014,7 @@ msgstr "Hidden"
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Залишитися"
 msgstr "Stay"
@@ -11913,6 +11914,10 @@ msgstr "Resume header"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Search by name, email, Telegram, tech stack…"
 
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
+msgid "Незбережені зміни буде втрачено."
+msgstr "Unsaved changes will be lost."
+
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Loading the contract…"
@@ -13206,6 +13211,10 @@ msgstr "Signing secret not set"
 msgid "Успішно"
 msgstr "Succeeded"
 
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
+msgid "Вийти без збереження?"
+msgstr "Leave without saving?"
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Показано {shown}"
 msgstr "Showing {shown}"
@@ -14442,6 +14451,11 @@ msgstr "+ Register"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скидання…"
 msgstr "Resetting…"
+
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
+msgctxt "leave a form without saving"
+msgid "Вийти"
+msgstr "Leave"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт ще обробляється."

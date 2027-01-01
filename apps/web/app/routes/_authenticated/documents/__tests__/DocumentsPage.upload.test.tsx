@@ -16,7 +16,16 @@ vi.mock('@/hooks/use-device-class', async () => {
     useMediaQuery: (q: string) => q === '(min-width: 90rem)' && state.wide,
   }
 })
+/** The router's blocker: what it was told, and the way out it holds. */
+const router = vi.hoisted(() => ({
+  disabled: undefined as boolean | undefined,
+  blocker: { status: 'idle' } as { status: string; proceed?: () => void; reset?: () => void },
+}))
 vi.mock('@tanstack/react-router', () => ({
+  useBlocker: ({ disabled }: { disabled: boolean }) => {
+    router.disabled = disabled
+    return router.blocker
+  },
   Link: ({ children }: { children?: React.ReactNode }) => <a href="/">{children}</a>,
 }))
 vi.mock('@/components/invoices/invoice-detail-dialog', () => ({ InvoiceDetailDialog: () => null }))
@@ -45,6 +54,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
   screenState.device = 'desktop'
   screenState.wide = false
+  router.blocker = { status: 'idle' }
   api.get.mockClear()
   api.post.mockReset()
   toast.success.mockClear()
@@ -495,11 +505,158 @@ describe('upload', () => {
     await form()
     fireEvent.click(screen.getByRole('radio', { name: 'Скан' }))
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Вийти' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.post).not.toHaveBeenCalled()
     pick(pdf())
     await form()
     expect(screen.getByRole('radio', { name: 'Резюме' })).toBeChecked()
+  })
+})
+
+describe('a form with a choice of the person asks before it goes', () => {
+  const question = () => screen.findByRole('alertdialog', { name: 'Вийти без збереження?' })
+  const noQuestion = () => expect(screen.queryByRole('alertdialog')).toBeNull()
+  const answer = (name: 'Вийти' | 'Залишитися') =>
+    fireEvent.click(screen.getByRole('button', { name }))
+  const openForm = async (role: 'ADMIN' | 'SENIOR' = 'ADMIN', category?: 'CONTRACT') => {
+    const page = renderPage(DocumentsPage, role, category ? { category } : {})
+    await add()
+    pick(pdf())
+    await form()
+    return page
+  }
+  const touch = () => fireEvent.click(screen.getByRole('radio', { name: 'Скан' }))
+  const press = (name: string) => () => fireEvent.click(screen.getByRole('button', { name }))
+  const WAYS = [
+    ['the cross', press('Закрити')],
+    ['«Скасувати»', press('Скасувати')],
+    ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+  ] as const
+
+  beforeEach(() => {
+    screenState.wide = true
+  })
+
+  it.each(WAYS)('%s: stays with its fields, or goes', async (_name, leave) => {
+    await openForm()
+    touch()
+    leave()
+    expect(await question()).toHaveTextContent('Незбережені зміни буде втрачено.')
+    answer('Залишитися')
+    await waitFor(noQuestion)
+    await form()
+    expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
+    leave()
+    await question()
+    answer('Вийти')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    noQuestion()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it.each(WAYS)('%s: an untouched form goes at once', async (_name, leave) => {
+    await openForm()
+    leave()
+    noQuestion()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('a row opened with the keyboard waits for the answer', async () => {
+    const { seen } = await openForm()
+    touch()
+    const row = screen.getByRole('button', { name: 'Старе.pdf' })
+    row.focus()
+    await userEvent.keyboard('{Enter}')
+    await question()
+    expect(seen.search.openDocId).toBeUndefined()
+    answer('Залишитися')
+    await waitFor(noQuestion)
+    await form()
+    expect(screen.queryByRole('dialog', { name: 'Старе.pdf' })).toBeNull()
+    fireEvent.click(row)
+    await question()
+    answer('Вийти')
+    expect(await screen.findByRole('dialog', { name: 'Старе.pdf' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull()
+    noQuestion()
+  })
+
+  it('a link to a document waits too, and staying drops the link', async () => {
+    const { seen, client } = await openForm()
+    touch()
+    act(() => seen.go({ openDocId: 'a' }))
+    await question()
+    answer('Залишитися')
+    await waitFor(() => expect(seen.search.openDocId).toBeUndefined())
+    server.get['/documents'] = () => [doc('a', 'RESUME', 'Старе.pdf'), doc('b', 'SCAN', 'Нове.pdf')]
+    await act(() => client.invalidateQueries({ queryKey: ['documents'] }))
+    await screen.findByRole('button', { name: 'Нове.pdf' })
+    noQuestion()
+    await form()
+    act(() => seen.go({ openDocId: 'a' }))
+    await question()
+    answer('Вийти')
+    expect(await screen.findByRole('dialog', { name: 'Старе.pdf' })).toBeInTheDocument()
+    expect(seen.search.openDocId).toBe('a')
+  })
+
+  it('staying changes no address when no link was followed', async () => {
+    const { seen } = await openForm()
+    touch()
+    press('Скасувати')()
+    await question()
+    const { changes } = seen
+    answer('Залишитися')
+    await waitFor(noQuestion)
+    expect(seen.changes).toBe(changes)
+  })
+
+  it('sends without a question', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    await openForm()
+    touch()
+    fireEvent.click(submit())
+    await sent()
+    noQuestion()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.disabled).toBe(true)
+  })
+
+  it('another page waits for the answer', async () => {
+    const proceed = vi.fn()
+    const reset = vi.fn()
+    await openForm()
+    expect(router.disabled).toBe(true)
+    router.blocker = { status: 'blocked', proceed, reset }
+    touch()
+    expect(router.disabled).toBe(false)
+    await question()
+    answer('Залишитися')
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+    answer('Вийти')
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a category, an owner and the project of a contract, and no choice that was taken back', async () => {
+    await openForm()
+    touch()
+    expect(router.disabled).toBe(false)
+    fireEvent.click(screen.getByRole('radio', { name: 'Резюме' }))
+    expect(router.disabled).toBe(true)
+    await choose('upload-owner', 'Ірина Тест (iryna@example.com)')
+    expect(router.disabled).toBe(false)
+  })
+
+  it('counts a project only while the file is a contract', async () => {
+    await openForm('SENIOR', 'CONTRACT')
+    expect(router.disabled).toBe(true)
+    await screen.findByTestId('upload-project')
+    await waitFor(() => expect(requests('/projects')).toHaveLength(1))
+    await choose('upload-project', 'Без домену')
+    expect(router.disabled).toBe(false)
   })
 })
 

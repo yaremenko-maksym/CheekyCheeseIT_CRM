@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -55,6 +55,8 @@ export function UploadForm({
   open,
   target,
   onFile,
+  onChanged,
+  onLeave,
   onClose,
 }: {
   /** The page's button presses this input. */
@@ -65,6 +67,10 @@ export function UploadForm({
   /** Fixed by the page when the file was picked; `null` before that. */
   target: UploadTarget | null
   onFile: (file: File | null) => void
+  /** Whether the form holds a choice that closing it would lose. */
+  onChanged: (changed: boolean) => void
+  /** A way out that the person took: the page may ask first. */
+  onLeave: () => void
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
@@ -83,6 +89,11 @@ export function UploadForm({
   const isContract = category === 'CONTRACT'
   // Stryker disable next-line StringLiteral: the reason is a label for a person who debugs a held reload
   useReloadGuard(open, 'dirty-form')
+  const changed =
+    category !== target?.category ||
+    ownerId !== target?.ownerId ||
+    (isContract && projectId !== undefined)
+  useEffect(() => onChanged(changed), [onChanged, changed])
 
   const { data: projects } = useQuery<ProjectDto[]>({
     queryKey: ['projects', { archived: 'active' }],
@@ -146,7 +157,7 @@ export function UploadForm({
     </Button>
   )
   const cancel = (
-    <Button type="button" variant="secondary" className={BUTTON} onClick={onClose}>
+    <Button type="button" variant="secondary" className={BUTTON} onClick={onLeave}>
       <Trans>Скасувати</Trans>
     </Button>
   )
@@ -168,7 +179,7 @@ export function UploadForm({
       {target ? (
         <DocumentsPanel
           open={open}
-          onClose={onClose}
+          onClose={onLeave}
           title={<Trans>Новий файл</Trans>}
           footer={
             mobile ? (

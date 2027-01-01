@@ -14,6 +14,7 @@ vi.mock('@/hooks/use-device-class', async () => {
   }
 })
 vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
   Link: ({ children, to }: { children?: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
