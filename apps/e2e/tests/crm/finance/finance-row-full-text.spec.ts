@@ -1,10 +1,15 @@
 /**
  * finance-row-full-text.spec.ts: a row of the profile table shows its recipient, its project and the
- * reason of a refusal whole. Long ones wrap between words and only the row grows. Mocked.
+ * reason of a refusal whole. Long ones wrap between words, inside their column, and only the row grows.
+ * Mocked.
  */
 import { test, expect, API_RE, USERS, PROJECTS, mockAuthAs } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { transactionSchema } from '../../../../../packages/shared/src/schemas/finance/transaction'
+import {
+  adminActiveTransactionSchema,
+  adminSummarySchema,
+} from '../../../../../packages/shared/src/schemas/admin'
 
 const JUNIOR = USERS.junior
 const at = '2026-12-02T00:00:00.000Z'
@@ -87,3 +92,70 @@ for (const width of [768, 1024]) {
     })
   }
 }
+
+const NAMES = [
+  'Nazar Ponomarenko',
+  'Анастасія Христофоренко',
+  'Олександра-Вікторія Переяславська-Хмельницька',
+  'Ян',
+]
+const SIDES = NAMES.map((receiverName, i) => ({
+  ...ROW,
+  id: ROW.id.replace(/1$/, String(i + 1)),
+  type: 'SENIOR_PENDING_PAYOUT',
+  status: 'PENDING_PAYMENT',
+  receiverName,
+  projectName: 'Alpha',
+  rejectionReason: null,
+}))
+
+const KPIS = { activeProjects: 1, employees: 4, projectsUnpaidThisMonth: 1, activeInterviews: 0 }
+
+for (const width of [768, 1024, 1440])
+  for (const [place, path, api] of [
+    ['a profile', `/profile/${JUNIOR.id}?tab=finance`, `/users/${JUNIOR.id}/transactions(\\?.*)?$`],
+    ['a project', `/projects/${PROJECTS[0]!.id}`, `/transactions(\\?.*)?$`],
+    ['the dashboard', '/', '/admin/summary$'],
+  ] as const)
+    test(`${width}, ${place}: both sides of a row stay in their column`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await mockAuthAs(page, USERS.admin)
+      await page.route(new RegExp(`${API_RE}${api}`), (r) =>
+        place === 'the dashboard'
+          ? jsonValid(r, adminSummarySchema, {
+              kpis: KPIS,
+              activeTransactions: SIDES.map((tx) =>
+                Object.fromEntries(
+                  Object.keys(adminActiveTransactionSchema.shape).map((key) => [
+                    key,
+                    key === 'canPay' || tx[key as keyof typeof tx],
+                  ]),
+                ),
+              ),
+            })
+          : jsonValid(r, transactionSchema.array(), SIDES),
+      )
+      await page.goto(path)
+      if (place === 'a project') await page.getByTestId('tab-finance').click()
+      for (const { id, receiverName } of SIDES) {
+        const row = page.getByTestId(`tx-row-${id}`)
+        await row.scrollIntoViewIfNeeded()
+        const over = await row.getByText(receiverName, { exact: true }).evaluate((el) => {
+          const cell = el.closest('td')!
+          const text = document.createRange()
+          text.selectNodeContents(el)
+          const end = Math.max(...[...text.getClientRects()].map((line) => line.right))
+          const room =
+            cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight)
+          return Math.round(end - room)
+        })
+        expect({ receiverName, over: Math.max(over, 0) }).toEqual({ receiverName, over: 0 })
+      }
+      await page.screenshot({
+        path: test.info().outputPath(`sides-${width}-${place.split(' ').at(-1)}.png`),
+      })
+      const hidden = await page
+        .getByRole('table')
+        .evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)
+      expect(hidden).toBeLessThanOrEqual(0)
+    })

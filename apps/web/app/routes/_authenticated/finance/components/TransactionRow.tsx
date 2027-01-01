@@ -43,7 +43,7 @@ function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center rounded-xl border px-2 py-0.5 text-xs font-medium',
         TYPE_COLORS[type],
       )}
     >
@@ -57,7 +57,7 @@ function StatusBadge({ status, type }: Pick<TransactionDto, 'status' | 'type'>) 
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center rounded-xl border px-2 py-0.5 text-xs font-medium',
         STATUS_COLORS[status],
       )}
       data-testid={`tx-status-badge-${status.toLowerCase()}`}
@@ -281,7 +281,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         data-tx-type={tx.type}
         data-tx-deleted={isDeleted ? 'true' : undefined}
       >
-        <td className="py-3 px-4 whitespace-nowrap">
+        <td className="py-3 px-4">
           <TypeBadge type={tx.type} />
         </td>
 

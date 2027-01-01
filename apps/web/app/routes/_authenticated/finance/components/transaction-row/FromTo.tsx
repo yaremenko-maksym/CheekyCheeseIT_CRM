@@ -9,24 +9,14 @@ export function FromTo({ tx }: { tx: TransactionDto }) {
   const parties = useShownParties()(tx)
   if (!parties) return <span className="text-muted-foreground">{t`Не вказано`}</span>
 
-  const arrow = <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-  if (tx.type === 'PAYOUT_ADMIN' || tx.type === 'PAYOUT_CONFIRMED') {
-    return (
-      // The method label can be long; on its own line it keeps the full cell width.
-      <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
-        <Party {...parties.from} type="user" />
-        <div className="flex items-center gap-1.5 min-w-0">
-          {arrow}
-          <Party {...parties.to} type="user" />
-        </div>
-      </div>
-    )
-  }
   return (
-    <div className="flex items-center gap-1.5 min-w-0">
+    // Two long names do not fit side by side: the receiver takes the next line, with its arrow.
+    <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
       <Party {...parties.from} type="user" />
-      {arrow}
-      <Party {...parties.to} type="user" />
+      <div className="flex items-center gap-1.5 min-w-0">
+        <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
+        <Party {...parties.to} type="user" />
+      </div>
     </div>
   )
 }
@@ -52,7 +42,7 @@ export function Party({
         <Link
           to="/profile/$userId"
           params={{ userId: id }}
-          className="text-primary hover:underline underline-offset-2 font-medium break-words max-w-44 block"
+          className="text-primary hover:underline underline-offset-2 font-medium break-words min-w-0 max-w-44 block"
           title={display}
           onClick={(e) => e.stopPropagation()}
         >
@@ -64,7 +54,7 @@ export function Party({
       <Link
         to="/projects/$projectId"
         params={{ projectId: id }}
-        className="text-primary hover:underline underline-offset-2 font-medium break-words max-w-44 block"
+        className="text-primary hover:underline underline-offset-2 font-medium break-words min-w-0 max-w-44 block"
         title={display}
         onClick={(e) => e.stopPropagation()}
       >
@@ -75,7 +65,7 @@ export function Party({
 
   // Non-clickable alias (e.g. CheekyCheeseIT, company name)
   return (
-    <span className="text-muted-foreground break-words max-w-44 block" title={display}>
+    <span className="text-muted-foreground break-words min-w-0 max-w-44 block" title={display}>
       {display}
     </span>
   )

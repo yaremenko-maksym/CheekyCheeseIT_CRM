@@ -222,16 +222,6 @@ describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
     },
   )
 
-  it('the parties of another type stay on one line', () => {
-    render(<FromTo tx={makeTx({ type: 'EXPENSE', receiverLabel: 'Shop' })} />, {
-      wrapper: I18nTestProvider,
-    })
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(screen.getByText('Shop').parentElement).not.toHaveClass('flex-wrap')
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(screen.getByText('Shop').parentElement).toContainElement(screen.getByText('Не вказано'))
-  })
-
   it('PAYOUT_ADMIN shares the marker mapping', () => {
     expect(
       renderSides(makeTx({ type: 'PAYOUT_ADMIN', senderLabel: 'PAYOUT_METHOD:CASH' })),
@@ -328,17 +318,13 @@ describe('Party', () => {
   })
 })
 
-describe('FromTo: the kinds that carry a long method label put the receiver on its own line', () => {
-  it.each([
-    ['PAYOUT_CONFIRMED', true],
-    ['PAYOUT_ADMIN', true],
-    ['SALARY', false],
-  ] as const)('%s: %s', (type, wraps) => {
+describe('FromTo: a receiver without room beside the sender takes the next line', () => {
+  it.each(['PAYOUT_CONFIRMED', 'PAYOUT_ADMIN', 'SALARY'] as const)('%s', (type) => {
     const { container } = render(<FromTo tx={makeTx({ type, ...FULL })} />, {
       wrapper: I18nTestProvider,
     })
     // eslint-disable-next-line testing-library/no-node-access
-    expect(container.firstElementChild!.classList.contains('flex-wrap')).toBe(wraps)
+    expect(container.firstElementChild).toHaveClass('flex-wrap')
   })
   it('a kind no flow books has no parties', () => {
     expect(txParties(makeTx({ type: 'TOV_INCOME', ...FULL }), 'Рахунок')).toBeNull()

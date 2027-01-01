@@ -145,7 +145,7 @@ export function ActiveTransactionsTable({
 
   return (
     <div className="overflow-x-auto" data-testid="admin-active-tx-table">
-      <table className="w-full">
+      <table className="w-full max-xl:[&_td]:px-2 max-xl:[&_th]:px-2 max-lg:[&_td]:px-1.5 max-lg:[&_th]:px-1.5">
         <thead>
           <tr className="border-b border-border text-xs text-muted-foreground">
             <th className="py-3 px-4 text-left font-medium">{t`Тип`}</th>
