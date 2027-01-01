@@ -281,7 +281,10 @@ if [ "$rewrote" = "0" ]; then
     _wait_for_apt_lock_free
     # Without priority metadata apt picks mirrors in random order, so the list
     # order alone would not move the fetch off the mirror that just failed.
-    if ! printf '%s\n' "$OFFICIAL_MIRRORS" | awk '{ print $0 "\tpriority:" NR }' | ${SUDO} tee "$MIRRORS_FILE" >/dev/null; then
+    retry_list="$(printf '%s\n' "$OFFICIAL_MIRRORS" | awk '{ print $0 "\tpriority:" NR }')"
+    printf '%s\n' "$retry_list" | ${SUDO} tee "$MIRRORS_FILE" >/dev/null
+    # The artifact, not the exit status of tee.
+    if [ "$(cat "$MIRRORS_FILE")" != "$retry_list" ]; then
       echo "::warning::Could not write ${MIRRORS_FILE}."
     else
       echo "Mirror list for the second attempt:"
@@ -293,7 +296,7 @@ if [ "$rewrote" = "0" ]; then
     fi
     # No third refresh: it would not fit the worst case above.
     _restore_mirrors
-    echo "::warning::Still unresolvable after both mirror lists. The deps step will report apt's own error."
+    echo "::warning::Still unresolvable after the second attempt. The deps step will report apt's own error."
     exit 0
   fi
   echo "::warning::This script changed no file on this runner, so the unresolvable package set is not its doing. The deps step will report apt's own error."

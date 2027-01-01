@@ -417,4 +417,32 @@ kill "$SLEEPER_PID" 2> /dev/null || true
 wait "$SLEEPER_PID" 2> /dev/null || true
 unset APT_PROC_REGEX_FOR_CASE APT_LOCK_WAIT_MAX_SECONDS_FOR_CASE APT_LOCK_POLL_SECONDS_FOR_CASE
 
+# ── 16. a retry list that did not reach the file is not a recovery ──────────
+# The sudo stand-in reports a successful `tee` that wrote nothing and runs
+# everything else; the refresh would succeed if it were asked a second time.
+cat > "$WORK/tee-noop-sudo" << 'STUB'
+#!/usr/bin/env bash
+if [ "$1" = tee ]; then
+  cat > /dev/null
+  exit 0
+fi
+exec "$@"
+STUB
+cat > "$WORK/update-second-try" << 'STUB'
+#!/usr/bin/env bash
+echo call >> "$UPDATE_CALLS"
+[ "$(wc -l < "$UPDATE_CALLS")" -gt 1 ] || exit 124
+STUB
+chmod +x "$WORK/tee-noop-sudo" "$WORK/update-second-try"
+runner_list > "$WORK/mirrors-nowrite"
+: > "$UPDATE_CALLS"
+APT_SUDO_FOR_CASE="$WORK/tee-noop-sudo"
+assert_red_signal "a retry list that never reached the file claims no recovery" \
+  --contains "Could not write" \
+  --not-contains "Recovered" \
+  -- run_subject "$WORK/mirrors-nowrite" "$WORK/policy-ok" "$WORK/update-second-try"
+unset APT_SUDO_FOR_CASE
+assert_contract "no second refresh on a list that was not written" \
+  --contains "calls=1" -- update_calls
+
 guard_test_summary "test-prefer-official-apt-mirror.sh"
