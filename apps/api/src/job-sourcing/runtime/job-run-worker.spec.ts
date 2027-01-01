@@ -61,6 +61,9 @@ const claimed = (n: number, over: Partial<ClaimedRun> = {}): ClaimedRun => ({
 
 const NOW = new Date('2026-10-25T10:00:00Z')
 
+/** The lease of the ledger double: long, so a pause of a loaded machine never spends it. */
+const LEASE_MS = 10_000
+
 function report(code: CollectionErrorCode | null, message = 'provider answered HTTP 500') {
   return buildRequestReport(
     {
@@ -192,7 +195,7 @@ function world(
   } as unknown as MeterDb
   const deps: WorkerDeps = {
     ledger: {
-      options: { leaseMs: 300, runMaxAgeMs: 10_000 } as never,
+      options: { leaseMs: LEASE_MS, runMaxAgeMs: 10_000 } as never,
       async recoverExpired() {
         log.push('recover')
         return 1
@@ -367,8 +370,8 @@ describe('worker start and the pool', () => {
         path === 'the manual path'
           ? w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(5), actor: uuid(6) })
           : w.worker.runDue({ cycleId: uuid(1) })
-      await sleep(5)
-      clock = 300 // the lease of this ledger, spent while the claim's answer was on its way
+      await vi.waitFor(() => expect(w.log.some((l) => l.startsWith('claim'))).toBe(true))
+      clock = LEASE_MS // the lease of this ledger, spent while the claim's answer was on its way
       release()
       await running
       expect(sent).toBe(0)
@@ -1273,22 +1276,30 @@ describe('the worker`s own clock', () => {
 describe('the heartbeat, the deadline and the end of a run', () => {
   it('a successful heartbeat renews the local lease, so a long run keeps sending', async () => {
     let beats = 0
+    let clock = 0
     const w = world({
       heartbeat: async () => {
         beats += 1
         return true
       },
-      deps: { transport: async () => 'ok' },
-      options: { runDeadlineMs: 2_000, deadlineGraceMs: 100 },
+      deps: { transport: async () => 'ok', monotonicNow: () => clock },
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async (_c, ctx) => {
-        await sleep(400) // past L = 300
+        // Two steps of 0.7 of the lease: only a renewal carries the run past its end.
+        for (let step = 0; step < 2; step += 1) {
+          clock += LEASE_MS * 0.7
+          const seen = beats
+          // The second beat starts after the first one has renewed the lease.
+          await vi.waitFor(() => expect(beats).toBeGreaterThanOrEqual(seen + 2), {
+            timeout: 2_000,
+          })
+        }
         await ctx.fetchText({ url: 'https://h.example/x' })
         return batch('EXHAUSTED')
       },
     })
     const [r] = await w.worker.runDue({ cycleId: uuid(1) })
     expect(r?.outcome).toBe('SUCCEEDED')
-    expect(beats).toBeGreaterThan(5)
   })
 
   it('U11: a run on a host WITH a request budget is capped at its requestsPerRun (the 2nd request is refused)', async () => {
@@ -1335,13 +1346,16 @@ describe('the heartbeat, the deadline and the end of a run', () => {
   })
 
   it('a heartbeat that cannot reach the database is not a fence, and is not an unhandled error', async () => {
+    let failed = 0
     const w = world({
       heartbeat: async () => {
+        failed += 1
         throw new Error('db down')
       },
       deps: { transport: async () => 'ok' },
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async (_c, ctx) => {
-        await sleep(60)
+        await vi.waitFor(() => expect(failed).toBeGreaterThanOrEqual(2), { timeout: 2_000 })
         await ctx.fetchText({ url: 'https://h.example/x' })
         return batch('EXHAUSTED')
       },
@@ -1385,8 +1399,8 @@ describe('the heartbeat, the deadline and the end of a run', () => {
 
   it('the deadline aborts the signal; an adapter that stops then ends PARTIAL / DEADLINE before the grace', async () => {
     let reason: unknown = null
-    const started = Date.now()
     const w = world({
+      options: { runDeadlineMs: 120 },
       collect: (_c, ctx) =>
         new Promise((resolve) => {
           ctx.signal.addEventListener('abort', () => {
@@ -1395,9 +1409,19 @@ describe('the heartbeat, the deadline and the end of a run', () => {
           })
         }),
     })
-    const [r] = await w.worker.runDue({ cycleId: uuid(1) })
-    const elapsed = Date.now() - started
-    expect(reason).toBe('DEADLINE')
+    vi.useFakeTimers()
+    let r: Awaited<ReturnType<typeof w.worker.runDue>>[number] | undefined
+    try {
+      const running = w.worker.runDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(119)
+      expect(reason).toBeNull()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(reason).toBe('DEADLINE')
+      // The clock stands still from here, so the run ends without its grace.
+      ;[r] = await running
+    } finally {
+      vi.useRealTimers()
+    }
     expect(w.finishes[0]?.ending).toEqual({
       outcome: 'PARTIAL',
       errorCode: 'DEADLINE',
@@ -1418,8 +1442,6 @@ describe('the heartbeat, the deadline and the end of a run', () => {
       lost: 0,
     })
     expect(r?.outcome).toBe('PARTIAL')
-    expect(elapsed).toBeGreaterThanOrEqual(110)
-    expect(elapsed).toBeLessThan(175)
   })
 
   it('an adapter that never settles is ended only after the deadline AND its grace', async () => {
@@ -1452,17 +1474,20 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
 
   it('a run in flight is cancelled and FINISHED as CANCELLED / CANCELLED before close', async () => {
     let reason: unknown = null
+    let started = false
     let closedAfter: string[] = []
     const w = world({
       options: longRun,
       // The adapter answers its abort the way a real one can: with a FAILED transport batch.
-      collect: (_c, ctx) =>
-        new Promise((resolve) => {
+      collect: (_c, ctx) => {
+        started = true
+        return new Promise((resolve) => {
           ctx.signal.addEventListener('abort', () => {
             reason = ctx.signal.reason
             resolve(batch('ERROR', 'TRANSIENT_NETWORK'))
           })
-        }),
+        })
+      },
       deps: {
         close: async () => {
           closedAfter = [...w.log]
@@ -1471,7 +1496,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
     })
     const pass = await w.worker.startDue({ cycleId: uuid(1) })
     expect(pass.claimed).toBe(1)
-    await sleep(10)
+    await vi.waitFor(() => expect(started).toBe(true))
     await w.worker.onModuleDestroy()
     expect(reason).toBe('CANCELLED')
     expect(w.finishes[0]?.ending).toMatchObject({
@@ -1485,15 +1510,18 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
   })
 
   it('an adapter that THROWS on the abort still ends CANCELLED, not a counted failure', async () => {
+    let started = false
     const w = world({
       options: longRun,
-      collect: (_c, ctx) =>
-        new Promise((_resolve, reject) => {
+      collect: (_c, ctx) => {
+        started = true
+        return new Promise((_resolve, reject) => {
           ctx.signal.addEventListener('abort', () => reject(new Error('aborted')))
-        }),
+        })
+      },
     })
     await w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(10)
+    await vi.waitFor(() => expect(started).toBe(true))
     await w.worker.onModuleDestroy()
     expect(w.finishes[0]?.ending.outcome).toBe('CANCELLED')
     expect(w.finishes[0]?.ending.errorCode).toBe('CANCELLED')
@@ -1502,7 +1530,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
   it('AC 3: runs that do not settle within the budget leave shutdown bounded; recovery ends them', async () => {
     let closed = 0
     const w = world({
-      options: { ...longRun, shutdownBudgetMs: 50 },
+      options: { ...longRun, shutdownBudgetMs: 60 },
       collect: () => new Promise(() => {}),
       deps: {
         close: async () => {
@@ -1510,12 +1538,19 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
         },
       },
     })
-    await w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(10)
-    const started = Date.now()
-    await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(500)
-    expect(closed).toBe(1)
+    vi.useFakeTimers()
+    try {
+      await w.worker.startDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(10)
+      const stop = w.worker.onModuleDestroy()
+      await vi.advanceTimersByTimeAsync(59)
+      expect(closed).toBe(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(closed).toBe(1)
+      await stop
+    } finally {
+      vi.useRealTimers()
+    }
     expect(w.finishes).toHaveLength(0)
   })
 
@@ -1557,7 +1592,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
       },
     })
     const pass = w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(5)
+    await vi.waitFor(() => expect(w.log.some((l) => l.startsWith('claim'))).toBe(true))
     const stop = w.worker.onModuleDestroy()
     await sleep(20)
     expect(closed).toBe(0)
@@ -1592,7 +1627,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
       },
     })
     const manual = w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(9), actor: 'a' })
-    await sleep(5)
+    await vi.waitFor(() => expect(w.log.some((l) => l.startsWith('claim'))).toBe(true))
     const stop = w.worker.onModuleDestroy()
     await sleep(20)
     expect(closed).toBe(0)
@@ -1631,7 +1666,7 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
     const warns: string[] = []
     let closed = 0
     const w = world({
-      options: { ...longRun, shutdownBudgetMs: 50 },
+      options: { ...longRun, shutdownBudgetMs: 60 },
       claimGate: new Promise<void>(() => {}),
       deps: {
         logger: { warn: (m: string) => warns.push(m), error: () => undefined },
@@ -1640,14 +1675,21 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
         },
       },
     })
-    void w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(5)
-    const started = Date.now()
-    await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(500)
-    expect(closed).toBe(1)
+    vi.useFakeTimers()
+    try {
+      void w.worker.startDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(5)
+      const stop = w.worker.onModuleDestroy()
+      await vi.advanceTimersByTimeAsync(59)
+      expect(closed).toBe(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(closed).toBe(1)
+      await stop
+    } finally {
+      vi.useRealTimers()
+    }
     expect(warns).toEqual([
-      'run worker shutdown: 1 run(s) or claim(s) did not finish within 50 ms; start-up recovery ends them',
+      'run worker shutdown: 1 run(s) or claim(s) did not finish within 60 ms; start-up recovery ends them',
     ])
   })
 
@@ -1781,13 +1823,26 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
 
   it('fix round 1: a shutdown with nothing in flight closes at once and warns nothing', async () => {
     const warns: string[] = []
+    let closed = 0
     const w = world({
-      deps: { logger: { warn: (m: string) => warns.push(m), error: () => undefined } },
+      options: { shutdownBudgetMs: 60_000 },
+      deps: {
+        logger: { warn: (m: string) => warns.push(m), error: () => undefined },
+        close: async () => {
+          closed += 1
+        },
+      },
     })
     await w.worker.runDue({ cycleId: uuid(1) })
-    const started = Date.now()
-    await w.worker.onModuleDestroy()
-    expect(Date.now() - started).toBeLessThan(100)
+    vi.useFakeTimers()
+    try {
+      const stop = w.worker.onModuleDestroy()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(closed).toBe(1)
+      await stop
+    } finally {
+      vi.useRealTimers()
+    }
     expect(warns).toEqual([])
   })
 
@@ -1802,24 +1857,26 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
       },
     })
     await w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(10)
+    await vi.waitFor(() => expect(beats).toBeGreaterThan(0), { timeout: 4_000 })
     await w.worker.onModuleDestroy()
-    expect(beats).toBeGreaterThan(0)
     const atClose = beats
     await sleep(100) // five heartbeat periods (heartbeatMs 20)
     expect(beats).toBe(atClose)
   })
 
   it('fix round 1: an adapter that answers the abort with its own verdict keeps it', async () => {
+    let started = false
     const w = world({
       options: longRun,
-      collect: (_c, ctx) =>
-        new Promise((resolve) => {
+      collect: (_c, ctx) => {
+        started = true
+        return new Promise((resolve) => {
           ctx.signal.addEventListener('abort', () => resolve(batch('ERROR', 'PARSE_DRIFT')))
-        }),
+        })
+      },
     })
     await w.worker.startDue({ cycleId: uuid(1) })
-    await sleep(10)
+    await vi.waitFor(() => expect(started).toBe(true))
     await w.worker.onModuleDestroy()
     expect(w.finishes[0]?.ending).toMatchObject({ outcome: 'FAILED', errorCode: 'PARSE_DRIFT' })
   })
@@ -1970,7 +2027,7 @@ describe('the manual path and the pool boundaries', () => {
     const first = w.worker.runClaimed(claimed(7))
     await sleep(5)
     const second = w.worker.runDue({ cycleId: uuid(1) })
-    await sleep(5)
+    await vi.waitFor(() => expect(w.log.some((l) => l.startsWith('claim'))).toBe(true))
     expect(w.log.filter((l) => l.startsWith('claim'))).toEqual(['claim:1'])
     release()
     release()
@@ -2346,8 +2403,10 @@ describe('review round 1: the worker survives and reports what it swallows', () 
         throw new TypeError('no config')
       },
       deps: { logger: rec.logger },
+      // Wait for the beats, not for a fixed time: under load a 20 ms timer fires late.
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async () => {
-        await sleep(70)
+        await vi.waitFor(() => expect(beats).toBeGreaterThanOrEqual(2), { timeout: 4_000 })
         return batch('EXHAUSTED')
       },
     })
@@ -2422,9 +2481,15 @@ describe('review round 1: the worker survives and reports what it swallows', () 
         },
       },
     })
-    const started = performance.now()
-    const [r] = await w.worker.runDue({ cycleId: uuid(1) })
-    expect(performance.now() - started).toBeLessThan(2_000)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let r: Awaited<ReturnType<typeof w.worker.runDue>>[number] | undefined
+    try {
+      const running = w.worker.runDue({ cycleId: uuid(1) })
+      await vi.advanceTimersByTimeAsync(10_000)
+      ;[r] = await running
+    } finally {
+      vi.useRealTimers()
+    }
     expect(r).toMatchObject({ finished: true, errorCode: 'HOST_BAN_UNRECORDED' })
     expect(w.log.filter((l) => l.startsWith('finish:'))).toHaveLength(1)
     expect(calls).toBe(2)
