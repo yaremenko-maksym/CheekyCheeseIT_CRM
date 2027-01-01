@@ -18,7 +18,6 @@ import { fmtAmount } from '../constants'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../row-writes'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { refreshAfterFailedPayout, refreshPayoutQueries } from '../utils/refresh-payout'
-import { useForgetRefusal } from './useForgetRefusal'
 import { useFormSession } from './useFormSession'
 
 /**
@@ -256,7 +255,6 @@ export function usePayoutPaymentForm(
     }
   }
 
-  useForgetRefusal(payoutDate, manualMutation)
   const payError = shownError(payMutation.error)
   const manualError = shownError(manualMutation.error)
   const isPaid = payout?.status === 'PAID'
@@ -340,6 +338,8 @@ export function usePayoutPaymentForm(
     setPayoutDate: (day: string) => {
       setPayoutDate(day)
       setBackdateReasonError(null)
+      // The person picks another day: the reason was about the one before. A payout read again keeps it.
+      if (manualMutation.isError) manualMutation.reset()
     },
     payoutMinDate,
     needsBackdateReason,

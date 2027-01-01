@@ -266,7 +266,7 @@ describe('a refused confirmation by hand and the day', () => {
     expect(result.current.payoutDate).toBe('2026-01-03')
   })
 
-  it('a payout of a later day, read again, moves the day and takes the reason away', async () => {
+  it('a payout of a later day, read again, moves the day, and the reason stays', async () => {
     const { result, qc, refuse } = await press()
     await refuse()
     await waitFor(() => expect(result.current.manualError).not.toBeNull())
@@ -274,7 +274,8 @@ describe('a refused confirmation by hand and the day', () => {
     getPayoutRequest.mockResolvedValue({ ...payout, transactions: [income, later] })
     await act(() => qc.invalidateQueries())
     await waitFor(() => expect(result.current.payoutDate).toBe('2099-05-06'))
-    await waitFor(() => expect(result.current.manualError).toBeNull())
+    await act(async () => {})
+    expect(result.current.manualError).not.toBeNull()
   })
 
   it('a day changed while the answer is on its way does not hide the reason', async () => {

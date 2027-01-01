@@ -48,7 +48,6 @@ import {
 } from '../../utils/company-share'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { UnknownNotice } from '../UnknownNotice'
-import { useForgetRefusal } from '../../hooks/useForgetRefusal'
 import { useFormSession } from '../../hooks/useFormSession'
 import { payoutName, usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
@@ -324,7 +323,6 @@ export function CompanySharePayoutModal({
     const clamped = [payoutDate, minPayoutDate].sort()[1]!
     setPayoutDate(clamped)
   }, [minPayoutDate, payoutDate])
-  useForgetRefusal(payoutDate, createMutation)
   // selectedTxs is a derived array (new reference per render); depending on
   // `selected` + `validatedTxs` directly keeps this memo correct without an
   // extra dep-churn workaround.
@@ -344,7 +342,13 @@ export function CompanySharePayoutModal({
     payable: total,
   }))
 
+  /** The person changes what was refused: its reason goes. A list read again keeps it. */
+  function forgetRefusal() {
+    if (createMutation.isError) createMutation.reset()
+  }
+
   function toggleTx(id: string) {
+    forgetRefusal()
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -354,6 +358,7 @@ export function CompanySharePayoutModal({
   }
 
   function toggleProject(incomeIds: string[]) {
+    forgetRefusal()
     setSelected((prev) => {
       const next = new Set(prev)
       const allSelected = incomeIds.every((id) => next.has(id))
@@ -544,7 +549,10 @@ export function CompanySharePayoutModal({
                   <DatePickerField
                     id="company-share-payout-date"
                     value={payoutDate}
-                    onChange={setPayoutDate}
+                    onChange={(day) => {
+                      forgetRefusal()
+                      setPayoutDate(day)
+                    }}
                     {...(minPayoutDate ? { minDate: minPayoutDate } : {})}
                     {...(minPayoutDate
                       ? { 'aria-describedby': 'company-share-payout-date-helper' }

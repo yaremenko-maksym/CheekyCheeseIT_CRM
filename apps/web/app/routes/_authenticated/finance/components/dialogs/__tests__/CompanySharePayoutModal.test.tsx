@@ -952,24 +952,60 @@ describe('CompanySharePayoutModal — a refused create', () => {
     expect(date).toHaveValue('2099-05-07')
   })
 
-  it('a newer income that moves the day takes the reason away, one of the same day does not', async () => {
-    const day = (id: string, txDate: string) => makeTx({ id, txDate })
-    const validatedTxs = [
-      day('first', '2099-05-06T00:00:00.000Z'),
-      day('same', '2099-05-06T00:00:00.000Z'),
-      day('newer', '2099-05-08T00:00:00.000Z'),
+  describe('and the incomes', () => {
+    const income = (id: string, txDate: string) => makeTx({ id, txDate, projectId: PROJECT_A })
+    const FIRST = income('first', '2099-05-06T00:00:00.000Z')
+    const incomes = [
+      FIRST,
+      income('same', '2099-05-06T00:00:00.000Z'),
+      income('newer', '2099-05-08T00:00:00.000Z'),
     ]
-    renderModal({ validatedTxs, preselectedTxIds: ['first'] })
-    const date = screen.getByTestId('company-share-payout-date')
-    await waitFor(() => expect(date).toHaveValue('2099-05-06'))
-    fireEvent.click(screen.getByTestId('company-share-create-payout'))
-    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('company-share-income-checkbox-same'))
-    expect(screen.getByTestId('company-share-income-checkbox-same')).toBeChecked()
-    expect(screen.getByText(REFUSAL)).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('company-share-income-checkbox-newer'))
-    await waitFor(() => expect(date).toHaveValue('2099-05-08'))
-    await waitFor(() => expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument())
+    const box = (id: string) => screen.getByTestId(`company-share-income-checkbox-${id}`)
+    const date = () => screen.getByTestId('company-share-payout-date')
+    const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    async function openRefused() {
+      const qc = client()
+      const chosen = ['first', 'same']
+      const modal = (validatedTxs: TransactionDto[]) => (
+        <QueryClientProvider client={qc}>
+          <CompanySharePayoutModal
+            open
+            onClose={vi.fn()}
+            validatedTxs={validatedTxs}
+            preselectedTxIds={chosen}
+          />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(modal(incomes), { wrapper: I18nTestProvider })
+      await waitFor(() => expect(date()).toHaveValue('2099-05-06'))
+      fireEvent.click(screen.getByTestId('company-share-create-payout'))
+      expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+      return { readAgain: (next: TransactionDto[]) => rerender(modal(next)) }
+    }
+
+    it.each([
+      ['a newer income is ticked', () => box('newer'), '2099-05-08'],
+      ['an income is unticked', () => box('same'), '2099-05-06'],
+      [
+        'a project is ticked',
+        () => screen.getByTestId(`company-share-project-checkbox-${PROJECT_A}`),
+        '2099-05-08',
+      ],
+    ])('%s: the reason is gone', async (_, target, day) => {
+      await openRefused()
+      fireEvent.click(target())
+      await waitFor(() => expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument())
+      expect(date()).toHaveValue(day)
+    })
+
+    it('an income read again with a later day moves the day, and the reason stays', async () => {
+      const { readAgain } = await openRefused()
+      readAgain([{ ...FIRST, txDate: '2099-05-09T00:00:00.000Z' }, ...incomes.slice(1)])
+      await waitFor(() => expect(date()).toHaveValue('2099-05-09'))
+      await act(async () => {})
+      expect(screen.getByText(REFUSAL)).toBeInTheDocument()
+    })
   })
 
   it('a day changed while the answer is on its way does not hide the reason', async () => {
