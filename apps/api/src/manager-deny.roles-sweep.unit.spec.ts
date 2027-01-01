@@ -125,6 +125,7 @@ const UNGUARDED: Record<string, Why> = {
   'UsersController.rejectSeniorShareChange': 'SERVICE',
   // infrastructure and public surfaces
   'ContactController.submit': 'PUBLIC',
+  'ContractsVerifyController.verify': 'PUBLIC',
   'CspReportsController.report': 'PUBLIC',
   'HealthController.check': 'PUBLIC',
   'HealthController.ready': 'PUBLIC',

@@ -12,6 +12,7 @@ import {
   signedContractSchema,
   contractTargetRoleSchema,
   contractTemplateEditorRoleSchema,
+  contractVerifyResponseSchema,
 } from './contracts'
 
 describe('contractTemplateEditorRoleSchema', () => {
@@ -345,5 +346,27 @@ describe('signContractSchema.textHash', () => {
   it('names a valid lower-case HTTP header', () => {
     // An empty name would drop the header, and every signature would answer 409.
     expect(CONTRACT_TEXT_HASH_HEADER).toMatch(/^x-[a-z-]+$/)
+  })
+})
+
+describe('contractVerifyResponseSchema', () => {
+  const valid = { signed: true, contractNumber: 'CHK-7F3A9C', signedOn: '2026-12-31' }
+
+  it('holds exactly three facts', () => {
+    expect(contractVerifyResponseSchema.parse(valid)).toEqual(valid)
+    expect(Object.keys(contractVerifyResponseSchema.shape)).toEqual([
+      'signed',
+      'contractNumber',
+      'signedOn',
+    ])
+  })
+
+  it.each([
+    ['a fourth field', { ...valid, signedTypedName: 'Test Person' }],
+    ['a contract that is not signed', { ...valid, signed: false }],
+    ['a moment in place of a day', { ...valid, signedOn: '2026-12-31T10:00:00.000Z' }],
+    ['an empty number', { ...valid, contractNumber: '' }],
+  ])('refuses %s', (_case, value) => {
+    expect(contractVerifyResponseSchema.safeParse(value).success).toBe(false)
   })
 })
