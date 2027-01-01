@@ -542,7 +542,11 @@ export function CompanySharePayoutModal({
                   <DatePickerField
                     id="company-share-payout-date"
                     value={payoutDate}
-                    onChange={setPayoutDate}
+                    onChange={(day) => {
+                      setPayoutDate(day)
+                      // The server may have refused the old day.
+                      if (createMutation.isError) createMutation.reset()
+                    }}
                     {...(minPayoutDate ? { minDate: minPayoutDate } : {})}
                     {...(minPayoutDate
                       ? { 'aria-describedby': 'company-share-payout-date-helper' }

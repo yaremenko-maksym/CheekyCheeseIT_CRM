@@ -246,6 +246,35 @@ describe('usePayoutPaymentForm payloads and outcomes', () => {
   })
 })
 
+describe('a refused confirmation by hand and the day', () => {
+  async function press() {
+    let refuse = (_: unknown) => {}
+    manualConfirmPayout.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    const { result } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.submitManual())
+    await waitFor(() => expect(manualConfirmPayout).toHaveBeenCalledOnce())
+    return { result, refuse: () => act(async () => refuse(definite())) }
+  }
+
+  it('another day takes the reason away', async () => {
+    const { result, refuse } = await press()
+    await refuse()
+    await waitFor(() => expect(result.current.manualError).not.toBeNull())
+    act(() => result.current.setPayoutDate('2026-01-03'))
+    await waitFor(() => expect(result.current.manualError).toBeNull())
+    expect(result.current.payoutDate).toBe('2026-01-03')
+  })
+
+  it('a day changed while the answer is on its way does not hide the reason', async () => {
+    const { result, refuse } = await press()
+    act(() => result.current.setPayoutDate('2026-01-03'))
+    expect(result.current.manualMutation.isPending).toBe(true)
+    await refuse()
+    await waitFor(() => expect(result.current.manualError).not.toBeNull())
+  })
+})
+
 describe('a refusal that comes after the form was closed', () => {
   const ME = '00000000-0000-4000-8000-000000000001'
   beforeEach(() => {

@@ -942,6 +942,29 @@ describe('CompanySharePayoutModal — a refused create', () => {
     expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument()
   })
 
+  it('another day takes the reason away', async () => {
+    renderModal({ preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+    const date = screen.getByTestId('company-share-payout-date')
+    fireEvent.change(date, { target: { value: '2099-05-07' } })
+    await waitFor(() => expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument())
+    expect(date).toHaveValue('2099-05-07')
+  })
+
+  it('a day changed while the answer is on its way does not hide the reason', async () => {
+    let refuse = (_: unknown) => {}
+    createPayoutRequestMock.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    renderModal({ preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalledOnce())
+    fireEvent.change(screen.getByTestId('company-share-payout-date'), {
+      target: { value: '2099-05-07' },
+    })
+    refuse(refusal())
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+  })
+
   // QA-MED-4: on a phone the reason sat below the visible part of the dialog.
   // Whether it really is on screen is asserted in company-share-cta.spec.ts;
   // here: the reason is an alert and asks to be scrolled to, on every refusal.

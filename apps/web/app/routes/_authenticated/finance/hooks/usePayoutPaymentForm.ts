@@ -338,6 +338,8 @@ export function usePayoutPaymentForm(
     setPayoutDate: (day: string) => {
       setPayoutDate(day)
       setBackdateReasonError(null)
+      // The refusal may be about the day before.
+      if (manualMutation.isError) manualMutation.reset()
     },
     payoutMinDate,
     needsBackdateReason,
