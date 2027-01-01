@@ -267,6 +267,9 @@ assert_red "text after the mutator names does not hide a file-scoped disable" \
 assert_green "control: a comment that only quotes the directive is not one" \
   --contains "0 suppression(s)" \
   -- node "$GUARD" "$(new_line_case quoted "// a \`// Stryker disable next-line\` comment binds to a node\nconst a = b > c\n")"
+assert_red "Windows line endings do not hide a file-scoped disable that has a reason" \
+  --contains "file-scoped" \
+  -- node "$GUARD" "$(new_line_case crlf "/**\r\n * Stryker disable all: this file is generated from a fixture\r\n */\r\nconst a = b > c\r\n")"
 
 # The known list names the comment and excuses it once.
 KNOWN_COMMENT='// Stryker disable next-line ConditionalExpression: fallback only if index is out of bounds'
@@ -285,6 +288,12 @@ assert_red "...once: a second copy in the same file is an error" \
   -- node "$GUARD" "$(new_known_case known-twice "$KNOWN_COMMENT" "$KNOWN_COMMENT")"
 assert_red "...and another comment does not take its place when it goes (CR-L-1)" \
   --contains "contact-scan.ts:1" -- node "$GUARD" "$(new_known_case known-other "$GOOD_DIRECTIVE")"
+
+# The Windows separator, provable on Linux: there `\` is a legal character of one file name.
+mkdir -p "$WS/known-backslash/apps/api/src/resumes/verification" # Windows needs the folders
+printf '%s\nelse {\n' "$KNOWN_COMMENT" >"$WS/known-backslash/apps\\api\\src\\resumes\\verification\\contact-scan.ts"
+assert_green "...also when the path is written with backslashes" \
+  --contains "1 suppression(s)" -- node "$GUARD" "$WS/known-backslash"
 
 assert_green "this repository has no unbound directive beyond the known list" \
   -- node "$GUARD"

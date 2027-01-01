@@ -172,7 +172,8 @@ for (const file of listFiles(SCAN_ROOT)) {
   if (!content.includes('Stryker ')) continue
   fileCount++
 
-  const lines = content.split('\n')
+  // A trailing `\r` would stop LOOSE_RE from matching a directive that has a reason.
+  const lines = content.split(/\r?\n/)
   const directives = lines.flatMap((line, index) =>
     [...line.matchAll(/Stryker\s+disable\b/g)].map((m, nth) => ({ line, index, at: m.index, nth })),
   )
@@ -192,7 +193,8 @@ for (const file of listFiles(SCAN_ROOT)) {
     const [, nextLine, mutators, rawReason] = match
 
     directiveCount++
-    const rel = path.relative(SCAN_ROOT, file)
+    // Forward slashes on Windows too: KNOWN_UNBOUND and `::error file=` use them.
+    const rel = path.relative(SCAN_ROOT, file).replaceAll('\\', '/')
     const where = `${rel}:${index + 1}`
     const reason = (rawReason ?? '').trim()
     const binding = nextLine ? directiveBinding(lines, index, at, inBlock) : null
