@@ -745,12 +745,10 @@ function DropPaymentsHistory() {
                   meta={`−${fmtOwn(p.amount, p.currency, locale)}`}
                   trailing={<PaymentStatusBadge status={p.status} />}
                 />
-                {(p.txHash || p.status === 'failed') && (
-                  <div className="space-y-1 px-4 pb-3 text-[13px]">
-                    {p.status === 'failed' && <PaymentFailedText />}
-                    {p.txHash && hash(p.txHash)}
-                  </div>
-                )}
+                <div className="space-y-1 px-4 pb-3 text-[13px] empty:hidden">
+                  {p.status === 'failed' && <PaymentFailedText />}
+                  {p.txHash && hash(p.txHash)}
+                </div>
               </li>
             )}
           </DayGroups>
@@ -797,8 +795,8 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
   const { user } = useAuth()
 
   return (
-    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
     <div
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
       className={cn('flex flex-col h-full', DOCK_ROOM)}
       data-corner-start
       data-testid="drop-finance-page"

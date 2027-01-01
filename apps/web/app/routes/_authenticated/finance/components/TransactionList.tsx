@@ -351,7 +351,10 @@ export function TransactionList({
                     <>
                       {place ? <span className="mr-2">{place}</span> : null}
                       {/* Beside the status they would take the width of the name on a phone. */}
-                      <span className="inline-flex flex-wrap gap-1.5 align-middle">
+                      <span
+                        className="inline-flex flex-wrap gap-1.5 align-middle"
+                        data-testid="tx-row-marks"
+                      >
                         {tx.adminPeriod ? <AdminPeriodBadge /> : null}
                         {tx.isTransferShared ? <SharedTransferBadge /> : null}
                       </span>

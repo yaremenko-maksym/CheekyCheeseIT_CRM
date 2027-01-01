@@ -535,6 +535,8 @@ describe('TransactionList — rows main added (#1639, company account removal)',
     expect(within(rows()[0]!).getByTestId('tx-admin-period-badge')).toBeInTheDocument()
     expect(rowName(0)).toContain('Попередній період')
     expect(within(rows()[1]!).queryByTestId('tx-admin-period-badge')).toBeNull()
+    // No empty place is kept for marks a row does not have.
+    expect(within(rows()[1]!).queryByTestId('tx-row-marks')).toBeNull()
     expect(rowName(1)).not.toContain('Попередній період')
   })
   it('a confirmed payout reads its method, never the raw marker', () => {

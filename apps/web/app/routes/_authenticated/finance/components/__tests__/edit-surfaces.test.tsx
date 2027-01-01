@@ -127,9 +127,11 @@ describe('the pill of an edit', () => {
     showPill()
     const { fail } = edit(5)
     getTransaction.mockRejectedValue(lostAnswer)
+    vi.setSystemTime(Date.now() + 4 * 60_000)
     await fail(lostAnswer)
     expect(pill()).toHaveAttribute('data-phase', 'unknown')
-    expect(plain(pill())).toContain('Не вдалося перевірити')
+    // The time it was sent, not the one it was given up at.
+    expect(plain(pill())).toBe('Не вдалося перевіритиВитрата −100,00 USD12:05Відкрити')
     const reads = getTransaction.mock.calls.length
     getTransaction.mockReturnValue(new Promise(() => {}))
     const again = screen.getByTestId('edit-pill-check')

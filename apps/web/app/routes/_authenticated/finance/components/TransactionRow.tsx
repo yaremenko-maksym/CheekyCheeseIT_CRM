@@ -38,28 +38,19 @@ import { FromTo } from './transaction-row/FromTo'
 import { showsPartyPair, withOwnPayoutName } from './transaction-row/shown-parties'
 import { SharedTransferBadge } from './transaction-row/SharedTransfer'
 
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const BADGE = 'inline-flex items-center rounded-xl border px-2 py-0.5 text-xs font-medium'
+
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   const { i18n } = useLingui()
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-xl border px-2 py-0.5 text-xs font-medium',
-        TYPE_COLORS[type],
-      )}
-    >
-      {i18n._(typeLabelMessage(type))}
-    </span>
-  )
+  return <span className={cn(BADGE, TYPE_COLORS[type])}>{i18n._(typeLabelMessage(type))}</span>
 }
 
 function StatusBadge({ status, type }: Pick<TransactionDto, 'status' | 'type'>) {
   const { i18n } = useLingui()
   return (
     <span
-      className={cn(
-        'inline-flex items-center rounded-xl border px-2 py-0.5 text-xs font-medium',
-        STATUS_COLORS[status],
-      )}
+      className={cn(BADGE, STATUS_COLORS[status])}
       data-testid={`tx-status-badge-${status.toLowerCase()}`}
     >
       {i18n._(statusLabelMessage(status, type))}

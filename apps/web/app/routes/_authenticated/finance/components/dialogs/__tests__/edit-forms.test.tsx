@@ -294,6 +294,13 @@ describe('the heading', () => {
     expect(screen.getByTestId('detail-facts')).not.toHaveTextContent(/Курс|Частка/)
   })
 
+  it('the facts of a payout under that reason promise no sums to come', () => {
+    open(ADMIN, row({ type: 'PAYOUT', payoutRequestId: DOC }))
+    expect(screen.getByTestId('admin-edit-not-editable')).toBeInTheDocument()
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent('ВалютаUSD')
+    expect(screen.getByTestId('detail-facts')).not.toHaveTextContent(/Дохід сеньйора|Частка/)
+  })
+
   it('an edit is nothing while no row is chosen', () => {
     open(ADMIN, null)
     expect(screen.queryByTestId('admin-edit')).toBeNull()
