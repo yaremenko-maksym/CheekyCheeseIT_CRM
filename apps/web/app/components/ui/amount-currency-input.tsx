@@ -188,10 +188,7 @@ export function AmountCurrencyInput({
   const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
 
   const rate = fmtRate(currency, rates, locale)
-  // Stryker disable next-line StringLiteral: equivalent, without rates no line shows the date.
-  const rateDate = rates
-    ? fmtRateDate(rates.rateDate ?? (rates.stale ? undefined : rates.date), locale)
-    : ''
+  const rateDate = fmtRateDate(rates?.rateDate ?? (rates?.stale ? undefined : rates?.date), locale)
 
   const textError = wholeNumber
     ? undefined
