@@ -783,3 +783,83 @@ describe('a refusal belongs to its own payout', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })
+
+describe('what a payout asks for, before and after it is paid', () => {
+  const ADDRESS = `0x${'a'.repeat(40)}`
+  const parts = ['contract-address-label', 'contract-address', 'copy-address', 'instruction']
+  const label = () => screen.getByTestId('payout-detail-payable-label').textContent
+  const shown = () => parts.filter((id) => screen.queryByTestId(`payout-detail-${id}`))
+
+  it.each([
+    ['uk', 'До сплати', /^Переведіть 1\s300,00\sUSDT на адресу/],
+    ['en', 'Due', /1,300\.00\sUSDT/],
+  ] as const)(
+    '%s, not paid: the amount due, the address and how to pay',
+    async (locale, due, how) => {
+      await loadCatalog(locale)
+      renderDialog()
+      const amount = await screen.findByTestId('payout-detail-payable')
+      expect(label()).toBe(due)
+      expect(shown()).toEqual(parts)
+      expect(screen.getByTestId('payout-detail-contract-address')).toHaveTextContent(ADDRESS)
+      expect(screen.getByTestId('payout-detail-instruction')).toHaveTextContent(how)
+    },
+  )
+
+  it.each([
+    ['uk', 'Оплачено', 'Виплата (оплачена)'],
+    ['en', 'Paid', 'Payout (paid)'],
+  ] as const)(
+    '%s: a paid payout shows no instruction to transfer and no address',
+    async (locale, paid, title) => {
+      await loadCatalog(locale)
+      status = 'PAID'
+      renderDialog()
+      const amount = await screen.findByTestId('payout-detail-payable')
+      expect(amount).toHaveTextContent(/^1.300[.,]00\sUSDT$/)
+      expect(label()).toBe(paid)
+      expect(shown()).toEqual([])
+      expect(screen.getByTestId('payout-detail-dialog')).not.toHaveTextContent(ADDRESS)
+      expect(screen.getByTestId('payout-detail-title').textContent).toBe(title)
+    },
+  )
+
+  it('they go with the accepted payment, before the payout is read again', async () => {
+    renderDialog()
+    type(await hashField(), HASH)
+    expect(shown()).toEqual(parts)
+    submit()
+    expect(await screen.findByText('Транзакцію підтверджено')).toBeInTheDocument()
+    expect(screen.getByTestId('payout-detail-title')).toHaveTextContent('Підтвердити виплату')
+    expect(shown()).toEqual([])
+    expect(label()).toBe('Оплачено')
+  })
+
+  it('a refused payment leaves them', async () => {
+    renderDialog()
+    type(await hashField(), HASH)
+    replyToWrite = () => refusal('FINANCE_TX_PENDING_ONCHAIN', 400)
+    submit()
+    await screen.findByRole('alert')
+    expect(shown()).toEqual(parts)
+  })
+
+  it('the window keeps the height it was sent with, until another payout is shown', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(480)
+    const { show } = renderDialog()
+    type(await hashField(), HASH)
+    const window = screen.getByTestId('payout-detail-dialog')
+    expect(window.style.minHeight).toBe('')
+    replyToWrite = () => {
+      status = 'PAID'
+      height.mockReturnValue(300)
+      return { status: 200, data: {} }
+    }
+    submit()
+    expect(await screen.findByText('Виплата (оплачена)')).toBeInTheDocument()
+    expect(window.style.minHeight).toBe('480px')
+    show('payout-b')
+    await waitFor(() => expect(window.style.minHeight).toBe(''))
+    height.mockRestore()
+  })
+})

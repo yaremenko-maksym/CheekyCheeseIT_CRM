@@ -258,6 +258,8 @@ export function usePayoutPaymentForm(
   const payError = shownError(payMutation.error)
   const manualError = shownError(manualMutation.error)
   const isPaid = payout?.status === 'PAID'
+  /** Paid, or its payment was accepted and the payout is being read again: nothing is left to send. */
+  const isSettled = isPaid || onChainStatus === 'confirmed'
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons
   // never re-derive/duplicate this condition (design spec §7.6).
   // A malformed hash keeps the button enabled: the attempt to submit shows the error.
@@ -354,6 +356,7 @@ export function usePayoutPaymentForm(
     payError,
     manualError,
     isPaid,
+    isSettled,
     submitDisabled,
     submitPayment,
     submitManual,

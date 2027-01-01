@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/auth'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
@@ -47,7 +46,7 @@ export function PayoutDetailDialog({
   const canManualConfirm = user?.role === 'ADMIN'
 
   const state = usePayoutPaymentForm(payoutId, open, { onAutoClose: onClose })
-  const { payout, onChainStatus, submitDisabled, payMutation } = state
+  const { payout, submitDisabled, payMutation } = state
 
   // Closed at once: a fading window without its record shrinks, and moves.
   if (!open) return null
@@ -60,13 +59,8 @@ export function PayoutDetailDialog({
     >
       <CrmDialogContent quietStart maxWidth="sm:max-w-xl" data-testid="payout-detail-dialog">
         <CrmDialogHeader>
-          <DialogTitle className="flex items-center gap-2" data-testid="payout-detail-title">
+          <DialogTitle data-testid="payout-detail-title">
             {state.isPaid ? t`Виплата (оплачена)` : t`Підтвердити виплату`}
-            {state.isPaid && (
-              <Badge variant="secondary" className="text-[10px]">
-                PAID
-              </Badge>
-            )}
           </DialogTitle>
           <DialogDescription className="sr-only">{t`Деталі виплати`}</DialogDescription>
         </CrmDialogHeader>
@@ -77,13 +71,10 @@ export function PayoutDetailDialog({
 
         <WriteDialogFooter>
           <Button variant="outline" onClick={onClose} className="max-lg:min-h-11">
-            {
-              // Stryker disable next-line ConditionalExpression,StringLiteral: the `state.isPaid` half of this OR is covered by a real render test (PAID vs PENDING payout); the `onChainStatus === 'confirmed'` half is a `usePayoutPaymentForm` INTERNAL state reached only through a real on-chain polling/tx-hash-submit flow this unit test's shallow `useQuery`/`useMutation` mocks do not drive — reaching it would mean re-implementing that hook's timers here rather than testing this component
-              state.isPaid || onChainStatus === 'confirmed' ? t`Закрити` : t`Скасувати`
-            }
+            {state.isSettled ? t`Закрити` : t`Скасувати`}
           </Button>
           {/* Only the payer may send a hash; an ADMIN has the manual section. */}
-          {!canManualConfirm && !state.isPaid && payout && onChainStatus !== 'confirmed' && (
+          {!canManualConfirm && payout && !state.isSettled && (
             <WriteButton
               data-testid="payout-detail-submit"
               onClick={state.submitPayment}

@@ -379,13 +379,13 @@ export function CompanySharePayoutModal({
       ? getApiErrorMessage(createMutation.error)
       : null
 
-  const isPaid = paymentState.isPaid
+  const { isSettled } = paymentState
   // `PayoutRequestDto.status` is its OWN 'PENDING' | 'PAID' enum — distinct
   // from `TransactionStatus`. The badge deliberately reuses the transaction
   // table's PENDING_PAYMENT/PAID visual language (design spec §7.2) so it
   // reads consistently with everything else the SENIOR already sees, not the
   // payout_request's internal status wording.
-  const payoutStatusKey = isPaid ? 'PAID' : 'PENDING_PAYMENT'
+  const payoutStatusKey = isSettled ? 'PAID' : 'PENDING_PAYMENT'
   // Step-2 summary line (fidelity-review finding #2) — derived from the
   // CREATED payout's own `transactions` (server-authoritative), not the
   // local `selected` set, which is stale/cleared by the time step 2 renders.
@@ -449,19 +449,29 @@ export function CompanySharePayoutModal({
               <Trans>Заявка на виплату</Trans>
             )}
             {step === 'pay' && paymentState.payout && (
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium',
-                  STATUS_COLORS[payoutStatusKey],
-                )}
-              >
-                {i18n._(STATUS_LABEL_MESSAGES[payoutStatusKey])}
+              // Both labels have their room, one is unseen: the title breaks the same way with either.
+              <span className="grid justify-items-start *:col-start-1 *:row-start-1">
+                {(['PENDING_PAYMENT', 'PAID'] as const).map((status) => (
+                  <span
+                    key={status}
+                    className={cn(
+                      'inline-flex items-center self-center rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                      STATUS_COLORS[status],
+                      status !== payoutStatusKey && 'invisible',
+                    )}
+                    data-testid={`company-share-status-${status}`}
+                  >
+                    {i18n._(STATUS_LABEL_MESSAGES[status])}
+                  </span>
+                ))}
               </span>
             )}
           </DialogTitle>
           <DialogDescription className="sr-only">
             {step === 'select' ? (
               <Trans>Виберіть проєкти та доходи, які увійдуть до заявки на виплату.</Trans>
+            ) : isSettled ? (
+              <Trans>Деталі виплати</Trans>
             ) : (
               <Trans>Переведіть суму на гаманець адміністратора та підтвердьте оплату.</Trans>
             )}
@@ -493,7 +503,7 @@ export function CompanySharePayoutModal({
               className={cn('h-px w-8', step !== 'select' ? 'bg-emerald-500/30' : 'bg-border')}
             />
             <StepDot
-              state={step === 'select' ? 'upcoming' : isPaid ? 'done' : 'active'}
+              state={step === 'select' ? 'upcoming' : isSettled ? 'done' : 'active'}
               label="2"
             />
             <span className="text-xs font-medium">
@@ -716,17 +726,18 @@ export function CompanySharePayoutModal({
                 className="space-y-4 outline-none"
                 data-testid="company-share-step2-content"
               >
-                {!isPaid && paymentState.onChainStatus !== 'confirmed' && (
-                  <div
-                    role="status"
-                    className="flex gap-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5"
-                    data-testid="company-share-created-notice"
-                  >
-                    <CheckCircle2
-                      className="h-4 w-4 shrink-0 text-emerald-500"
-                      aria-hidden="true"
-                    />
-                    <div>
+                <div
+                  role="status"
+                  className="flex gap-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5"
+                  data-testid="company-share-created-notice"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                  {/* Both texts have their room, one is unseen: the amount below does not move. */}
+                  <div className="grid *:col-start-1 *:row-start-1">
+                    <div
+                      className={cn(isSettled && 'invisible')}
+                      data-testid="company-share-notice-created"
+                    >
                       <p className="text-xs font-medium text-emerald-400">
                         <Trans>Заявку створено</Trans>
                       </p>
@@ -736,8 +747,19 @@ export function CompanySharePayoutModal({
                         </Trans>
                       </p>
                     </div>
+                    <div
+                      className={cn(!isSettled && 'invisible')}
+                      data-testid="company-share-notice-paid"
+                    >
+                      <p className="text-xs font-medium text-emerald-400">
+                        <Trans>Оплату підтверджено</Trans>
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        <Trans>Виплату переведено у статус «Оплачено»</Trans>
+                      </p>
+                    </div>
                   </div>
-                )}
+                </div>
                 <PayoutPaymentForm state={paymentState} />
               </div>
             </CrmDialogBody>
@@ -751,7 +773,7 @@ export function CompanySharePayoutModal({
               >
                 <Trans>Закрити</Trans>
               </Button>
-              {!isPaid && paymentState.onChainStatus !== 'confirmed' && (
+              {!isSettled && (
                 <WriteButton
                   data-testid="company-share-submit-payment"
                   onClick={paymentState.submitPayment}

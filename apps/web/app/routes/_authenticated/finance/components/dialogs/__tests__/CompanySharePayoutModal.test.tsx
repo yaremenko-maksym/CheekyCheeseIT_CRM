@@ -165,7 +165,7 @@ beforeEach(async () => {
 
 function renderModal(props: Partial<Parameters<typeof CompanySharePayoutModal>[0]> = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <CompanySharePayoutModal
         open
@@ -176,6 +176,7 @@ function renderModal(props: Partial<Parameters<typeof CompanySharePayoutModal>[0
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return { ...view, client: qc }
 }
 
 describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
@@ -860,6 +861,38 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
       // + the recovered obligation counted alongside the genuine income).
       expect(summary).toHaveTextContent('№ffeeaa 1 проєкт, 1 дохід')
     })
+  })
+
+  it('the second step tells how to pay until the payout is paid, then that it is', async () => {
+    createPayoutRequestMock.mockResolvedValue(makePayout())
+    getPayoutRequestMock.mockResolvedValue(makePayout())
+    const view = renderModal({ preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    const created = await screen.findByTestId('company-share-notice-created')
+    const paid = screen.getByTestId('company-share-notice-paid')
+    expect(created).toHaveTextContent('Заявку створено')
+    expect(paid).toHaveTextContent('Оплату підтверджено')
+    expect(created).not.toHaveClass('invisible')
+    const pending = screen.getByTestId('company-share-status-PENDING_PAYMENT')
+    const done = screen.getByTestId('company-share-status-PAID')
+    expect(pending).not.toHaveClass('invisible')
+    expect(done).toHaveClass('invisible')
+    expect(paid).toHaveClass('invisible')
+    expect(screen.getByText(/^Переведіть суму на гаманець/)).toBeInTheDocument()
+    expect(await screen.findByTestId('payout-detail-instruction')).toBeInTheDocument()
+
+    getPayoutRequestMock.mockResolvedValue(makePayout({ status: 'PAID' }))
+    await view.client.invalidateQueries({ queryKey: ['payout-request'] })
+    await waitFor(() =>
+      expect(screen.queryByTestId('payout-detail-instruction')).not.toBeInTheDocument(),
+    )
+    expect(created).toHaveClass('invisible')
+    expect(pending).toHaveClass('invisible')
+    expect(done).not.toHaveClass('invisible')
+    expect(paid).not.toHaveClass('invisible')
+    expect(screen.queryByText(/^Переведіть суму на гаманець/)).not.toBeInTheDocument()
+    expect(screen.getByText('Деталі виплати')).toBeInTheDocument()
+    expect(screen.queryByTestId('company-share-submit-payment')).not.toBeInTheDocument()
   })
 
   it('the step announcer live-region reports the step change (a11y)', async () => {

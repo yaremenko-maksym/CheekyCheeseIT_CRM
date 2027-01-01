@@ -179,3 +179,110 @@ for (const locale of ['uk', 'en'] as const) {
     expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   })
 }
+
+const INCOME = '00000000-0000-4000-8000-000000000002'
+const income = {
+  ...row(false),
+  id: INCOME,
+  type: 'SENIOR_INCOME',
+  status: 'VALIDATED',
+  currency: 'USDT',
+  senderId: null,
+  senderName: null,
+  senderLabel: 'Client',
+  receiverId: USERS.senior.id,
+  receiverName: NAME,
+  receiverLabel: null,
+  payoutRequestId: null,
+}
+
+// Another transfer is the cost of a paid payout that still tells how to pay.
+for (const width of [320, 1440])
+  for (const locale of ['uk', 'en'] as const)
+    for (const way of ['the payout', 'the company share'])
+      test(`${width}, ${locale}, ${way}: once it is paid the window shows no instruction to transfer, and the amount stays where it is`, async ({
+        page,
+      }) => {
+        const shot = (name: string) => page.screenshot({ path: test.info().outputPath(name) })
+        const isShare = way === 'the company share'
+        let isPaid = false
+        let accept = () => {}
+        const accepted = new Promise<void>((done) => (accept = done))
+        await page.setViewportSize({ width, height: 800 })
+        await mockAuthAs(page, { ...USERS.senior, locale })
+        const rows = () => [isShare ? income : row(isPaid)]
+        await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+          jsonValid(r, transactionSchema.array(), rows()),
+        )
+        await page.route(new RegExp(`${API_RE}/transactions/[0-9a-f-]{36}$`), (r) =>
+          jsonValid(r, transactionSchema, rows()[0]),
+        )
+        await page.route(new RegExp(`${API_RE}/payout-requests$`), (r) =>
+          r.request().method() === 'POST'
+            ? jsonValid(r, payoutRequestSchema, payout(false), 201)
+            : r.fallback(),
+        )
+        await page.route(new RegExp(`${API_RE}/payout-requests/${PAYOUT}$`), (r) =>
+          jsonValid(r, payoutRequestSchema, {
+            ...payout(isPaid),
+            txHash: isPaid ? `0x${'ab'.repeat(32)}` : null,
+          }),
+        )
+        await page.route(new RegExp(`${API_RE}/payout-requests/${PAYOUT}/pay$`), async (r) => {
+          await accepted
+          isPaid = true
+          await jsonValid(r, payoutRequestSchema, payout(true))
+        })
+        await page.goto('/finance')
+        if (isShare) {
+          await page.getByTestId('company-share-cta-button').click()
+          await page.getByTestId('company-share-create-payout').click()
+        } else {
+          const line = page.getByTestId('finance-list-row').getByRole('button')
+          await page.getByTestId(`tx-row-${ROW}`).or(line).first().click()
+          await page.getByTestId('row-action-pay').click()
+        }
+        const window = page.getByTestId(
+          isShare ? 'company-share-payout-modal' : 'payout-detail-dialog',
+        )
+        const amount = window.getByTestId('payout-detail-payable')
+        await expect(window.getByTestId('payout-detail-instruction')).toBeVisible()
+        await expect(window.getByTestId('payout-detail-copy-address')).toBeVisible()
+        await window.getByTestId('payout-detail-tx-hash-input').fill(`0x${'ab'.repeat(32)}`)
+        await page.evaluate(() => document.fonts.ready.then(() => undefined))
+        await window
+          .getByTestId(isShare ? 'company-share-submit-payment' : 'payout-detail-submit')
+          .click()
+        await expect(window.getByTestId('payout-detail-on-chain-status')).toHaveAttribute(
+          'data-status',
+          'validating',
+        )
+        await shot('sent.png')
+        await page.waitForTimeout(300)
+        // Every place the amount has from the last moment of the wait to the paid payout.
+        const y = Math.round((await amount.boundingBox())!.y)
+        const places = amount.evaluate(
+          (el) =>
+            new Promise<number[]>((done) => {
+              const seen = new Set<number>()
+              const end = performance.now() + 900
+              const step = () => {
+                seen.add(Math.round(el.getBoundingClientRect().y))
+                if (performance.now() < end) requestAnimationFrame(step)
+                else done([...seen])
+              }
+              step()
+            }),
+        )
+        accept()
+        await expect(window.getByRole('link', { name: /Etherscan/ })).toBeVisible()
+        await shot('paid.png')
+        await expect(window.getByTestId('payout-detail-instruction')).toHaveCount(0)
+        await expect(window.getByTestId('payout-detail-contract-address')).toHaveCount(0)
+        await expect(window.getByTestId('payout-detail-copy-address')).toHaveCount(0)
+        await expect(window.getByTestId('payout-detail-payable-label')).toHaveText(
+          locale === 'uk' ? 'Оплачено' : 'Paid',
+        )
+        await expect(window).not.toContainText(/\bPAID\b/)
+        expect(await places).toEqual([y])
+      })

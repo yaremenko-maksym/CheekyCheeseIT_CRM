@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import {
   Banknote,
   Check,
@@ -144,6 +145,7 @@ export function PayoutPaymentForm({
     payError,
     manualError,
     isPaid,
+    isSettled,
     submitManual,
   } = state
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
@@ -154,8 +156,17 @@ export function PayoutPaymentForm({
   // call it refused or ask to check it.
   const hashRefusal = payErrorCode && HASH_REFUSALS[payErrorCode]
 
+  // The window keeps the height it was sent with: what goes with an accepted payment, also the
+  // button of the footer, leaves its room, and the amount stays where it is.
+  const formRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const window = formRef.current!.closest<HTMLElement>('[role="dialog"]')!
+    if (onChainStatus === 'idle') window.style.minHeight = ''
+    if (onChainStatus === 'validating') window.style.minHeight = `${window.offsetHeight}px`
+  }, [onChainStatus])
+
   return (
-    <div className="space-y-4">
+    <div ref={formRef} className="space-y-4">
       {payoutQuery.isLoading && !hasPayoutFailed && (
         <div className="space-y-2" data-testid="payout-detail-skeleton">
           <Skeleton className="h-4 w-40" />
@@ -184,8 +195,11 @@ export function PayoutPaymentForm({
           <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
             {/* Amount row: a long amount goes under its label on a phone. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="text-xs text-muted-foreground shrink-0">
-                <Trans>До сплати</Trans>
+              <span
+                className="text-xs text-muted-foreground shrink-0"
+                data-testid="payout-detail-payable-label"
+              >
+                {isSettled ? <Trans>Оплачено</Trans> : <Trans>До сплати</Trans>}
               </span>
               <span
                 className="text-xl font-bold tabular-nums text-primary"
@@ -208,7 +222,7 @@ export function PayoutPaymentForm({
                   </Trans>
                 </p>
               )
-            ) : (
+            ) : isSettled ? null : (
               <>
                 {/* Divider */}
                 <div className="border-t border-border/40" />

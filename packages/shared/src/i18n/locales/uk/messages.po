@@ -2434,6 +2434,7 @@ msgstr "Періодичність:"
 msgid "{n, plural, one {# сеньйор} few {# сеньйори} many {# сеньйорів} other {# сеньйора}}"
 msgstr "{n, plural, one {# сеньйор} few {# сеньйори} many {# сеньйорів} other {# сеньйора}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Виплату переведено у статус «Оплачено»"
 msgstr "Виплату переведено у статус «Оплачено»"
@@ -5716,6 +5717,7 @@ msgstr "Закрити панель або діалог"
 msgid "(частка {0}%, джерело: <0>{1}</0>)"
 msgstr "(частка {0}%, джерело: <0>{1}</0>)"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Оплачено"
@@ -9049,6 +9051,7 @@ msgstr "Дії: {title}"
 msgid "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
 msgstr "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Деталі виплати"
 msgstr "Деталі виплати"
@@ -12237,6 +12240,7 @@ msgstr "Основне"
 msgid "Пароль скопійовано"
 msgstr "Пароль скопійовано"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Оплату підтверджено"
 msgstr "Оплату підтверджено"
