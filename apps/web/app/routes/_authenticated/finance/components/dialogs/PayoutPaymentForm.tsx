@@ -15,9 +15,14 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import { extractOnChainTxHash, formatDate, formatTransferAmount } from '@crm/shared'
+import {
+  extractOnChainTxHash,
+  formatDate,
+  formatTransferAmount,
+  type ApiErrorCode,
+} from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
-import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -43,6 +48,27 @@ import {
   type ManualMethod,
   type PayoutPaymentFormState,
 } from '../../hooks/usePayoutPaymentForm'
+
+/**
+ * The refusals of a payment that are about its hash or the transfer it names. `false`: the hash is
+ * right, and the text of the code already says to wait or to pay again, so it is not to be checked.
+ */
+const HASH_REFUSALS: { readonly [code in ApiErrorCode]?: boolean } = {
+  FINANCE_TX_HASH_REQUIRED: true,
+  FINANCE_ETHEREUM_TX_HASH_INVALID: true,
+  FINANCE_TX_LINK_TWO_TRANSFERS: true,
+  FINANCE_TX_HASH_ALREADY_CONSUMED: true,
+  FINANCE_TX_HASH_HELD_BY_DELETED: true,
+  FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT: true,
+  FINANCE_TX_NOT_FOUND_ONCHAIN: true,
+  FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET: true,
+  FINANCE_ONCHAIN_AMOUNT_MISMATCH: true,
+  FINANCE_PAYOUT_TX_BEFORE_REQUEST: true,
+  FINANCE_SIMULATION_TX_NOT_CONFIRMED: true,
+  FINANCE_TX_PENDING_ONCHAIN: false,
+  FINANCE_TX_NOT_CONFIRMED_ONCHAIN: false,
+  FINANCE_TX_REVERTED_ONCHAIN: false,
+}
 
 /** `satisfies` WITHOUT `as const`: with it Stryker skips the whole block. */
 const MANUAL_METHOD_MESSAGES = {
@@ -124,15 +150,9 @@ export function PayoutPaymentForm({
   const onChainHash = extractOnChainTxHash(txHash)
   const formError = (isPaid && payError) || manualError
   const payErrorCode = getApiErrorCode(payMutation.error)
-  // Only a 400 says something of the hash. Any other answer, or none because nothing was sent, means
-  // that nobody looked at it: the panel must not call it refused or ask to check it.
-  const isHashUnchecked = getAxiosStatus(payMutation.error) !== 400
-  // The hash names the right transfer: the text of the code already says to wait or to pay again.
-  const hashIsRight =
-    payErrorCode === 'FINANCE_TX_PENDING_ONCHAIN' ||
-    payErrorCode === 'FINANCE_TX_NOT_CONFIRMED_ONCHAIN' ||
-    payErrorCode === 'FINANCE_TX_REVERTED_ONCHAIN'
-  const askToCheckHash = !isHashUnchecked && !hashIsRight
+  // Any other answer, or none because nothing was sent, says nothing of the hash: the panel must not
+  // call it refused or ask to check it.
+  const hashRefusal = payErrorCode && HASH_REFUSALS[payErrorCode]
 
   return (
     <div className="space-y-4">
@@ -618,7 +638,7 @@ export function PayoutPaymentForm({
                   <div className="flex items-center gap-2">
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                     <p className="text-xs font-medium text-destructive">
-                      {isHashUnchecked ? (
+                      {hashRefusal == null ? (
                         <Trans>Транзакцію не перевірено</Trans>
                       ) : (
                         <Trans>Транзакцію не прийнято</Trans>
@@ -628,7 +648,7 @@ export function PayoutPaymentForm({
                   <p className="text-[11px] text-muted-foreground pl-6">
                     {payError ?? t`Не вдалося підтвердити оплату.`}
                   </p>
-                  {askToCheckHash && (
+                  {hashRefusal && (
                     <p className="text-[11px] text-muted-foreground/60 pl-6">
                       <Trans>Перевірте хеш і спробуйте знову.</Trans>
                     </p>

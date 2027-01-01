@@ -569,11 +569,33 @@ describe('the refusal panel', () => {
     expect(writes).toEqual([])
   })
 
-  it('another wallet in the meantime is no refusal of the hash', async () => {
+  it.each([
+    ['FINANCE_PAYOUT_WALLET_NOT_CURRENT', 409],
+    ['FINANCE_ADMIN_WALLET_NOT_SET', 400],
+    ['FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', 400],
+    ['FINANCE_PAYOUT_REQUEST_ALREADY_PAID', 400],
+  ] as const)('%s is no refusal of the hash', async (code, http) => {
+    const { translateApiError } = await import('@/lib/axios-utils')
     renderDialog()
-    const panel = await refuse(refusal('FINANCE_PAYOUT_WALLET_NOT_CURRENT', 409))
+    const panel = await refuse(refusal(code, http))
     expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).toHaveTextContent(translateApiError(code, undefined))
     expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+  })
+
+  it('a payout paid in the meantime is read again and asks for no other transfer', async () => {
+    renderDialog()
+    replyToWrite = () => {
+      status = 'PAID'
+      return refusal('FINANCE_PAYOUT_REQUEST_ALREADY_PAID', 400)
+    }
+    type(await hashField(), HASH)
+    submit()
+    expect(await screen.findByTestId('payout-detail-title')).toHaveTextContent('Виплата (оплачена)')
+    expect(screen.queryByTestId('payout-detail-tx-hash-input')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Перевірте хеш/)).not.toBeInTheDocument()
+    expect(writes).toHaveLength(1)
   })
 
   // The hash is right: the payer has to wait, or to send the money again. Their text says it.
@@ -595,10 +617,23 @@ describe('the refusal panel', () => {
     expect(within(panel).getAllByRole('paragraph')).toHaveLength(2)
   })
 
-  it('keeps the refusal title for a hash that was checked and refused', async () => {
+  it.each([
+    'FINANCE_TX_HASH_REQUIRED',
+    'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    'FINANCE_TX_LINK_TWO_TRANSFERS',
+    'FINANCE_TX_HASH_ALREADY_CONSUMED',
+    'FINANCE_TX_HASH_HELD_BY_DELETED',
+    'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT',
+    'FINANCE_TX_NOT_FOUND_ONCHAIN',
+    'FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET',
+    'FINANCE_ONCHAIN_AMOUNT_MISMATCH',
+    'FINANCE_PAYOUT_TX_BEFORE_REQUEST',
+    'FINANCE_SIMULATION_TX_NOT_CONFIRMED',
+  ] as const)('%s refuses the hash and asks to check it', async (code) => {
     renderDialog()
-    const panel = await refuse(refusal('FINANCE_TX_NOT_FOUND_ONCHAIN', 400))
+    const panel = await refuse(refusal(code, 400))
     expect(panel).toHaveTextContent('Транзакцію не прийнято')
+    expect(panel).toHaveTextContent(PAYER_TEXT)
     expect(panel).not.toHaveTextContent('Транзакцію не перевірено')
   })
 })
