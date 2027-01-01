@@ -27,7 +27,12 @@ import { usePayoutPaymentForm } from '../usePayoutPaymentForm'
 const HASH = `0x${'ab'.repeat(32)}`
 const income = { id: 'inc-1', type: 'SENIOR_INCOME', status: 'VALIDATED', deletedAt: null }
 const payoutRow = { id: 'pay-1', type: 'PAYOUT', status: 'PENDING_PAYMENT', deletedAt: null }
-const payout = { id: 'payout-1', status: 'PENDING', transactions: [income, payoutRow], createdAt: '2026-01-02T00:00:00.000Z' }
+const payout = {
+  id: 'payout-1',
+  status: 'PENDING',
+  transactions: [income, payoutRow],
+  createdAt: '2026-01-02T00:00:00.000Z',
+}
 
 function setup(onAutoClose = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -36,7 +41,9 @@ function setup(onAutoClose = vi.fn()) {
       <I18nTestProvider>{children}</I18nTestProvider>
     </QueryClientProvider>
   )
-  const view = renderHook(() => usePayoutPaymentForm('payout-1', true, { onAutoClose }), { wrapper })
+  const view = renderHook(() => usePayoutPaymentForm('payout-1', true, { onAutoClose }), {
+    wrapper,
+  })
   return { ...view, qc, onAutoClose }
 }
 
@@ -165,6 +172,39 @@ describe('usePayoutPaymentForm payloads and outcomes', () => {
     renderHook(() => usePayoutPaymentForm(id, isActive), { wrapper })
     await act(async () => {})
     expect(getPayoutRequest).not.toHaveBeenCalled()
+  })
+
+  it('before its payout is made the form confirms nothing', async () => {
+    const qc = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePayoutPaymentForm(null, true), { wrapper })
+    act(() => result.current.setManualMethod('CASH'))
+    await act(async () => result.current.submitManual())
+    expect(manualConfirmPayout).not.toHaveBeenCalled()
+  })
+
+  it('a payout that did not load: the next opening loads it again without the old failure', async () => {
+    getPayoutRequest.mockRejectedValue(definite())
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    )
+    const { result, rerender } = renderHook(
+      ({ active }) => usePayoutPaymentForm('payout-1', active),
+      { wrapper, initialProps: { active: true } },
+    )
+    await waitFor(() => expect(result.current.hasPayoutFailed).toBe(true))
+    rerender({ active: false })
+    getPayoutRequest.mockReturnValue(new Promise(() => {}))
+    rerender({ active: true })
+    await waitFor(() => expect(result.current.payoutQuery.isFetching).toBe(true))
+    expect(result.current.hasPayoutFailed).toBe(false)
   })
 
   it('a confirmed payment needs no one to close', async () => {
@@ -311,9 +351,9 @@ describe('a refusal that comes after the form was closed', () => {
   })
 
   it.each([
-    ['with its rows: no toast', payout.transactions, 0],
-    ['without a row to carry it: a toast', undefined, 1],
-  ])('the manual confirmation, %s', async (_, transactions, toasts) => {
+    ['with its rows: no toast', payout.transactions, 0, [[payoutRow, income]]],
+    ['without a row to carry it: a toast', undefined, 1, []],
+  ])('the manual confirmation, %s', async (_, transactions, toasts, keptRows) => {
     getPayoutRequest.mockResolvedValue({ ...payout, transactions })
     let refuse = (_: unknown) => {}
     manualConfirmPayout.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
@@ -328,6 +368,24 @@ describe('a refusal that comes after the form was closed', () => {
     unmount()
     await act(async () => refuse(definite()))
     expect(toast.error).toHaveBeenCalledTimes(toasts)
+    const { result: kept } = renderHook(() => useRowFailures())
+    expect(kept.current).toEqual(
+      keptRows.map((rows) => expect.objectContaining({ action: 'confirm', rows, userId: ME })),
+    )
+  })
+
+  it('of a payout that has not loaded: the toast begins with the reason', async () => {
+    getPayoutRequest.mockReturnValue(new Promise(() => {}))
+    let refuse = (_: unknown) => {}
+    payPayoutRequest.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    const { result, unmount } = setup()
+    act(() => result.current.submitPayment())
+    await waitFor(() => expect(payPayoutRequest).toHaveBeenCalledOnce())
+    unmount()
+    await act(async () => refuse(definite()))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      description: expect.stringMatching(/^[^:]/),
+    })
   })
 
   it('of a payout without a row to carry it: still a toast', async () => {
