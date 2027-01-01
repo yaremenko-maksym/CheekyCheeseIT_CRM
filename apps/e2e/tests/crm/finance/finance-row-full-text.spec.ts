@@ -173,4 +173,17 @@ for (const width of [768, 1024, 1440])
           .getByRole('table')
           .evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)
         expect(hidden).toBeLessThanOrEqual(0)
+        // Below 1024 px the last column of the dashboard has one edge for its header and its buttons.
+        const edges = await page.getByRole('table').evaluate(
+          (table, isAsked) => {
+            const parts = isAsked ? ['th:last-child', 'td:last-child button'] : ['th', 'th']
+            return parts.map((part) => {
+              const text = document.createRange()
+              text.selectNodeContents(table.querySelector(part)!)
+              return Math.round(text.getBoundingClientRect().left)
+            })
+          },
+          place === 'the dashboard' && width < 1024,
+        )
+        expect(edges[0]).toBe(edges[1])
       })

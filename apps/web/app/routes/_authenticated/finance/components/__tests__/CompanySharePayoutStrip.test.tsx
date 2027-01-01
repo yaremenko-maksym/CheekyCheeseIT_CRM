@@ -160,6 +160,8 @@ describe('CompanySharePayoutStrip', () => {
       { wrapper: I18nTestProvider },
     )
     const strip = screen.getByTestId('company-share-cta-strip')
+    expect(screen.getByText(/^За підтвердженими доходами/)).not.toHaveClass('invisible')
+    expect(screen.getByText(/^Кілька валют/)).toHaveClass('invisible')
     expect(strip).not.toHaveClass('*:invisible')
     expect(strip).not.toHaveAttribute('aria-hidden')
   })
@@ -245,5 +247,6 @@ describe('CompanySharePayoutStrip', () => {
     // Both sums in the room of one, and the usual text unseen: the strip is as high as the grey one.
     expect(screen.getByText(/USDT \+ .*EUR/)).toHaveClass('text-xs')
     expect(screen.getByText(/^За підтвердженими доходами/)).toHaveClass('invisible')
+    expect(screen.getByText(/^Кілька валют/)).not.toHaveClass('invisible')
   })
 })

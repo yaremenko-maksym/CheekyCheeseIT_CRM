@@ -57,7 +57,6 @@ export function CompanySharePayoutStrip({
 
   if (!isLoading && outstanding.length === 0) return null
 
-  const source = <Trans>За підтвердженими доходами, які ще не включено в заявку на виплату</Trans>
   // §5 SENIOR (R3-18): a card with one CTA «Сплатити компанії». Phone / tablet stack it across the
   // list column, the button full width under the text; desktop lays it out in one line.
   return (
@@ -100,8 +99,8 @@ export function CompanySharePayoutStrip({
         data-testid="company-share-cta-amount"
       >
         {isMixedCurrency ? (
-          // Sums of several currencies are small: together they fill the room of one.
-          <span className="flex min-h-8 items-center text-xs leading-4 lg:min-h-0 lg:w-[22ch] lg:justify-end lg:leading-[13px]">
+          // Sums of several currencies are small: together they fill the room of one and of the gaps beside it.
+          <span className="-my-2 flex min-h-12 items-center text-xs leading-4 lg:my-0 lg:min-h-0 lg:w-[22ch] lg:justify-end lg:leading-[13px]">
             {amountLabel}
           </span>
         ) : (
@@ -109,17 +108,13 @@ export function CompanySharePayoutStrip({
         )}
       </p>
       <p className="grid text-sm text-muted-foreground *:col-start-1 *:row-start-1 lg:col-start-2 lg:row-start-2 lg:text-xs">
-        {isMixedCurrency ? (
-          <>
-            <span>
-              <Trans>Кілька валют. Точна сума у вікні оплати</Trans>
-            </span>
-            {/* Unseen, it keeps the lines of the usual text. */}
-            <span className="invisible">{source}</span>
-          </>
-        ) : (
-          <span>{source}</span>
-        )}
+        {/* Both texts have their room, one is unseen: no line comes or goes with the currencies. */}
+        <span className={cn(isMixedCurrency && 'invisible')}>
+          <Trans>За підтвердженими доходами, які ще не включено в заявку на виплату</Trans>
+        </span>
+        <span className={cn(!isMixedCurrency && 'invisible')}>
+          <Trans>Кілька валют. Точна сума у вікні оплати</Trans>
+        </span>
       </p>
       <Button
         onClick={onOpen}
