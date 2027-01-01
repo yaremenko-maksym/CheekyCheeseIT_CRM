@@ -338,6 +338,14 @@ describe('ConfirmPayoutDialog', () => {
       'href',
       `https://etherscan.io/tx/${HASH.toLowerCase()}`,
     )
+    expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveAttribute(
+      'target',
+      '_blank',
+    )
+    expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveAttribute(
+      'rel',
+      'noopener noreferrer',
+    )
     expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveClass(
       'pointer-coarse:min-h-11',
     )
