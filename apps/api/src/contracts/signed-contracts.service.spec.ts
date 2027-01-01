@@ -66,29 +66,6 @@ function makeUser(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function makeTemplate(overrides: Record<string, unknown> = {}) {
-  return {
-    id: 'tmpl-1',
-    targetRole: 'SENIOR' as const,
-    version: 1,
-    bodyMarkdown:
-      '# MSA\n\n' +
-      'Имя: {{employeeName}}\n' +
-      'Email: {{employeeEmail}}\n' +
-      'Роль: {{role}}\n' +
-      'Дата: {{onboardingDate}}\n' +
-      'Компания: {{companyName}}\n' +
-      'USDT: {{walletUsdt}}\n' +
-      'ФОП: {{bankUahFop}}\n' +
-      'Метод: {{preferredMethod}}\n' +
-      'Реквізити: {{requisites}}\n',
-    isActive: true,
-    createdByUserId: 'admin-1',
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    ...overrides,
-  }
-}
-
 function makeSignedContract(overrides: Record<string, unknown> = {}) {
   return {
     id: 'sc-1',
