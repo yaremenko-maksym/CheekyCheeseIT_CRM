@@ -197,7 +197,7 @@ export function PdfPreview({
           <AlertTriangle className="h-8 w-8 text-destructive/60" />
           <p className="text-sm text-balance text-muted-foreground">
             {errorText ?? (
-              <Trans>Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше</Trans>
+              <Trans>Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше.</Trans>
             )}
           </p>
         </div>

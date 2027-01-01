@@ -24,6 +24,8 @@ const TEMPLATES: ContractTemplateRow[] = [
   row({ version: 4 }),
   row({ id: 'hr', targetRole: 'HR', version: 2, createdAt: '2026-10-03T10:00:00.000Z' }),
   row({ id: 'hr-old', targetRole: 'HR', version: 1, isActive: false }),
+  // Saved once, but a MANAGER signs no contract: no row.
+  row({ id: 'manager', targetRole: 'MANAGER' }),
 ]
 
 beforeEach(async () => {
@@ -57,6 +59,7 @@ describe('/admin/contracts', () => {
       ['Джуніор', '', '', 'Не налаштовано', 'НалаштуватиДжуніор'],
       ['Дроп', '', '', 'Не налаштовано', 'НалаштуватиДроп'],
     ])
+    expect(screen.queryByText('Менеджер')).not.toBeInTheDocument()
     IDS.forEach((id, index) => {
       expect(rows()[index]).toHaveAttribute('data-testid', `contract-template-row-${id}`)
       expect(within(rows()[index]!).getByTestId(`contract-template-edit-${id}`)).toHaveAttribute(

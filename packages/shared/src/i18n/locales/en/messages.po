@@ -2236,6 +2236,10 @@ msgctxt "undo a hide"
 msgid "Скасувати"
 msgstr "Undo"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше."
+msgstr "Could not load the PDF. Check your connection or try again later."
+
 #: apps/web/app/routes/login.tsx
 msgid "Dev Login (лише для тестування)"
 msgstr "Dev Login (testing only)"
@@ -12930,10 +12934,6 @@ msgstr "Join a drop's team"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "{title}. Попередній результат збережено. Повторіть редагування або згенеруйте текст знову."
 msgstr "{title}. The previous result was kept. Try the edit again or regenerate the text."
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше"
-msgstr "Could not load the PDF. Check your connection or try again later"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/users/HrChipsField.tsx
