@@ -1285,11 +1285,11 @@ describe('the heartbeat, the deadline and the end of a run', () => {
       deps: { transport: async () => 'ok', monotonicNow: () => clock },
       options: { runDeadlineMs: 5_000, deadlineGraceMs: 100 },
       collect: async (_c, ctx) => {
-        // Two steps of 0.7 of the lease: only a renewal carries the run past its end.
-        for (let step = 0; step < 2; step += 1) {
+        // Three steps of 0.7 of the lease (at least six beats): only a renewal carries the run past its end.
+        for (let step = 0; step < 3; step += 1) {
           clock += LEASE_MS * 0.7
           const seen = beats
-          // The second beat starts after the first one has renewed the lease.
+          // Each step waits for two more beats, so the lease is renewed before the next step moves the clock.
           await vi.waitFor(() => expect(beats).toBeGreaterThanOrEqual(seen + 2), {
             timeout: 2_000,
           })
@@ -2501,7 +2501,11 @@ describe('review round 1: the worker survives and reports what it swallows', () 
     let r: Awaited<ReturnType<typeof w.worker.runDue>>[number] | undefined
     try {
       const running = w.worker.runDue({ cycleId: uuid(1) })
-      await vi.advanceTimersByTimeAsync(10_000)
+      // The run ends at its deadline (120 ms) plus the grace (60 ms): 180 ms on the fake clock.
+      await vi.advanceTimersByTimeAsync(179)
+      expect(w.log.filter((l) => l.startsWith('finish:'))).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(w.log.filter((l) => l.startsWith('finish:'))).toHaveLength(1)
       ;[r] = await running
     } finally {
       vi.useRealTimers()
