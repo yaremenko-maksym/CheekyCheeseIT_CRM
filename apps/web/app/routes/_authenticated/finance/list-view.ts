@@ -79,14 +79,16 @@ export function counterpartyTitle(
   company: string,
 ): string {
   const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
-  const sender = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
+  // SOL-RB-M-2: the stored sender of a manager payout is the admin who booked it, not who pays.
+  const payer = tx.type === 'MANAGER_PAYOUT' ? txParties(tx, company)?.from : null
+  const sender = payer
+    ? partyText(payer)
+    : (tx.senderName ?? label(tx.senderLabel) ?? tx.projectName)
   const receiver = tx.receiverName ?? label(tx.receiverLabel)
   // A MANAGER's own payout, the only ones the API returns him, arrives with its receiver masked.
   const isOwnMasked = role === 'MANAGER' && tx.type === 'MANAGER_PAYOUT' && !tx.receiverId
   if (role !== 'ADMIN' && me && (tx.receiverId === me || isOwnMasked)) {
-    // SOL-RB-M-2: the stored sender of a manager payout is the admin who booked it, not who pays.
-    const parties = tx.type === 'MANAGER_PAYOUT' ? txParties(tx, company) : null
-    return (parties ? partyText(parties.from) : sender) ?? ''
+    return sender ?? ''
   }
   if (role !== 'ADMIN' && me && tx.senderId === me) return receiver ?? company
   // SOL-M-3: money arriving at the company account is titled by who paid (a senior's payout).

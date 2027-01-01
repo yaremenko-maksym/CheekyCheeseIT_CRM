@@ -22,7 +22,7 @@ import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { HashLink } from '@/components/finance/HashLink'
-import { FIELD, FIELD_MONO, ICON_BUTTON, NOTES } from '@/components/finance/write-dialog-styles'
+import { FIELD, FIELD_MONO, ICON_BUTTON } from '@/components/finance/write-dialog-styles'
 import { WriteButton } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { BackdateReasonField } from './BackdateReasonField'
@@ -726,10 +726,6 @@ export function PayoutPaymentForm({
                 <Trans>Підтвердити вручну</Trans>
               </WriteButton>
             </div>
-          )}
-
-          {payError && onChainStatus !== 'rejected' && (
-            <p className="text-xs text-destructive">{payError}</p>
           )}
         </>
       )}

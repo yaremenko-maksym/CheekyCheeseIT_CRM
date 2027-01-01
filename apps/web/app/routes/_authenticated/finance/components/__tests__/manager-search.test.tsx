@@ -114,7 +114,7 @@ beforeEach(() => {
   list.rows = ROWS
 })
 
-describe.each(Object.entries(SURFACES))('a MANAGER searches %s', (_name, surface) => {
+describe.each(Object.entries(SURFACES))('a MANAGER searches %s', (name, surface) => {
   async function search(text: string) {
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -132,11 +132,14 @@ describe.each(Object.entries(SURFACES))('a MANAGER searches %s', (_name, surface
     return shown().map((row) => row.textContent)
   }
 
+  // The profile tab keeps the row of the table of a person: no title, both names in the row.
+  const isProfile = name === 'the profile tab'
+
   it.each([
-    ['cheekycheese', 1],
+    ['cheekycheese', isProfile ? 1 : 2],
     ['manager name', 0],
     ['admin name', 3],
-    ['office rent', 0],
+    ['office rent', isProfile ? 0 : 1],
     ['staff name', 3],
     ['other junior', 1],
     ['mia manager', 1],
@@ -146,8 +149,8 @@ describe.each(Object.entries(SURFACES))('a MANAGER searches %s', (_name, surface
   ])('"%s" finds %i rows, each with that text', async (text, count) => {
     const rows = await search(text)
     expect(rows).toHaveLength(count)
-    // A row of one name has the other party in its details.
-    const isInDetails = text === 'mia manager' || text === 'former admin'
+    // A row with a title names one party, the other one is in its details.
+    const isInDetails = !isProfile && (text === 'mia manager' || text === 'former admin')
     expect(rows.filter((row) => !isInDetails && !row.toLowerCase().includes(text))).toEqual([])
   })
 })

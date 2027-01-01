@@ -190,7 +190,7 @@ const ROLES_IGNORING_MONTH = new Set(['HR', 'JUNIOR'])
 export type FinanceListContext = {
   role: string
   rates: ExchangeRates | undefined
-  /** `sort=description` orders by the shown title, which depends on the viewer (§3.5). */
+  /** The search and `sort=description` read the shown title, which depends on the viewer (§3.5). */
   currentUserId: string | null | undefined
   /** The localized «Рахунок компанії» (from `useLingui`, so it is passed in). */
   companyLabel: string
@@ -226,7 +226,8 @@ export function applyFinanceSearch(
     if (month && transactionBusinessDay(tx.txDate, tx.createdAt)?.slice(0, 7) !== month)
       return false
     if (q) {
-      const haystack = [...ctx.partyNames(tx), tx.projectName]
+      const title = counterpartyTitle(tx, ctx.role, ctx.currentUserId, ctx.companyLabel)
+      const haystack = [title, ...ctx.partyNames(tx), tx.projectName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()

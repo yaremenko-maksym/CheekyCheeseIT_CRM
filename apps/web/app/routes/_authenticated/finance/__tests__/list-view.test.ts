@@ -251,6 +251,12 @@ describe('list-view edges (mutation round 2)', () => {
     expect(counterpartyTitle({ ...row, type: 'SALARY' }, 'MANAGER', ME, 'Co')).toBe('Payee')
   })
 
+  it('a manager payout without a receiver is titled by the company, not by who booked it', () => {
+    const row = tx({ type: 'MANAGER_PAYOUT', senderName: 'Anna' })
+    expect(counterpartyTitle(row, 'ADMIN', ME, 'Co')).toBe('CheekyCheeseIT')
+    expect(counterpartyTitle({ ...row, type: 'SALARY' }, 'ADMIN', ME, 'Co')).toBe('Anna')
+  })
+
   it('USDT is shown as stored, never «≈»', () => {
     const fig = amountFigure(tx({ currency: 'USDT', amount: '10' }), 'ADMIN', ME, RATES)
     expect(fig.approx).toBe(false)
