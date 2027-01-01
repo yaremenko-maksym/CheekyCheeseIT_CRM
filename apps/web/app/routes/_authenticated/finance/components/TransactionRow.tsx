@@ -294,7 +294,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           {partyPair && <FromTo tx={withOwnPayoutName(tx, role, user)} />}
           {/* D-PAYEE: the receiver the API leaves a MANAGER, of a salary they may pay or a handover they made. */}
           {!partyPair && tx.receiverName && (
-            <p className="text-sm truncate" data-testid="tx-row-manager-payee">
+            <p className="text-sm break-words" data-testid="tx-row-manager-payee">
               {tx.receiverName}
             </p>
           )}
@@ -304,7 +304,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             <Link
               to="/projects/$projectId"
               params={{ projectId: tx.projectId }}
-              className="text-xs text-muted-foreground hover:text-foreground mt-0.5 max-lg:py-3.5 truncate max-w-48 block"
+              className="text-xs text-muted-foreground hover:text-foreground mt-0.5 max-lg:py-3.5 break-words max-w-48 block"
               onClick={(e) => e.stopPropagation()}
             >
               {tx.projectName}
@@ -416,10 +416,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             {tx.isTransferShared && <SharedTransferBadge />}
           </div>
           {tx.rejectionReason && (
-            <p
-              className="text-xs text-destructive mt-0.5 max-w-40 truncate"
-              title={tx.rejectionReason}
-            >
+            <p className="text-xs text-destructive mt-0.5 max-w-40 break-words">
               {tx.rejectionReason}
             </p>
           )}

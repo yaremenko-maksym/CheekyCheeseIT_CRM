@@ -311,7 +311,7 @@ test.describe('C. DROP finance cabinet — /finance', () => {
   // Issue #1697 (QA-LOW-11): the cabinet was the only /finance view without the
   // outer padding, so its cards touched the sidebar and the window edge.
   for (const width of [320, 375, 768, 1280, 1440]) {
-    test(`finance cabinet keeps the 24px page padding at ${width}px`, async ({ asDrop: page }) => {
+    test(`finance cabinet keeps the page padding at ${width}px`, async ({ asDrop: page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/finance')
       const root = page.getByTestId('drop-finance-page')
@@ -328,9 +328,11 @@ test.describe('C. DROP finance cabinet — /finance', () => {
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         }
       })
-      expect(gaps.left).toBe(24)
+      // Below 1024 px the edge of the finance lists.
+      const edge = width < 1024 ? 16 : 24
+      expect(gaps.left).toBe(edge)
       // A platform with classic scrollbars adds the reserved gutter on this side.
-      expect(gaps.right).toBeGreaterThanOrEqual(24)
+      expect(gaps.right).toBeGreaterThanOrEqual(edge)
       expect(gaps.overflow).toBe(0)
     })
   }

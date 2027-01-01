@@ -121,3 +121,46 @@ for (const width of [320, 820, 1440]) {
     await page.screenshot({ path: test.info().outputPath(`sheet-${width}.png`) })
   })
 }
+
+test('320px: a mark keeps its distance from the project name, or starts a line of its own', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await mockAuthAs(page, USERS.admin)
+  await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+    jsonValid(r, transactionSchema.array(), [
+      // A small paid amount without a receipt leaves the line its width: the mark fits beside the name.
+      {
+        ...INCOME,
+        type: 'EXPENSE',
+        status: 'PAID',
+        amount: '5.00',
+        projectName: 'Ява',
+        receiptExternalUrl: null,
+      },
+      { ...INCOME, id: ROW.replace(/1$/, '2') },
+    ]),
+  )
+  await page.goto('/finance')
+  const badges = page.getByTestId('tx-shared-transfer-badge').filter({ visible: true })
+  await expect(badges).toHaveCount(2)
+  const places = await badges.evaluateAll((all) =>
+    all.map((badge) => {
+      const marks = badge.parentElement!
+      const line = marks.parentElement!
+      const text = document.createRange()
+      text.selectNodeContents(line.firstChild!)
+      const last = [...text.getClientRects()].at(-1)!
+      const box = badge.getBoundingClientRect()
+      return {
+        isBeside: box.top < last.bottom && last.top < box.bottom,
+        gap: Math.round(box.left - last.right),
+        indent: Math.round(box.left - line.getBoundingClientRect().left),
+      }
+    }),
+  )
+  expect(places).toEqual([
+    { isBeside: true, gap: 8, indent: expect.any(Number) },
+    { isBeside: false, gap: expect.any(Number), indent: 0 },
+  ])
+})

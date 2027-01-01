@@ -343,16 +343,18 @@ export function TransactionList({
                 }
                 type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
                 project={
-                  place || tx.adminPeriod || tx.isTransferShared ? (
+                  tx.adminPeriod || tx.isTransferShared ? (
                     <>
-                      {place}
+                      {place ? <span className="mr-2">{place}</span> : null}
                       {/* Beside the status they would take the width of the name on a phone. */}
-                      <span className="inline-flex flex-wrap gap-1.5 align-middle not-first:ml-2">
+                      <span className="inline-flex flex-wrap gap-1.5 align-middle">
                         {tx.adminPeriod ? <AdminPeriodBadge /> : null}
                         {tx.isTransferShared ? <SharedTransferBadge /> : null}
                       </span>
                     </>
-                  ) : undefined
+                  ) : (
+                    place || undefined
+                  )
                 }
                 trailing={
                   // SOL3-M-7: a write marker needs the slot on a paid row too.

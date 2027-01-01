@@ -513,7 +513,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(page.getByRole('option', { name: projectName, exact: true })).toHaveCount(0)
       await page.getByRole('option', { name: `${projectName} ${mark}`, exact: true }).click()
 
-      // On a phone the name is longer than the closed select: the name is cut, never the mark,
+      // On a phone the name is longer than the closed select: the name is cut after two lines, never the mark,
       // and the chevron keeps its size.
       const viewport = page.viewportSize()!
       await page.setViewportSize({ width: 320, height: 720 })
@@ -521,9 +521,9 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(page.getByRole('listbox')).toHaveCount(0)
       const trigger = dialog.getByTestId('create-transaction-project-trigger')
       const name = trigger.getByText(projectName, { exact: true })
-      await expect(name).toHaveCSS('text-overflow', 'ellipsis')
-      await expect(name).toHaveCSS('overflow-x', 'hidden')
-      expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+      await expect(name).toHaveCSS('-webkit-line-clamp', '2')
+      await expect(name).toHaveCSS('overflow-y', 'hidden')
+      expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0)
       const markBox = (await trigger.getByText(mark, { exact: true }).boundingBox())!
       const chevronBox = (await trigger.locator('svg').boundingBox())!
       expect(markBox.x + markBox.width).toBeLessThan(chevronBox.x)
