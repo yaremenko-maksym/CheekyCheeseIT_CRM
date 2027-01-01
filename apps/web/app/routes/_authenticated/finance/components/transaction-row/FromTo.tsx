@@ -21,6 +21,10 @@ export function FromTo({ tx }: { tx: TransactionDto }) {
   )
 }
 
+/** Below 1024 px a finger opens it: 44 px high, as the project link of the row. */
+const PARTY_LINK =
+  'text-primary hover:underline underline-offset-2 font-medium max-lg:py-3.5 break-words min-w-0 max-w-44 block'
+
 // A party (sender or receiver) — clickable if it's a known user or project
 export function Party({
   id,
@@ -42,7 +46,7 @@ export function Party({
         <Link
           to="/profile/$userId"
           params={{ userId: id }}
-          className="text-primary hover:underline underline-offset-2 font-medium break-words min-w-0 max-w-44 block"
+          className={PARTY_LINK}
           title={display}
           onClick={(e) => e.stopPropagation()}
         >
@@ -54,7 +58,7 @@ export function Party({
       <Link
         to="/projects/$projectId"
         params={{ projectId: id }}
-        className="text-primary hover:underline underline-offset-2 font-medium break-words min-w-0 max-w-44 block"
+        className={PARTY_LINK}
         title={display}
         onClick={(e) => e.stopPropagation()}
       >

@@ -112,6 +112,35 @@ const SIDES = NAMES.map((receiverName, i) => ({
 }))
 
 const KPIS = { activeProjects: 1, employees: 4, projectsUnpaidThisMonth: 1, activeInterviews: 0 }
+/** The rows as the dashboard gets them. */
+const ACTIVE = SIDES.map((tx) =>
+  Object.fromEntries(
+    Object.keys(adminActiveTransactionSchema.shape).map((key) => [
+      key,
+      key === 'canPay' || tx[key as keyof typeof tx],
+    ]),
+  ),
+)
+
+for (const width of [320, 375, 768])
+  test(`${width}, the dashboard: every name of a row is 44 px high, also one above the other`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockAuthAs(page, USERS.admin)
+    await page.route(new RegExp(`${API_RE}/admin/summary$`), (r) =>
+      jsonValid(r, adminSummarySchema, { kpis: KPIS, activeTransactions: ACTIVE }),
+    )
+    await page.goto('/')
+    const links = page.locator('tr[data-list-row] td:nth-child(2) a')
+    await expect(links.first()).toBeVisible()
+    await links.first().scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath(`names-${width}.png`) })
+    const low = await links.evaluateAll((all) =>
+      all.map((a) => a.getBoundingClientRect().height).filter((height) => height < 44),
+    )
+    expect(low).toEqual([])
+  })
 
 for (const width of [768, 1024, 1440])
   for (const [place, path, api] of [
@@ -139,14 +168,7 @@ for (const width of [768, 1024, 1440])
           place === 'the dashboard'
             ? jsonValid(r, adminSummarySchema, {
                 kpis: KPIS,
-                activeTransactions: SIDES.map((tx) =>
-                  Object.fromEntries(
-                    Object.keys(adminActiveTransactionSchema.shape).map((key) => [
-                      key,
-                      key === 'canPay' || tx[key as keyof typeof tx],
-                    ]),
-                  ),
-                ),
+                activeTransactions: ACTIVE,
               })
             : jsonValid(r, transactionSchema.array(), SIDES),
         )
