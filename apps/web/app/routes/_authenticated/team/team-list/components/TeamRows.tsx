@@ -76,6 +76,12 @@ function TouchRow({ team, selected, restored }: RowProps) {
   const lead = teamLead(team)?.displayName
   const hrs = hrNames(team)
   const archived = team.archivedAt !== null && !restored
+  const badge =
+    archived || restored ? (
+      <TeamStatusPill archived restored={restored} />
+    ) : team.type === 'DROP' ? (
+      <Badge variant="outline">{i18n._(ROLE_LABEL_MESSAGES.DROP)}</Badge>
+    ) : null
   return (
     <li
       data-testid={`team-card-${team.id}`}
@@ -106,17 +112,15 @@ function TouchRow({ team, selected, restored }: RowProps) {
         </span>
         <span
           data-testid="team-name"
-          className="text-base leading-6 font-semibold text-foreground [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground"
+          className={cn(
+            'text-base leading-6 font-semibold text-foreground [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground',
+            // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: layout only; happy-dom computes no layout
+            badge === null && 'col-span-2',
+          )}
         >
           {team.name}
         </span>
-        <span className="justify-self-end">
-          {archived || restored ? (
-            <TeamStatusPill archived restored={restored} />
-          ) : team.type === 'DROP' ? (
-            <Badge variant="outline">{i18n._(ROLE_LABEL_MESSAGES.DROP)}</Badge>
-          ) : null}
-        </span>
+        {badge && <span className="justify-self-end">{badge}</span>}
         <span className="[overflow-wrap:anywhere]">
           {lead === undefined ? (
             <NoLead of={team.type} />

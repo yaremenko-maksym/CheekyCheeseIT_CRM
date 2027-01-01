@@ -208,6 +208,7 @@ function AvailabilityForm({
                   </Label>
                   <DatePickerField
                     id="senior-availability-from"
+                    className="h-11 lg:pointer-fine:h-9"
                     value={field.state.value}
                     onChange={field.handleChange}
                     data-testid="senior-availability-from"

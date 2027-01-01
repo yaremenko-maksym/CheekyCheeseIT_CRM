@@ -92,7 +92,7 @@ export function undoToast(p: {
    * failure UI (an inline alert, never a snackbar). Without it the error goes to
    * `reportCaughtError` (the telemetry funnel), not to an unhandled rejection.
    */
-  onError?: (error: unknown) => void
+  onError?: (error: unknown) => void | Promise<void>
 }): void {
   const onError =
     p.onError ??
@@ -114,7 +114,7 @@ export function undoToast(p: {
   push({
     kind: 'undo',
     message: p.message,
-    action: { label: p.label ?? msg`Скасувати`, run },
+    action: { label: p.label ?? msg({ message: 'Скасувати', context: 'undo' }), run },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
     ...(p.subject ? { subject: p.subject } : {}),
   })

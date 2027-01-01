@@ -26,7 +26,12 @@ import {
 } from '@/components/users/user-dialog/useUserDialogMutations'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
-import { assertOnline, getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
+import {
+  assertOnline,
+  getApiErrorMessage,
+  hasNoAnswer,
+  isUserSavedViewUnavailable,
+} from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { dismissUndoOf, feedbackSession, snackbar, UNDO_MOVED, undoToast } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
@@ -66,6 +71,10 @@ type UnknownText = Record<'title' | 'description', MessageDescriptor>
 const SAVE_UNKNOWN: UnknownText = {
   title: msg`Невідомо, чи зміни збережено`,
   description: msg`Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.`,
+}
+const UNDO_UNKNOWN: UnknownText = {
+  title: msg`Невідомо, чи зміни скасовано`,
+  description: msg`Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз.`,
 }
 
 /** Sends a save and names it, with «Скасувати» where the previous value can come back. */
@@ -115,24 +124,48 @@ export function useSectionSave() {
       return
     }
     const { undo, undone, saved: message, target: subject } = one
-    if (undo) {
+    if (!undo) {
+      snackbar({ message })
+      return
+    }
+    let sent = false
+    const undoFailed = async (error: unknown) => {
+      if (isUserSavedViewUnavailable(error)) return onError(error)
+      if (error instanceof MovedError) {
+        for (const queryKey of one.refresh) void qc.invalidateQueries({ queryKey })
+        toast.error(i18n._(UNDO_MOVED))
+        return
+      }
+      const session = feedbackSession()
+      // Without an answer the value itself tells whether the undo was carried out.
+      const stays = !sent || !hasNoAnswer(error) || (await undo.still?.().catch(() => false))
+      if (session !== feedbackSession()) return
+      if (stays) {
+        toast.error(i18n._(msg`Не вдалося скасувати, зміни залишилися`), {
+          description: getApiErrorMessage(error),
+        })
+      } else sayUnknown(UNDO_UNKNOWN)
+      offerUndo()
+    }
+    const offerUndo = () =>
       undoToast({
         message,
         subject,
         undo: async () => {
+          sent = false
+          const send = () => {
+            sent = true
+            return undo.send()
+          }
           const compare = async () => {
             if (undo.still && !(await undo.still())) throw new MovedError()
           }
-          if (await run(one, undo.send, compare))
+          if (await run(one, send, compare))
             snackbar({ message: undone ?? msg`Попереднє значення повернуто` })
         },
-        onError: (error) => {
-          if (!(error instanceof MovedError)) return onError(error)
-          for (const queryKey of one.refresh) void qc.invalidateQueries({ queryKey })
-          toast.error(i18n._(UNDO_MOVED))
-        },
+        onError: undoFailed,
       })
-    } else snackbar({ message })
+    offerUndo()
   }
   return { save, onError, sayUnknown }
 }

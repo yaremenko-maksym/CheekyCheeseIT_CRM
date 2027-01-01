@@ -248,6 +248,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
 })
 
 describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
+  const OTHER = { id: '33333333-3333-4333-8333-333333333333', name: 'Команда Гама' }
   const TEAM = { id: '22222222-2222-4222-8222-222222222222', name: 'Команда Бета' }
   const EMPTY = 'Немає вільної команди дропа, у якій ви були сеньйором.'
   const answer = (dropTeams: () => Promise<unknown>) =>
@@ -306,7 +307,7 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     const list = vi
       .fn()
       .mockResolvedValueOnce({ data: [TEAM] })
-      .mockResolvedValue({ data: [] })
+      .mockResolvedValue({ data: [OTHER] })
     answer(list)
     vi.mocked(api.post).mockRejectedValueOnce(refusal(400, code))
     renderDialog()
@@ -317,9 +318,7 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
 
-    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
-    expect(screen.getByText('Немає доступних команд дропа.')).toBeInTheDocument()
-    expect(list).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
 
     // The refused team is not chosen any more: a second Save asks for a team and posts nothing.
     // While the first one ends, the button takes no press.
@@ -329,6 +328,44 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
     await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Оберіть команду дропа'))
     expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('the last free team is gone after the refusal: the own team is the choice again', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [TEAM] })
+      .mockResolvedValue({ data: [] })
+    answer(list)
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, 'TEAM_ALREADY_ARCHIVED'))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('rejoin-team-mode-create-new')).toBeChecked())
+    expect(join).not.toBeChecked()
+    expect(screen.queryByTestId('rejoin-drop-team-trigger')).toBeNull()
+  })
+
+  it('a failed list of teams offers the own team only when there is an HR for it', async () => {
+    const OWN = /Створити свою команду можна й зараз/
+    answer(() => Promise.reject(new Error('down')))
+    renderDialog()
+    expect(await screen.findByTestId('rejoin-drop-teams-retry')).toBeInTheDocument()
+    expect(screen.getByText('Спробуйте ще раз.')).toBeInTheDocument()
+    expect(screen.queryByText(OWN)).toBeNull()
+    cleanup()
+
+    vi.mocked(api.get).mockImplementation(((url: string) =>
+      url === '/teams/rejoin-options'
+        ? Promise.reject(new Error('down'))
+        : Promise.resolve({ data: [{ id: 'hr-1', displayName: 'Олена HR' }] })) as typeof api.get)
+    renderDialog()
+    expect(await screen.findByText(OWN)).toBeInTheDocument()
   })
 
   it.each([

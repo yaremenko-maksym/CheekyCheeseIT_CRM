@@ -63,6 +63,8 @@ export function TeamTab({ userId }: { userId: string }) {
               avatarDocumentId={m.avatarDocumentId}
               avatarUrl={m.avatarUrl}
               displayName={m.displayName}
+              // The name stands beside it.
+              aria-hidden
               className="size-10 shrink-0 rounded-full"
             />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

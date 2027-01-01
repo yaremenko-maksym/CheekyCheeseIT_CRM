@@ -61,6 +61,8 @@ const refused = (message: string) =>
     response: { status: 400, data: { message } },
   })
 const noAnswer = () => Object.assign(new Error('Network Error'), { isAxiosError: true })
+const serverFault = () =>
+  Object.assign(new Error('500'), { isAxiosError: true, response: { status: 500, data: {} } })
 
 const onClose = vi.fn()
 let client: QueryClient
@@ -176,16 +178,59 @@ describe('contacts', () => {
     expect(toastError).toHaveBeenCalledTimes(1)
   })
 
-  it('an undo that fails says so', async () => {
+  const STAYS = 'Не вдалося скасувати, зміни залишилися'
+  it.each([
+    ['refused', refused('Ні'), { description: 'refused' }],
+    ['ended by a fault of the server', serverFault(), expect.anything()],
+  ])(
+    'an undo that is %s: the change stays, and the undo can be tried again',
+    async (_, error, why) => {
+      open('contacts')
+      type('Telegram', 'oleh_new')
+      await save()
+      await waitFor(() => expect(feedback()).toHaveLength(1))
+      http.get.mockResolvedValue({ data: { user: cachedUser() } })
+      http.patch.mockRejectedValueOnce(error)
+      await undo()
+      await waitFor(() => expect(toastError).toHaveBeenCalledExactlyOnceWith(STAYS, why))
+      expect(cachedUser().telegram).toBe('@oleh_new')
+      // The undo that is offered again is on the screen.
+      await act(async () => {})
+      await undo()
+      await waitFor(() => expect(said()).toContain('Попереднє значення повернуто'))
+      expect(http.patch).toHaveBeenCalledTimes(3)
+      expect(toastError).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('an undo that was lost on the way and did its work is not called a failure', async () => {
     open('contacts')
     type('Telegram', 'oleh_new')
     await save()
     await waitFor(() => expect(feedback()).toHaveLength(1))
-    http.patch.mockRejectedValueOnce(refused('Ні'))
+    const now = cachedUser()
+    http.get.mockResolvedValueOnce({ data: { user: now } })
+    http.get.mockResolvedValue({ data: { user: { ...now, telegram: null } } })
+    http.patch.mockRejectedValueOnce(noAnswer())
     await undo()
-    expect(http.patch).toHaveBeenCalledTimes(2)
-    expect(toastError).toHaveBeenCalledTimes(1)
-    expect(cachedUser().telegram).toBe('@oleh_new')
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledExactlyOnceWith('Невідомо, чи зміни скасовано', {
+        description: 'Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз.',
+      }),
+    )
+  })
+
+  it('an undo pressed without a connection: nothing was sent, so the change stays', async () => {
+    open('contacts')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    http.get.mockRejectedValue(noAnswer())
+    await undo()
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(STAYS, expect.anything()),
+    )
+    expect(http.patch).toHaveBeenCalledTimes(1)
   })
 
   it('an undo that fails after another account signed in says nothing to them', async () => {

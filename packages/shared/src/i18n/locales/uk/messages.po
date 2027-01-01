@@ -5176,6 +5176,7 @@ msgid "Попередній перегляд умов використання"
 msgstr "Попередній перегляд умов використання"
 
 #: apps/web/app/components/user-profile/SectionEditPanel.tsx
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
 msgid "Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз."
 msgstr "Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз."
 
@@ -7567,10 +7568,6 @@ msgstr "Вставте текст вакансії, щоб заповнити п
 msgid "Крок {current} з 3"
 msgstr "Крок {current} з 3"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "Немає доступних команд дропа."
-msgstr "Немає доступних команд дропа."
-
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Ви винні менеджеру"
 msgstr "Ви винні менеджеру"
@@ -8144,7 +8141,6 @@ msgstr "Редагувати свій профіль"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
-#: apps/web/app/lib/undo-toast.ts
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -11957,6 +11953,10 @@ msgstr "Оновлено щойно"
 msgid "Показати активних"
 msgstr "Показати активних"
 
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
+msgid "Не вдалося скасувати, зміни залишилися"
+msgstr "Не вдалося скасувати, зміни залишилися"
+
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — ви винні менеджеру."
 msgstr "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — ви винні менеджеру."
@@ -13895,6 +13895,11 @@ msgstr "Ці записи належать до листопада 2026 або �
 msgid "Не вдалося повернути в чернетку"
 msgstr "Не вдалося повернути в чернетку"
 
+#: apps/web/app/lib/undo-toast.ts
+msgctxt "undo"
+msgid "Скасувати"
+msgstr "Скасувати"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Виплата (оплачена)"
 msgstr "Виплата (оплачена)"
@@ -14866,6 +14871,7 @@ msgid "Немає доступу? Зверніться до адміністра
 msgstr "Немає доступу? Зверніться до адміністратора."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Спробуйте ще раз."
 msgstr "Спробуйте ще раз."
@@ -16249,6 +16255,10 @@ msgstr "Віддалено"
 #: apps/web/app/components/user-profile/tabs/PendingBaseShareBanner.tsx
 msgid "Пропонують"
 msgstr "Пропонують"
+
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
+msgid "Невідомо, чи зміни скасовано"
+msgstr "Невідомо, чи зміни скасовано"
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Резюме можна заповнити вручну у формі нижче."

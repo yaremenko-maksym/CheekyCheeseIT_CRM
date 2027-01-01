@@ -201,6 +201,8 @@ export function UserPane({
             avatarDocumentId={user.avatarDocumentId}
             avatarUrl={user.avatarUrl}
             displayName={name}
+            // The name stands beside it.
+            aria-hidden
             data-testid="user-pane-avatar"
             className={cn(
               // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout

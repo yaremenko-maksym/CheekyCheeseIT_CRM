@@ -202,6 +202,12 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     },
   })
 
+  // The last free team is gone: an option that cannot be picked does not stay picked.
+  const noneLeft = dropTeamsQuery.data?.length === 0
+  useEffect(() => {
+    if (noneLeft) form.setFieldValue('teamMode', 'CREATE_NEW')
+  }, [noneLeft, form])
+
   const handleClose = () => {
     form.reset()
     setSelectedHrIds([])
@@ -210,7 +216,11 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <CrmDialogContent data-testid="rejoin-team-dialog">
+      <CrmDialogContent
+        data-testid="rejoin-team-dialog"
+        // The cross of the shared dialog is 24 px: a finger gets 44 px around the same place.
+        className="max-lg:[&>[data-testid=dialog-close]]:top-0.5 max-lg:[&>[data-testid=dialog-close]]:right-0.5 max-lg:[&>[data-testid=dialog-close]]:size-11"
+      >
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Створити або обрати команду</Trans>
@@ -303,7 +313,12 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                   {dropTeamsRead.canRetry ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                       <p>
-                        <Trans>Спробуйте ще раз. Створити свою команду можна й зараз.</Trans>
+                        {/* An own team needs an HR. */}
+                        {hrUsers.length > 0 ? (
+                          <Trans>Спробуйте ще раз. Створити свою команду можна й зараз.</Trans>
+                        ) : (
+                          <Trans>Спробуйте ще раз.</Trans>
+                        )}
                       </p>
                       <RetryButton
                         variant="secondary"
@@ -329,27 +344,24 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                 <form.Field name="dropTeamId">
                   {(field) => (
                     <Field label={t`Команда дропа`} required>
-                      {vacantDropTeams.length === 0 ? (
-                        <p className="text-xs text-muted-foreground italic">
-                          <Trans>Немає доступних команд дропа.</Trans>
-                        </p>
-                      ) : (
-                        <Select
-                          value={field.state.value || ''}
-                          onValueChange={(v) => field.handleChange(v)}
+                      <Select
+                        value={field.state.value || ''}
+                        onValueChange={(v) => field.handleChange(v)}
+                      >
+                        <SelectTrigger
+                          className="h-11 lg:pointer-fine:h-9"
+                          data-testid="rejoin-drop-team-trigger"
                         >
-                          <SelectTrigger data-testid="rejoin-drop-team-trigger">
-                            <SelectValue placeholder={t`Оберіть команду`} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {vacantDropTeams.map((dropTeam) => (
-                              <SelectItem key={dropTeam.id} value={dropTeam.id}>
-                                {dropTeam.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
+                          <SelectValue placeholder={t`Оберіть команду`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {vacantDropTeams.map((dropTeam) => (
+                            <SelectItem key={dropTeam.id} value={dropTeam.id}>
+                              {dropTeam.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </Field>
                   )}
                 </form.Field>
@@ -399,10 +411,11 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
           </form.Subscribe>
         </CrmDialogBody>
         <CrmDialogFooter>
-          <Button variant="ghost" onClick={handleClose}>
+          <Button variant="ghost" className="h-11 lg:pointer-fine:h-9" onClick={handleClose}>
             <Trans>Скасувати</Trans>
           </Button>
           <Button
+            className="h-11 lg:pointer-fine:h-9"
             onClick={() => !mutation.isPending && void form.handleSubmit()}
             aria-disabled={mutation.isPending || undefined}
             aria-busy={mutation.isPending || undefined}

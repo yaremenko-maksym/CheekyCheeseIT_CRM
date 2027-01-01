@@ -101,6 +101,8 @@ export function MembersCard({
                   avatarDocumentId={member.avatarDocumentId}
                   avatarUrl={member.avatarUrl}
                   displayName={member.displayName}
+                  // The name stands beside it.
+                  aria-hidden
                   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                   className={cn('size-9', AVATAR_TINT)}
                 />

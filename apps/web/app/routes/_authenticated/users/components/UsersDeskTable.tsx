@@ -275,6 +275,8 @@ function DeskRow({
             avatarDocumentId={user.avatarDocumentId}
             avatarUrl={user.avatarUrl}
             displayName={name}
+            // The name stands beside it.
+            aria-hidden
             data-testid="user-avatar"
             className={cn(
               AVATAR_TINT,

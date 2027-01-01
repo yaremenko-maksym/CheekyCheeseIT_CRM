@@ -27,6 +27,8 @@ export function ProfileIdentity({
       avatarDocumentId={user.avatarDocumentId}
       avatarUrl={user.avatarUrl}
       displayName={user.displayName}
+      // The name stands beside it.
+      aria-hidden
       className={AVATAR}
     />
   )

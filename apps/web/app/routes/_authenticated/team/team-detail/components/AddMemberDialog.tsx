@@ -178,6 +178,8 @@ export function AddMemberDialog({
                       avatarDocumentId={user.avatarDocumentId}
                       avatarUrl={user.avatarUrl}
                       displayName={user.displayName}
+                      // The name stands beside it.
+                      aria-hidden
                       className={cn(
                         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                         'size-9 shrink-0',

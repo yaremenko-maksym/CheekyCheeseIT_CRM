@@ -12,7 +12,7 @@ import { NotSentError } from '@/components/users/user-dialog/useUserDialogMutati
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/axios'
-import { translateZodCode } from '@/lib/axios-utils'
+import { hasNoAnswer, translateZodCode } from '@/lib/axios-utils'
 import { fetchTeam } from '../api'
 
 const NAME_MAX = 255
@@ -65,8 +65,9 @@ export function EditTeamDialog({
   /** The team as it is right before the send: a value that somebody changed since is not replaced. */
   const compare = async () => {
     const there = valuesOf(
-      await fetchTeam(team.id).catch(() => {
-        throw new NotSentError(false)
+      await fetchTeam(team.id).catch((error: unknown) => {
+        // A refusal has its reason; anything else says only that nothing was sent.
+        throw hasNoAnswer(error) ? new NotSentError(false) : error
       }),
     )
     const differ = FIELDS.filter((field) => changed[field] && sent[field] !== there[field])

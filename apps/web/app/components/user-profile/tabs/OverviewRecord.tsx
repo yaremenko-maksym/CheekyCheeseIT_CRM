@@ -13,12 +13,12 @@ import { cn } from '@/lib/utils'
 /** The read-only groups of the overview. What is shown follows `permissions`, never the values. */
 type Props = { user: UserProfileDto; permissions: ViewPermissions }
 
-// By touch 44 px tall, without making the row taller.
+// By touch 44 px tall, without making the row taller; a value on two lines keeps its room.
 const LINK = cn(
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'rounded-sm underline-offset-4 hover:underline pointer-coarse:-my-[11px] pointer-coarse:items-center',
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-  'pointer-coarse:inline-flex pointer-coarse:min-h-11',
+  'pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:py-[11px]',
 )
 
 export function ContactFields({ user, action }: { user: UserProfileDto; action?: ReactNode }) {

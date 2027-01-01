@@ -383,6 +383,7 @@ describe('LanguageSection', () => {
       await userEvent.click(screen.getByTestId('locale-option-en'))
       await waitFor(() => expect(feedback()).toHaveLength(1))
       expect(feedback()[0]?.message.message).toBe('Мову інтерфейсу змінено')
+      expect(i18n._(feedback()[0]!.action!.label)).toBe('Undo')
       vi.mocked(api.get).mockResolvedValue({ data: { id: 'u1', locale: 'en' } })
     }
     const undo = () => {
@@ -413,18 +414,23 @@ describe('LanguageSection', () => {
     })
 
     it.each([
-      ['a language that was chosen anew since', { id: 'u1', locale: 'uk' }],
-      ['another account by now', { id: 'u2', locale: 'en' }],
-    ])('%s: nothing is sent, and it says so', async (_, now) => {
+      [
+        'a language that was chosen anew since',
+        { id: 'u1', locale: 'uk' },
+        'Нічого не змінено: відтоді тут уже зберегли інше значення',
+      ],
+      [
+        'another account by now',
+        { id: 'u2', locale: 'en' },
+        'Nothing was changed: another value has been saved here since',
+      ],
+    ])('%s: nothing is sent, and the page says so in its language', async (_, now, text) => {
       await switchToEn()
       vi.mocked(api.get).mockResolvedValue({ data: now })
       await undo()
       expect(api.get).toHaveBeenCalledExactlyOnceWith('/auth/me')
       expect(api.patch).toHaveBeenCalledTimes(1)
-      // The page is in English by now.
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        'Nothing was changed: another value has been saved here since',
-      )
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(text))
     })
 
     it('a failed one says so in the language of the page', async () => {

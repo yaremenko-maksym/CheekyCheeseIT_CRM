@@ -176,7 +176,10 @@ describe('«Редагувати команду»', () => {
     server.answers['GET /teams/alpha'] = () => Promise.reject(new Error(''))
     await undo()
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося зберегти зміни'),
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Не вдалося скасувати, зміни залишилися',
+        expect.anything(),
+      ),
     )
     expect(writes()).toHaveLength(1)
   })
@@ -217,6 +220,19 @@ describe('«Редагувати команду»', () => {
     )
     expect(writes()).toEqual([])
     expect(notes).toHaveValue(`${ALPHA.notes ?? ''}!`)
+  })
+
+  it('the right to the team is gone before the send: the reason, and no advice to try again', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.type(await screen.findByLabelText(/^Нотатки/), '!')
+    server.answers['GET /teams/alpha'] = () => {
+      throw httpError(403, { code: 'FORBIDDEN_INSUFFICIENT_ROLE', message: 'no', statusCode: 403 })
+    }
+    await user.click(save())
+    const failure = await screen.findByTestId('section-edit-error')
+    expect(failure).toHaveTextContent('Недостатньо прав для виконання цієї дії')
+    expect(failure).not.toHaveTextContent('спробуйте ще раз')
+    expect(writes()).toEqual([])
   })
 
   it('what another person changed meanwhile is shown, with the typed value under it', async () => {
@@ -771,6 +787,25 @@ describe('«Прибрати з команди»', () => {
     await act(async () => done())
     await settle()
     expect(address()).toBe('/team/alpha')
+  })
+
+  it('a return without an answer is not known, and can be asked for again', async () => {
+    await openMember('taras')
+    await waitFor(() => expect(said()).toEqual(['Учасника прибрано']))
+    server.answers['POST /teams/alpha/members'] = () => {
+      throw noAnswer()
+    }
+    await undo()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Невідомо, чи зміни скасовано', {
+        description: 'Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз.',
+      }),
+    )
+    server.answers['POST /teams/alpha/members'] = () => ({})
+    // The undo that is offered again is on the screen.
+    await settle()
+    await undo()
+    await waitFor(() => expect(said()).toContain('Учасника повернуто'))
   })
 
   it('two removals at once: the refusal of one says nothing of the other', async () => {

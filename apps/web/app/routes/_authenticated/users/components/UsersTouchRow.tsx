@@ -402,6 +402,8 @@ export function UsersTouchRow({
             avatarDocumentId={user.avatarDocumentId}
             avatarUrl={user.avatarUrl}
             displayName={name}
+            // The name stands beside it.
+            aria-hidden
             // Stryker disable next-line StringLiteral: layout-only classes (size); jsdom computes no layout, the per-width fidelity review checks them
             className={cn('h-9 w-9', AVATAR_TINT)}
           />

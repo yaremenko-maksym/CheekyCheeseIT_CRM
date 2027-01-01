@@ -104,7 +104,23 @@ test.describe('the profile under a finger', () => {
     })
     await tall(sections.getByRole('button'))
     await page.setViewportSize({ width: 375, height: 812 })
-    await tall(page.getByTestId('profile-contacts').getByRole('link'))
+    const contacts = page.getByTestId('profile-contacts').getByRole('link')
+    await tall(contacts)
+    // A value on two lines keeps the room under it that a value on one line has.
+    await page.setViewportSize({ width: 320, height: 812 })
+    const under = (link: Locator) =>
+      link.evaluate((el) => {
+        const text = document.createRange()
+        text.selectNodeContents(el)
+        const row = el.closest('dl > div')!.getBoundingClientRect()
+        return Math.round(row.bottom - text.getBoundingClientRect().bottom)
+      })
+    const oneLine = await under(contacts.first())
+    await contacts.first().evaluate((el) => {
+      el.textContent = `${'oleksandra.'.repeat(4)}@example.com`
+    })
+    expect((await contacts.first().boundingBox())!.height).toBeGreaterThan(44)
+    expect(await under(contacts.first())).toBe(oneLine)
     await page.goto(`/profile/${USERS.senior.id}?tab=finance`)
     await page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук') }).fill('немає такого')
     await tall(page.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }))

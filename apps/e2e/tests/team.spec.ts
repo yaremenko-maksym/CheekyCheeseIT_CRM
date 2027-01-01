@@ -676,6 +676,28 @@ test.describe('Team page', () => {
       expect(await stickingOut(card)).toEqual([])
     })
 
+    test('320 px: a long team name has the whole row and wraps between words', async ({
+      asAdmin: page,
+    }) => {
+      const long = { ...TEAMS[0]!, name: 'Команда Kostiantynopolska Північна' }
+      await page.route('**/api/teams', (r) => jsonValid(r, teamSchema.array(), [long]))
+      await page.setViewportSize({ width: 320, height: 720 })
+      await page.goto('/team')
+      const name = page.getByTestId(`team-card-${long.id}`).getByTestId('team-name')
+      await expect(name).toHaveText(long.name)
+      const lines = await name.evaluate((el) => {
+        const text = el.firstChild!
+        return text.textContent!.split(' ').map((word) => {
+          const range = document.createRange()
+          const at = text.textContent!.indexOf(word)
+          range.setStart(text, at)
+          range.setEnd(text, at + word.length)
+          return range.getClientRects().length
+        })
+      })
+      expect(lines).toEqual([1, 1, 1])
+    })
+
     test('list cards have no inline mutation controls (ut-39a)', async ({ asAdmin: page }) => {
       await page.goto('/team')
 

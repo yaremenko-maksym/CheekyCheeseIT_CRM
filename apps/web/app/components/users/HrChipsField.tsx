@@ -120,7 +120,7 @@ export function HrChipsField({
                         tabIndex={locked ? -1 : undefined}
                         data-testid={`user-dialog-hr-chip-${u.id}`}
                       >
-                        <Avatar className="h-6 w-6">
+                        <Avatar aria-hidden className="h-6 w-6">
                           {u.avatarUrl ? (
                             <AvatarImage src={u.avatarUrl} alt={u.displayName} />
                           ) : null}
@@ -202,7 +202,7 @@ export function HrChipsField({
                         }}
                         data-testid={`user-dialog-hr-option-${u.id}`}
                       >
-                        <Avatar className="h-6 w-6">
+                        <Avatar aria-hidden className="h-6 w-6">
                           {u.avatarUrl ? (
                             <AvatarImage src={u.avatarUrl} alt={u.displayName} />
                           ) : null}

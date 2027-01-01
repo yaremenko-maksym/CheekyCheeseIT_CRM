@@ -5176,6 +5176,7 @@ msgid "Попередній перегляд умов використання"
 msgstr "Terms of Service preview"
 
 #: apps/web/app/components/user-profile/SectionEditPanel.tsx
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
 msgid "Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз."
 msgstr "The request may still be running. Wait a minute and try again."
 
@@ -7567,10 +7568,6 @@ msgstr "Paste the vacancy text to fill in the fields below"
 msgid "Крок {current} з 3"
 msgstr "Step {current} of 3"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "Немає доступних команд дропа."
-msgstr "No drop teams available."
-
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Ви винні менеджеру"
 msgstr "You owe the manager"
@@ -8144,7 +8141,6 @@ msgstr "Edit your profile"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
-#: apps/web/app/lib/undo-toast.ts
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -11957,6 +11953,10 @@ msgstr "Updated just now"
 msgid "Показати активних"
 msgstr "Show active users"
 
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
+msgid "Не вдалося скасувати, зміни залишилися"
+msgstr "Could not undo, the changes are still there"
+
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — ви винні менеджеру."
 msgstr "Each manager's account with the company: earlier balance + earned − in hand. A positive balance means you owe the manager."
@@ -13895,6 +13895,11 @@ msgstr "These entries belong to November 2026 or earlier but were booked on or a
 msgid "Не вдалося повернути в чернетку"
 msgstr "Could not revert to draft"
 
+#: apps/web/app/lib/undo-toast.ts
+msgctxt "undo"
+msgid "Скасувати"
+msgstr "Undo"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Виплата (оплачена)"
 msgstr "Payout (paid)"
@@ -14866,6 +14871,7 @@ msgid "Немає доступу? Зверніться до адміністра
 msgstr "No access? Contact an admin."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Спробуйте ще раз."
 msgstr "Try again."
@@ -16249,6 +16255,10 @@ msgstr "Remote"
 #: apps/web/app/components/user-profile/tabs/PendingBaseShareBanner.tsx
 msgid "Пропонують"
 msgstr "Proposed"
+
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
+msgid "Невідомо, чи зміни скасовано"
+msgstr "It’s unclear whether the changes were undone"
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Резюме можна заповнити вручну у формі нижче."

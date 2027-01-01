@@ -207,6 +207,8 @@ describe('desktop table: columns and row anatomy', () => {
     // The localized profile action is the link's name; the visible text is the person's name.
     const name = row().getByRole('link', { name: 'Відкрити профіль Олена Коваль' })
     expect(name).toHaveTextContent(/^Олена Коваль$/)
+    // The picture says nothing that the name beside it does not say.
+    expect(row().getByTestId('user-avatar')).toHaveAttribute('aria-hidden', 'true')
     expect(name).toHaveAttribute('href', '/profile/u-1')
     expect(name).not.toHaveAttribute('aria-describedby')
     expect(row().getByTestId('user-role')).toHaveTextContent(/^Джуніор$/)
