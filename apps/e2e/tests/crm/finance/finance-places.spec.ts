@@ -73,7 +73,11 @@ async function open(
   })
   await page.goto('/finance')
 }
-const box = async (l: Locator) => (await l.boundingBox())!
+/** Measured in the font of the page: a line in the stand-in one has another height. */
+const box = async (l: Locator) => {
+  await l.page().evaluate(() => document.fonts.ready.then(() => undefined))
+  return (await l.boundingBox())!
+}
 
 const TYPES = [
   ['SENIOR_INCOME', 'VALIDATED'],
@@ -656,8 +660,6 @@ for (const width of [320, 375, 1440])
     // Two months back is past the window on every day of the year.
     for (let i = 0; i < 2; i++)
       await page.getByRole('button', { name: 'Попередній місяць' }).click()
-    // A line in the stand-in font has another height.
-    await page.evaluate(() => document.fonts.ready.then(() => undefined))
     const before = await box(day)
     await page.locator('[role="gridcell"]:not([data-outside="true"]) button').first().click()
     const reason = page.getByLabel('Причина давньої дати')

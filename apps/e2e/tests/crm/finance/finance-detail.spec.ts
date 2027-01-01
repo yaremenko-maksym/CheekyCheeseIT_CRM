@@ -66,7 +66,11 @@ async function open(
   await page.goto(path)
 }
 
-const box = async (l: Locator) => (await l.boundingBox())!
+/** Measured in the font of the page: a line in the stand-in one has another height. */
+const box = async (l: Locator) => {
+  await l.page().evaluate(() => document.fonts.ready.then(() => undefined))
+  return (await l.boundingBox())!
+}
 /** The row that opens the detail: a list row on phone and tablet, a table row on desktop. */
 const opener = (page: Page, width: number) =>
   width < 1024

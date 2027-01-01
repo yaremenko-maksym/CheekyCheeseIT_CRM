@@ -297,6 +297,7 @@ for (const width of [320, 375, 768, 1024, 1440])
       const dialog = page.getByTestId('salary-gap-dialog')
       await expect(page.getByTestId('salary-gap-loading')).toBeVisible()
       await page.waitForTimeout(600)
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const before = (await dialog.boundingBox())!
       list()
       await expect(dialog.getByRole('listitem')).toHaveCount(10)
