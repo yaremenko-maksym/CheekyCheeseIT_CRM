@@ -748,7 +748,7 @@ CI run 53142144874, 2027-01-01 (PR #1859: 173 files, 11096 mutants):
 | chunk | files | mutants | initial run        | result                                             |
 | ----- | ----: | ------: | ------------------ | -------------------------------------------------- |
 | 1/4   |    57 |    2402 | 13726 tests, 29:04 | budget exhausted at 1169 of 2140 tested, no report |
-| 2/4   |    25 |    2797 | not known          | still running when this was written                |
+| 2/4   |    25 |    2797 | 5509 tests, 16:17  | budget exhausted at 2282 of 2672 tested, no report |
 | 3/4   |    42 |    2305 | 5120 tests, 15:56  | budget exhausted at 1891 of 2133 tested, no report |
 | 4/4   |    49 |    3592 | 7041 tests, 12:29  | budget exhausted at 3398 of 3458 tested, no report |
 
