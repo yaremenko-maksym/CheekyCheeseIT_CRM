@@ -532,7 +532,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       await dialog.getByTestId('admin-income-receiver-trigger').click()
       await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
-      await dialog.getByPlaceholder('0.00').fill('1000')
+      await dialog.getByTestId('amount-currency-amount-input').fill('1000')
       await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
 
       const declareRes = page.waitForResponse(
