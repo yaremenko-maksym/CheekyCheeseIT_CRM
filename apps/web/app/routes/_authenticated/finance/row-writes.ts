@@ -184,13 +184,6 @@ function commit(next: Map<string, RowWrite>, changed: Iterable<string>) {
   listeners.forEach((l) => l())
 }
 
-function set(id: string, w: RowWrite | undefined) {
-  const next = new Map(writes)
-  if (w) next.set(id, w)
-  else next.delete(id)
-  commit(next, [id])
-}
-
 function end(ids: string[]) {
   const next = new Map(writes)
   for (const id of ids) next.delete(id)
@@ -312,7 +305,7 @@ export function acknowledgeRowWrite(id: string): void {
 
 /** An edit is settled by its values. */
 export function endRowWrite(id: string): void {
-  set(id, undefined)
+  end([id])
 }
 
 /** The values of an edit are gone from this tab too: only time can end its marker now. */
@@ -320,7 +313,15 @@ export function loseRowWrite(id: string): void {
   const write = writes.get(id)
   // The marker of another action on the row stays what it is.
   if (write?.isEdit)
-    set(id, { phase: 'unknown', prevKey: write.prevKey, at: write.at, isEdit: true })
+    commit(
+      new Map(writes).set(id, {
+        phase: 'unknown',
+        prevKey: write.prevKey,
+        at: write.at,
+        isEdit: true,
+      }),
+      [id],
+    )
 }
 
 /** Whether data read at `fetchedAt` is the last word on an edit whose values a reload has lost. */

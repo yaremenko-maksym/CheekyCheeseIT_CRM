@@ -24,10 +24,12 @@ vi.mock('@/components/ui/date-picker', () => ({
   DatePickerField: (props: {
     value: string
     onChange: (value: string) => void
+    className?: string
     'data-testid'?: string
   }) => (
     <input
       type="date"
+      className={props.className}
       value={props.value}
       data-testid={props['data-testid']}
       onChange={(event) => props.onChange(event.target.value)}
@@ -60,6 +62,7 @@ function refusal(code: ApiErrorCode, status: number): Reply {
 let status = 'PENDING'
 let payable = '1300'
 let linked: object[] = []
+let replyToRead: (() => Promise<Reply>) | null = null
 function payoutOf(id: string) {
   return {
     id,
@@ -85,13 +88,15 @@ beforeEach(async () => {
   status = 'PENDING'
   payable = '1300'
   linked = []
+  replyToRead = null
   resetRowWrites()
   writes.length = 0
   replyToWrite = () => ({ status: 200, data: {} })
   api.defaults.adapter = async (config: AxiosRequestConfig) => {
     let reply: Reply
     if (config.method === 'get') {
-      reply = { status: 200, data: payoutOf(String(config.url).split('/').pop() ?? '') }
+      const data = payoutOf(String(config.url).split('/').pop() ?? '')
+      reply = (await replyToRead?.()) ?? { status: 200, data }
     } else {
       writes.push({
         url: config.url,
@@ -425,6 +430,39 @@ describe('the optional hash of a manual confirmation', () => {
     type(screen.getByTestId('payout-detail-txdate'), '2026-06-22')
     expect(screen.getByTestId('payout-payment-backdate-reason')).toBeValid()
     expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+})
+
+describe('the read of the payout', () => {
+  it('a placeholder stands only for the first read; a retry keeps the error until it is answered', async () => {
+    let answer = (_: Reply) => {}
+    const read = vi.fn(() => new Promise<Reply>((resolve) => (answer = resolve)))
+    replyToRead = read
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-skeleton')).toBeInTheDocument()
+    // The client asks once more by itself, a second later.
+    for (const time of [1, 2]) {
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(time), { timeout: 3000 })
+      await act(async () => answer({ status: 404, data: {} }))
+    }
+    const error = await screen.findByTestId('payout-detail-load-error')
+    expect(screen.queryByTestId('payout-detail-skeleton')).not.toBeInTheDocument()
+
+    fireEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+    expect(screen.getByTestId('payout-detail-load-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-skeleton')).not.toBeInTheDocument()
+    await act(async () => answer({ status: 200, data: payoutOf('payout-a') }))
+    expect(await screen.findByTestId('payout-detail-payable')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-skeleton')).not.toBeInTheDocument()
+  })
+
+  it('on a phone the copy button and the day are 44 px targets', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('payout-detail-copy-address')).toHaveClass('max-lg:size-11')
+    role = 'ADMIN'
+    renderDialog()
+    expect(await screen.findByTestId('payout-detail-txdate')).toHaveClass('max-lg:h-11')
   })
 })
 
