@@ -1,10 +1,10 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { lockSessionActor } from '../common/lock-session-actor'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
-import { teamMembers, users } from '../database/schema'
+import { projectMembers, teamMembers, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { lockSeniorBoard, type LockedBoardCard } from './senior-board-lock'
@@ -57,6 +57,23 @@ async function seatedHrIds(tx: DrizzleTx, seniorId: string): Promise<string[]> {
       ),
     )
   return rows.map((row) => row.id)
+}
+
+/**
+ * After a hire seated the HR of the senior's teams: takes out whoever is not an active HR any more.
+ * One who joined a team after `seatedHrIds` was read is not locked until his membership is inserted,
+ * which waits for his archive but does not read it again.
+ */
+export async function unseatFormerHr(tx: DrizzleTx, projectId: string): Promise<void> {
+  const activeHr = tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, 'HR'), isNull(users.archivedAt)))
+  await tx
+    .delete(projectMembers)
+    .where(
+      and(eq(projectMembers.projectId, projectId), notInArray(projectMembers.userId, activeHr)),
+    )
 }
 
 /**

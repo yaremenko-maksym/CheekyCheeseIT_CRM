@@ -13,6 +13,7 @@ import {
   CREATE_CARD,
   DELETE_CARD,
   lockBoardForWrite,
+  unseatFormerHr,
   type BoardWrite,
 } from './board-write-access'
 
@@ -42,6 +43,16 @@ const answer = (e: unknown) => {
   const { statusCode, code } = (e as HttpException).getResponse() as Record<string, unknown>
   return code ?? statusCode
 }
+
+it('unseatFormerHr takes everyone but an active HR off the new project', async () => {
+  const { db, statements } = recordingDb(() => [])
+  await unseatFormerHr(db as never, 'p-1')
+  expect(statements.map((s) => s.replace(/"/g, ''))).toEqual([
+    "delete from project_members where (project_members.project_id = 'p-1' and " +
+      'project_members.user_id not in (select id from users ' +
+      "where (users.role = 'HR' and users.archived_at is null)))",
+  ])
+})
 
 describe('lockBoardForWrite', () => {
   beforeEach(() => sessionMock.mockClear())

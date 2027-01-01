@@ -36,6 +36,7 @@ import {
   DELETE_CARD,
   interviewNotFound,
   lockBoardForWrite,
+  unseatFormerHr,
   type BoardWrite,
 } from './board-write-access'
 import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
@@ -540,6 +541,7 @@ export class InterviewsService {
         // Persist the linked project id on the interview row so subsequent
         // HIRED transitions are no-ops for project creation.
         if (projectId !== null) {
+          await unseatFormerHr(tx, projectId)
           await tx
             .update(interviews)
             .set({ createdProjectId: projectId })

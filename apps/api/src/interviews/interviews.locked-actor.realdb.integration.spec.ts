@@ -118,6 +118,21 @@ async function blocksOnLock(call: Promise<unknown>): Promise<boolean> {
   return false
 }
 
+/** Until the second client waits for a lock of the backend `pid`. Bounded. */
+async function secondWaitsFor(pid: number | undefined): Promise<boolean> {
+  for (let i = 0; i < 200; i += 1) {
+    const { rowCount } = await observer.pool.query(
+      `SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND application_name = $1
+          AND $2::int = ANY (pg_blocking_pids(pid))`,
+      [APP_SECOND, pid],
+    )
+    if (rowCount) return true
+    await new Promise((r) => setTimeout(r, 25))
+  }
+  return false
+}
+
 /** `winner` runs on the first client and is held before its COMMIT; `late` starts meanwhile. */
 async function race(
   winner: () => Promise<unknown>,
@@ -367,6 +382,33 @@ describe.skipIf(!hasDatabaseUrl())('board writes decide on the locked caller (re
         }),
       () => WRITES.hire(second, ADMIN),
     )
+    expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+    expect(await projectsOfHr()).toBe(0)
+  })
+
+  it('an HR who joins while a hire waits, and is archived as it seats him, is not seated', async () => {
+    const db = observer.svc.db
+    await db.transaction((tx) => leaveTeam(tx, HR_ID))
+    let archive: Promise<unknown> | undefined
+    const raced = await race(
+      () => holdRow(SENIOR_ID),
+      () => WRITES.hire(second, ADMIN),
+      // The hire has read the HR of the team by now.
+      async () => {
+        await db.insert(teamMembers).values({ teamId: TEAM_ID, userId: HR_ID })
+        await new Promise<void>((held, failed) => {
+          archive = db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT 1 FROM users WHERE id = ${HR_ID} FOR UPDATE`)
+            await tx.update(users).set(archived).where(eq(users.id, HR_ID))
+            const { rows } = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)
+            held()
+            expect(await secondWaitsFor(rows[0]?.pid)).toBe(true)
+          })
+          archive.catch(failed)
+        })
+      },
+    )
+    await archive
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
     expect(await projectsOfHr()).toBe(0)
   })
