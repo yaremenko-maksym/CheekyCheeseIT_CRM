@@ -78,21 +78,24 @@ export function CompanySharePayoutStrip({
         <h2 id="company-share-cta-title" className="text-base font-semibold lg:text-sm">
           <Trans>Частка CheekyCheeseIT до сплати</Trans>
         </h2>
-        <Badge
-          variant="outline"
-          className="rounded-full border-orange-500/30 bg-orange-500/15 text-orange-400"
-        >
-          <Plural
-            value={projectsCount}
-            one="# проєкт"
-            few="# проєкти"
-            many="# проєктів"
-            other="# проєкту"
-          />
-        </Badge>
+        {/* The room of the count and of the amount is the same for any figure, so no line breaks when they come. */}
+        <span className="flex min-w-[14ch] text-xs">
+          <Badge
+            variant="outline"
+            className="rounded-full border-orange-500/30 bg-orange-500/15 text-orange-400"
+          >
+            <Plural
+              value={projectsCount}
+              one="# проєкт"
+              few="# проєкти"
+              many="# проєктів"
+              other="# проєкту"
+            />
+          </Badge>
+        </span>
       </div>
       <p
-        className="text-2xl font-bold tabular-nums lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:text-[17px] lg:text-primary"
+        className="text-2xl font-bold tabular-nums lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-w-[16ch] lg:text-right lg:text-[17px] lg:text-primary"
         data-testid="company-share-cta-amount"
       >
         {amountLabel || fmtAmount(0, 'USDT')}

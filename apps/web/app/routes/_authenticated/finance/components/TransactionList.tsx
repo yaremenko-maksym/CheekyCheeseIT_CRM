@@ -555,8 +555,8 @@ export function TransactionList({
                 variant="outline"
                 aria-label={`${i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}: ${queueCount}`}
                 onClick={() => onSearchChange(patchSearch(search, { queue: 'validate' }))}
-                // At 320 px a count of two digits leaves the English label no room for the wide padding.
-                className="h-11 shrink-0 rounded-full bg-surface px-4 max-[339px]:gap-1 max-[339px]:px-2"
+                // On a narrow phone the label has less room, and takes a second line where its letters are wide.
+                className="h-11 min-w-0 shrink rounded-full bg-surface px-4 text-left leading-tight whitespace-normal max-[339px]:gap-1 max-[339px]:px-2"
               >
                 {i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}
                 <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">

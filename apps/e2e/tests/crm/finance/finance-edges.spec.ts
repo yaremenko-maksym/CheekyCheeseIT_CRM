@@ -5,6 +5,7 @@
 import { test, expect, API_RE, USERS, PROJECTS, mockAuthAs } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { useWideLetters } from '../../fixtures/wide-letters'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 import {
   payoutRequestSchema,
@@ -118,42 +119,57 @@ for (const [locale, name] of [
   ['uk', 'Очікує валідації'],
   ['en', 'Awaiting validation'],
 ] as const)
-  test(`320, ${locale}: the filter of 120 waiting rows is whole`, async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 720 })
-    await open(page, many(120), { user: { ...USERS.admin, locale } })
-    const pill = page.getByRole('button', { name: `${name}: 120` })
-    await expect(pill).toBeVisible()
-    await shot(page, `pill-${locale}`)
-    const frame = pill.locator('..')
-    expect(await frame.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
-    expect((await box(pill)).height).toBe(44)
-  })
+  for (const letters of ['usual', 'wide'])
+    test(`320, ${locale}, ${letters} letters: the filter of 120 waiting rows is whole`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 720 })
+      if (letters === 'wide') await useWideLetters(page)
+      await open(page, many(120), { user: { ...USERS.admin, locale } })
+      const pill = page.getByRole('button', { name: `${name}: 120` })
+      await expect(pill).toBeVisible()
+      await shot(page, `pill-${locale}-${letters}`)
+      const frame = pill.locator('..')
+      expect(await frame.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      expect((await box(pill)).height).toBe(44)
+      const hidden = await pill.evaluate((el) => [
+        el.scrollWidth - el.clientWidth,
+        el.scrollHeight - el.clientHeight,
+      ])
+      expect(hidden).toEqual([0, 0])
+    })
 
 for (const width of [320, 375, 768, 1024, 1440])
   for (const locale of ['uk', 'en'] as const)
-    test(`${width}, ${locale}: the list of a SENIOR stands still when the company share comes`, async ({
-      page,
-    }) => {
-      let answer = () => {}
-      const hold = new Promise<void>((done) => (answer = done))
-      await page.setViewportSize({ width, height: 900 })
-      await open(page, many(3, { status: 'VALIDATED' }), {
-        user: { ...USERS.senior, locale },
-        hold,
+    for (const letters of ['usual', 'wide'])
+      test(`${width}, ${locale}, ${letters} letters: the list of a SENIOR stands still when the company share comes`, async ({
+        page,
+      }) => {
+        if (letters === 'wide') await useWideLetters(page)
+        let answer = () => {}
+        const hold = new Promise<void>((done) => (answer = done))
+        await page.setViewportSize({ width, height: 900 })
+        // Twelve projects and a large amount: nothing of it is as narrow as in the grey strip.
+        const incomes = Array.from({ length: 12 }, (_, i) =>
+          row(i + 1, { status: 'VALIDATED', amount: '90000.00', projectId: idOf(700 + i) }),
+        )
+        await open(page, incomes, {
+          user: { ...USERS.senior, locale },
+          hold,
+        })
+        const grey = page.getByTestId('company-share-cta-loading')
+        await expect(grey).toBeVisible()
+        await shot(page, `share-grey-${width}-${locale}-${letters}`)
+        const before = await box(grey)
+        const search = page.getByRole('searchbox').or(page.getByTestId('finance-search-field'))
+        const list = (await box(search.first())).y
+        answer()
+        const strip = page.getByTestId('company-share-cta-strip')
+        await expect(strip).toBeVisible()
+        await shot(page, `share-${width}-${locale}-${letters}`)
+        expect(await box(strip)).toEqual(before)
+        expect((await box(search.first())).y).toBe(list)
       })
-      const grey = page.getByTestId('company-share-cta-loading')
-      await expect(grey).toBeVisible()
-      await shot(page, `share-grey-${width}-${locale}`)
-      const before = await box(grey)
-      const search = page.getByRole('searchbox').or(page.getByTestId('finance-search-field'))
-      const list = (await box(search.first())).y
-      answer()
-      const strip = page.getByTestId('company-share-cta-strip')
-      await expect(strip).toBeVisible()
-      await shot(page, `share-${width}-${locale}`)
-      expect(await box(strip)).toEqual(before)
-      expect((await box(search.first())).y).toBe(list)
-    })
 
 for (const width of [320, 375, 768])
   for (const [name, i, leave] of [

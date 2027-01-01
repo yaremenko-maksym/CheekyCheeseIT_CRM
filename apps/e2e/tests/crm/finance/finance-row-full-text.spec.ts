@@ -5,6 +5,8 @@
  */
 import { test, expect, API_RE, USERS, PROJECTS, mockAuthAs } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { useWideLetters } from '../../fixtures/wide-letters'
+import { totalEarnedSchema } from '../../../../../packages/shared/src/schemas/finance/payout'
 import { transactionSchema } from '../../../../../packages/shared/src/schemas/finance/transaction'
 import {
   adminActiveTransactionSchema,
@@ -117,45 +119,58 @@ for (const width of [768, 1024, 1440])
     ['a project', `/projects/${PROJECTS[0]!.id}`, `/transactions(\\?.*)?$`],
     ['the dashboard', '/', '/admin/summary$'],
   ] as const)
-    test(`${width}, ${place}: both sides of a row stay in their column`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 })
-      await mockAuthAs(page, USERS.admin)
-      await page.route(new RegExp(`${API_RE}${api}`), (r) =>
-        place === 'the dashboard'
-          ? jsonValid(r, adminSummarySchema, {
-              kpis: KPIS,
-              activeTransactions: SIDES.map((tx) =>
-                Object.fromEntries(
-                  Object.keys(adminActiveTransactionSchema.shape).map((key) => [
-                    key,
-                    key === 'canPay' || tx[key as keyof typeof tx],
-                  ]),
+    for (const letters of ['usual', 'wide'])
+      test(`${width}, ${place}, ${letters} letters: both sides of a row stay in their column`, async ({
+        page,
+      }) => {
+        if (letters === 'wide') await useWideLetters(page)
+        await page.setViewportSize({ width, height: 900 })
+        await mockAuthAs(page, USERS.admin)
+        await page.route(new RegExp(`${API_RE}/balances/total-earned/${JUNIOR.id}$`), (r) =>
+          jsonValid(r, totalEarnedSchema, {
+            userId: JUNIOR.id,
+            role: 'JUNIOR',
+            totalEarned: 0,
+            currency: 'USD',
+            breakdown: {},
+          }),
+        )
+        await page.route(new RegExp(`${API_RE}${api}`), (r) =>
+          place === 'the dashboard'
+            ? jsonValid(r, adminSummarySchema, {
+                kpis: KPIS,
+                activeTransactions: SIDES.map((tx) =>
+                  Object.fromEntries(
+                    Object.keys(adminActiveTransactionSchema.shape).map((key) => [
+                      key,
+                      key === 'canPay' || tx[key as keyof typeof tx],
+                    ]),
+                  ),
                 ),
-              ),
-            })
-          : jsonValid(r, transactionSchema.array(), SIDES),
-      )
-      await page.goto(path)
-      if (place === 'a project') await page.getByTestId('tab-finance').click()
-      for (const { id, receiverName } of SIDES) {
-        const row = page.getByTestId(`tx-row-${id}`)
-        await row.scrollIntoViewIfNeeded()
-        const over = await row.getByText(receiverName, { exact: true }).evaluate((el) => {
-          const cell = el.closest('td')!
-          const text = document.createRange()
-          text.selectNodeContents(el)
-          const end = Math.max(...[...text.getClientRects()].map((line) => line.right))
-          const room =
-            cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight)
-          return Math.round(end - room)
+              })
+            : jsonValid(r, transactionSchema.array(), SIDES),
+        )
+        await page.goto(path)
+        if (place === 'a project') await page.getByTestId('tab-finance').click()
+        for (const { id, receiverName } of SIDES) {
+          const row = page.getByTestId(`tx-row-${id}`)
+          await row.scrollIntoViewIfNeeded()
+          const over = await row.getByText(receiverName, { exact: true }).evaluate((el) => {
+            const cell = el.closest('td')!
+            const text = document.createRange()
+            text.selectNodeContents(el)
+            const end = Math.max(...[...text.getClientRects()].map((line) => line.right))
+            const room =
+              cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight)
+            return Math.round(end - room)
+          })
+          expect({ receiverName, over: Math.max(over, 0) }).toEqual({ receiverName, over: 0 })
+        }
+        await page.screenshot({
+          path: test.info().outputPath(`sides-${width}-${place.split(' ').at(-1)}-${letters}.png`),
         })
-        expect({ receiverName, over: Math.max(over, 0) }).toEqual({ receiverName, over: 0 })
-      }
-      await page.screenshot({
-        path: test.info().outputPath(`sides-${width}-${place.split(' ').at(-1)}.png`),
+        const hidden = await page
+          .getByRole('table')
+          .evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)
+        expect(hidden).toBeLessThanOrEqual(0)
       })
-      const hidden = await page
-        .getByRole('table')
-        .evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)
-      expect(hidden).toBeLessThanOrEqual(0)
-    })

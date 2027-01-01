@@ -96,7 +96,7 @@ export function ProjectTransactions({
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm max-lg:[&_td]:px-2 max-lg:[&_th]:px-2">
                 <thead>
                   <tr className="border-b border-border/60 text-xs text-muted-foreground">
                     <th className="py-2 px-4 text-left font-medium">{t`Тип`}</th>

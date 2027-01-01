@@ -325,7 +325,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             </CardContent>
           ) : isPending ? (
             <div className="overflow-x-auto">
-              <table className="w-full max-lg:[&_td]:px-3 max-lg:[&_th]:px-3">
+              <table className="w-full max-lg:[&_td]:px-2 max-lg:[&_th]:px-2">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
                     <th className="py-3 px-4 text-left font-medium">
@@ -381,7 +381,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full max-lg:[&_td]:px-3 max-lg:[&_th]:px-3">
+              <table className="w-full max-lg:[&_td]:px-2 max-lg:[&_th]:px-2">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
                     <th className="py-3 px-4 text-left font-medium">
