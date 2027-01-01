@@ -80,7 +80,7 @@ export function counterpartyTitle(
 ): string {
   const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
   // SOL-RB-M-2: the stored sender of a manager payout is the admin who booked it, not who pays.
-  const payer = tx.type === 'MANAGER_PAYOUT' ? txParties(tx, company)?.from : null
+  const payer = tx.type === 'MANAGER_PAYOUT' ? txParties(tx, company)!.from : null
   const sender = payer
     ? partyText(payer)
     : (tx.senderName ?? label(tx.senderLabel) ?? tx.projectName)
