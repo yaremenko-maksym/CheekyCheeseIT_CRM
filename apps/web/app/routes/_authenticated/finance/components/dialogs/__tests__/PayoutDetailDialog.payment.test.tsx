@@ -36,6 +36,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { spyOnScroll } from '@/test/scroll-spy'
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { createQueryClient } from '@/lib/query-client'
@@ -55,6 +56,7 @@ function refusal(code: ApiErrorCode, status: number): Reply {
   return { status, data: { statusCode: status, code, message: `english fallback of ${code}` } }
 }
 
+let status = 'PENDING'
 function payoutOf(id: string) {
   return {
     id,
@@ -65,7 +67,7 @@ function payoutOf(id: string) {
     contractAddress: `0x${'a'.repeat(40)}`,
     txHash: null,
     txFromAddress: null,
-    status: 'PENDING',
+    status,
     transactions: [],
     createdAt: '2026-06-20T00:00:00.000Z',
     updatedAt: '2026-06-20T00:00:00.000Z',
@@ -77,6 +79,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   role = 'SENIOR'
+  status = 'PENDING'
   writes.length = 0
   replyToWrite = () => ({ status: 200, data: {} })
   api.defaults.adapter = async (config: AxiosRequestConfig) => {
@@ -515,14 +518,32 @@ describe('a refusal belongs to its own payout', () => {
   }
 
   it('stays while the dialog of this payout is open', async () => {
+    const scrolled = spyOnScroll()
     const { show } = renderDialog()
     const text = await refuseOnce()
     show('payout-a')
     expect(screen.getByRole('alert')).toHaveTextContent(text)
-    // The payout is on the screen, so the toast does not name it.
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату', {
-      description: text,
-    })
+    expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+    expect(screen.getAllByText(text, { exact: false })).toHaveLength(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('stays when the payout was paid meanwhile and has no field any more', async () => {
+    renderDialog()
+    type(await hashField(), HASH)
+    replyToWrite = () => {
+      status = 'PAID'
+      return refusal('FINANCE_TX_PENDING_ONCHAIN', 400)
+    }
+    submit()
+    await waitFor(() =>
+      expect(screen.queryByTestId('payout-detail-tx-hash-input')).not.toBeInTheDocument(),
+    )
+    const { translateApiError } = await import('@/lib/axios-utils')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      translateApiError('FINANCE_TX_PENDING_ONCHAIN', undefined),
+    )
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('is gone in the dialog of the next payout', async () => {

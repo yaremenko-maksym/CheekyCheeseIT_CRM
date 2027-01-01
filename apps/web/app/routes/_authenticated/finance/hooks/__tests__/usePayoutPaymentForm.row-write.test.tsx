@@ -6,12 +6,13 @@ import type { ReactNode } from 'react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
 
-const { getPayoutRequest, payPayoutRequest } = vi.hoisted(() => ({
+const { getPayoutRequest, payPayoutRequest, manualConfirmPayout } = vi.hoisted(() => ({
   getPayoutRequest: vi.fn(),
   payPayoutRequest: vi.fn(),
+  manualConfirmPayout: vi.fn(),
 }))
 vi.mock('../../api', () => ({
-  financeApi: { getPayoutRequest, payPayoutRequest },
+  financeApi: { getPayoutRequest, payPayoutRequest, manualConfirmPayout },
 }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: '00000000-0000-4000-8000-000000000001', role: 'ADMIN' } }),
@@ -233,13 +234,14 @@ describe('usePayoutPaymentForm payloads and outcomes', () => {
     expect(result.current.onChainStatus).toBe('idle')
   })
 
-  it('a definite pay failure shows the error and keeps the dialog open', async () => {
+  it('a definite pay failure stands in the form, without a toast, and keeps the dialog open', async () => {
     payPayoutRequest.mockRejectedValue(definite())
     const { result, onAutoClose } = setup()
     await waitFor(() => expect(result.current.payout).toBeDefined())
     act(() => result.current.submitPayment())
     await waitFor(() => expect(result.current.onChainStatus).toBe('rejected'))
-    expect(toast.error).toHaveBeenCalledWith('Не вдалося підтвердити оплату', expect.anything())
+    expect(result.current.payError).not.toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
     expect(onAutoClose).not.toHaveBeenCalled()
   })
 })
@@ -265,6 +267,26 @@ describe('a refusal that comes after the form was closed', () => {
       expect.objectContaining({ action: 'confirm', rows: [payoutRow, income], userId: ME }),
     ])
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['with its rows: no toast', payout.transactions, 0],
+    ['without a row to carry it: a toast', undefined, 1],
+  ])('the manual confirmation, %s', async (_, transactions, toasts) => {
+    getPayoutRequest.mockResolvedValue({ ...payout, transactions })
+    let refuse = (_: unknown) => {}
+    manualConfirmPayout.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    const { result, unmount } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => {
+      result.current.setManualMethod('CASH')
+      result.current.setManualNote('Готівка в офісі')
+    })
+    act(() => result.current.submitManual())
+    await waitFor(() => expect(manualConfirmPayout).toHaveBeenCalledOnce())
+    unmount()
+    await act(async () => refuse(definite()))
+    expect(toast.error).toHaveBeenCalledTimes(toasts)
   })
 
   it('of a payout without a row to carry it: still a toast', async () => {

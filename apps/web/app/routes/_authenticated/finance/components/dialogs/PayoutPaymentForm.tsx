@@ -57,6 +57,9 @@ const MANUAL_METHODS = [
   { value: 'ADMIN_USDT', icon: Wallet, testId: 'payout-detail-manual-method-admin_usdt' },
 ] satisfies { value: ManualMethod; icon: LucideIcon; testId: string }[]
 
+// The body may be scrolled away from it when the answer comes.
+const showAlert = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
+
 /**
  * PayoutPaymentForm — the BODY of "step 2" of the payout flow, extracted
  * unchanged from `PayoutDetailDialog.tsx` (task-company-share-cta §7.3 of the
@@ -113,11 +116,13 @@ export function PayoutPaymentForm({
     payMutation,
     manualMutation,
     payError,
+    manualError,
     isPaid,
     submitManual,
   } = state
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
   const onChainHash = extractOnChainTxHash(txHash)
+  const formError = (isPaid && payError) || manualError
   const payErrorCode = getApiErrorCode(payMutation.error)
   // Nobody looked at the hash, so the panel must not call it refused or ask to check it.
   const verifierUnavailable = payErrorCode === 'FINANCE_TX_VERIFIER_UNAVAILABLE'
@@ -602,6 +607,7 @@ export function PayoutPaymentForm({
               )}
               {onChainStatus === 'rejected' && (
                 <div
+                  ref={showAlert}
                   role="alert"
                   className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 space-y-1"
                 >
@@ -626,12 +632,6 @@ export function PayoutPaymentForm({
                 </div>
               )}
             </div>
-          )}
-
-          {payError && onChainStatus !== 'rejected' && (
-            <p role="alert" className="text-xs text-destructive">
-              {payError}
-            </p>
           )}
 
           {/* Manual override section — ADMIN only, hidden once the
@@ -726,6 +726,13 @@ export function PayoutPaymentForm({
                 <Trans>Підтвердити вручну</Trans>
               </WriteButton>
             </div>
+          )}
+
+          {/* Under the fields, not among them: a payout that was paid meanwhile has no fields. */}
+          {formError && (
+            <p ref={showAlert} role="alert" className="text-xs text-destructive">
+              {formError}
+            </p>
           )}
         </>
       )}

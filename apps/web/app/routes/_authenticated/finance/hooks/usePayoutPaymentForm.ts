@@ -153,8 +153,10 @@ export function usePayoutPaymentForm(
   /** The payout names what is paid, before the incomes it covers. */
   const named = (rows: typeof linkedRows) => rows.toSorted((a, b) => payoutFirst(a) - payoutFirst(b))
 
-  const refusalOf = (err: unknown, sent: Pick<Attempt<unknown>, 'name' | 'isCurrent'>) =>
-    [!sent.isCurrent() && sent.name, getApiErrorMessage(err)].filter(Boolean).join(': ')
+  const refusalOf = (err: unknown, sent: Pick<Attempt<unknown>, 'name'>) =>
+    [sent.name, getApiErrorMessage(err)].filter(Boolean).join(': ')
+  /** A refusal stands in the form that is open. An unknown outcome closes the form. */
+  const shownError = (err: unknown) => (err && !isUnknownOutcome(err) ? getApiErrorMessage(err) : null)
 
   const payMutation = useOneAtATime(useMutation({
     networkMode: ROW_WRITE_NETWORK_MODE,
@@ -188,9 +190,12 @@ export function usePayoutPaymentForm(
         onAutoCloseRef.current?.()
         return
       }
+      if (current) {
+        setOnChainStatus('rejected')
+        return
+      }
       // The form is closed: the row and the pill say it (`row-failures`), if there is a row.
-      if (!current && sent.rows.length) return
-      if (current) setOnChainStatus('rejected')
+      if (sent.rows.length) return
       toast.error(t`Не вдалося підтвердити оплату`, {
         description: refusalOf(err, sent),
       })
@@ -219,7 +224,7 @@ export function usePayoutPaymentForm(
         return
       }
       // The form is closed: the row and the pill say it (`row-failures`), if there is a row.
-      if (!current && sent.rows.length) return
+      if (current || sent.rows.length) return
       toast.error(t`Не вдалося підтвердити вручну`, {
         description: refusalOf(err, sent),
       })
@@ -250,10 +255,8 @@ export function usePayoutPaymentForm(
     }
   }
 
-  const payError =
-    payMutation.error && !isUnknownOutcome(payMutation.error)
-      ? getApiErrorMessage(payMutation.error)
-      : null
+  const payError = shownError(payMutation.error)
+  const manualError = shownError(manualMutation.error)
   const isPaid = payout?.status === 'PAID'
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons
   // never re-derive/duplicate this condition (design spec §7.6).
@@ -347,6 +350,7 @@ export function usePayoutPaymentForm(
     payMutation,
     manualMutation,
     payError,
+    manualError,
     isPaid,
     submitDisabled,
     submitPayment,

@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 
 import type { TransactionDto } from '@crm/shared'
 import { FinanceTab } from '@/components/user-profile/tabs/FinanceTab'
@@ -258,5 +259,7 @@ describe('after a manual confirmation', () => {
     expect(await screen.findByText('Виплата (оплачена)')).toBeInTheDocument()
     expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
     expect(screen.queryByTestId('payout-detail-manual-hint')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).not.toBeEmptyDOMElement()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
