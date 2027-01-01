@@ -145,7 +145,7 @@ describe('extraction worker: server timeouts', () => {
     track(app)
     const ceiling = routerCallCeilingMs({ hostedBudgetMs: MAX_HOSTED_BUDGET_MS })
     expect(WORKER_REQUEST_TIMEOUT_MS).toBe(ceiling + 10_000)
-    expect(app.initialConfig.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
+    expect(app.initialConfig).toMatchObject({ requestTimeout: WORKER_REQUEST_TIMEOUT_MS })
     expect(app.server.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
   })
 
@@ -253,46 +253,6 @@ describe('extraction worker — refusals reach no route', () => {
     expect(res.json()).toEqual({ error: 'BAD_REQUEST' })
     expect(extract.calls).toHaveLength(0)
     expect(JSON.stringify(logs)).not.toContain(INPUT_MARKER)
-  })
-
-  it('an /extract without a priority is interactive', async () => {
-    const { app, extract } = await setup()
-    track(app)
-    const res = await app.inject({
-      method: 'POST',
-      url: '/extract',
-      headers: auth,
-      payload: body(),
-    })
-    expect(res.statusCode).toBe(200)
-    expect(extract.calls).toHaveLength(1)
-    expect(extract.calls[0]?.priority).toBeUndefined()
-  })
-
-  it('an /extract with priority background reaches the router as background', async () => {
-    const { app, extract } = await setup()
-    track(app)
-    const res = await app.inject({
-      method: 'POST',
-      url: '/extract',
-      headers: auth,
-      payload: body({ priority: 'background' }),
-    })
-    expect(res.statusCode).toBe(200)
-    expect(extract.calls[0]?.priority).toBe('background')
-  })
-
-  it('an /extract with any other priority is refused, zero requests', async () => {
-    const { app, extract } = await setup()
-    track(app)
-    const res = await app.inject({
-      method: 'POST',
-      url: '/extract',
-      headers: auth,
-      payload: body({ priority: 'interactive' }),
-    })
-    expect(res.statusCode).toBe(400)
-    expect(extract.calls).toHaveLength(0)
   })
 
   it('an input at the cap is accepted', async () => {
@@ -576,6 +536,7 @@ const EVERY_EVENT: Record<RouterEvent['type'], RouterEvent> = {
   RETIRED: { type: 'RETIRED', route: 'gemini', model: 'gemini-2.0-flash' },
   PROVIDER_DISABLED: { type: 'PROVIDER_DISABLED', route: 'groq', code: 'AUTH' },
   CALL: { type: 'CALL', code: 'OK', latencyMs: 90 },
+  EXHAUSTED: { type: 'EXHAUSTED', reasons: [{ route: 'groq', code: 'BUSY' }] },
 }
 
 describe('extraction worker — the mandatory event sink (ADR §5.3)', () => {

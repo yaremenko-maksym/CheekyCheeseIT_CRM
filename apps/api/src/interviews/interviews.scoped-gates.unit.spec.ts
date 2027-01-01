@@ -195,8 +195,8 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
     remove: () => svc.remove('int-1', actor.role === 'MANAGER' ? viewer('HR') : actor),
   })
   // The first step of each op after the two locks (`create` reads `max(position)` first, `update`
-  // re-reads the call key under the lock, S19-3).
-  const firstWrite = { create: 'select', update: 'select', move: 'update', remove: 'purge' }
+  // re-reads the call key under the lock, S19-3; a hire reads the card's linked project).
+  const firstWrite = { create: 'select', update: 'select', move: 'select', remove: 'purge' }
 
   it.each(['create', 'update', 'move', 'remove'] as const)(
     '%s: the senior lock + re-check, then the board lock on the same tx, then the write',
@@ -430,10 +430,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
       expect.objectContaining({
         action: 'interview-call-changed',
         interviewId: 'int-1',
-        metadata: {
-          before: { callUrl: OLD_URL, scheduledAt: null },
-          after: { callUrl: NEW_URL, scheduledAt: null },
-        },
+        // OLD_URL was under the lock; the stale copy had none, which would say 'set'.
+        metadata: { callUrl: 'changed', scheduledAt: { before: null, after: null } },
       }),
     ])
   })
@@ -466,7 +464,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
     expect(audits).toEqual([])
   })
 
-  it('only the time changes: the audit "after" keeps the locked URL and carries the new time', async () => {
+  it('only the time changes: the audit says the link is unchanged and carries the new time', async () => {
     const { svc, writes, audits } = updateService(BOARD, {
       callUrl: OLD_URL,
       scheduledAt: AT_OLD,
@@ -476,8 +474,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
     ).rejects.toBe(STOP)
     expect(writes[0]).toMatchObject({ matchKeyChangedAt: sql`now()` })
     expect(audits[0]?.['metadata']).toEqual({
-      before: { callUrl: OLD_URL, scheduledAt: AT_OLD.toISOString() },
-      after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
+      callUrl: 'unchanged',
+      scheduledAt: { before: AT_OLD.toISOString(), after: AT_NEW.toISOString() },
     })
   })
 
@@ -498,8 +496,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
     ).rejects.toBe(STOP)
     expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: sql`now()` })
     expect(audits[0]?.['metadata']).toEqual({
-      before: { callUrl: OLD_URL, scheduledAt: locked === null ? null : locked.toISOString() },
-      after: { callUrl: OLD_URL, scheduledAt: next === null ? null : next.toISOString() },
+      callUrl: 'unchanged',
+      scheduledAt: { before: locked?.toISOString() ?? null, after: next?.toISOString() ?? null },
     })
   })
 })
@@ -510,18 +508,21 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
   function withProjects(
     assertMayCreateFromInterview: () => Promise<void>,
     linkedRows: { createdProjectId: string | null }[] = [{ createdProjectId: null }],
+    seniorArchivedAt: Date | null | 'no row' = null,
   ) {
     const built = service({ interviewSeniorId: IN_SCOPE })
     const projects = { assertMayCreateFromInterview: vi.fn(assertMayCreateFromInterview) }
+    const seniorRows = seniorArchivedAt === 'no row' ? [] : [{ archivedAt: seniorArchivedAt }]
     // CR-M-2: the card's linked project, read under the board lock. Like Postgres, the double
     // answers only the selected columns, so a read that drops `createdProjectId` sees no link.
+    // The other read is the senior's `archivedAt`, once his row is locked.
     const tx = built.tx as unknown as { select: unknown }
     tx.select = vi.fn((cols: Record<string, unknown>) => ({
       from: () => ({
         where: () => (
-          built.calls.push('linked'),
+          built.calls.push('archivedAt' in cols ? 'senior' : 'linked'),
           Promise.resolve(
-            linkedRows.map((row) =>
+            ('archivedAt' in cols ? seniorRows : linkedRows).map((row) =>
               Object.fromEntries(
                 Object.keys(cols).map((k) => [k, (row as Record<string, unknown>)[k]]),
               ),
@@ -545,7 +546,7 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
     await run(svc.move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, actor))
     expect(accessPolicy.assertUpdateAccess).toHaveBeenCalled()
     expect(projects.assertMayCreateFromInterview).toHaveBeenCalledWith(IN_SCOPE, PROJECT, actor)
-    expect(calls).toEqual(['lock', 'board', 'linked', 'update'])
+    expect(calls).toEqual(['lock', 'board', 'senior', 'linked', 'update'])
   })
 
   it('CR-M-2: a card that already has a project refuses the values with 409, nothing written', async () => {
@@ -555,12 +556,31 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
       .catch((e: unknown) => e)
     expect((err as HttpException).getStatus()).toBe(409)
     expect(codeOf(err)).toBe('INTERVIEW_PROJECT_ALREADY_EXISTS')
-    expect(calls).toEqual(['lock', 'board', 'linked'])
+    expect(calls).toEqual(['lock', 'board', 'senior', 'linked'])
   })
 
-  it('CR-M-2: a plain move of a card with a project never reads the link before writing', async () => {
+  it('a plain move of a card that already has a project goes on to the write', async () => {
     const { svc, calls } = withProjects(async () => undefined, [{ createdProjectId: 'p-1' }])
     await run(svc.move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('HR')))
+    expect(calls).toEqual(['lock', 'board', 'linked', 'update'])
+  })
+
+  it.each(['ADMIN', 'HR', 'MANAGER', 'SENIOR'])(
+    'backlog 569: %s cannot make a first hire without the project and its rate, nothing written',
+    async (role) => {
+      const { svc, calls } = withProjects(async () => undefined)
+      const err = await svc
+        .move('int-1', { stage: 'HIRED', position: 0 } as never, viewer(role))
+        .catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect(codeOf(err)).toBe('INTERVIEW_HIRE_PROJECT_REQUIRED')
+      expect(calls).toEqual(['lock', 'board', 'linked'])
+    },
+  )
+
+  it('a move to any other stage neither needs nor reads a project', async () => {
+    const { svc, calls } = withProjects(async () => undefined)
+    await run(svc.move('int-1', { stage: 'REJECTED', position: 0 } as never, viewer('HR')))
     expect(calls).toEqual(['lock', 'board', 'update'])
   })
 
@@ -569,39 +589,51 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
     await run(
       svc.move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('HR')),
     )
-    expect(calls).toEqual(['lock', 'board', 'linked', 'update'])
+    expect(calls).toEqual(['lock', 'board', 'senior', 'linked', 'update'])
   })
 
-  const archivedSenior = (calls: string[], archivedAt: Date | null) =>
-    lockMock.mockImplementation(async () => (calls.push('lock'), { role: 'SENIOR', archivedAt }))
-
-  it('SR-L-1: a MANAGER sending the values for an archived senior is 400, before the board lock', async () => {
-    const { svc, calls } = withProjects(async () => undefined)
-    archivedSenior(calls, new Date())
+  it('no row read back for the card still needs the values: the 400, not a crash', async () => {
+    const { svc } = withProjects(async () => undefined, [])
     const err = await svc
-      .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('MANAGER'))
+      .move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('HR'))
       .catch((e: unknown) => e)
-    expect((err as HttpException).getStatus()).toBe(400)
-    expect(codeOf(err)).toBe('ARCHIVED_USER_CANNOT_JOIN_PROJECT')
-    expect(calls).toEqual(['lock'])
+    expect(codeOf(err)).toBe('INTERVIEW_HIRE_PROJECT_REQUIRED')
   })
 
-  it.each([
-    ['a plain move for an archived senior', undefined, new Date()],
-    ['the values for a live senior', PROJECT, null],
-  ])('SR-L-1: a MANAGER with %s goes on to the write', async (_label, project, archivedAt) => {
-    const { svc, calls } = withProjects(async () => undefined)
-    archivedSenior(calls, archivedAt)
+  it('no row read back for the senior is not an archived senior; the move goes on', async () => {
+    const { svc, calls } = withProjects(async () => undefined, undefined, 'no row')
     await run(
-      svc.move('int-1', { stage: 'HIRED', position: 0, project } as never, viewer('MANAGER')),
+      svc.move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('HR')),
     )
+    expect(calls).toEqual(['lock', 'board', 'senior', 'linked', 'update'])
+  })
+
+  it.each(['ADMIN', 'HR', 'MANAGER', 'SENIOR'])(
+    'backlog 569: %s sending the values for an archived senior is 400, nothing written',
+    async (role) => {
+      const { svc, calls } = withProjects(async () => undefined, undefined, new Date())
+      const err = await svc
+        .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer(role))
+        .catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect(codeOf(err)).toBe('ARCHIVED_USER_CANNOT_JOIN_PROJECT')
+      expect(calls).toEqual(['lock', 'board', 'senior'])
+    },
+  )
+
+  it('SR-L-1: a re-hire for an archived senior creates no project and goes on to the write', async () => {
+    const { svc, calls } = withProjects(
+      async () => undefined,
+      [{ createdProjectId: 'p-1' }],
+      new Date(),
+    )
+    await run(svc.move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('MANAGER')))
     expect(calls).toContain('update')
   })
 
   // SR-L-1 is the hire's rule only: the other board writes of an archived senior's card stay open.
   it('SR-L-1: a MANAGER editing a card of an archived senior is not refused', async () => {
-    const { svc, calls } = withProjects(async () => undefined)
-    archivedSenior(calls, new Date())
+    const { svc, calls } = withProjects(async () => undefined, undefined, new Date())
     await expect(
       svc.update('int-1', { companyName: 'Acme' } as never, viewer('MANAGER')),
     ).rejects.toBe(STOP)
@@ -622,8 +654,8 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
     expect(calls).toEqual([])
   })
 
-  it('a plain move never asks the project gates', async () => {
-    const { svc, projects } = withProjects(async () => undefined)
+  it('a move without the values (a re-hire) never asks the project gates', async () => {
+    const { svc, projects } = withProjects(async () => undefined, [{ createdProjectId: 'p-1' }])
     await svc
       .move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('SENIOR'))
       .catch((e: unknown) => {

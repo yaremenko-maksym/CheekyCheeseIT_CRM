@@ -3,6 +3,7 @@ import { DatabaseModule } from '../database/database.module'
 import { DocumentsModule } from '../documents/documents.module'
 import { InvoicesModule } from '../invoices/invoices.module'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { TelemetryModule } from '../telemetry/telemetry.module'
 import { BalanceController, PendingObligationsController } from './balance.controller'
 import { BalanceService } from './balance.service'
 import { EditCascadeService } from './edit-cascade.service'
@@ -24,6 +25,7 @@ import { SeniorDropIncomeService } from './senior-drop-income.service'
 import { IncomeReceiptService } from './income-receipt.service'
 import { PendingSettlementController } from './pending-settlement.controller'
 import { PendingSettlementService } from './pending-settlement.service'
+import { InvoiceRetryCronService } from './invoice-retry.cron'
 import { SalaryCronService } from './salary-cron.service'
 import { SalaryService } from './salary.service'
 import { SummaryService } from './summary.service'
@@ -57,15 +59,18 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // forwardRef guards against potential circular import chains through
     // InvoicesModule → DocumentsModule → … paths.
     forwardRef(() => DocumentsModule),
-    // task-notification-types-producers (позиция 6). TransactionsService —
-    // производитель двух типов уведомлений. NotificationsModule зависит только
-    // от DatabaseModule, поэтому цикла здесь нет и forwardRef не нужен.
+    // task-notification-types-producers (position 6). The finance services produce
+    // notifications. NotificationsModule imports only DatabaseModule, TelemetryModule and
+    // MailerModule, and none of them leads back here, so there is no cycle and no
+    // forwardRef is needed.
     NotificationsModule,
+    TelemetryModule,
   ],
   providers: [
     TransactionsService,
     EtherscanService,
     SalaryCronService,
+    InvoiceRetryCronService,
     // T-L6: db-only salary logic collaborator of TransactionsService.
     SalaryService,
     // T-L8: read-only summaries (db + NBU rates only; never depends on TransactionsService).

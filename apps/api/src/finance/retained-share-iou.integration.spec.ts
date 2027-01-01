@@ -172,11 +172,11 @@ class RetainedShareTestModule {}
 const ADMIN_PERSONAL = (receipt: string) => ({
   fundingSource: 'ADMIN_PERSONAL' as const,
   payerAdminId: ADMIN_MAKSYM.id,
-  receiptExternalUrl: `https://etherscan.io/tx/0xriou${receipt}`,
+  receiptExternalUrl: `https://etherscan.io/tx/0x${Buffer.from(receipt).toString('hex').padStart(64, '0')}`,
 })
 const COMPANY_ACCOUNT = (receipt: string) => ({
   fundingSource: 'COMPANY_ACCOUNT' as const,
-  receiptExternalUrl: `https://etherscan.io/tx/0xriou${receipt}`,
+  receiptExternalUrl: `https://etherscan.io/tx/0x${Buffer.from(receipt).toString('hex').padStart(64, '0')}`,
 })
 
 describe.skipIf(!hasDatabaseUrl())(

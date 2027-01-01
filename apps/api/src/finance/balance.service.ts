@@ -13,7 +13,7 @@
  * rate is applied to every row regardless of the historical txDate.
  *
  * Removed in the refactor (AC3): the `getTOVBalance` aggregate + matching
- * `/api/balances/tov` endpoint. The corporate ТОВ flow has been removed
+ * `/api/balances/tov` endpoint. The corporate TOV flow has been removed
  * end-to-end, so there is no longer a balance to aggregate.
  *
  * Parallel to legacy `TransactionsService.getSummary`. Both services read
@@ -369,9 +369,9 @@ export class BalanceService {
   }
 
   /**
-   * Lifetime «всего заработано с нами» — the cumulative amount the COMPANY has
+   * Lifetime "total earned with us" — the cumulative amount the COMPANY has
    * actually PAID this user across the whole history, surfaced on the employee
-   * profile «Финансы» tab for ADMIN viewers.
+   * profile "Finance" tab for ADMIN viewers.
    *
    * Definition (task-profile-earned-balance, USER-confirmed): the accumulated
    * money that the company *actually paid out* to this user. We therefore sum
@@ -502,7 +502,7 @@ export class BalanceService {
           // drop's REAL slice is the linked PAYOUT_DROP — so counting BOTH the
           // gross AND the slice double-counts the drop's income. Count gross
           // DROP_INCOME ONLY when it is a DIRECT payment to the drop (senderId set
-          // — e.g. Сергей's GamingTec admin→drop comp), where there is no linked
+          // — e.g. Sergey's GamingTec admin→drop comp), where there is no linked
           // PAYOUT_DROP slice and the income would otherwise be lost.
           tx.senderId != null
         ) {
@@ -640,7 +640,7 @@ export class BalanceService {
   }
 
   /**
-   * /api/balances/total-earned/:id — the lifetime «всего заработано» metric is
+   * /api/balances/total-earned/:id — the lifetime "total earned" metric is
    * a privileged financial figure: only ADMIN may read it, for
    * ANY target user. Every other role (incl. the target viewing their own
    * profile, and SENIOR/JUNIOR/HR/DROP) is forbidden — the figure is never

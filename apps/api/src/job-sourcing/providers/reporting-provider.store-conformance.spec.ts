@@ -85,6 +85,7 @@ describe('the outcome vocabulary is the store`s', () => {
     ] as const) {
       for (const pagesCompleted of [0, 1, 9]) {
         const facts: DerivationFacts = {
+          resumed: false,
           stop,
           pagesCompleted,
           counts: { raw: 0, normalized: 0, invalid: 0, quarantined: 0, discarded: 0 },

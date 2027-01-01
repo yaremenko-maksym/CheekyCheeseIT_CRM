@@ -272,7 +272,7 @@ export class InvoiceReissueService {
    * amount edit —
    *   - SALARY never does: it is not a cascade derivative of anything
    *     (docs/architecture/2026-08-22-paid-transaction-edit-cascade.md
-   *     AC3, "Глубже одного уровня" — the only cascade source is
+   *     AC3, "Deeper than one level" — the only cascade source is
    *     ADMIN_INCOME). `paySalary` is the sole PAID-transition trigger and
    *     nothing re-runs it just because the amount changed;
    *   - a directly-edited SENIOR_INCOME row that is NOT itself the
@@ -280,7 +280,7 @@ export class InvoiceReissueService {
    *     same way — a leaf edit with no upstream to bounce it through
    *     PENDING again;
    *   - PAYOUT rows are structurally unreachable here: edits are blocked by
-   *     both the PAYOUT-family block and the payoutRequestId guard ("гвард
+   *     both the PAYOUT-family block and the payoutRequestId guard ("guard
    *     2") in `TransactionsService.adminUpdateTransaction` — nothing to
    *     do, ever.
    *
@@ -363,15 +363,6 @@ export class InvoiceReissueService {
   }
 
   /**
-   * task-paid-salary-amount-edit (SR-M-1, «повторное сохранение чинит»). For
-   * a save that did NOT change the amount: if this is a PAID salary whose
-   * invoice was voided and never replaced, re-issue it now. Nothing else can:
-   * `paySalary` never runs on a PAID row again, and there is no «regenerate»
-   * endpoint. A salary that never had an invoice (imported history) is left
-   * alone on purpose — generating one on a notes edit would send a signing
-   * request nobody expected.
-   */
-  /**
    * COPY-M-6 — may a re-save actually fix this row's invoice? The dialog picks
    * between «save it again» and «needs a manual check» from this, so the text
    * never promises a remedy that will answer `NOT_NEEDED`.
@@ -382,6 +373,16 @@ export class InvoiceReissueService {
     return awaitsVoidRetry(state) || awaitsReissue(state)
   }
 
+  /**
+   * task-paid-salary-amount-edit (SR-M-1, "saving again repairs it"). For
+   * a save that did NOT change the amount: if this is a PAID salary whose
+   * invoice was voided and never replaced, re-issue it now. Only
+   * `InvoiceRetryCronService` does the same, for 3 days after the payment:
+   * `paySalary` never runs on a PAID row again, and there is no «regenerate»
+   * endpoint. A salary that never had an invoice (imported history) is left
+   * alone on purpose — generating one on a notes edit would send a signing
+   * request nobody expected.
+   */
   async reissueSalaryInvoiceIfVoided(
     transactionId: string,
     actorId: string,
@@ -392,7 +393,7 @@ export class InvoiceReissueService {
     // the OLD, counterparty-signed invoice current: the public QR check keeps
     // confirming the old figure while `transactions.amount` already holds the
     // new one. `awaitsReissue` below could not see that (it needs the document
-    // GONE), so the toast's «збережіть ще раз» was advice nobody could follow.
+    // GONE), so the toast's "save again" was advice nobody could follow.
     // Retry the whole thing — void, then re-issue.
     if (awaitsVoidRetry(state)) {
       return this.voidAndReissueInvoiceForAmountEdit(transactionId, actorId)

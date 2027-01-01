@@ -122,13 +122,16 @@ describe('opening', () => {
     expect(current()).toBe(1)
   })
 
-  it.each(['bogus', 'admin'])(
+  // `manager` is a real role that signs no contract: its template would have no reader.
+  it.each(['bogus', 'admin', 'manager'])(
     '/%s is no template: back to the list, nothing asked',
     async (role) => {
-      await show(1024, role)
+      const { router } = await show(1024, role)
 
       expect(await screen.findByText('list page')).toBeInTheDocument()
       expect(api.get).not.toHaveBeenCalled()
+      // In place of the bad address: «back» does not lead to it again.
+      expect(router.history.length).toBe(2)
     },
   )
 

@@ -7,7 +7,7 @@
  *   GET /api/balances/senior/:seniorId
  *   GET /api/pending-obligations
  *
- * Removed in the refactor (AC3): GET /api/balances/tov. The corporate ТОВ
+ * Removed in the refactor (AC3): GET /api/balances/tov. The corporate TOV
  * balance has no place in the post-refactor model.
  *
  * Mounted alongside the legacy `FinanceSummaryController` in `FinanceModule`.
@@ -61,7 +61,7 @@ export class BalanceController {
   }
 
   /**
-   * GET /api/balances/total-earned/:userId — lifetime «всего заработано с нами».
+   * GET /api/balances/total-earned/:userId — lifetime "total earned with us".
    * RBAC: ADMIN only (assertCanReadTotalEarned). Returns a
    * TotalEarnedDto for any target user (SENIOR / DROP / JUNIOR / HR / …),
    * computed by SQL aggregation of PAID rows mapped to the target's role.

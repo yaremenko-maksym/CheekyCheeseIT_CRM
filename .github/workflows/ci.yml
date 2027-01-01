@@ -29,6 +29,12 @@ concurrency:
   group: ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}
   cancel-in-progress: true
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # ── Required-context contract (audit #5/#6, 2026-10) ──────────────────────
   # Branch protection requires the context `Typecheck · Lint · Unit Tests`.
@@ -42,6 +48,8 @@ jobs:
   quality_core:
     name: Typecheck · Lint · Unit Tests (core)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # Without a limit a hung step holds the PR for GitHub's default of 6 h (run 52330069979).
+    timeout-minutes: 20
     # The `ci-failed` label moved to the `ci_failed_label` job, so this job
     # does not need `pull-requests: write`.
     permissions:
@@ -432,7 +440,12 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # Without the base commit the check below fails.
+          for i in 1 2 3; do
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" && break
+            echo "Fetch $i of $BASE_SHA failed"
+            sleep $((i * 10))
+          done
           python3 scripts/devops/check-origin-gate-flip.py --base "$BASE_SHA"
 
       # Swallowed-failure scan (backlog 275): the verification-integrity shapes (stderr
@@ -607,6 +620,7 @@ jobs:
   unit_web:
     name: Unit Tests (web ${{ matrix.shard }}/2)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -698,6 +712,7 @@ jobs:
   unit_api:
     name: Unit Tests (api ${{ matrix.shard }}/2)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -1416,6 +1431,7 @@ jobs:
   quality:
     name: Typecheck · Lint · Unit Tests
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     # prod_images + ddl_parity: task-audit-hardening §C (image build/boot, schema parity),
     # carried by this existing required context instead of a new one.
     needs: [quality_core, unit_web, unit_api, guard_tests, prod_images, ddl_parity]
@@ -1731,6 +1747,7 @@ jobs:
   integration:
     name: Integration Tests (Postgres)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
     needs: integration_shard
@@ -2114,6 +2131,7 @@ jobs:
   mutation_summary:
     name: Mutation Gate
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
     needs: mutation
@@ -2139,6 +2157,7 @@ jobs:
   ci_failed_label:
     name: CI failure label
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     needs: [quality, integration, mutation_summary]
     # `!cancelled()`, not `always()`: with `cancel-in-progress: true` a superseded run would
     # otherwise add ci-failed until the newer run removes it. A job cut by its own timeout
@@ -3073,6 +3092,7 @@ jobs:
             # `webkit-iphone` leg installs. Every spec in a legacy shard list is
             # a `chromium`-project spec, so this pin is behaviour-preserving for
             # all of them.
+            # shellcheck disable=SC2086 # the file list is split into args on purpose
             pnpm --filter @crm/e2e exec playwright test $SHARD_FILES --project=chromium
           fi
 
@@ -3121,6 +3141,7 @@ jobs:
   e2e_summary:
     name: E2E Tests
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
     needs: e2e
@@ -3149,6 +3170,7 @@ jobs:
   notify_e2e:
     name: E2E Health Gate
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     needs: e2e
     if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -3216,6 +3238,7 @@ jobs:
   post_merge_alert:
     name: Post-merge Alert
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     needs: [quality, integration, e2e_summary, mutation_summary, timing_specs]
     # `!cancelled()`, not `always()`: the job still runs when a leg failed, and is
     # skipped when the whole run was cancelled (`cancel-in-progress` on the next

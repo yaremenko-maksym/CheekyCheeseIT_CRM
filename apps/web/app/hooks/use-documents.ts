@@ -41,6 +41,7 @@ import type {
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { returnFocusFrom } from '@/hooks/use-return-focus'
 
 // ---------------------------------------------------------------------------
 // Caching constants — exported for tests / docs assertions
@@ -384,12 +385,12 @@ export function useDeleteDocument(
 // Mutation: restore
 // ---------------------------------------------------------------------------
 
-export function useRestoreDocument(): UseMutationResult<Document, Error, string> {
+export function useRestoreDocument(): UseMutationResult<Document, Error, string, HTMLElement> {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onFailure = useWriteFailure()
   const assertOnline = useAssertOnline()
-  return useMutation<Document, Error, string>({
+  return useMutation<Document, Error, string, HTMLElement>({
     mutationKey: DOCUMENT_WRITE_KEY,
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
@@ -398,7 +399,10 @@ export function useRestoreDocument(): UseMutationResult<Document, Error, string>
       const res = await api.post<Document>(`/documents/${id}/restore`)
       return res.data
     },
-    onSuccess: () => {
+    // The button that was pressed: it goes away with the restore, and the focus with it.
+    onMutate: () => document.activeElement as HTMLElement,
+    onSuccess: (_doc, _id, opener) => {
+      returnFocusFrom(opener)
       void qc.invalidateQueries({ queryKey: ['documents'] })
       toast.success(t`Документ відновлено`)
     },

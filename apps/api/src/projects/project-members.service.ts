@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import type { ScopeDb } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
@@ -11,7 +11,7 @@ import { projectMembers, projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NotificationsService } from '../notifications/notifications.service'
 import type { CreateNotificationInput } from '../notifications/notifications.service'
-import { ProjectAccessService } from './project-access.service'
+import { PROJECT_WRITE_ROLES, ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
 import {
   assertCanAddMember,
@@ -34,13 +34,7 @@ export class ProjectMembersService {
   ) {}
 
   async addMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (
-      currentUser.role !== 'ADMIN' &&
-      currentUser.role !== 'HR' &&
-      currentUser.role !== 'MANAGER'
-    ) {
-      throw new ForbiddenException()
-    }
+    if (!PROJECT_WRITE_ROLES.includes(currentUser.role)) throw new ForbiddenException()
 
     const project = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, projectId),
@@ -56,21 +50,15 @@ export class ProjectMembersService {
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     await this.assertMayJoin(this.db, project, user, currentUser)
 
-    // task-notification-types-producers (позиция 6): «вас добавили в проект» —
-    // только самому добавленному. Остальным участникам проекта об этом не
-    // сообщаем: у проекта, в отличие от команды, такого типа в составе десяти
-    // нет, а придумывать одиннадцатый задание запрещает.
+    // task-notification-types-producers (item 6): only the added user is told. The other members
+    // are not: unlike a team, a project has no notification type for that.
     //
-    // Членство и уведомление — одна транзакция: откатилось членство, откатилась
-    // и запись.
+    // The membership and its notification are one transaction, so they roll back together.
     const addAndNotify = async (tx: DrizzleTx): Promise<void> => {
-      await this.lockAndRecheck(tx, projectId, userId, currentUser)
+      const { companyName } = await this.lockAndRecheck(tx, projectId, userId, currentUser)
       await tx.insert(projectMembers).values({ projectId, userId })
-      // SR-H-2 (security-review круг 2): путь производителя целиком — во
-      // ВЛОЖЕННОЙ транзакции (SAVEPOINT). Событие уже состоялось; уронить его
-      // из-за того, что уведомление о нём не собралось, — ровно то вето,
-      // которое круг 2 запретил. Откат события по-прежнему уносит и запись:
-      // savepoint вложен в транзакцию события, а не заменяет её.
+      // SR-H-2 (security-review round 2): the whole producer runs in a nested transaction
+      // (SAVEPOINT), so a notification that fails to build does not undo the membership.
       await this.notifications.emitInTx(tx, async (sp) => {
         const notify: CreateNotificationInput[] =
           userId === (currentUser.impersonatorId ?? currentUser.id)
@@ -82,8 +70,8 @@ export class ProjectMembersService {
                   title: NOTIFICATION_TITLES.PROJECT_MEMBER_ADDED,
                   subjectType: 'PROJECT',
                   subjectId: projectId,
-                  // ORCH-3 (fix-round 7): companyName, не projects.name.
-                  data: { projectName: project.companyName },
+                  // ORCH-3 (fix-round 7): companyName, not projects.name.
+                  data: { projectName: companyName },
                 },
               ]
         await this.notifications.createManyInTx(sp, notify)
@@ -94,7 +82,8 @@ export class ProjectMembersService {
 
   /**
    * The checks of `addMember` again, on locked rows: until here they were plain reads, and no unique
-   * index covers the active rows of `project_members`. User first, then project (the global order).
+   * index covers the active rows of `project_members`. Users first, then project (the global order).
+   * - The lock on the caller holds the role this write decides on (`lockSessionActor`).
    * - The user lock conflicts with itself, so two adds of one JUNIOR to two projects serialise; with
    *   user archive and a role change; and with the lock a team add takes on him. A MANAGER takes
    *   `FOR UPDATE`, which also stops the foreign keys: nobody else can tie the user to himself.
@@ -106,14 +95,20 @@ export class ProjectMembersService {
     projectId: string,
     userId: string,
     currentUser: SessionUser,
-  ): Promise<void> {
+  ): Promise<{ companyName: string }> {
     const db = { db: tx }
-    const [user] = await lockUserRowsFirst(tx, [
-      [userId, currentUser.role === 'MANAGER' ? 'update' : 'no key update'],
-    ])
-    const members = await this.lockProjectMembers(tx, projectId, currentUser)
+    const strength = currentUser.role === 'MANAGER' ? 'update' : 'no key update'
+    const locked = await lockSessionActor(
+      tx,
+      currentUser,
+      [[userId, strength]],
+      PROJECT_WRITE_ROLES,
+    )
+    const user = locked.find((u) => u.id === userId.toLowerCase())
+    const project = await this.lockProjectMembers(tx, projectId, currentUser)
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    await this.assertMayJoin(db, { id: projectId, members }, user, currentUser)
+    await this.assertMayJoin(db, project, user, currentUser)
+    return project
   }
 
   /**
@@ -127,16 +122,18 @@ export class ProjectMembersService {
         dropId: projects.dropId,
         managerId: projects.managerId,
         archivedAt: projects.archivedAt,
+        companyName: projects.companyName,
       })
       .from(projects)
       .where(eq(projects.id, projectId))
       .for('no key update')
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     await this.assertProjectOpen({ db: tx }, project, currentUser)
-    return tx.query.projectMembers.findMany({
+    const members = await tx.query.projectMembers.findMany({
       where: and(eq(projectMembers.projectId, projectId), isNull(projectMembers.leftAt)),
       with: { user: { columns: { role: true } } },
     })
+    return { id: projectId, companyName: project.companyName, members }
   }
 
   /** The actor's scope over the project. Asked before the user is read, so nothing leaks of him. */
@@ -163,25 +160,13 @@ export class ProjectMembersService {
   ): Promise<void> {
     // Manager-role plan PR 3 (design §5): a MANAGER adds only a user exclusively his.
     await this.access.assertManagerMayStaff([user.id], currentUser, db)
-    // task-archived-user-completeness (AC1). A membership row is an ACCRUAL
-    // SUBSCRIPTION, not a label: `createMonthlySalaries` walks
-    // `project_members WHERE left_at IS NULL` and mints a fresh PENDING salary
-    // for the junior on it every month. This INSERT is what re-opens that
-    // subscription — `UsersService.archive` closes a junior's memberships by
-    // stamping `leftAt`, and nothing here consulted `archivedAt`, so a
-    // dismissed junior could simply be added back and start accruing again.
-    // `leftAt` tracks PROJECT membership; `archivedAt` tracks EMPLOYMENT, and
-    // the accrual question belongs to the second one.
+    // task-archived-user-completeness (AC1). `leftAt` tracks PROJECT membership;
+    // `archivedAt` tracks EMPLOYMENT. `UsersService.archive` closes a junior's
+    // memberships by stamping `leftAt`, so without this check a dismissed person
+    // of any role could be put back on a live project.
     //
-    // Refused for every role, not just JUNIOR: HR memberships do
-    // not drive the cron (their salary is role-based and that query already
-    // filters `archivedAt`), but putting a dismissed person back on a live
-    // project is not something this endpoint should be able to express at all.
-    //
-    // This is the FIRST of two layers, deliberately the cheaper one. The
-    // second — `user.archivedAt` in the cron's JUNIOR loop (PR #549) — is what
-    // actually stands between an archived junior and money, and it re-reads
-    // the flag at accrual time, so a race here cannot mint a salary.
+    // No salary depends on it: the cron pays every junior who is not archived, on a
+    // project or not, and reads `users.archivedAt` again when it writes the row.
     assertCanAddMember(user)
 
     // Prevent duplicate active membership on same project
@@ -209,13 +194,7 @@ export class ProjectMembersService {
   }
 
   async removeMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (
-      currentUser.role !== 'ADMIN' &&
-      currentUser.role !== 'HR' &&
-      currentUser.role !== 'MANAGER'
-    ) {
-      throw new ForbiddenException()
-    }
+    if (!PROJECT_WRITE_ROLES.includes(currentUser.role)) throw new ForbiddenException()
 
     // HR cross-team scoping: load project early to check seniorId.
     const projectForScope = (await this.db.db.query.projects.findFirst({
@@ -256,8 +235,10 @@ export class ProjectMembersService {
     userId: string,
     currentUser: SessionUser,
   ): Promise<void> {
-    const [user] = await lockUserRowsFirst(tx, [[userId, 'no key update']])
-    const members = await this.lockProjectMembers(tx, projectId, currentUser)
+    const target = [userId, 'no key update'] as const
+    const locked = await lockSessionActor(tx, currentUser, [target], PROJECT_WRITE_ROLES)
+    const user = locked.find((u) => u.id === userId.toLowerCase())
+    const { members } = await this.lockProjectMembers(tx, projectId, currentUser)
     const member = members.find((m) => m.userId === user?.id)
     if (!member) throw apiError('ACTIVE_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
     assertCanRemoveMember(user, members)

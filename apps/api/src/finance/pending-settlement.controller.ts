@@ -13,7 +13,7 @@
  *                                                     its source (SENIOR_PENDING_PAYOUT)
  *                                                     transaction id; body {}.
  *                                                     Used by the finance-page
- *                                                     transactions list «Выплатить»
+ *                                                     transactions list "Pay out"
  *                                                     button (task-senior-settle-in-tx-row).
  *
  * Removed in this refactor: `GET /api/pending-settlements/drop` and

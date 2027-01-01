@@ -15,7 +15,6 @@ import {
   MAX_STACK_KEYWORD_CHARS,
   MAX_STACK_KEYWORDS,
   type SessionUser,
-  type SourcingNotice,
   type TechnicalRole,
 } from '@crm/shared'
 import { sql, type SQL } from 'drizzle-orm'
@@ -23,7 +22,6 @@ import { apiError } from '../../common/api-error'
 import type { Env } from '../../config/env'
 import { DatabaseService } from '../../database/database.service'
 import { engagementFormOf } from '../funnel/layer1'
-import { readSourcingNotice } from '../sourcing-notice'
 import type { SqlExecutor } from '../scheduling/host-state'
 import {
   assertCursorCurrent,
@@ -94,12 +92,11 @@ export const SOURCE_PREVIEW_MAX = 20
 const DUPLICATE_PREVIEW_MAX = 5
 
 /** A fresh object per call: a shared one could be mutated by one caller and leak to the next. */
-const emptyList = (sourcingNotice: SourcingNotice): JobQueueListResponseDto => ({
+const emptyList = (): JobQueueListResponseDto => ({
   items: [],
   nextCursor: null,
   counts: { NEW: 0, SUBMITTED: 0, HIDDEN: 0 },
   generation: null,
-  sourcingNotice,
 })
 
 /**
@@ -131,8 +128,7 @@ export class JobQueueService {
     const scope = await this.scopes.resolveView(user, query.teamId, this.database.db)
     // Checked before any data SQL, and answered the same for a NONE scope.
     const cursor = query.cursor === undefined ? null : parseCursor(query.cursor, 'L', this.secret)
-    // The notice is global state with no team data in it (H.8), so a NONE scope carries it too.
-    if (scope.kind === 'NONE') return emptyList(await readSourcingNotice(this.database.db))
+    if (scope.kind === 'NONE') return emptyList()
     const versions = await this.scopes.liveVersions(scope, this.database.db)
     const policy = policySignature(scope, versions)
     const now = new Date()
@@ -174,9 +170,7 @@ export class JobQueueService {
 
     const { generation, tally, rows } = read
     const page = rows.slice(0, query.limit)
-    const sourcingNotice = await readSourcingNotice(this.database.db)
     return jobQueueListResponseSchema.parse({
-      sourcingNotice,
       items: page.map(toListItem),
       counts: {
         NEW: count(tally['new']),
@@ -230,7 +224,7 @@ export class JobQueueService {
   }
 
   /**
-   * ADMIN only, in any view scope (SPEC-H-1): what the «Призначити команді…» grant needs. The grant
+   * ADMIN only, in any view scope (SPEC-H-1): what the "Assign to a team…" grant needs. The grant
    * always runs under STUDIO, so both are read for the STUDIO roster even when the ADMIN views one
    * team: the studio-wide policy version it must send back (backlog 425), and whether the grant
    * would accept the item, by the grant's own eligibility fragment (CR-M-1).

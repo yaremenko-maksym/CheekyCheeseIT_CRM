@@ -34,6 +34,13 @@ function renderSection(opts: {
       isManager={opts.isManager ?? false}
       userId="u-1"
       onProjectChange={vi.fn()}
+      projectsLoaded
+      projectsLoadFailed={false}
+      projectsRetrying={false}
+      onRetryProjects={vi.fn()}
+      archivedLoadFailed={false}
+      archivedRetrying={false}
+      onRetryArchived={vi.fn()}
       {...(opts.expenseScope ? { expenseScope: opts.expenseScope } : {})}
     />,
     { wrapper: I18nTestProvider },

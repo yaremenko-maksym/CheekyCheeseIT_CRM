@@ -1,4 +1,4 @@
-/** /admin/contracts: one row per contract target role, in schema order. ADMIN never signs one. */
+/** /admin/contracts: one row per role that signs a contract. ADMIN and MANAGER never sign one. */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ const show = (width: number) =>
     list: Route.options.component!,
     editor: () => <p>editor</p>,
   })
-const IDS = ['hr', 'senior', 'junior', 'drop', 'manager']
+const IDS = ['hr', 'senior', 'junior', 'drop']
 const rows = () => screen.getAllByTestId(/^contract-template-row-/)
 
 const TEMPLATES: ContractTemplateRow[] = [
@@ -56,7 +56,6 @@ describe('/admin/contracts', () => {
       ['Сеньйор', '4', '12.11.2026', 'Активний', 'ВідкритиСеньйор'],
       ['Джуніор', '', '', 'Не налаштовано', 'НалаштуватиДжуніор'],
       ['Дроп', '', '', 'Не налаштовано', 'НалаштуватиДроп'],
-      ['Менеджер', '', '', 'Не налаштовано', 'НалаштуватиМенеджер'],
     ])
     IDS.forEach((id, index) => {
       expect(rows()[index]).toHaveAttribute('data-testid', `contract-template-row-${id}`)
@@ -78,14 +77,13 @@ describe('/admin/contracts', () => {
       'СеньйорВерсія 4, 12.11.2026Активний',
       'ДжуніорНалаштуватиНе налаштовано',
       'ДропНалаштуватиНе налаштовано',
-      'МенеджерНалаштуватиНе налаштовано',
     ])
     expect(rows().map((item) => item.getAttribute('data-testid'))).toEqual(
       IDS.map((id) => `contract-template-row-${id}`),
     )
-    await userEvent.setup().click(screen.getByTestId('contract-template-edit-manager'))
+    await userEvent.setup().click(screen.getByTestId('contract-template-edit-drop'))
     expect(await screen.findByText('editor')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/admin/contracts/manager')
+    expect(router.state.location.pathname).toBe('/admin/contracts/drop')
   })
 
   it('names itself while it loads, with no skeleton before the pending delay', async () => {
@@ -98,7 +96,7 @@ describe('/admin/contracts', () => {
     )
     await expectRoutePendingPhases()
     // As many rows as there will be, so nothing under them moves.
-    expect(screen.getAllByTestId('contract-templates-loading-row')).toHaveLength(5)
+    expect(screen.getAllByTestId('contract-templates-loading-row')).toHaveLength(4)
     expect(screen.getByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
     expect(screen.queryByTestId(/^contract-template-row-/)).not.toBeInTheDocument()
   })

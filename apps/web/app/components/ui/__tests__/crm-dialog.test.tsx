@@ -67,6 +67,11 @@ describe('CrmDialogContent — placement in the v2 shell', () => {
       'sm:max-w-md',
     )
   })
+
+  it('the header leaves the corner of the X free, so a long title does not run under it', () => {
+    render(<CrmDialogHeader data-testid="header" />)
+    expect(screen.getByTestId('header')).toHaveClass('pr-12', 'pl-6')
+  })
 })
 
 it('a title of any length stays clear of the close button', () => {

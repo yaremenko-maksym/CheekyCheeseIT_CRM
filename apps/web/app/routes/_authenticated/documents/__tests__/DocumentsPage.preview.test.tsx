@@ -228,7 +228,7 @@ describe('preview', () => {
 
   it('names the signer of a contract, reads it by its owner and cannot delete it', async () => {
     const { seen } = renderPage(DocumentsPage, 'ADMIN')
-    await openRow('Трудовий договір 7')
+    await openRow('Контракт співробітника 7')
     const body = await panel()
     expect(rowOf(body, 'Статус')).toHaveTextContent('Підписано')
     expect(rowOf(body, 'Підписант')).toHaveTextContent('Ірина Тест')
@@ -493,7 +493,7 @@ describe('preview', () => {
     await openRow('Резюме.pdf')
     await screen.findByRole('link', { name: 'Відкрити' })
     server.get['/users/viewer/contract/pdf'] = () => new Promise(() => {})
-    await openRow('Трудовий договір 7')
+    await openRow('Контракт співробітника 7')
     expect(screen.queryByRole('link', { name: 'Відкрити' })).toBeNull()
     expect(screen.getByTestId('document-detail-download')).toHaveAttribute('aria-disabled', 'true')
   })
@@ -501,7 +501,7 @@ describe('preview', () => {
 
 describe('«Завантажити»', () => {
   const FAILED = 'Файл не завантажено. Спробуйте ще раз'
-  const CONTRACT = 'Трудовий договір 7'
+  const CONTRACT = 'Контракт співробітника 7'
   // A signed link is asked for twice, a second apart, before it is given up.
   const LATER = { timeout: 4000 }
   const down = () => {
@@ -839,7 +839,7 @@ describe('a file that could not be read', () => {
   it.each([
     ['a stored PDF', 'Резюме.pdf', `/documents/${CV}/download`],
     ['an image', 'Паспорт.jpg', `/documents/${SCAN}/preview`],
-    ['a virtual contract', 'Трудовий договір 7', '/users/viewer/contract/pdf'],
+    ['a virtual contract', 'Контракт співробітника 7', '/users/viewer/contract/pdf'],
   ])('%s: a failed request ends the wait, and a retry reads it again', async (_n, name, path) => {
     const answer = server.get[path]!
     server.get[path] = failing
@@ -871,10 +871,31 @@ describe('a file that could not be read', () => {
     )
   })
 
+  it.each([
+    ['a stored PDF', 'Резюме.pdf', `/documents/${CV}/download`],
+    ['a virtual contract', 'Контракт співробітника 7', '/users/viewer/contract/pdf'],
+  ])('%s opened offline says so, and loads when the network is back', async (_n, name, path) => {
+    const answer = server.get[path]!
+    server.get[path] = failing
+    renderPage(DocumentsPage, 'ADMIN')
+    await screen.findByRole('button', { name })
+    act(() => onlineManager.setOnline(false))
+    try {
+      await openRow(name)
+      expect(await screen.findByTestId('document-preview-failed')).toBeInTheDocument()
+      server.get[path] = answer
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+    act(() => void window.dispatchEvent(new Event('online')))
+    expect(await screen.findByTitle(`Попередній перегляд: ${name}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('document-preview-failed')).toBeNull()
+  })
+
   it('a retry that fails again offers another one', async () => {
     server.get['/users/viewer/contract/pdf'] = failing
     renderPage(DocumentsPage, 'ADMIN')
-    await openRow('Трудовий договір 7')
+    await openRow('Контракт співробітника 7')
     fireEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(requests('/users/viewer/contract/pdf')).toHaveLength(2))
     await waitFor(() =>
@@ -900,7 +921,7 @@ describe('a file that could not be read', () => {
     screenState.wide = true
     server.get['/users/viewer/contract/pdf'] = failing
     renderPage(DocumentsPage, 'ADMIN')
-    await openRow('Трудовий договір 7')
+    await openRow('Контракт співробітника 7')
     await screen.findByTestId('document-preview-failed')
     fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     server.get[`/documents/${SCAN}/preview`] = () => new Promise(() => {})
@@ -1050,11 +1071,13 @@ describe('the list changes under an open preview', () => {
     ]
     server.get['/documents'] = () => contract('7')
     const { client } = renderPage(DocumentsPage, 'ADMIN')
-    await openRow('Трудовий договір 7')
-    await screen.findByRole('dialog', { name: 'Трудовий договір 7' })
+    await openRow('Контракт співробітника 7')
+    await screen.findByRole('dialog', { name: 'Контракт співробітника 7' })
     server.get['/documents'] = () => contract('8')
     await reread(client)
-    expect(await screen.findByRole('dialog', { name: 'Трудовий договір 8' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', { name: 'Контракт співробітника 8' }),
+    ).toBeInTheDocument()
   })
 })
 
@@ -1095,10 +1118,10 @@ describe('row menu', () => {
   it('downloads a virtual contract as a file', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderPage(DocumentsPage, 'ADMIN')
-    await menu('Трудовий договір 7', 'Завантажити')
+    await menu('Контракт співробітника 7', 'Завантажити')
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const link = click.mock.contexts[0] as HTMLAnchorElement
-    expect([link.href, link.download]).toEqual(['blob:test/1', 'Трудовий договір 7'])
+    expect([link.href, link.download]).toEqual(['blob:test/1', 'Контракт співробітника 7'])
     expect(openWindow).not.toHaveBeenCalled()
   })
 })
@@ -1242,6 +1265,28 @@ describe('archive', () => {
     await menu('Скан.jpg', 'Відновити')
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${SCAN}/restore`))
   })
+
+  it.each(['menu', 'preview'])(
+    'restored from its %s, the focus stays on the page',
+    async (from) => {
+      api.post.mockImplementation(async () => {
+        server.get['/documents'] = () => []
+        return { data: undefined }
+      })
+      shellContent()
+      renderPage(DocumentsPage, 'ADMIN')
+      await openArchive()
+      if (from === 'menu') await menu('Скан.jpg', 'Відновити')
+      else {
+        await openRow('Скан.jpg')
+        const restore = await screen.findByTestId('document-detail-restore')
+        act(() => restore.focus())
+        fireEvent.click(restore)
+      }
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Скан.jpg' })).toBeNull())
+      await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
+    },
+  )
 
   it('offers only the restore of a file a transaction holds, in the preview and in the menu', async () => {
     const rows = server.get['/documents']!() as object[]

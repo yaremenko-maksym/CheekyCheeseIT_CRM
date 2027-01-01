@@ -175,7 +175,10 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
   })
 
   it('a refusal after a success opens nothing, the old link neither', async () => {
-    const link = { url: 'https://files.test/scan', expiresAt: '2999-01-01T00:00:00.000Z' }
+    const link = {
+      url: 'https://files.test/scan',
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    }
     get.mockResolvedValue({ data: link })
     const button = await clickDownload(view(image), testId)
     await waitFor(() => expect(open).toHaveBeenCalledOnce())
@@ -255,7 +258,7 @@ describe('another document is shown while the link of the first is on its way', 
     // The second one was opened before: its link is in the cache, still good, and never reused.
     client.setQueryData(['document-url', other.id], {
       url: 'https://files.test/b',
-      expiresAt: '2999-01-01T00:00:00.000Z',
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
     })
     const hook = renderHook(({ doc }) => useDocumentDownload(doc, 'x'), {
       wrapper,

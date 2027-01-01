@@ -197,7 +197,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     renderPage(DocumentsPage, 'ADMIN')
     await list()
     await pick('documents-sort', 'Ім’я: А–Я')
-    expect(names()).toEqual(['Трудовий договір 7', 'Acta.pdf'])
+    expect(names()).toEqual(['Контракт співробітника 7', 'Acta.pdf'])
     await act(() => loadCatalog('en'))
     await waitFor(() => expect(names()[0]).toBe('Acta.pdf'))
     expect(names()).toHaveLength(2)

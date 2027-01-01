@@ -442,7 +442,8 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: app.admin.id,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xmoneyspecsrm1',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x1cc9a81b5fe56b314565b458ec4e2db771d58b768c78f1969b76df954b873c7c',
       },
     )
     expect(settle.status, JSON.stringify(settle.body)).toBe(201)

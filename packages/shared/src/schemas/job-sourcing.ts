@@ -67,8 +67,6 @@ export {
   jobHealthStateSchema,
   jobSourceSchema,
   jobSourceListSchema,
-  SOURCING_NOTICE_VALUES,
-  sourcingNoticeSchema,
   jobCollectionRunSchema,
 } from './job-sourcing/source-budgets'
 export {
@@ -233,7 +231,6 @@ export type {
   JobCollectionResultDto,
   JobCollectionFailureDto,
   JobCollectionRunDto,
-  SourcingNotice,
   JobSourceBudgetWindow,
   JobSourceBudgetState,
   JobSourceTriggerMode,

@@ -72,6 +72,7 @@ import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/
 import { saveBlobUrl, useDocumentDownload } from '@/hooks/use-document-download'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
+import { useRetryWhenOnline } from '@/hooks/use-retry-when-online'
 import { fetchContractPdfBlob } from '@/components/user-profile/contract/useEmployeeContract'
 import { DocumentImage } from './document-image'
 import { getDocumentDisplayName } from './document-display-name'
@@ -123,6 +124,7 @@ function formatMessageFor(mimeType: string): MessageDescriptor {
 export function useContractBlob(userId: string | undefined, open: boolean) {
   // `blobUrl: null`: it did not load.
   const [result, setResult] = useState<{ userId: string; blobUrl: string | null } | null>(null)
+  const attempt = useRetryWhenOnline(result !== null && result.blobUrl === null)
 
   useEffect(() => {
     if (!open || !userId) return
@@ -143,7 +145,7 @@ export function useContractBlob(userId: string | undefined, open: boolean) {
       revokeBlob?.()
       setResult(null)
     }
-  }, [open, userId])
+  }, [open, userId, attempt])
 
   // The render that brings another person still holds the result of the one before.
   const own = result?.userId === userId ? result : null
@@ -273,7 +275,7 @@ export function DocumentDetailDialog({
             <DialogTitle
               data-testid="document-detail-title"
               // On a phone this is the only place the whole file name can be read, so it wraps.
-              className="pr-8 max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
+              className="max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
               title={displayName}
             >
               {displayName}
@@ -304,7 +306,7 @@ export function DocumentDetailDialog({
             </div>
           </CrmDialogHeader>
 
-          <CrmDialogBody className="overflow-y-hidden pb-4">
+          <CrmDialogBody className="pb-4" data-testid="document-detail-body">
             {/* PR #56 final UT (AC5): 2-column split — metadata on the left
                 (~40%), large preview on the right (~60%). Mirrors the layout
                 used in TransactionDetailDialog for receipt previews so the

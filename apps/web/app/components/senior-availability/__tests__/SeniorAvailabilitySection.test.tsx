@@ -145,6 +145,15 @@ describe('SeniorAvailabilitySection', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('in English the loading line says that it loads, not that it uploads', async () => {
+    const { messages } = (await import('@crm/shared-i18n-locales/en/messages.po')) as {
+      messages: Record<string, string>
+    }
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderSection(setupI18n({ locale: 'en', messages: { en: messages } }))
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+  })
+
   it('each senior keeps their own value: two sections on one page do not share a cache entry', async () => {
     const OTHER = '5a110014-0000-4000-bb00-0000000000a3'
     vi.mocked(api.get).mockImplementation((url: string) =>

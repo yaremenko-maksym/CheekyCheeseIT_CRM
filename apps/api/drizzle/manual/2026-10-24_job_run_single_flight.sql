@@ -1,5 +1,5 @@
 -- =============================================================================
--- job_collection_runs single flight (r5 Task 2.5 T1 + T1b) — prod forward DDL (STAGED)
+-- job_collection_runs single flight (r5 Task 2.5 T1 + T1b) — prod forward DDL
 -- =============================================================================
 --
 -- WHAT THIS FILE DOES
@@ -45,14 +45,6 @@
 -- apps/api/src/database/schema/job-collection.ts; `db:push` on a fresh database produces
 -- the same objects, and job-opportunities-store-forward-ddl.integration.spec.ts proves it
 -- by applying this file and comparing catalogs.
---
--- WHY THIS FILE IS STAGED, NOT IN manual/
--- ---------------------------------------
--- Same reason as manual-staged/2026-10-24_job_sources_manifest_delta.sql:
--- scripts/devops/check-prod-ddl-wiring.py fails a build holding a manual/ file the deploy
--- does not copy and apply, and wiring the deploy is DevOps work (backlog 337's list).
--- DevOps moves this file to manual/ together with those edits. The text names no
--- directory, so the move changes no byte of it.
 --
 -- HOW TO APPLY (load-bearing)
 -- ---------------------------

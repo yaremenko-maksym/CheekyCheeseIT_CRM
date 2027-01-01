@@ -640,8 +640,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  // PR #1526 (ACCOUNTANT removal): the step-2 manual-confirm escape hatch is
-  // ADMIN-only; the paying SENIOR never sees it.
+  // Only a payer opens this wizard; an ADMIN confirms by hand in the payout window.
   async function openStep2() {
     const payout = makePayout()
     createPayoutRequestMock.mockResolvedValue(payout)
@@ -650,12 +649,6 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     fireEvent.click(screen.getByTestId('company-share-create-payout'))
     await screen.findByTestId('payout-detail-payable')
   }
-
-  it('ADMIN sees the manual-confirm section on step 2', async () => {
-    currentUser = { id: 'admin-1', role: 'ADMIN', seniorSharePercent: 26 }
-    await openStep2()
-    expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
-  })
 
   it('SENIOR does not see the manual-confirm section on step 2', async () => {
     await openStep2()

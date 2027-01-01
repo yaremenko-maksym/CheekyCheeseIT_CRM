@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 
 /**
  * session-hash.ts — task-telemetry-api contract: `telemetry_events.session_hash
- * = sha256(userId + суточная соль из env-секрета)`.
+ * = sha256(userId + a daily salt from an env secret)`.
  *
- * Privacy contract (spec §"Решения владельца"): UX events carry "только роль
- * + хэш сессии" — never the raw userId. The salt itself ROTATES DAILY (derived
+ * Privacy contract (spec §"Owner decisions"): UX events carry "only role
+ * + a session hash" — never the raw userId. The salt itself ROTATES DAILY (derived
  * from `TELEMETRY_SESSION_SALT` + the current UTC date, not stored anywhere),
  * so the same user's events group together WITHIN a day (useful for session-
  * shaped analysis) but CANNOT be correlated across days without the secret —

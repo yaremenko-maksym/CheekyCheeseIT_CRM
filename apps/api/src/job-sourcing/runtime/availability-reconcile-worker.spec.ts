@@ -206,7 +206,10 @@ describe('reconcileSourceRecordAvailability', () => {
       config_version: 2,
     }
     const order: string[] = []
-    reopen.mockImplementation(async () => order.push('reopen'))
+    reopen.mockImplementation(async () => {
+      order.push('reopen')
+      return { reopened: false }
+    })
     updateInventory.mockImplementation(async () => order.push('counter'))
     await reconcileSourceRecordAvailability(dbOf([row]).db as never, work('SOURCE_RECORD', REC))
     expect(order).toEqual(['reopen', 'counter'])
@@ -227,6 +230,18 @@ describe('reconcileSourceRecordAvailability', () => {
     })
     await reconcileSourceRecordAvailability(dbOf([row]).db as never, work('SOURCE_RECORD', REC))
     expect(order).toEqual(['reopen', 'window'])
+  })
+
+  it('backlog 346: a reopen may change the owner, so the counter gets the owner read after it', async () => {
+    const row = { source_type: 'GREENHOUSE_ATS', namespace: 'a', config_version: 2 }
+    const rows = [[{ ...row, source_id: 'old' }], [{ ...row, source_id: 'new', config_version: 5 }]]
+    reopen.mockResolvedValueOnce({ reopened: true })
+    await reconcileSourceRecordAvailability(dbOf(...rows).db as never, work('SOURCE_RECORD', REC))
+    expect(reopen).toHaveBeenCalledTimes(1)
+    expect(updateInventory).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sourceId: 'new', configVersion: 5 }),
+    )
   })
 
   it('S8f: an orphan record is not reopened', async () => {

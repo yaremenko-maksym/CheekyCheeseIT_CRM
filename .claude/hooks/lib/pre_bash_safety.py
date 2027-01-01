@@ -999,6 +999,9 @@ def git_exec_config_write(args):
     return False
 
 
+PLAIN_VARS = re.compile(r"\$(?:(?:PATH|HOME|PWD)\b|\{(?:PATH|HOME|PWD)\})")
+
+
 def alias_route(cand, own):
     name = cand.name.lstrip("\\")
     args = list(cand.argv)
@@ -1023,7 +1026,8 @@ def alias_route(cand, own):
     if own is not None and name in DECLARERS + ("read", "mapfile", "readarray", "getopts",
                                                 "printf", "wait"):
         if not own:
-            return any(dynamic_word(a) for a in args)
+            # `export PATH="/x:$PATH"`: a literal name, and a value that holds no other expansion
+            return any(dynamic_word(PLAIN_VARS.sub("", a) if re.match(r"\w+=", a) else a) for a in args)
         if any(a[:1] in "-+" and dynamic_word(a) for a in args):
             return True
         return any(dynamic_word(t) for t in targets(name, args))

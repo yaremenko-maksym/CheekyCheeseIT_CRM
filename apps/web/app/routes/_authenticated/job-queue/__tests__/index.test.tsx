@@ -5,7 +5,7 @@
  * The router stub follows interviews/__tests__/index.test.tsx: `Route.useSearch()` answers
  * the test's own search state, `useNavigate()` records the target.
  */
-import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -70,10 +70,6 @@ import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { Route } from '../index'
 
-// The first render lazily loads the route and its components; under machine load that took longer
-// than the default 1 000 ms `findBy` budget (1 in 3 local runs red). A wait, not an assertion.
-configure({ asyncUtilTimeout: 5000 })
-
 const HR_ID = '99999999-9999-4999-8999-999999999999'
 const TEAM_A = 'aaaaaaaa-0000-4000-8000-000000000001'
 const TEAM_B = 'bbbbbbbb-0000-4000-8000-000000000002'
@@ -111,7 +107,6 @@ function page(over: Partial<JobQueueListResponseDto> = {}): JobQueueListResponse
     nextCursor: null,
     counts: { NEW: 7, SUBMITTED: 2, HIDDEN: 1 },
     generation: { ruleVersion: 'v1', evaluatedAt: '2026-11-01T00:00:00.000Z', capped: false },
-    sourcingNotice: null,
     ...over,
   }
 }
@@ -666,35 +661,6 @@ describe('/job-queue page', () => {
     renderPage()
     await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
     expect(screen.queryByTestId('job-queue-partial')).toBeNull()
-  })
-
-  it('shows the AI-limits notice beside the partial notice, with the list still rendered', async () => {
-    serve({
-      queue: () =>
-        Promise.resolve({
-          data: page({
-            sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-            generation: {
-              ruleVersion: 'v1',
-              evaluatedAt: '2026-11-01T00:00:00.000Z',
-              capped: true,
-            },
-          }),
-        }),
-    })
-    renderPage()
-    expect(await screen.findByTestId('job-queue-ai-limits')).toHaveTextContent(
-      'ліміти AI-моделей вичерпано',
-    )
-    expect(screen.getByTestId('job-queue-partial')).toBeInTheDocument()
-    expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
-  })
-
-  it('has no AI-limits notice when the field is null', async () => {
-    serve()
-    renderPage()
-    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
-    expect(screen.queryByTestId('job-queue-ai-limits')).toBeNull()
   })
 
   it('offers a refresh when the server says the list changed, and restarts on click', async () => {

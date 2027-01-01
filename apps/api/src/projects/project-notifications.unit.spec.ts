@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
+import { HIRED_PROJECT } from './__test-helpers__/hired-project'
 import type { SeniorCutSnapshot } from '../finance/income-share-snapshot.util'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
@@ -22,6 +23,11 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock(
+  '../common/lock-session-actor',
+  () => import('../common/__test-helpers__/lock-session-actor-stub'),
+)
 vi.mock('../job-sourcing/dirty-producers')
 
 const ADMIN: SessionUser = {
@@ -74,6 +80,10 @@ function buildCreateHarness(dropId?: string) {
     [SENIOR_ID]: { id: SENIOR_ID, role: 'SENIOR', archivedAt: null },
     [DROP_ID]: { id: DROP_ID, role: 'DROP', archivedAt: null },
   }
+  const lockedUser = vi
+    .fn()
+    .mockResolvedValueOnce([userRows[SENIOR_ID]])
+    .mockResolvedValueOnce([userRows[DROP_ID]])
   const db = {
     db: {
       query: {
@@ -94,12 +104,8 @@ function buildCreateHarness(dropId?: string) {
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
-          // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.
-          select: () => ({
-            from: () => ({
-              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
-            }),
-          }),
+          // Locked and re-checked in the tx: the senior, then the drop.
+          select: () => ({ from: () => ({ where: () => ({ for: lockedUser }) }) }),
           // A drop-project gets the 20% senior override at create, mirrored to finance settings.
           query: { projectFinanceSettings: { findFirst: async () => undefined } },
           insert: () => ({
@@ -235,14 +241,14 @@ function buildFromInterviewHarness() {
     notesTechStack: null,
     senior: null,
   }
-  return { service, created, interview }
+  return { service, tx: db.db as never, created, interview }
 }
 
 describe('«ждёт решения: новый проект» — вторая дверь, из собеседования', () => {
   it('синьор узнаёт о черновике, созданном из нанятого собеседования', async () => {
     const h = buildFromInterviewHarness()
 
-    await h.service.createFromInterview(h.interview as never, ADMIN)
+    await h.service.createFromInterview(h.interview as never, ADMIN, h.tx, HIRED_PROJECT)
 
     expect(h.created).toHaveLength(1)
     expect(h.created[0]).toMatchObject({
@@ -251,12 +257,8 @@ describe('«ждёт решения: новый проект» — вторая 
       title: 'Проект ждёт решения',
       subjectType: 'PROJECT',
       subjectId: 'proj-from-interview',
-      // ORCH-3 (fix-round 7): производитель читает `project.companyName`
-      // (см. `createFromInterview`), но на ЭТОМ пути `name` и `companyName`
-      // намеренно равны обе — `interview.companyName` — и различить их этот
-      // тест не может; регрессия ловится соседними тестами `create`/
-      // `addMember`, где значения различаются.
-      data: { projectName: 'Acme' },
+      // The producer reads the project's client name, not the project name.
+      data: { projectName: 'Hired client' },
     })
   })
 
@@ -269,6 +271,8 @@ describe('«ждёт решения: новый проект» — вторая 
         ...ADMIN,
         id: SENIOR_ID,
       } as SessionUser,
+      h.tx,
+      HIRED_PROJECT,
     )
 
     expect(h.created).toHaveLength(0)
@@ -291,7 +295,7 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
             name: 'Acme',
             // ORCH-3 (fix-round 7): различается от `name` намеренно — иначе
             // регрессия на `project.name` в производителе не ловилась бы.
-            companyName: 'Acme Corp',
+            companyName: 'Acme before the lock',
             seniorId: SENIOR_ID,
             senior: null,
             drop: null,
@@ -305,11 +309,9 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
-          // What `addMember` reads again under its row locks: the user, the project, its members.
+          // The project `addMember` reads again under its row lock: the notification names this one.
           select: () => ({
-            from: () => ({
-              where: () => ({ for: async () => [{ role: memberRole, archivedAt: null }] }),
-            }),
+            from: () => ({ where: () => ({ for: async () => [{ companyName: 'Acme Corp' }] }) }),
           }),
           query: {
             projectMembers: { findFirst: async () => undefined, findMany: async () => [] },

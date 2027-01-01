@@ -75,7 +75,8 @@ beforeEach(async () => {
       documentId: null,
     }),
     [`/documents/${DOC_ID}/preview`]: () => {
-      if (isRestored) return { url: 'about:blank', expiresAt: '2099-01-01T00:00:00.000Z' }
+      if (isRestored)
+        return { url: 'about:blank', expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
       throw refusal(404, 'DOCUMENT_NOT_FOUND')
     },
   }

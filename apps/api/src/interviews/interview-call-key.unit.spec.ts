@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { interviewCallKeyIsSet } from './interviews.service'
+import { describeCallKeyChange, interviewCallKeyIsSet } from './interviews.service'
 
 /**
  * `interviewCallKeyIsSet` decides whether creating an interview writes an
@@ -28,5 +28,33 @@ describe('interviewCallKeyIsSet', () => {
 
   it('treats an empty call URL as present (it is still a written value)', () => {
     expect(interviewCallKeyIsSet({ callUrl: '', scheduledAt: null })).toBe(true)
+  })
+})
+
+describe('describeCallKeyChange', () => {
+  const at = new Date('2026-10-07T12:00:00.000Z')
+  const LINK = 'https://zoom.example/j/1?uname=Candidate+Name'
+
+  it.each([
+    ['set', null, LINK],
+    ['changed', LINK, 'https://meet.google.com/abc'],
+    ['cleared', LINK, null],
+    ['unchanged', LINK, LINK],
+  ])('says the link was %s and never what it is', (change, before, after) => {
+    expect(
+      describeCallKeyChange(
+        { callUrl: before, scheduledAt: null },
+        { callUrl: after, scheduledAt: at },
+      ),
+    ).toEqual({ callUrl: change, scheduledAt: { before: null, after: at.toISOString() } })
+  })
+
+  it('gives the time it changed from', () => {
+    expect(
+      describeCallKeyChange(
+        { callUrl: null, scheduledAt: at },
+        { callUrl: null, scheduledAt: null },
+      ),
+    ).toEqual({ callUrl: 'unchanged', scheduledAt: { before: at.toISOString(), after: null } })
   })
 })

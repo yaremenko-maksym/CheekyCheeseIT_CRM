@@ -11,8 +11,9 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Document, SessionUser } from '@crm/shared'
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
@@ -97,6 +98,31 @@ describe('details of an archived document', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith(`/documents/${pdf.id}/download`))
     expect(screen.queryByTestId('document-archived-file')).not.toBeInTheDocument()
   })
+})
+
+/** The list around the card: a restore makes the document active, or takes it out of the archive. */
+function Listed({ stays }: { stays: boolean }) {
+  const [doc, setDoc] = useState<Document | null>(pdf)
+  vi.mocked(api.post).mockImplementation(async () => {
+    setTimeout(() => setDoc(stays ? { ...pdf, deletedAt: null } : null))
+    return { data: undefined }
+  })
+  return (
+    <main id={SHELL_CONTENT_ID} tabIndex={-1} data-testid="content">
+      {doc ? <DocumentCard doc={doc} viewer={admin} /> : null}
+    </main>
+  )
+}
+
+it.each([
+  ['its button goes', true],
+  ['the card goes', false],
+])('after a restore %s, and the focus goes to the content of the page', async (_what, stays) => {
+  const restore = await show(<Listed stays={stays} />, 'document-restore')
+  act(() => restore.focus())
+  fireEvent.click(restore)
+  await waitFor(() => expect(restore).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.getByTestId('content')).toHaveFocus())
 })
 
 it('the card of an image that is not archived asks for its thumbnail', async () => {

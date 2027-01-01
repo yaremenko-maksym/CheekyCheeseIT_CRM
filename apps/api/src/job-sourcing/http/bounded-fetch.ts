@@ -2,6 +2,7 @@ import type { JobSourceType } from '@crm/shared'
 import type { FetchRequest } from '../providers/reporting-provider'
 import { jitteredGapMs } from '../scheduling/jitter'
 import { assertEgressAllowed } from './egress-lookup'
+import { guardedFetch } from './guarded-fetch'
 import {
   SourceBlockedError,
   SourceHttpStatusError,
@@ -299,10 +300,9 @@ export async function boundedFetchBytes(
       if (hop > 0) opts.onHop?.()
       const host = assertAllowed(currentUrl, opts.allowedHosts)
       await throttle(host, minGapMs, opts.random, controller.signal)
-      // shortcut: pre-connect check, a DNS answer that changes between this lookup and fetch's own connect (rebinding) is not caught; upgrade to an undici dispatcher with connect.lookup once undici is a declared dependency (owner question, backlog 341f).
       await (opts.egressCheck ?? assertEgressAllowed)(host, controller.signal)
 
-      const response = await fetch(currentUrl, {
+      const response = await guardedFetch(currentUrl, {
         method,
         ...(body !== undefined ? { body } : {}),
         signal: controller.signal,

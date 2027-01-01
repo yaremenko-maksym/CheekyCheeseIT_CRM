@@ -8,13 +8,15 @@ import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { DocumentsPage } from './documents/DocumentsPage'
 
-/** A link from before the redesign may still carry `?view=`: it is dropped here. */
+// A bad value (a typed or cut link) is dropped: a throw here replaces the whole page with an error.
+// A link from before the redesign may still carry `?view=`: it is dropped here too.
 const searchSchema = z.object({
-  openDocId: z.string().uuid().optional(),
+  openDocId: z.string().uuid().optional().catch(undefined),
   category: z
     .enum(['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'AVATAR', 'LOGO', 'INVOICE'])
-    .optional(),
-  openTx: z.string().uuid().optional(),
+    .optional()
+    .catch(undefined),
+  openTx: z.string().uuid().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/documents')({

@@ -190,12 +190,15 @@ export function PdfPreview({
       {/* Ошибка загрузки */}
       {hasError && (
         <div
+          role="alert"
           className="flex flex-col items-center gap-3 p-6 text-center"
           data-testid={`${testId}-error`}
         >
           <AlertTriangle className="h-8 w-8 text-destructive/60" />
-          <p role="alert" className="text-sm text-balance text-muted-foreground">
-            {errorText ?? <Trans>Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз</Trans>}
+          <p className="text-sm text-balance text-muted-foreground">
+            {errorText ?? (
+              <Trans>Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше</Trans>
+            )}
           </p>
         </div>
       )}

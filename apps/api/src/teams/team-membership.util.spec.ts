@@ -23,6 +23,15 @@ import { MEMBER_TARGET_ROLES, addTeamMember, removeTeamMember } from './team-mem
 vi.mock('../job-sourcing/dirty-producers')
 // manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+// The first lock is proven in team-access.util.spec, the ties' in users/archive-scope-lock.util.spec.
+vi.mock('./team-access.util', async (original) => ({
+  ...(await original<typeof import('./team-access.util')>()),
+  lockTeamActor: vi.fn(),
+}))
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('../users/archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 
 const hr = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
 const senior = { id: 'sen-1', role: 'SENIOR' } as unknown as SessionUser
@@ -232,6 +241,16 @@ describe('addTeamMember', () => {
           params: ['T1'],
         })
       }
+    })
+
+    it('starts again after a deadlock and adds him once', async () => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const user = { id: 'u1', role: 'JUNIOR', displayName: 'U' }
+      const m = makeDeps({ team: mine(), user, txRows: locked() })
+      m.transaction.mockRejectedValueOnce(Object.assign(new Error('deadlock'), { code: '40P01' }))
+      await addTeamMember(m.deps, 'T1', 'u1', manager)
+      expect(m.transaction).toHaveBeenCalledTimes(2)
+      expect(m.inserts).toHaveLength(1)
     })
 
     // Round 7 (CR7-L-1): the role every check above used is the one read under the user row lock.
@@ -598,11 +617,11 @@ describe('addTeamMember', () => {
 
   // Round 15 of S5: a project may take him between the check above and the lock on his row.
   it.each([
-    ['ADMIN', admin],
-    ['HR', hr],
+    ['ADMIN', admin, 'key share'],
+    ['HR', hr, 'share'],
   ])(
     '%s: 400 for a JUNIOR who is on a project by the time his row is locked',
-    async (_r, actor) => {
+    async (_r, actor, teamLock) => {
       const m = makeDeps({
         team: team([{ userId: 'hr-1', role: 'HR' }]),
         user: { role: 'JUNIOR', displayName: 'J' },
@@ -614,7 +633,7 @@ describe('addTeamMember', () => {
       )
       expect(m.txSelects.map((s) => [s.table, s.lock])).toEqual([
         [users, 'share'],
-        [teams, 'key share'],
+        [teams, teamLock],
         [projectMembers, undefined],
       ])
       expect(render(m.txSelects[2]!.where!).params).toEqual(['u1'])
@@ -722,7 +741,7 @@ describe('addTeamMember', () => {
       // Read after the last row lock, the team's.
       expect(m.txSelects.filter((s) => s.lock).at(-1)).toMatchObject({
         table: teams,
-        lock: 'key share',
+        lock: 'share',
       })
       expect(m.tx.select.mock.invocationCallOrder.at(-1)!).toBeLessThan(
         m.txMembersFind.mock.invocationCallOrder[0]!,
@@ -971,7 +990,11 @@ describe('removeTeamMember', () => {
 
   it.each([
     ['has no team role', { role: 'JUNIOR' }, { status: 403, message: 'Forbidden' }],
-    ['is archived', { role: 'ADMIN', archivedAt: LEFT }, { status: 403, message: 'Forbidden' }],
+    [
+      'is archived',
+      { role: 'ADMIN', archivedAt: LEFT },
+      refusal(403, 'FORBIDDEN_INSUFFICIENT_ROLE'),
+    ],
     [
       'is a MANAGER of another team',
       { role: 'MANAGER' },

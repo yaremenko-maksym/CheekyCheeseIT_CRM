@@ -1,9 +1,8 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { ArchiveImpact, ArchivePendingTransaction, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { lockUserRowFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
 import {
   projectMembers,
@@ -22,13 +21,22 @@ import { AuditLogService } from './audit-log.service'
 import { SeniorShareChangeService } from './senior-share-change.service'
 import { loadUserById } from './user-read.util'
 import { managerSnapshotScope } from '../finance/manager-money-scope.util'
+import { lockArchiveScope, lockTeamsOf } from './archive-scope-lock.util'
 import {
   assertArchiveCascadeInScope,
   assertUnarchiveCascadeInScope,
+  lockWriteActor,
   type WriteActor,
 } from './manager-user-writes'
 import { dropTeamIdOf, pairRestoreTeam, seniorRegularTeamId } from './team-lookup.util'
 import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
+
+/** ADMIN cannot archive another ADMIN. */
+function assertNotAnotherAdmin(user: Pick<User, 'id' | 'role'>, actorId: string | null): void {
+  if (user.role === 'ADMIN' && actorId !== null && user.id !== actorId) {
+    throw apiError('CANNOT_ARCHIVE_ANOTHER_ADMIN', HttpStatus.FORBIDDEN)
+  }
+}
 
 @Injectable()
 export class UserArchiveService {
@@ -61,19 +69,23 @@ export class UserArchiveService {
    * All mutations in one transaction — any throw rolls back the whole cascade.
    *
    * @param id user id
-   * @param actorId admin who triggered archive (for audit log)
+   * @param actorId the session user of the archive; the audit records name the operator behind it
    */
   async archive(id: string, actorId: string | null, actor: WriteActor): Promise<User> {
+    // The access checks of the transaction below, here on an unlocked read: a refused actor locks
+    // nobody. A user who is missing or archived already gets that answer below, as before.
+    const target = await loadUserById(this.db.db, id)
+    if (target && !target.archivedAt) {
+      if (actor.role === 'MANAGER') await assertArchiveCascadeInScope(this.db, actor.id, id)
+      assertNotAnotherAdmin(target, actorId)
+    }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 3: the cascade's audit rows reference the actor, who can be the senior
-        // of a DROP project locked below. Global lock order: the actor's users row first. Not for a
-        // self-archive: that row is locked FOR UPDATE next (no KEY SHARE -> FOR UPDATE upgrade).
-        // Under impersonation the cancelled proposals name the real operator, so that row too.
+        // of a DROP project locked below. Global lock order: the users rows first, the person's with
+        // them. Under impersonation the records and the cancelled proposals name the real operator.
         const operatorId = actor.impersonatorId ?? actorId
-        for (const userId of new Set([operatorId, actorId])) {
-          if (userId !== null && userId !== id.toLowerCase()) await lockUserRowFirst(tx, userId)
-        }
+        await lockWriteActor(tx, actor, [[id, 'update']])
         // security-review PR #584 round 2 (MED-4): SELECT ... FOR UPDATE locks
         // this row for the lifetime of the transaction. Without it, two
         // concurrent archive requests for the same user both read
@@ -93,17 +105,13 @@ export class UserArchiveService {
         if (user.archivedAt) throw apiError('USER_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
         // Review round 1 on PR #1559 (CR-M-2): the MANAGER cascade gate, inside the tx under the lock.
         if (actor.role === 'MANAGER') {
-          if (user.role === 'HR' || user.role === 'DROP') {
-            await this.lockTeamsLeft(tx, id, user.role)
-          }
+          await lockArchiveScope(tx, id, user.role)
           await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
         }
         // Defense-in-depth: ADMIN cannot archive another ADMIN. The controller
         // already blocks self-archive; this guard makes ADMINs mutually
         // indestructible regardless of how the endpoint is called.
-        if (user.role === 'ADMIN' && actorId !== null && user.id !== actorId) {
-          throw apiError('CANNOT_ARCHIVE_ANOTHER_ADMIN', HttpStatus.FORBIDDEN)
-        }
+        assertNotAnotherAdmin(user, actorId)
 
         const now = new Date()
 
@@ -124,8 +132,9 @@ export class UserArchiveService {
           // (`SalaryAccrualService.createMonthlySalaries`) decides whether to
           // accrue a JUNIOR/HR their next PENDING salary by reading
           // ONLY their own `users.archivedAt` — never `projects.archivedAt` or
-          // `teams.archivedAt` — so leaving `leftAt` untouched here is exactly
-          // what keeps their pay flowing, not an oversight. An earlier revision
+          // `teams.archivedAt`, and never the membership either. An open
+          // membership only decides which project the salary is booked on, so
+          // leaving `leftAt` untouched is not an oversight. An earlier revision
           // of this cascade DID set `leftAt` on both (see git history) — that
           // was a deliberate removal, not a regression.
           // Review round 3 on PR #1559 (SO-R2-3): his live regular team, never a drop team he is on.
@@ -173,7 +182,7 @@ export class UserArchiveService {
               .where(eq(teams.id, teamId))
             await this.teamAuditLogService.record(
               {
-                actorId,
+                actorId: operatorId,
                 targetId: teamId,
                 action: 'team_archived',
                 changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -191,7 +200,7 @@ export class UserArchiveService {
               .where(eq(projects.id, p.id))
             await this.projectAuditLogService.record(
               {
-                actorId,
+                actorId: operatorId,
                 targetId: p.id,
                 action: 'project_archived',
                 changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -213,7 +222,7 @@ export class UserArchiveService {
             for (const m of memberships) {
               await this.teamAuditLogService.record(
                 {
-                  actorId,
+                  actorId: operatorId,
                   targetId: m.teamId,
                   action: 'team_member_removed',
                   changes: {
@@ -269,7 +278,7 @@ export class UserArchiveService {
             for (const pm of projectMemberships) {
               await this.projectAuditLogService.record(
                 {
-                  actorId,
+                  actorId: operatorId,
                   targetId: pm.projectId,
                   action: 'project_member_removed',
                   changes: { userId: { before: id, after: null } },
@@ -282,13 +291,13 @@ export class UserArchiveService {
           // Drop role - phase 1: pair-archive drop + drop-team + drop-projects.
           // Active SENIOR (if any) is detached but NOT archived. Delegated to
           // TeamsService.archiveDropTeam inside the same transaction.
-          const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, actorId, now)
+          const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, operatorId, now)
           if (dropTeamId) {
             // With the actor: a MANAGER's scope is checked again on the locked rows.
             await this.teamsService.archiveDropTeam(dropTeamId, tx, id, actor, operatorId)
             await this.teamAuditLogService.record(
               {
-                actorId,
+                actorId: operatorId,
                 targetId: dropTeamId,
                 action: 'team_archived',
                 changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -307,7 +316,7 @@ export class UserArchiveService {
         // Final user_audit_log entry.
         await this.auditLogService.record(
           {
-            actorId,
+            actorId: operatorId,
             targetId: id,
             action: 'user_archived',
             changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -348,8 +357,12 @@ export class UserArchiveService {
     actor: WriteActor | null = null,
     expectedTeamId?: string,
   ): Promise<User> {
+    if (actor?.role === 'MANAGER' && (await loadUserById(this.db.db, id))) {
+      await assertUnarchiveCascadeInScope(this.db, actor.id, id) // refused, he locks nobody
+    }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        if (actor) await lockWriteActor(tx, actor, [[id, 'update']])
         await this.unarchivePairTx(tx, id, actorId, actor, expectedTeamId)
         // R9-M-1 / SPEC-R8-L-1: the dirty mark after every row write of the pair-unarchive (rows, then
         // the advisory lock). `unarchivePairTx` does not mark: its project-cascade caller writes more rows.
@@ -409,8 +422,14 @@ export class UserArchiveService {
       .for('update')
       .then((rows) => rows[0])
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // The records name the real operator, the ADMIN behind an impersonation.
+    const operatorId = actor?.impersonatorId ?? actorId
     // #1615 g3: a MANAGER brings back only a user whose team(s) are his, under the row lock.
-    if (actor?.role === 'MANAGER') await assertUnarchiveCascadeInScope({ db: tx }, actor.id, id)
+    if (actor?.role === 'MANAGER') {
+      // In the strength of the team restore below.
+      await lockTeamsOf(tx, id, 'no key update')
+      await assertUnarchiveCascadeInScope({ db: tx }, actor.id, id)
+    }
 
     // Pair-unarchive: the team follows its paired user, found by his ACTIVE membership (it stays
     // active while he is archived; a row with `leftAt` is stale). SENIOR: his archived regular team,
@@ -434,7 +453,7 @@ export class UserArchiveService {
       await tx.update(users).set({ archivedAt: null, updatedAt: now }).where(eq(users.id, id))
       await this.auditLogService.record(
         {
-          actorId,
+          actorId: operatorId,
           targetId: id,
           action: 'user_unarchived',
           changes: { archivedAt: { before: userArchivedAt.toISOString(), after: null } },
@@ -447,7 +466,7 @@ export class UserArchiveService {
       await tx.update(teams).set({ archivedAt: null, updatedAt: now }).where(eq(teams.id, team.id))
       await this.teamAuditLogService.record(
         {
-          actorId,
+          actorId: operatorId,
           targetId: team.id,
           action: 'team_unarchived',
           changes: { archivedAt: { before: teamArchivedAt.toISOString(), after: null } },
@@ -668,11 +687,18 @@ export class UserArchiveService {
     // security-review round 2 (authz-hardening) — see createDrop's identical
     // comment above for the full rationale.
     const effectiveActorId = actor.impersonatorId ?? actor.id
+    // As in `archive`: refused, he locks nobody, and the answers about the drop's state stay below.
+    if (actor.role === 'MANAGER') {
+      const target = await loadUserById(this.db.db, dropId)
+      if (target?.role === 'DROP' && !target.archivedAt) {
+        await assertArchiveCascadeInScope(this.db, actor.id, dropId)
+      }
+    }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        // PR #1623 fix round 3: global lock order — the audit actor's users row before the drop,
+        // PR #1623 fix round 3: global lock order — the users rows of the actor and the drop before
         // its team and its projects (the actor can be the senior of one of them).
-        await lockUserRowFirst(tx, effectiveActorId)
+        await lockWriteActor(tx, actor, [[dropId, 'update']], 'DROP_ARCHIVE_ADMIN_ONLY')
         // security-review PR #584 round 2 (MED-4): same row-lock rationale as
         // `archive()` above — prevents two concurrent DELETE /users/drops/:id
         // calls on the same drop from both passing the archivedAt check and
@@ -689,7 +715,7 @@ export class UserArchiveService {
         }
         if (user.archivedAt) throw apiError('DROP_ARCHIVED', HttpStatus.BAD_REQUEST)
         if (actor.role === 'MANAGER') {
-          await this.lockTeamsLeft(tx, dropId, 'DROP')
+          await lockArchiveScope(tx, dropId, 'DROP')
           await assertArchiveCascadeInScope({ db: tx }, actor.id, dropId)
         }
 
@@ -724,26 +750,6 @@ export class UserArchiveService {
         return result
       }),
     )
-  }
-
-  /**
-   * The teams an HR or a DROP leaves keep their manager and stay live from the scope check to the
-   * commit. The caller holds the person's row, so no membership is added meanwhile. An HR leaves drop
-   * teams too; the drop team of a DROP is left to `archiveDropTeam`, which locks it after the
-   * approvals.
-   */
-  private async lockTeamsLeft(tx: DrizzleTx, userId: string, role: 'HR' | 'DROP'): Promise<void> {
-    await tx
-      .select({ id: teams.id })
-      .from(teams)
-      .where(
-        and(
-          sql`${teams.id} in (select ${teamMembers.teamId} from ${teamMembers} where ${teamMembers.userId} = ${userId} and ${teamMembers.leftAt} is null)`,
-          role === 'DROP' ? ne(teams.type, 'DROP') : undefined,
-        ),
-      )
-      .orderBy(asc(teams.id))
-      .for('share')
   }
 
   /**

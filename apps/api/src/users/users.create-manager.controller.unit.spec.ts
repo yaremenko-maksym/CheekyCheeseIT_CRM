@@ -91,6 +91,7 @@ describe('UsersController.createUser — MANAGER', () => {
       legalFullName: 'Коваль Ірина Петрівна',
       actorRole: 'MANAGER',
       actorId: MANAGER.id,
+      impersonatorId: undefined,
     })
   })
 })
