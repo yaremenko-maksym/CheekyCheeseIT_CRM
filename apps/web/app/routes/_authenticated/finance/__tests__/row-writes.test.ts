@@ -764,6 +764,15 @@ describe('an edit of the values of a row', () => {
     expect(getRowWrite('e1')).toBeUndefined()
   })
 
+  it('without its values the marker is stored again when another tab has cleared it', async () => {
+    await lose()
+    localStorage.removeItem(ROW_WRITES_STORAGE_KEY)
+    loseRowWrite('e1')
+    expect(stored()).toEqual([
+      ['e1', { phase: 'unknown', prevKey: 'PENDING|', at: 1_000_000, isEdit: true }],
+    ])
+  })
+
   it('the marker of another action on the row does not become one of an edit', async () => {
     await trackRowWrite({ id: 'p1', status: 'PENDING' }, () => Promise.reject(axiosErr())).catch(
       () => undefined,
