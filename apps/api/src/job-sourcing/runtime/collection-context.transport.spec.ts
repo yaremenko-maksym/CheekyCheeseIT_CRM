@@ -8,6 +8,7 @@ import type { ClaimedRun } from '../ownership/job-run-ledger'
 import type { HostBan } from '../scheduling/host-state'
 import {
   BAN_WRITE_ATTEMPTS,
+  BAN_WRITE_BACKOFF_MS,
   type ContextDeps,
   type ContextInput,
   LATE_BAN_RETRY_MS,
@@ -34,8 +35,12 @@ const RUN: ClaimedRun = {
 const HOST = 'api.smartrecruiters.com'
 const REQ = { url: `https://${HOST}/v1/companies/acme/postings/1` }
 
+/** Every wait between the attempts of one ban write that keeps failing. */
+const BACKOFF_MS = BAN_WRITE_BACKOFF_MS * 3
+
 function world(over: {
   input?: Partial<ContextInput>
+  deps?: Partial<ContextDeps>
   transport: ContextDeps['transport']
   noLogger?: boolean
 }) {
@@ -59,6 +64,7 @@ function world(over: {
     monotonicNow: () => 0,
     now: () => new Date('2026-10-25T10:00:00Z'),
     logger: over.noLogger === true ? undefined : { error: (m: string) => logs.push(m) },
+    ...over.deps,
   }
   const control = buildCollectionContext(deps, {
     run: RUN,
@@ -291,7 +297,7 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
     await w.drain(60_000)
     w.failBans(BAN_WRITE_ATTEMPTS)
     refuse(new SourceRateLimitedError(HOST, '7200'))
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS)
     expect(w.bans).toEqual([])
     expect(w.logs).toHaveLength(1)
     expect(w.logs[0]).toContain(`host ${HOST}: ban HTTP_429`)
@@ -354,7 +360,7 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
       await w.drain(60_000)
       w.failBans(2 * BAN_WRITE_ATTEMPTS)
       refuse(new SourceBlockedError(HOST, 451))
-      await vi.advanceTimersByTimeAsync(LATE_BAN_RETRY_MS)
+      await vi.advanceTimersByTimeAsync(LATE_BAN_RETRY_MS + 2 * BACKOFF_MS)
       vi.useRealTimers()
       await new Promise((r) => setTimeout(r, 10))
       expect(w.attempts.count).toBe(2 * BAN_WRITE_ATTEMPTS)
@@ -379,7 +385,7 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
     await w.drain(60_000)
     w.failBans(2 * BAN_WRITE_ATTEMPTS)
     refuse(new SourceBlockedError(HOST, 451))
-    await vi.advanceTimersByTimeAsync(LATE_BAN_RETRY_MS)
+    await vi.advanceTimersByTimeAsync(LATE_BAN_RETRY_MS + 2 * BACKOFF_MS)
     expect(w.bans).toEqual([])
     expect(w.logs).toEqual([
       `host ${HOST}: ban HTTP_451 could not be recorded after ${BAN_WRITE_ATTEMPTS} attempts`,
@@ -388,16 +394,147 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
     ])
     await vi.advanceTimersByTimeAsync(10 * LATE_BAN_RETRY_MS)
     expect(w.logs).toHaveLength(3)
+    expect(w.state.unrecordedBan).toBeNull() // the worker has already read it
   })
 
   it('a ban that fails BEFORE drain is left to the worker (flagged), not retried by the context', async () => {
     vi.useFakeTimers()
     const w = world({ transport: throwing(new SourceBlockedError(HOST, 403)) })
     w.failBans(BAN_WRITE_ATTEMPTS)
-    await expect(w.ctx.fetchText(REQ)).rejects.toThrow()
+    const refused = w.ctx.fetchText(REQ).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS)
+    expect(await refused).toBeInstanceOf(Error)
     await w.drain(60_000)
     await vi.advanceTimersByTimeAsync(10 * LATE_BAN_RETRY_MS)
     expect(w.bans).toEqual([])
     expect(w.state.unrecordedBan).not.toBeNull()
+  })
+
+  it('the attempts are spread out, so a database back within a second still gets the ban', async () => {
+    vi.useFakeTimers()
+    const w = world({ transport: throwing(new SourceRateLimitedError(HOST)) })
+    w.failBans(BAN_WRITE_ATTEMPTS - 1)
+    const refused = w.ctx.fetchText(REQ).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(BAN_WRITE_BACKOFF_MS - 1)
+    expect(w.attempts.count).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.attempts.count).toBe(2)
+    // the second wait is twice the first
+    await vi.advanceTimersByTimeAsync(2 * BAN_WRITE_BACKOFF_MS - 1)
+    expect(w.attempts.count).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await refused).toBeInstanceOf(Error)
+    expect(w.bans).toHaveLength(1)
+    expect(w.state.unrecordedBan).toBeNull()
+  })
+
+  it('a waiting late retry can be run at once (shutdown), and its timer does not write again', async () => {
+    vi.useFakeTimers()
+    let refuse: (e: unknown) => void = () => undefined
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () =>
+        new Promise<string>((_resolve, reject) => {
+          refuse = reject
+        }),
+    })
+    const pending = w.ctx.fetchText(REQ).catch(() => undefined)
+    w.close('DEADLINE')
+    await pending
+    await w.drain(60_000)
+    w.failBans(BAN_WRITE_ATTEMPTS)
+    refuse(new SourceRateLimitedError(HOST))
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS)
+    expect(lateBans.size).toBe(1)
+    await Promise.all([...lateBans].map((retry) => retry()))
+    expect(w.bans).toHaveLength(1)
+    expect(lateBans.size).toBe(0)
+    await vi.advanceTimersByTimeAsync(10 * LATE_BAN_RETRY_MS)
+    expect(w.attempts.count).toBe(BAN_WRITE_ATTEMPTS + 1)
+  })
+
+  it('a ban stays with the owner while its late retry writes, and leaves once written', async () => {
+    vi.useFakeTimers()
+    let refuse: (e: unknown) => void = () => undefined
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () =>
+        new Promise<string>((_resolve, reject) => {
+          refuse = reject
+        }),
+    })
+    const pending = w.ctx.fetchText(REQ).catch(() => undefined)
+    w.close('DEADLINE')
+    await pending
+    await w.drain(60_000)
+    w.failBans(BAN_WRITE_ATTEMPTS + 1)
+    refuse(new SourceRateLimitedError(HOST))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lateBans.size).toBe(1) // the first attempts run
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS + LATE_BAN_RETRY_MS)
+    expect(w.attempts.count).toBe(BAN_WRITE_ATTEMPTS + 1)
+    expect(lateBans.size).toBe(1) // the timer fired, its first attempt failed
+    const ended = Promise.all([...lateBans].map((finish) => finish()))
+    await vi.advanceTimersByTimeAsync(BAN_WRITE_BACKOFF_MS)
+    await ended
+    expect(w.bans).toHaveLength(1)
+    expect(lateBans.size).toBe(0)
+  })
+
+  it('a shutdown during the first attempts retries at once, without the wait of a late retry', async () => {
+    vi.useFakeTimers()
+    let refuse: (e: unknown) => void = () => undefined
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () =>
+        new Promise<string>((_resolve, reject) => {
+          refuse = reject
+        }),
+    })
+    const pending = w.ctx.fetchText(REQ).catch(() => undefined)
+    w.close('DEADLINE')
+    await pending
+    await w.drain(60_000)
+    w.failBans(BAN_WRITE_ATTEMPTS)
+    refuse(new SourceRateLimitedError(HOST))
+    await vi.advanceTimersByTimeAsync(0)
+    const ended = Promise.all([...lateBans].map((finish) => finish()))
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS)
+    expect(w.bans).toHaveLength(1)
+    expect(w.attempts.count).toBe(BAN_WRITE_ATTEMPTS + 1)
+    expect(lateBans.size).toBe(0)
+    await ended
+  })
+
+  it('a ban written during its run leaves the owner nothing to finish', async () => {
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () => Promise.reject(new SourceRateLimitedError(HOST)),
+    })
+    await w.ctx.fetchText(REQ).catch(() => undefined)
+    await vi.waitFor(() => expect(lateBans.size).toBe(0))
+    expect(w.bans).toHaveLength(1)
+  })
+})
+
+describe('the lease counts from before the claim', () => {
+  it.each([
+    ['still inside it', 59_999, null],
+    ['past it', 60_000, 'FENCED'],
+  ])('a claim answer that took so long that the lease is %s', async (_name, elapsed, closed) => {
+    const w = world({
+      input: { claimedAt: 0 },
+      deps: { monotonicNow: () => elapsed },
+      transport: async () => 'ok',
+    })
+    const fetched = await w.ctx.fetchText(REQ).then(
+      () => 'read',
+      () => 'refused',
+    )
+    expect([fetched, w.state.closed]).toEqual([closed === null ? 'read' : 'refused', closed])
   })
 })

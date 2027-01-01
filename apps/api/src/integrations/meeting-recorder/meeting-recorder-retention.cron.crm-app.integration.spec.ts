@@ -9,6 +9,7 @@ import {
 } from '../../database/__test-helpers__/crm-app-session'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import {
+  MEETING_RECORDER_RECORDING_RETENTION_MONTHS,
   MEETING_RECORDER_WEBHOOK_RECEIPT_RETENTION_DAYS,
   MeetingRecorderRetentionCronService,
 } from './meeting-recorder-retention.cron'
@@ -38,6 +39,17 @@ describe.skipIf(!hasDatabaseUrl())(
     }, 120_000)
 
     afterEach(async () => {
+      for (const table of [
+        'meeting_recorder_audit_log',
+        'recording_media_artifacts',
+        'interview_recordings',
+      ]) {
+        await session?.admin.query(
+          `DELETE FROM ${table} WHERE connection_id IN
+             (SELECT id FROM meeting_recorder_connections WHERE name = $1)`,
+          [NAME],
+        )
+      }
       // Receipts cascade with their connection.
       await session?.admin.query(`DELETE FROM meeting_recorder_connections WHERE name = $1`, [NAME])
     })
@@ -46,14 +58,17 @@ describe.skipIf(!hasDatabaseUrl())(
       await session?.close()
     })
 
+    async function ensureConnection(): Promise<void> {
+      if (connectionId && (await connectionExists())) return
+      connectionId = randomUUID()
+      await session.admin.query(
+        `INSERT INTO meeting_recorder_connections (id, name) VALUES ($1, $2)`,
+        [connectionId, NAME],
+      )
+    }
+
     async function insertReceipt(ageDays: number): Promise<string> {
-      if (!connectionId || !(await connectionExists())) {
-        connectionId = randomUUID()
-        await session.admin.query(
-          `INSERT INTO meeting_recorder_connections (id, name) VALUES ($1, $2)`,
-          [connectionId, NAME],
-        )
-      }
+      await ensureConnection()
       const id = randomUUID()
       await session.admin.query(
         `INSERT INTO meeting_recorder_webhook_receipts (id, connection_id, webhook_id, event_type, received_at)
@@ -112,6 +127,48 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(state).toBe('42501')
       expect(await exists(expired)).toBe(true)
+    })
+
+    it('the recording and media purges are permitted to crm_app: rows cleared, audit written', async () => {
+      await ensureConnection()
+      const recordingId = randomUUID()
+      const mediaId = randomUUID()
+      const age = MEETING_RECORDER_RECORDING_RETENTION_MONTHS + 1
+      await session.admin.query(
+        `INSERT INTO interview_recordings
+           (id, connection_id, external_recording_id, revision, source, title, started_at,
+            matched_by, readiness, snapshot, last_event_at, created_at)
+         VALUES ($1, $2, 'crm-app-expired', 1, 'urn:test', 'Named candidate', now(), 'unmatched',
+                 '{}'::jsonb, '{"note":"text"}'::jsonb, now(), now() - ($3::int * interval '1 month'))`,
+        [recordingId, connectionId, age],
+      )
+      await session.admin.query(
+        `INSERT INTO recording_media_artifacts
+           (id, connection_id, client_transfer_id, external_recording_id, role, filename,
+            request_fingerprint, mime_type, bytes, storage_key, status, created_at)
+         VALUES ($1, $2, 'crm-app-transfer', 'crm-app-orphan', 'tab-recording', 'name.webm',
+                 'fingerprint', 'video/webm', 5, $3, 'ready', now() - ($4::int * interval '1 month'))`,
+        [mediaId, connectionId, `meeting-recordings/${connectionId}/${mediaId}/current`, age],
+      )
+
+      expect(await cron.purgeExpiredRecordings()).toMatchObject({ failedBatches: 0 })
+      expect(await cron.purgeExpiredOrphanMedia()).toMatchObject({ failedBatches: 0 })
+
+      const recording = await session.admin.query(
+        `SELECT title, snapshot, purged_at IS NOT NULL AS purged FROM interview_recordings WHERE id = $1`,
+        [recordingId],
+      )
+      expect(recording.rows).toEqual([{ title: '', snapshot: {}, purged: true }])
+      const media = await session.admin.query(
+        `SELECT status, filename FROM recording_media_artifacts WHERE id = $1`,
+        [mediaId],
+      )
+      expect(media.rows).toEqual([{ status: 'purging', filename: '' }])
+      const audit = await session.admin.query(
+        `SELECT action FROM meeting_recorder_audit_log WHERE interview_recording_id = $1`,
+        [recordingId],
+      )
+      expect(audit.rows).toEqual([{ action: 'recording-purged' }])
     })
   },
 )

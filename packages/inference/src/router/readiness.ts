@@ -30,7 +30,7 @@ export function allLimitBlocked(ends: readonly RouteEnd[]): boolean {
  * The worker's readiness from its own route state only (H.3): spent entries, the CREDIT and AUTH
  * bits, the own-cap counters. It sends no model request and reserves no own-cap unit. A config the
  * router would refuse, or every route AUTH-disabled, is `NO_ROUTE`. Never throws: a failing state or
- * model-list read answers `NO_ROUTE`, which the collection side treats as unreachable.
+ * model-list read answers `NO_ROUTE`, and a resume run then stops at once.
  */
 export async function routerReadiness(
   rawConfig: unknown,

@@ -753,7 +753,7 @@ permissions:
 contents: read
 steps:
 - name: Checkout (full history, to read the deployed commit's schema)
-uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 - name: Resolve the deployed commit and its declared tables
 set -euo pipefail
 if ! [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]]; then
@@ -794,6 +794,10 @@ FINAL_STEP_RX='\A      - name: Fail the run unless the drill verdict is ok\n    
 # Allow-list: the one line holding the word `set` is `set -euo pipefail` alone on its line; read with
 # comment lines kept, any other `set` is red, including a comment, echo or `set-output` holding it.
 DRILL_SET_RX='^(?![ \t]*set -euo pipefail$).*\bset\b'
+# At the top level only these keys in this spelling: YAML reads `"\x65nv":` and `!!str env:` as
+# env too. The one env: allowed is the git stall limit, these two lines and no third.
+STALL_ENV_RX='\n  GIT_HTTP_LOW_SPEED_LIMIT: [0-9]+\n  GIT_HTTP_LOW_SPEED_TIME: [0-9]+(?=\s*\Z|\s*\n\S)'
+DRILL_TOP_RX="^(?!(name|on|concurrency|permissions):|env:$STALL_ENV_RX)\\S"
 DRILL_ARGS=(--job drill \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
     --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
@@ -826,7 +830,7 @@ DRILL_ARGS=(--job drill \
     --forbid '\bexit 0\b' \
     --forbid '^\s*\?(\s|$)' \
     --top-forbid '^\s*\?(\s|$)' \
-    --top-forbid "^[\"']?(defaults|env)[\"']?\\s*:" \
+    --top-forbid "$DRILL_TOP_RX" \
     --forbid 'GITHUB_ENV|GITHUB_PATH' \
     --forbid "^\\s+(-\\s+)?([\"'][\\w-]+[\"']\\s*|[\\w-]+\\s+):(\\s|\$)" \
     --forbid '^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)|:[ \t]*(#[^\n]*)?\n[ \t]*[{[]')
@@ -949,13 +953,23 @@ open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
 PY
   drill_wiring "$WS/drill-top.yml"
 }
-TOP_MSG="top level must not contain /^[\"']?(defaults|env)[\"']?\\s*:/"
+TOP_MSG="top level must not contain /$DRILL_TOP_RX/"
 assert_red "wiring: workflow-level defaults: is red" --contains "$TOP_MSG" \
   -- top_drill before 'defaults:\n  run:\n    shell: bash {0}'
 assert_red "wiring: workflow-level env: is red" --contains "$TOP_MSG" \
   -- top_drill before 'env:\n  VERDICT: ok'
 assert_red "wiring: workflow-level env: after the jobs block is red" \
   --contains "$TOP_MSG" -- top_drill after 'env:\n  VERDICT: ok'
+for gap in '' '\n'; do
+  sed "s/^  GIT_HTTP_LOW_SPEED_TIME: 60\$/&$gap\n  VERDICT: ok/" "$DRILL_YML" >"$WS/drill-env.yml"
+  assert_red "wiring: a third line in the env of the git stall limit is red (gap '$gap')" --contains "$TOP_MSG" \
+    -- drill_wiring "$WS/drill-env.yml"
+done
+for key in '"\\x65nv"' '\&k env' '!!str env'; do
+  sed "s/^env:\$/$key:/; s/^  GIT_HTTP_LOW_SPEED_TIME: 60\$/&\n  BASH_ENV: \/tmp\/x/" "$DRILL_YML" >"$WS/drill-env.yml"
+  assert_red "wiring: the top-level env: spelled $key: is red" --contains "$TOP_MSG" \
+    -- drill_wiring "$WS/drill-env.yml"
+done
 assert_red "wiring: a quoted workflow-level \"defaults\": is red" --contains "$TOP_MSG" \
   -- top_drill before '"defaults":\n  run:\n    shell: bash {0}'
 assert_red "wiring: a spaced workflow-level env : after the jobs block is red" --contains "$TOP_MSG" \
@@ -1060,7 +1074,7 @@ assert_green "every line of the drill job is guarded or allow-listed (deleted, t
 # The walk itself: one pin dropped from the guard, or one entry dropped from the
 # allow-list, is red; an entry the guard already covers is red too.
 DRILL_ARGS_LESS=()
-for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[-1]" || DRILL_ARGS_LESS+=("$a"); done
+for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[${#DRILL_ARGS_LESS[@]}-1]" || DRILL_ARGS_LESS+=("$a"); done
 assert_red "walk: a guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS_LESS[@]}"
 grep -v '^name: Restore drill$' "$WS/drill-allow.txt" >"$WS/drill-allow-less.txt"

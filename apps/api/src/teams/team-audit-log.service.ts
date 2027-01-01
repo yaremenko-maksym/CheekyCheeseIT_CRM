@@ -23,7 +23,11 @@ export type TeamAuditLogTransaction = DrizzleTx
 export class TeamAuditLogService {
   constructor(private db: DatabaseService) {}
 
-  diff(before: Record<string, unknown>, after: Record<string, unknown>, excluded?: ReadonlySet<string>): Record<string, AuditChange> {
+  diff(
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+    excluded?: ReadonlySet<string>,
+  ): Record<string, AuditChange> {
     const ignore = excluded ?? IGNORE_FIELDS
     const result: Record<string, AuditChange> = {}
     const keys = new Set([...Object.keys(before), ...Object.keys(after)])

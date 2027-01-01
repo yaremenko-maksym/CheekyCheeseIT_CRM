@@ -1,86 +1,82 @@
 name: Labels Sync
 
-# Применяет `.github/labels.yml` как declarative source of truth для repo labels.
+# Applies `.github/labels.yml`, the declarative list of repository labels.
 #
-# ЗАПУСКАЕТСЯ ТОЛЬКО ВРУЧНУЮ. Это осознанное решение (2026-08-01), а не недоделка.
+# When it runs:
+#   - on a push to `main` that changes the list (a person's merge or push);
+#   - after a bot merge that changes the list: a GITHUB_TOKEN squash merge raises no push event, so
+#     auto-merge-on-label.yml and owner-verdict-merge.yml dispatch this workflow
+#     (scripts/devops/post-merge-ci-runbook.md §1.1);
+#   - by hand, from `main`: the list of another branch is never applied, and a start from there fails
+#     with an error that says so.
 #
-# ── Почему не автоматически ────────────────────────────────────────────────
+# The first two only create and update labels. Deleting a label also removes it from every issue
+# and PR, and a workflow can create a label that nobody listed yet, so an undeclared label is
+# deleted only by a person who asked for it:
 #
-# Здесь был триггер `push: branches:[main]` + `paths: .github/labels.yml`. Он
-# не отработал НИ РАЗУ за всю историю репозитория (`gh run list
-# --workflow=labels-sync.yml` был пуст), хотя labels.yml менялся в мерженых PR.
-# Причина та же, что у мёртвого push-триггера в ci.yml (см.
-# scripts/devops/post-merge-ci-runbook.md §1.1): каждый мерж — сквош от
-# GITHUB_TOKEN, а GitHub не создаёт push-события для таких пушей. Триггер
-# обещал автоматизацию, которой не было — и это хуже, чем её отсутствие.
+#   gh workflow run labels-sync.yml --ref main -f delete-undeclared=true                    # dry run
+#   gh workflow run labels-sync.yml --ref main -f delete-undeclared=true -f dry-run=false   # apply
 #
-# Лечится это, как и там, явным `workflow_dispatch` из auto-merge-on-label.yml.
-# НО здесь так делать НЕЛЬЗЯ, и вот почему:
-#
-#   `skip-delete: false` — это ПОЛНАЯ синхронизация: любая метка, которой нет
-#   в yml, удаляется из репозитория. При этом наши workflow создают метки НА
-#   ЛЕТУ через `gh label create` — `ci-failed` (ci.yml), `e2e-broken`
-#   (notify_e2e), `ci-main-broken` (post_merge_alert). Сейчас все они в yml
-#   объявлены, но стоит кому-то добавить новую метку в workflow и забыть про
-#   этот файл — на ближайшем же мерже её молча снесёт. Деструктивная операция
-#   на каждом мерже ради файла, который меняется пару раз в год, — плохой
-#   размен.
-#
-# Поэтому: меняешь labels.yml → запусти вручную сам, посмотрев diff.
-#
-# ── Как пользоваться ───────────────────────────────────────────────────────
-#
-#   gh workflow run labels-sync.yml --ref main -f dry-run=true   # сначала ЭТО
-#   gh workflow run labels-sync.yml --ref main -f dry-run=false  # потом, если diff устраивает
-#
-# Сверить, что именно будет удалено:
-#   comm -23 <(gh label list --limit 100 --json name --jq '.[].name' | sort) \
-#            <(python3 -c "import yaml;[print(x['name']) for x in yaml.safe_load(open('.github/labels.yml'))]" | sort)
-#
-# Замер 2026-08-01: расхождения НЕТ — все 21 метки совпадают, sync ничего не
-# создаст и не удалит. (Промежуточно `deploy-broken` выглядела осиротевшей —
-# жила в репо, но не в yml; PR #457 её объявил вместе с алертом на падение
-# деплоя, который её и ставит. Мораль та же, что в шапке labels.yml: метку,
-# создаваемую workflow, надо объявлять здесь же.)
-#
-# Action: crazy-max/ghaction-github-labeler@v5
-# См. docs/specs/tasks/task-infra-labels-yml-sync.md для контекста.
+# Test: scripts/devops/tests/test-check-scheduled-workflows.sh.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/labels.yml'
   workflow_dispatch:
     inputs:
       dry-run:
-        description: 'Dry-run: показать diff без применения'
+        description: 'Show the changes without applying them'
         type: boolean
         default: true
+      delete-undeclared:
+        description: 'Also delete the labels that .github/labels.yml does not list'
+        type: boolean
+        default: false
 
-# Один sync на репо одновременно — если две команды пришли почти одновременно,
-# вторая ждёт первую (cancel-in-progress false: не отменяем уже запущенную sync,
-# она важна для consistency).
+# One sync at a time; a running one is never cancelled halfway. A run from another ref is refused, so
+# it gets its own group and never replaces a sync that waits. So does a dry run: it changes nothing.
 concurrency:
-  group: labels-sync
+  group: labels-sync${{ github.ref != 'refs/heads/main' && '-refused' || inputs.dry-run && '-dry-run' || '' }}
   cancel-in-progress: false
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
+  # Without this job a start from another branch would end with every job skipped and no word why.
+  only-from-main:
+    name: Refuse a start from another branch
+    if: github.ref != 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::No label was changed. This workflow works only from the main branch. Start it again: gh workflow run labels-sync.yml --ref main (plus the same inputs)."
+          exit 1
+
   sync:
     name: Sync labels from .github/labels.yml
+    # The job runs only when started from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read # actions/checkout: a job-level block drops the workflow default
-      issues: write # labels — issue-level objects, нужен write
-      pull-requests: write # apply labels на PR'ы тоже под этой perm
+      issues: write # labels are issue-level objects
+      pull-requests: write # labels on pull requests
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Apply labels from yml
-        uses: crazy-max/ghaction-github-labeler@24d110aa46a59976b8a7f35518cb7f14f434c916 # v5.3.0
+        uses: crazy-max/ghaction-github-labeler@548a7c3603594ec17c819e1239f281a3b801ab4d # v6.0.0
         with:
           yaml-file: .github/labels.yml
-          # skip-delete=false → если label есть в repo но нет в yml — удалить.
-          # Это полная sync, не upsert. Цель — yml = single source of truth.
-          skip-delete: false
-          # Прямо из инпута: `workflow_dispatch` теперь единственный триггер,
-          # поэтому прежняя проверка `github.event_name == 'workflow_dispatch'`
-          # (и ветка «push в main всегда применяет») стали мёртвыми. Дефолт
-          # инпута — `true`, то есть случайный запуск ничего не удалит.
-          dry-run: ${{ inputs.dry-run }}
+          # On a push both inputs are empty: apply, and delete nothing.
+          skip-delete: ${{ !inputs.delete-undeclared }}
+          dry-run: ${{ inputs.dry-run || false }}

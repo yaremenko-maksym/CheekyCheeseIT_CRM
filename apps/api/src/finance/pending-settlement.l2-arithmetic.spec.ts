@@ -57,7 +57,10 @@ const settlerAdmin: SessionUser = {
 const adminAUser: SessionUser = { ...settlerAdmin, id: ADMIN_A_ID, role: 'ADMIN' }
 
 // S2: with no explicit payer an ADMIN settle pays as the sole active ADMIN (Admin A here).
-vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+vi.mock('./sole-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sole-admin')>()),
+  resolveSoleAdmin: vi.fn(),
+}))
 const resolveSoleAdminMock = vi.mocked(resolveSoleAdmin)
 beforeEach(() => {
   resolveSoleAdminMock.mockReset()
@@ -65,7 +68,10 @@ beforeEach(() => {
 })
 
 const RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260812' }
-const EXPLORER = { receiptExternalUrl: 'https://etherscan.io/tx/0xl2' }
+const EXPLORER = {
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x8a1cee436cbac1489a1883c9d886fcfc46f302c55ed4106ae31729e4f4eb9041',
+}
 const FILE = { receiptExternalUrl: 'https://drive.google.com/file/l2' }
 
 type Rates = typeof RATES & { stale?: boolean; rateDate?: string }
@@ -210,6 +216,8 @@ function makeService(initial: Partial<World> = {}) {
   const mkDbtx = () => ({
     execute: lock,
     select: liveReceiptSelect,
+    // The PAY journal entry.
+    insert: () => ({ values: async () => undefined }),
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => ({
         where: (predicate: unknown) => {

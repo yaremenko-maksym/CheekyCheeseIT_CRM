@@ -234,14 +234,15 @@ test.describe('Interviews v2 — desktop board', () => {
     expect(board.moves).toHaveLength(1)
   })
 
-  for (const viewer of ['ADMIN', 'HR'] as const) {
+  for (const viewer of ['ADMIN', 'HR', 'SENIOR'] as const) {
     test(`${viewer} hire: the project dialog opens before any move, then one move carries the project`, async ({
       page,
     }) => {
-      const board = await openBoard(page, viewer === 'ADMIN' ? USERS.admin : USERS.hr)
+      const user = { ADMIN: USERS.admin, HR: USERS.hr, SENIOR: USERS.senior }[viewer]
+      const board = await openBoard(page, user)
 
       const sheet = page.getByTestId('interview-detail-sheet')
-      if (viewer === 'ADMIN') {
+      if (viewer !== 'HR') {
         await moveFromMenu(page, 'Acme Corp', 'Найнято')
       } else {
         await openDetail(page, 'Acme Corp')
@@ -258,7 +259,7 @@ test.describe('Interviews v2 — desktop board', () => {
       await expect(dialog).toBeHidden()
       // HR still has the detail open, which keeps the board behind it inert: its stage row reads it
       const hired =
-        viewer === 'ADMIN'
+        viewer !== 'HR'
           ? column(page, 'Найнято').getByText('Acme Corp')
           : sheet.getByRole('button', { name: `${L('Стадія')} ${L('Найнято')}`, exact: true })
       await expect(hired).toBeVisible()
@@ -297,22 +298,6 @@ test.describe('Interviews v2 — desktop board', () => {
     // Desktop keeps the compact sizes.
     await page.setViewportSize(DESKTOP)
     expect((await smallControls())[1]).not.toEqual([])
-  })
-
-  test('SENIOR hire: a confirm dialog, no project dialog, one plain move', async ({ page }) => {
-    const board = await openBoard(page, USERS.senior)
-    await moveFromMenu(page, 'Acme Corp', 'Найнято')
-
-    const confirm = page.getByRole('alertdialog', { name: L('Перемістити на стадію «Найнято»?') })
-    await expect(confirm).toBeVisible()
-    await expect(page.getByTestId('create-project-from-hired-dialog')).toHaveCount(0)
-    expect(board.moves).toEqual([])
-
-    await confirm.getByRole('button', { name: L('Перемістити'), exact: true }).click()
-    await expect(column(page, 'Найнято').getByText('Acme Corp')).toBeVisible()
-    await expect
-      .poll(() => board.moves)
-      .toEqual([{ id: INTERVIEWS[0]!.id, body: { stage: 'HIRED', position: 1 } }])
   })
 
   test('ADMIN delete asks first and removes the card', async ({ page }) => {

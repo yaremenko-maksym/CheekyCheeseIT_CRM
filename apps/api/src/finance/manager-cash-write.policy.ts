@@ -714,8 +714,8 @@ export async function assertManagerSalaryReceiver(
  * ATTACH / REPLACE (the attach path and an ADMIN edit) or a PAY (a pay or settle). `null` when the
  * row has none; `''` when its actor was removed (`ON DELETE SET NULL`), never his. Fail closed (fix
  * round 6, SO-4): an entry whose recorded `newDocId` / `newExtUrl` is not the row's current
- * receipt also reads `''`, since a best-effort PAY entry lands after commit and can follow a later
- * ADMIN REPLACE. Raw aliases: in a relational `findMany` a column object renders with the root
+ * receipt also reads `''`: an ADMIN's PAY entry of before 2026-12-28 was written after the commit
+ * and can follow a later ADMIN REPLACE. Raw aliases: in a relational `findMany` a column object renders with the root
  * alias.
  */
 export const receiptAttachActorSql = sql<

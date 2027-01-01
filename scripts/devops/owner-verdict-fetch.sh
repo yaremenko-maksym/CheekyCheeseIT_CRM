@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # owner-verdict-fetch.sh — reads one PR through the REST API, as data, into $D for
-# check-owner-approval.mjs: files.json, pr.json (head, author, changed_files, reviews with body and
+# check-owner-approval.mjs: files.json, pr.json (head, base branch, author, changed_files, reviews with body and
 # commit_id, `modes`: the head-tree mode of each changed path) and contents.json (head-sha text of the unowned code / CSS files the scanner names).
 # Shared by the `Owner Verdict` job (flow-gate.yml) and owner-verdict-merge.yml.
 # Run from a checkout of main (needs .github/CODEOWNERS and scripts/devops/). Never runs PR code.
@@ -55,7 +55,7 @@ jq -s 'if length > 0 and all(.[]; .base.read == true and ((.base.at | type) == "
         then [.[].base.at] | max else error("the base-retarget timeline was not read") end' \
   "$D/reviews.pages" >"$D/base.json"
 "$GH_BIN" api "repos/$REPO/pulls/$PR_NUMBER" \
-  --jq '{headSha: .head.sha, author: .user.login, counts: {changedFiles: .changed_files}}' >"$D/pr0.json"
+  --jq '{headSha: .head.sha, baseRef: .base.ref, author: .user.login, counts: {changedFiles: .changed_files}}' >"$D/pr0.json"
 jq --slurpfile r "$D/reviews.json" --slurpfile b "$D/base.json" \
   '. + {reviews: $r[0], baseRetargetedAt: $b[0]}' "$D/pr0.json" >"$D/pr.json"
 

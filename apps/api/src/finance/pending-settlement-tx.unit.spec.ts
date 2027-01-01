@@ -45,7 +45,8 @@ const h = vi.hoisted(() => ({
 }))
 
 // S2: the default payer is the sole active ADMIN (pre-read, then re-checked in the tx).
-vi.mock('./sole-admin', () => ({
+vi.mock('./sole-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sole-admin')>()),
   resolveSoleAdmin: vi.fn(async (dbtx: unknown) => {
     h.events.push({ kind: 'sole', dbtx })
     return { id: h.soleIds.shift() ?? 'adm-1', walletUsdtErc20: null }
@@ -137,17 +138,25 @@ interface Opts {
   flipRows?: Array<Record<string, unknown>>
   /** The receipt on the source row when the flip locks it; default = none. */
   storedReceipt?: { receiptDocumentId: string | null; receiptExternalUrl: string | null }
+  /** The named payer as the lock inside the transaction finds them; default = an active ADMIN. */
+  lockedPayer?: { role: string; archivedAt: Date | null }
 }
 
 function build(opts: Opts = {}) {
   const obligation = obligationRow(opts.obligation)
   const source = sourceRow(opts.source)
   const receiptLocks: Array<{ where: unknown; strength: string }> = []
+  /** Each lock of a named payer, with the number of statements that ran before it. */
+  const payerLocks: Array<{ params: unknown[]; strength: string; after: number }> = []
   const dbtx: Record<string, unknown> = {}
-  dbtx['select'] = () => ({
+  dbtx['select'] = (cols: Record<string, unknown>) => ({
     from: () => ({
       where: (where: unknown) => ({
         for: async (strength: string) => {
+          if ('role' in cols) {
+            payerLocks.push({ params: compile(where).params, strength, after: h.events.length })
+            return [opts.lockedPayer ?? { role: 'ADMIN', archivedAt: null }]
+          }
           receiptLocks.push({ where, strength })
           return opts.storedReceipt ? [opts.storedReceipt] : []
         },
@@ -176,6 +185,11 @@ function build(opts: Opts = {}) {
     }),
   })
   const inserts: unknown[] = []
+  dbtx['insert'] = () => ({
+    values: async (v: unknown) => {
+      inserts.push(v)
+    },
+  })
   const db = {
     db: {
       query: {
@@ -192,11 +206,6 @@ function build(opts: Opts = {}) {
           findFirst: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', displayName: 'Admin P' })),
         },
       },
-      insert: () => ({
-        values: async (v: unknown) => {
-          inserts.push(v)
-        },
-      }),
       transaction: async (cb: (tx: unknown) => Promise<void>) => cb(dbtx),
     },
   }
@@ -207,7 +216,7 @@ function build(opts: Opts = {}) {
     invoices as unknown as InvoicesService,
     nbu as unknown as NbuCurrencyService,
   )
-  return { svc, dbtx, invoices, inserts, receiptLocks, events: h.events as Event[] }
+  return { svc, dbtx, invoices, inserts, receiptLocks, payerLocks, events: h.events as Event[] }
 }
 
 const kinds = (events: Event[]) =>
@@ -227,11 +236,13 @@ const normalise = (set: Record<string, unknown>) =>
 const ADMIN_PERSONAL = {
   fundingSource: 'ADMIN_PERSONAL' as const,
   payerAdminId: ADMIN_ID,
-  receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
 }
 const COMPANY = {
   fundingSource: 'COMPANY_ACCOUNT' as const,
-  receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
 }
 
 describe('settleByAdmin — transaction body (L4 characterization)', () => {
@@ -257,11 +268,34 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
       expect((events[1] as { dbtx: unknown }).dbtx).toBe(dbtx)
     })
 
-    it('ADMIN_PERSONAL with an explicit payer: claim -> flip -> closing link, no sole-admin read', async () => {
-      const { svc, events } = build()
+    it('ADMIN_PERSONAL with an explicit payer: payer lock -> claim -> flip -> closing link, no sole-admin read', async () => {
+      const { svc, events, payerLocks } = build()
       await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(kinds(events)).toEqual(['upd:obl', 'upd:tx', 'upd:obl'])
+      expect(payerLocks).toEqual([{ params: [ADMIN_ID], strength: 'share', after: 0 }])
     })
+
+    it('the sole ADMIN is re-resolved, not locked a second time', async () => {
+      const { svc, payerLocks } = build()
+      await svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)
+      expect(payerLocks).toEqual([])
+    })
+
+    it.each([
+      ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN'],
+      ['archived', { role: 'ADMIN', archivedAt: NOW }, 'FINANCE_PAYER_ADMIN_ARCHIVED'],
+    ])(
+      'a named payer %s after the pre-read: refused before the claim, nothing written',
+      async (_state, lockedPayer, code) => {
+        const { svc, events, invoices, inserts } = build({ lockedPayer })
+        await expect(svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
+          response: { code, statusCode: 400 },
+        })
+        expect(events).toEqual([])
+        expect(invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
+        expect(inserts).toEqual([])
+      },
+    )
 
     it('legacy DROP-debtor obligation without funding never touches the company account', async () => {
       const { svc, events } = build({ obligation: { debtorType: 'DROP' } })
@@ -375,7 +409,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
         senderLabel: 'Admin P',
         fundingSource: 'ADMIN_PERSONAL',
         receiptDocumentId: null,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         payoutRequestId: null,
         seniorSharePercent: null,
         seniorSharePercentSource: null,
@@ -469,8 +504,14 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
     it('zero flipped rows after the source date moved: the answer names the edit', async () => {
       const { svc, dbtx, events, invoices, inserts } = build({ flipRows: [] })
       const fresh = { status: 'PENDING_PAYMENT', deletedAt: null, txDate: NOW }
-      const read = () => Object.assign(Promise.resolve([fresh]), { for: async () => [] })
-      dbtx['select'] = () => ({ from: () => ({ where: read }) })
+      dbtx['select'] = (cols: Record<string, unknown>) => ({
+        from: () => ({
+          where: () =>
+            Object.assign(Promise.resolve([fresh]), {
+              for: async () => ('role' in cols ? [{ role: 'ADMIN', archivedAt: null }] : []),
+            }),
+        }),
+      })
       await expect(
         svc.settleByAdmin(OB_ID, settlerAdmin, { ...ADMIN_PERSONAL, txDate: '2026-07-15' }),
       ).rejects.toMatchObject({
@@ -507,7 +548,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
         senderLabel: 'Admin P',
         fundingSource: 'ADMIN_PERSONAL',
         receiptDocumentId: null,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         payoutRequestId: null,
         seniorSharePercent: null,
         seniorSharePercentSource: null,
@@ -579,7 +621,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
     })
 
     it('the PAY entry records the receipt the flipped row carries (fix round 6, SO-4)', async () => {
-      const url = 'https://etherscan.io/tx/0xabc123'
+      const url =
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090'
       const s = build({
         flipRows: [
           {

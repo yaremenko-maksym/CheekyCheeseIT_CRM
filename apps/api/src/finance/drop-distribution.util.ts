@@ -134,7 +134,7 @@ export function computeDropDistribution(
  *                             drop keeps), scaled-integer to avoid float drift.
  *   - `dropSharePercent`    — `drop.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT`.
  *   - `pendingCount`        — DROP_INCOME rows with `receiverId = drop.id` in
- *                             PENDING|VALIDATED status (the «N ожидают» badge).
+ *                             PENDING|VALIDATED status (the "N pending" badge).
  *
  * NEW fields (additive, only consumed by the drop self-summary; the admin
  * summary maps them away so its DTO/tests are unaffected):

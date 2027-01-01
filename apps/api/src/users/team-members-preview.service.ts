@@ -44,7 +44,7 @@ export class TeamMembersPreviewService {
    * the real displayName/avatar and a `/profile/$userId` link built from the
    * real id, the exact identity `ProjectsService.mapProject` and
    * `TeamsService.mapTeam` already redact for a SENIOR viewer elsewhere in
-   * the CRM. This method is the data source for a SENIOR's OWN "Команда"
+   * the CRM. This method is the data source for a SENIOR's OWN "Team"
    * profile tab (self-view) — owner decision: RBAC rule #1 ("SENIOR must not
    * see JUNIOR identity anywhere") applies there too, self-view included.
    *
@@ -52,7 +52,7 @@ export class TeamMembersPreviewService {
    * to have FIVE exit points, and the viewer filter only guarded the
    * last one — the DROP branch `return`ed its own query result directly,
    * structurally bypassing the filter. Safe today only via two invariants
-   * OUTSIDE this method (SENIOR can never reach a DROP target's "Команда"
+   * OUTSIDE this method (SENIOR can never reach a DROP target's "Team"
    * tab per the access matrix; no JUNIOR row can exist in `team_members`),
    * neither of which this method itself enforces — widen the access matrix
    * and the bypass opens silently, with no test going red. Refactored so
@@ -317,7 +317,7 @@ export class TeamMembersPreviewService {
 
     // RBAC rule #1 (security-review PR #541 follow-up, HIGH): SENIOR viewers
     // must not see JUNIOR identity anywhere in the CRM, including their own
-    // "Команда" profile tab (self-view is not exempt — owner decision).
+    // "Team" profile tab (self-view is not exempt — owner decision).
     // Blanket-filtered rather than per-item redacted, mirroring the safer
     // shape TeamsService.mapTeam's `filteredJuniorMembers = []` and
     // ProjectsService.computeEffectiveTeam's `juniors = []` already use for

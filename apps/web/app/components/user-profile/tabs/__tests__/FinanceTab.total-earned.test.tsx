@@ -61,7 +61,7 @@ vi.mock('@crm/shared', () => ({
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(n)
-    return `${body} ${currency}`
+    return `${body}\u00a0${currency}`
   },
   // task-i18n-stage3b (Task 1): `@/lib/i18n.ts`'s `activateLocale()` (used by
   // `loadCatalog()` below, so the component's own `useLingui()`/`<Trans>`
@@ -88,6 +88,7 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/TransactionDetailDia
 vi.mock('@/routes/_authenticated/finance/constants', () => ({
   STATUS_LABEL_MESSAGES: {},
   TYPE_LABEL_MESSAGES: {},
+  todayRateStaleTime: 3_600_000,
 }))
 
 // Import AFTER mocks are registered.
@@ -137,7 +138,8 @@ describe('FinanceTab — «Всего заработано» card', () => {
     await waitFor(() => {
       expect(screen.getByTestId('total-earned-card')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('total-earned-amount')).toHaveTextContent('12')
+    // The digits stay together, the currency may go to the next line.
+    expect(screen.getByTestId('total-earned-amount').textContent).toBe('12\u00a0345,50 USD')
     expect(screen.getByText('Усього виплачено цій людині')).toBeInTheDocument()
   })
 

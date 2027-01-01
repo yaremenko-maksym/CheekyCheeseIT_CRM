@@ -212,46 +212,51 @@ export function TeamSection({
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
                           <Field label={t`Команда дропа`} error={err} required>
-                            {vacantDropTeams.length === 0 ? (
-                              <p className="text-xs text-muted-foreground italic">
-                                <Trans>
-                                  Немає команд дропа без активного сеньйора. Створіть дропа або
-                                  оберіть «Створити свою команду».
-                                </Trans>
-                              </p>
-                            ) : (
-                              <Select
-                                value={field.state.value || ''}
-                                onValueChange={(v) => field.handleChange(v)}
-                                disabled={locked}
-                              >
-                                <SelectTrigger data-testid="user-dialog-drop-team-trigger">
-                                  <SelectValue placeholder={t`— оберіть команду дропа —`} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {vacantDropTeams.map((team) => {
-                                    const drop = team.members.find(
-                                      (m) => m.role === 'DROP' && !m.leftAt,
-                                    )
-                                    const hrs = team.members
-                                      .filter((m) => m.role === 'HR' && !m.leftAt)
-                                      .map((m) => m.displayName)
-                                      .join(', ')
-                                    return (
-                                      <SelectItem key={team.id} value={team.id}>
-                                        <div className="flex flex-col items-start">
-                                          <span className="font-medium">{team.name}</span>
-                                          <span className="text-[10px] text-muted-foreground">
-                                            {drop?.displayName ?? t`Дропа не призначено`}
-                                            {hrs ? ` · HR: ${hrs}` : ''}
-                                          </span>
-                                        </div>
-                                      </SelectItem>
-                                    )
-                                  })}
-                                </SelectContent>
-                              </Select>
-                            )}
+                            {(control) =>
+                              vacantDropTeams.length === 0 ? (
+                                <p className="text-xs text-muted-foreground italic">
+                                  <Trans>
+                                    Немає команд дропа без активного сеньйора. Створіть дропа або
+                                    оберіть «Створити свою команду».
+                                  </Trans>
+                                </p>
+                              ) : (
+                                <Select
+                                  value={field.state.value || ''}
+                                  onValueChange={(v) => field.handleChange(v)}
+                                  disabled={locked}
+                                >
+                                  <SelectTrigger
+                                    {...control}
+                                    data-testid="user-dialog-drop-team-trigger"
+                                  >
+                                    <SelectValue placeholder={t`— оберіть команду дропа —`} />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {vacantDropTeams.map((team) => {
+                                      const drop = team.members.find(
+                                        (m) => m.role === 'DROP' && !m.leftAt,
+                                      )
+                                      const hrs = team.members
+                                        .filter((m) => m.role === 'HR' && !m.leftAt)
+                                        .map((m) => m.displayName)
+                                        .join(', ')
+                                      return (
+                                        <SelectItem key={team.id} value={team.id}>
+                                          <div className="flex flex-col items-start">
+                                            <span className="font-medium">{team.name}</span>
+                                            <span className="text-[10px] text-muted-foreground">
+                                              {drop?.displayName ?? t`Дропа не призначено`}
+                                              {hrs ? ` · HR: ${hrs}` : ''}
+                                            </span>
+                                          </div>
+                                        </SelectItem>
+                                      )
+                                    })}
+                                  </SelectContent>
+                                </Select>
+                              )
+                            }
                           </Field>
                         )
                       }}
@@ -270,32 +275,37 @@ export function TeamSection({
                 <form.Field name="projectId">
                   {(field) => (
                     <Field label={t`Проєкт`} hint={t`Можна прикріпити пізніше в розділі «Проєкти»`}>
-                      {availableJuniorProjects.length === 0 ? (
-                        <p className="text-xs text-muted-foreground italic">
-                          <Trans>Немає проєктів без активного джуніора</Trans>
-                        </p>
-                      ) : (
-                        <Select
-                          value={field.state.value || 'none'}
-                          onValueChange={(v) => field.handleChange(v === 'none' ? '' : v)}
-                          disabled={locked}
-                        >
-                          <SelectTrigger data-testid="user-dialog-junior-project-trigger">
-                            <SelectValue
-                              // Stryker disable next-line StringLiteral: unobservable — the Select value is never empty (`|| 'none'`), so the sentinel 'none' item is always selected and its label is rendered instead of the placeholder
-                              placeholder={t`— не обрано —`}
-                            />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">{t`— не обрано —`}</SelectItem>
-                            {availableJuniorProjects.map((p) => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.companyName} — {p.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
+                      {(control) =>
+                        availableJuniorProjects.length === 0 ? (
+                          <p className="text-xs text-muted-foreground italic">
+                            <Trans>Немає проєктів без активного джуніора</Trans>
+                          </p>
+                        ) : (
+                          <Select
+                            value={field.state.value || 'none'}
+                            onValueChange={(v) => field.handleChange(v === 'none' ? '' : v)}
+                            disabled={locked}
+                          >
+                            <SelectTrigger
+                              {...control}
+                              data-testid="user-dialog-junior-project-trigger"
+                            >
+                              <SelectValue
+                                // Stryker disable next-line StringLiteral: unobservable — the Select value is never empty (`|| 'none'`), so the sentinel 'none' item is always selected and its label is rendered instead of the placeholder
+                                placeholder={t`— не обрано —`}
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">{t`— не обрано —`}</SelectItem>
+                              {availableJuniorProjects.map((p) => (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.companyName} — {p.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )
+                      }
                     </Field>
                   )}
                 </form.Field>

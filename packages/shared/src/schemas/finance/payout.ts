@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { roleSchema } from '../users'
-import { withSalaryFloor } from '../money'
 import { manualPayoutMethodSchema, salaryFundingSourceSchema } from './enums'
 import { transactionSchema } from './transaction'
 import {
   extractOnChainTxHash,
+  extractTypedTxHash,
   mandatoryReceiptRefine,
+  namesTwoTransfers,
   receiptFields,
   transactionBusinessDateFields,
   transactionBusinessDateSchema,
@@ -70,8 +71,9 @@ export const releaseOnChainHashSchema = z.object({
     .string()
     .min(1)
     .max(255)
-    .refine((v) => extractOnChainTxHash(v) !== null, {
-      message: 'zod.TX_HASH_FORMAT',
+    .refine((v) => extractTypedTxHash(v) !== null, {
+      error: ({ input }) =>
+        namesTwoTransfers(String(input)) ? 'zod.TX_LINK_TWO_TRANSFERS' : 'zod.TX_HASH_FORMAT',
     }),
   reason: z.string().trim().min(3, 'zod.REASON_REQUIRED_RELEASE').max(500),
 })
@@ -101,18 +103,6 @@ export type ManualConfirmPayoutDto = z.infer<typeof manualConfirmPayoutSchema>
 // Update project finance settings (ADMIN)
 export const updateProjectFinanceSettingsSchema = z.object({
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
-  // BIZ-14. task-money-floor-and-lying-comments: hand-entered by the
-  // ADMIN — feeds `createMonthlySalaries`' cron insert directly
-  // (bypasses createSalarySchema entirely), so an unfloored override here was
-  // the SAME "obligation recorded as zero" bug at a different column scale
-  // (numeric(10,2), not (18,6) — see `SALARY_AMOUNT_DECIMAL_PLACES` in
-  // `./money`). Floor added via the SHARED `withSalaryFloor` (MED-1:
-  // `users.monthlySalary`, the OTHER operand this cron reads, needed the
-  // identical fix — see `./money`'s module comment); `0` itself stays valid
-  // (a deliberate "no salary on this project" override, unchanged).
-  juniorSalaryOverride: withSalaryFloor(z.number().nonnegative().max(500_000))
-    .nullable()
-    .optional(),
   // The `updatedAt` the form was opened with, null when the project had no settings. Sent: a change
   // made since then answers 409. Left out: no check.
   expectedUpdatedAt: z.string().datetime().nullable().optional(),

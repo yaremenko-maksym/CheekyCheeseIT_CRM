@@ -2,7 +2,8 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { lockUserRowFirst } from '../common/lock-order'
+import { asLockedUser } from '../common/as-locked-user'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
@@ -54,22 +55,30 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   // sequential writes (team, projects, the drop's own user row) — calling
   // it bare (no `tx`) meant a failure partway left the DB in whatever state
   // the writes-so-far produced. Wrapping the call in `db.transaction()` is
-  // what makes AC7's "одной операцией, а не по одному" true at the
+  // what makes AC7's "in one operation, not one by one" true at the
   // database level, not just in the code's shape.
   if (team.type === 'DROP') {
     await withDeadlockRetry(() =>
       deps.db.transaction(async (tx) => {
-        // The audit actor's users row before the drop, the team and the projects (global lock order).
-        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
         // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope. This early
-        // check is only the fast answer; the binding one runs inside `archiveDropTeam` under the drop
-        // + team locks (CR-H-2), and a drop changed since this read answers 409 via `expectedDropId`.
-        let dropId: string | undefined
-        if (currentUser.role === 'MANAGER') {
-          dropId = await activeMemberId(tx, teamId, 'DROP')
-          if (dropId) await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
+        // check is only the fast answer, before any lock; the binding one runs inside `archiveDropTeam`
+        // under the drop + team locks (CR-H-2), and a drop changed since this read answers 409 via
+        // `expectedDropId`.
+        const dropId = await activeMemberId(tx, teamId, 'DROP')
+        const isManager = currentUser.role === 'MANAGER'
+        if (isManager && dropId) {
+          await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
         }
-        return deps.archiveDropTeam(teamId, tx, dropId, currentUser)
+        // The users before the team and the projects (global lock order): the session user, whose
+        // locked role decides from here on, the audit actor, and the drop as `archiveDropTeam` locks him.
+        const operatorIds = [currentUser.id, currentUser.impersonatorId ?? currentUser.id]
+        const lockedUsers = await lockUserRowsFirst(tx, [
+          ...operatorIds.map((id) => [id, 'share'] as const),
+          ...(dropId ? [[dropId, 'update'] as const] : []),
+        ])
+        const operator = asLockedUser(currentUser, lockedUsers)
+        assertArchiveRole(operator)
+        return deps.archiveDropTeam(teamId, tx, isManager ? dropId : undefined, operator)
       }),
     )
     return deps.findOne(teamId, currentUser)
@@ -245,9 +254,12 @@ function assertArchiveRole(currentUser: SessionUser): void {
  * A MANAGER archives, unarchives and previews only a team with `managerId = me`, checked right after
  * the 404 and before any state answer. The cascade itself is checked where it runs: the senior's in
  * `UserArchiveService.archive` / `unarchivePairTx`, the drop's in `TeamsService.archiveDropTeam`
- * under its drop + team locks.
+ * under its drop + team locks, where this check is made again on the locked team.
  */
-function assertManagerArchiveScope(team: { managerId: string | null }, currentUser: SessionUser) {
+export function assertManagerArchiveScope(
+  team: { managerId: string | null },
+  currentUser: Pick<SessionUser, 'id' | 'role'>,
+): void {
   if (currentUser.role === 'MANAGER' && !isManagersTeam(team, currentUser)) {
     throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
   }

@@ -29,6 +29,12 @@ concurrency:
   group: rehearse-extraction-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   rehearse:
     name: Rehearse extraction deploy paths
@@ -40,7 +46,7 @@ jobs:
       API_IMAGE: ghcr.io/yaremenko-maksym/cheekycheeseit-crm-api:main
       NGINX_IMAGE: ghcr.io/yaremenko-maksym/cheekycheeseit-crm-nginx:main
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 

@@ -36,8 +36,7 @@ interface NotifRow {
   link: string | null
   readAt: Date | null
   createdAt: Date
-  // Позиция 6 — структурные идентификаторы. Три старых типа несут null во всех,
-  // и именно так они и переносятся: без потери и без переписывания.
+  // The object of the event; null for a type whose producer stores no object.
   subjectType: string | null
   subjectId: string | null
   secondaryId: string | null
@@ -72,8 +71,12 @@ function makeHarness(seed: Partial<NotifRow>[] = []) {
     scopeUserId: null as string | null,
     scopeUnreadOnly: false,
     markReadId: null as string | null,
+    /** Set with `markReadId`: the row the UPDATE marks. */
+    pendingMarkReadId: null as string | null,
     markAllForUserId: null as string | null,
     deleteId: null as string | null,
+    /** Set with `deleteId`: the row the DELETE removes. */
+    pendingDeleteId: null as string | null,
   }
 
   const db = {
@@ -231,19 +234,11 @@ function makeHarness(seed: Partial<NotifRow>[] = []) {
     },
   } as unknown as ConstructorParameters<typeof NotificationsService>[0]
 
-  // Augment ctx so tests can set pendingMarkReadId / pendingDeleteId in
-  // parallel with markReadId / deleteId.
-  type CtxAug = typeof ctx & {
-    pendingMarkReadId: string | null
-    pendingDeleteId: string | null
-  }
-  ;(ctx as CtxAug).pendingMarkReadId = null
-  ;(ctx as CtxAug).pendingDeleteId = null
   // Заглушка телеметрии возвращается наружу: SR-H-1 сделал её единственным
   // наблюдаемым следом пропущенного уведомления, и тесты обязаны уметь этот
   // след прочитать.
   const telemetry = makeTelemetryErrorsStub()
-  return { db, ctx: ctx as CtxAug, rows, telemetry }
+  return { db, ctx, rows, telemetry }
 }
 
 /**
@@ -338,6 +333,24 @@ describe('NotificationsService', () => {
       { id: 'n3', userId: 'u-1', readAt: null, title: 'C', createdAt: new Date(2026, 4, 3) },
       { id: 'n4', userId: 'u-2', readAt: null, title: 'X', createdAt: new Date(2026, 4, 4) },
     ]
+
+    it('shows an old signature request without a stored object as gone after the trash', async () => {
+      const tx = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+      const h = makeHarness([
+        { id: 'old', userId: 'u-1', link: `/documents?category=INVOICE&openTx=${tx}` },
+      ])
+      const svc = new NotificationsService(h.db, h.telemetry)
+      h.ctx.scopeUserId = 'u-1'
+      h.ctx.scopeUnreadOnly = false
+      const resolveMany = vi.fn().mockResolvedValue(['missing'])
+      Object.assign(svc, { subjectStates: { resolveMany } })
+
+      const [item] = (await svc.listForUser('u-1', { unreadOnly: false, limit: 10 })).items
+
+      const subject = { subjectType: 'TRANSACTION', subjectId: tx }
+      expect(resolveMany).toHaveBeenCalledWith('u-1', [expect.objectContaining(subject)])
+      expect(item).toMatchObject({ ...subject, subjectMissing: true })
+    })
 
     it('scopes to userId — does not leak other users', async () => {
       const h = makeHarness(seedAll)

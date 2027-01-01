@@ -32,7 +32,11 @@ const RUN: ClaimedRun = {
 
 type Transport = NonNullable<ContextDeps['transport']>
 
-function world(transport: Transport, validators: StoredValidators | null) {
+function world(
+  transport: Transport,
+  validators: StoredValidators | null,
+  savePage: ContextDeps['savePage'] = async () => undefined,
+) {
   const seen: { url: string; opts: BoundedFetchOptions }[] = []
   const recording: Transport = async (url, opts) => {
     seen.push({ url, opts })
@@ -42,7 +46,7 @@ function world(transport: Transport, validators: StoredValidators | null) {
     {
       transport: recording,
       recordBan: async () => undefined,
-      savePage: async () => undefined,
+      savePage,
       monotonicNow: () => 0,
       now: () => new Date('2026-10-25T10:00:00Z'),
     },
@@ -67,7 +71,7 @@ function world(transport: Transport, validators: StoredValidators | null) {
 const ok =
   (headers?: { etag: string | null; lastModified: string | null }): Transport =>
   async (_url, opts) => {
-    opts.onValidators?.(headers !== undefined, headers ?? { etag: null, lastModified: null })
+    opts.onValidators?.(headers !== undefined, headers ?? { etag: null, lastModified: null }, 200)
     return '<rss/>'
   }
 const notModified: Transport = async () => {
@@ -167,6 +171,16 @@ describe('U6b: the validators to store', () => {
     await w.ctx.fetchText({ url: URL1 })
     w.ctx.observeSinglePage?.()
     expect(w.metrics().nextValidators).toEqual({ url: URL1, etag: '"v2"', lastModified: null })
+  })
+
+  it('stores nothing when the page write left out a posting that the next run may take', async () => {
+    const w = world(ok({ etag: '"v2"', lastModified: null }), STORED, async (_h, _page, o) =>
+      o.onHeldBack(),
+    )
+    await w.ctx.fetchText({ url: URL1 })
+    await w.ctx.checkpoints.savePage({ observations: [], checkpoint: {} as never })
+    w.ctx.observeSinglePage?.()
+    expect(w.metrics().nextValidators).toBeNull()
   })
 
   it('stores nothing for a run that was not a single page, and drops the stored ones (CR-M-2, CR-M-3)', async () => {

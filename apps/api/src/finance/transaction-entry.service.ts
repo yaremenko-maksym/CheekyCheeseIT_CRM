@@ -12,6 +12,7 @@ import {
   transactionAuditLog,
   transactions,
   users,
+  type User,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveExpenseAttribution } from './expense-attribution.util'
@@ -21,6 +22,7 @@ import {
   assertReceiptDocumentLive,
   receiptAlreadyBound,
 } from './receipt.util'
+import { txHashOrRefuse } from './onchain-tx'
 import {
   assertSalaryCreationIntent,
   assertSalaryReplayTargetLive,
@@ -39,15 +41,34 @@ import {
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, isLockedRefusal } from './transaction-create-replay'
 import { recordBackdate } from './transaction-date-audit.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+
+/** Who may receive a new salary: an existing, active person of a salaried role. */
+function assertSalaryReceiver(receiver: Pick<User, 'role' | 'archivedAt'> | undefined): void {
+  if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+  // Defense-in-depth: explicit ADMIN barrier first (security-MED #222).
+  // SALARY_ELIGIBLE_ROLES allow-list check follows as the general gate.
+  if (receiver.role === 'ADMIN') {
+    throw apiError('FINANCE_ADMIN_NO_SALARY', HttpStatus.BAD_REQUEST)
+  }
+  if (!(SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(receiver.role)) {
+    throw apiError('FINANCE_SALARY_ROLE_NOT_ELIGIBLE', HttpStatus.BAD_REQUEST)
+  }
+  if (receiver.archivedAt) {
+    throw apiError('FINANCE_SALARY_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
+}
 
 /**
  * Manual transaction entry: the EXPENSE, SALARY and ADMIN_TRANSFER write paths
  * with their RBAC gates, receipt checks and after-create lifecycle hook. Depends on the database and the transaction
  * lifecycle; never on TransactionsService. Each method returns the created (or
  * replayed) row id; the facade performs the viewer-scoped read-back.
+ *
+ * A create that its own transaction refuses (`HttpException`) looks its key up once more: a twin may have
+ * committed while this request waited for a lock, and then the answer is that row, not the refusal.
  */
 @Injectable()
 export class TransactionEntryService {
@@ -114,6 +135,7 @@ export class TransactionEntryService {
       data.currency,
     )
     if (expenseReceiptErr) throw zodErrorBadRequest(expenseReceiptErr)
+    txHashOrRefuse(data.receiptExternalUrl)
 
     // HIGH-1: validate receipt ownership + category before writing FK
     if (data.receiptDocumentId) {
@@ -206,6 +228,7 @@ export class TransactionEntryService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
+        isLockedRefusal(err) ||
         constraint === 'uq_transactions_expense_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {
@@ -283,15 +306,6 @@ export class TransactionEntryService {
     const receiver = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.receiverId),
     })
-    if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    // Defense-in-depth: explicit ADMIN barrier first (security-MED #222).
-    // SALARY_ELIGIBLE_ROLES allow-list check follows as the general gate.
-    if (receiver.role === 'ADMIN') {
-      throw apiError('FINANCE_ADMIN_NO_SALARY', HttpStatus.BAD_REQUEST)
-    }
-    if (!(SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(receiver.role)) {
-      throw apiError('FINANCE_SALARY_ROLE_NOT_ELIGIBLE', HttpStatus.BAD_REQUEST)
-    }
     // task-finance-fix-wave1 (E-1). Why a salary refuses an archived receiver,
     // and how to decide whether the next money path should:
     //
@@ -337,9 +351,7 @@ export class TransactionEntryService {
     // as its party. So decide with the entitlement question above — do not
     // pattern-match against this list, and do not treat either sentence as a
     // predicate you can evaluate mechanically.
-    if (receiver.archivedAt) {
-      throw apiError('FINANCE_SALARY_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
-    }
+    assertSalaryReceiver(receiver)
 
     // task-salary-pay-flow: a manually-created salary is a NEUTRAL PENDING
     // reminder — it does NOT pick a funding source and is NOT a debit. The payer
@@ -393,6 +405,11 @@ export class TransactionEntryService {
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
+        // The receiver as checked above, held until the commit. PR 7b: a MANAGER's own rule goes
+        // first, as it does before the transaction.
+        const [locked] = await lockUserRowsFirst(dbtx, [[data.receiverId, 'share']])
+        await assertManagerSalaryReceiver(dbtx, currentUser, data.receiverId, data.salaryMonth)
+        assertSalaryReceiver(locked)
         await dbtx
           .insert(salaryMonthInitializations)
           .values({
@@ -409,15 +426,13 @@ export class TransactionEntryService {
 
         // An already-claimed month is the normal multipart case (cron ran, or
         // this is the second part): nothing to do, the part is still recorded.
-        // PR 5c, AC 1: the junior's manager snapshot for that salary month (none for HR).
+        // PR 5c, AC 1: the junior's manager snapshot for that salary month (none for HR). It never
+        // decides a MANAGER's right to record the salary (owner 2026-12-20), only whose profit it is.
         const attribution = await resolveJuniorSalaryAttribution(
           dbtx,
           data.receiverId,
           data.salaryMonth,
         )
-        // PR 7b: a throw here rolls the month marker above back with the row. The snapshot above
-        // never decides his right to record the salary (owner 2026-12-20), only whose profit it is.
-        await assertManagerSalaryReceiver(dbtx, currentUser, data.receiverId, data.salaryMonth)
         const [created] = await dbtx
           .insert(transactions)
           .values(
@@ -445,7 +460,10 @@ export class TransactionEntryService {
         return created!
       })
     } catch (err) {
-      if (uniqueViolationConstraint(err) === 'uq_transactions_salary_idempotency_key') {
+      if (
+        isLockedRefusal(err) ||
+        uniqueViolationConstraint(err) === 'uq_transactions_salary_idempotency_key'
+      ) {
         const committed = await this.db.db.query.transactions.findFirst({
           where: and(
             eq(transactions.type, 'SALARY'),
@@ -558,6 +576,7 @@ export class TransactionEntryService {
       transferCurrency,
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
+    txHashOrRefuse(data.receiptExternalUrl)
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
@@ -583,6 +602,14 @@ export class TransactionEntryService {
     let tx: typeof transactions.$inferSelect | undefined
     try {
       ;[tx] = await this.db.db.transaction(async (dbtx) => {
+        // The receiver as checked above, held until the commit: an ADMIN's row is PAID at once.
+        const [locked] = await lockUserRowsFirst(dbtx, [[receiver.id, 'share']])
+        if (locked?.role !== receiver.role) {
+          throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+        }
+        if (locked.archivedAt) {
+          throw apiError('FINANCE_TRANSFER_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
+        }
         const rows = await dbtx
           .insert(transactions)
           .values(
@@ -610,6 +637,7 @@ export class TransactionEntryService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
+        isLockedRefusal(err) ||
         constraint === 'uq_transactions_admin_transfer_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {
@@ -655,6 +683,7 @@ export class TransactionEntryService {
       currency,
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
+    txHashOrRefuse(data.receiptExternalUrl)
     const dateDecision = resolveCashWriteTxDate(currentUser, data)
     const { txDate } = dateDecision
     // `in hand` starts in December 2026: a payout dated earlier would land in the legacy HOLDING.
@@ -720,6 +749,7 @@ export class TransactionEntryService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
+        isLockedRefusal(err) ||
         constraint === 'uq_transactions_manager_payout_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {

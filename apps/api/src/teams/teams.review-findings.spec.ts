@@ -13,7 +13,7 @@
  *   workflow (HR uses POST /api/users to create a senior, which auto-forms
  *   the team). Allowing HR to call POST /api/teams with an arbitrary seniorId
  *   lets HR attach a teamless-senior they have no prior relationship with →
- *   BOLA. Fix: restrict create to ADMIN-only.
+ *   BOLA. Fix: create is closed to HR.
  *
  * MED (role oracle): assertUserRole leaks role/existence info via error
  *   message ("Пользователь X не найден" / "Ожидалась роль Y, получено Z").
@@ -115,13 +115,14 @@ function makeUpdateDb(storedOverride: number | null = null) {
   const updateFn = vi.fn().mockReturnValue({ set: setFn })
   const findFirstFn = vi.fn().mockResolvedValue(team)
 
+  const tx = {
+    query: { teams: { findFirst: findFirstFn } },
+    update: updateFn,
+    select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
+  }
   const dbSvc: DbSvc = {
     db: {
-      query: { teams: { findFirst: findFirstFn } },
-      update: updateFn,
-      select: vi.fn(),
-      insert: vi.fn(),
-      delete: vi.fn(),
+      transaction: (cb: (handle: unknown) => Promise<unknown>) => cb(tx),
     } as unknown as NodePgDatabase<typeof schema>,
   }
 
@@ -153,6 +154,17 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
         hrUser,
         { seniorSharePercentOverride: undefined }, // key present, value = no change intended
       ),
+    ).resolves.toBeDefined()
+  })
+
+  it('H1a: HR editing name/notes without the override → 200 when one is stored', async () => {
+    const { dbSvc } = makeUpdateDb(30)
+    const { service } = makeUpdateService(dbSvc)
+
+    await expect(
+      service.update(TEAM_ID, 'New Name', 'some notes', hrUser, {
+        seniorSharePercentOverride: undefined,
+      }),
     ).resolves.toBeDefined()
   })
 
@@ -226,7 +238,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
   })
 })
 
-// ── HIGH-2: create() ADMIN-only ────────────────────────────────────────────
+// ── HIGH-2: create() closed to HR ──────────────────────────────────────────
 
 /**
  * Minimal DB mock for create(). Needs to return user-role lookups + empty
@@ -256,7 +268,7 @@ function makeCreateDb(userRoles: Record<string, string>) {
 
   const txFn = vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
     const fakeTx = {
-      select: makeJoinLock().select,
+      select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
           returning: vi.fn().mockResolvedValue([{ id: TEAM_ID, name: 'T', type: 'SENIOR' }]),
@@ -285,7 +297,7 @@ function makeCreateService(dbSvc: DbSvc) {
   return new TeamsService(dbSvc as never, {} as never, auditLog, makeNotificationsStub())
 }
 
-describe('TeamsService.create — HIGH-2: ADMIN-only (HR removed from create gate)', () => {
+describe('TeamsService.create — HIGH-2: HR removed from create gate', () => {
   it('H2a: HR caller → ForbiddenException regardless of other args', async () => {
     const { dbSvc } = makeCreateDb({ [SENIOR_ID]: 'SENIOR' })
     const service = makeCreateService(dbSvc)
@@ -316,7 +328,10 @@ describe('TeamsService.create — HIGH-2: ADMIN-only (HR removed from create gat
     ;(dbSvc.db as unknown as { transaction: unknown }).transaction = vi
       .fn()
       .mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
-        cb({ select: makeJoinLock().select, insert: vi.fn().mockReturnValue({ values }) }),
+        cb({
+          select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
+          insert: vi.fn().mockReturnValue({ values }),
+        }),
       )
     const service = makeCreateService(dbSvc)
 
@@ -455,7 +470,7 @@ function makeAddMemberDb(opts: {
 
   const insertValues = vi.fn().mockResolvedValue(undefined)
   const insertFn = vi.fn().mockReturnValue({ values: insertValues })
-  const joinLock = makeJoinLock()
+  const joinLock = makeJoinLock({ [ADMIN_ID]: 'ADMIN' })
   joinLock.roles['target-user-id'] = targetUserRole
 
   const dbSvc: DbSvc = {

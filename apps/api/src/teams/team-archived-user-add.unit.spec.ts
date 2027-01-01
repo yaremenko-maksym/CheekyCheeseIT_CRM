@@ -24,6 +24,15 @@ import { addTeamMember } from './team-membership.util'
 vi.mock('../job-sourcing/dirty-producers')
 // manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+// The first lock is proven in team-access.util.spec, the ties' in users/archive-scope-lock.util.spec.
+vi.mock('./team-access.util', async (original) => ({
+  ...(await original<typeof import('./team-access.util')>()),
+  lockTeamActor: vi.fn(),
+}))
+vi.mock('../users/archive-scope-lock.util', async (original) => ({
+  ...(await original<typeof import('../users/archive-scope-lock.util')>()),
+  lockTiesOf: vi.fn(),
+}))
 
 const hr = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
 const ARCHIVED = new Date('2026-12-01T00:00:00.000Z')

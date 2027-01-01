@@ -390,7 +390,7 @@ describe('ReceiptInput — the error under the field', () => {
     ['a link with a whole hash', `https://etherscan.io/tx/0x${'ab'.repeat(32)}`],
     ['a link to a document', 'https://drive.google.com/file/d/1'],
     ['an explorer link to an address', `https://etherscan.io/address/0x${'ab'.repeat(20)}`],
-    ['an explorer of another chain', 'https://tronscan.org/#/transaction/abc123'],
+    ['an explorer of another chain', `https://tronscan.org/#/transaction/${'ab'.repeat(32)}`],
     ['an empty field', ''],
   ])('%s shows no error', (_label, value) => {
     renderField()
@@ -424,6 +424,28 @@ describe('ReceiptInput — the error under the field', () => {
     expect(screen.getByTestId('form-receipt-error')).toHaveTextContent('Додайте чек')
     expect(screen.queryByText(MALFORMED_TEXT)).not.toBeInTheDocument()
     expect(field()).toHaveAccessibleDescription('Додайте чек')
+  })
+
+  it('a link pasted with spaces around it is taken without them', () => {
+    renderField()
+    // A browser keeps the spaces of a url field; happy-dom drops them, so it gets a text field.
+    field().setAttribute('type', 'text')
+    type(` https://etherscan.io/tx/0x${'ab'.repeat(32)} `)
+    expect(field()).toHaveValue(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+    fireEvent.blur(field())
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    type(' https://etherscan.io/tx/0xabc ')
+    fireEvent.blur(field())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(MALFORMED_TEXT)
+  })
+
+  it('a link to another site is named as that where only an explorer link is taken', () => {
+    renderField({ explorerOnly: true })
+    type('https://drive.google.com/file/d/1')
+    fireEvent.blur(field())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(
+      /Посилання має вести на etherscan.io/,
+    )
   })
 
   // Leaving the field by a press on a button: a scroll between the press and the release moves

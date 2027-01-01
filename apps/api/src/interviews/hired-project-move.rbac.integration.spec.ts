@@ -27,11 +27,14 @@ const HR_A = nsId(NS, 12)
 const HR_B = nsId(NS, 13)
 // SR-L-1: archived, created by the MANAGER of the helper, so exclusively his.
 const SENIOR_ARCH = nsId(NS, 14)
-const USERS = [SENIOR, SENIOR_B, HR_A, HR_B, SENIOR_ARCH]
+const JUNIOR = nsId(NS, 15)
+const DROP = nsId(NS, 16)
+const USERS = [SENIOR, SENIOR_B, HR_A, HR_B, SENIOR_ARCH, JUNIOR, DROP]
 const SENIORS = [SENIOR, SENIOR_B, SENIOR_ARCH]
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
-const TEAMS = [TEAM_A, TEAM_B]
+const TEAM_ARCH = nsId(NS, 22)
+const TEAMS = [TEAM_A, TEAM_B, TEAM_ARCH]
 const INT_FLOW = nsId(NS, 40)
 const INT_RACE = nsId(NS, 41)
 const INT_SENIOR = nsId(NS, 42)
@@ -46,6 +49,8 @@ const DOMAIN = '@hired-move.spec'
 const hr: Session = { id: HR_A, email: `${HR_A}${DOMAIN}`, role: 'HR' }
 const hrOther: Session = { id: HR_B, email: `${HR_B}${DOMAIN}`, role: 'HR' }
 const senior: Session = { id: SENIOR, email: `${SENIOR}${DOMAIN}`, role: 'SENIOR' }
+const junior: Session = { id: JUNIOR, email: `${JUNIOR}${DOMAIN}`, role: 'JUNIOR' }
+const drop: Session = { id: DROP, email: `${DROP}${DOMAIN}`, role: 'DROP' }
 
 const PROJECT = {
   name: 'Hired move project',
@@ -123,6 +128,8 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
       [SENIOR_B, 'SENIOR'],
       [HR_A, 'HR'],
       [HR_B, 'HR'],
+      [JUNIOR, 'JUNIOR'],
+      [DROP, 'DROP'],
     ] as const) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
         id,
@@ -148,11 +155,18 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
       TEAM_A,
       TEAM_B,
     ])
+    await q(`INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Hired move archived', $2)`, [
+      TEAM_ARCH,
+      app.manager.id,
+    ])
     for (const [teamId, userId] of [
       [TEAM_A, SENIOR],
       [TEAM_A, HR_A],
       [TEAM_B, SENIOR_B],
       [TEAM_B, HR_B],
+      // An archived senior whose seat is still open: his card is in the scope of this HR.
+      [TEAM_ARCH, SENIOR_ARCH],
+      [TEAM_ARCH, HR_B],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
     }
@@ -244,25 +258,64 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
     expect(new Set(members).size).toBe(members.length)
   })
 
-  it('SR-L-1: a MANAGER cannot hire with a project for an archived senior, as POST /projects', async () => {
-    const res = await move(app.manager, INT_ARCH, 'HIRED', PROJECT)
-    expect([res.status, codeOf(res.body)]).toEqual([400, 'ARCHIVED_USER_CANNOT_JOIN_PROJECT'])
+  it('backlog 569: no role hires with a project for an archived senior, as POST /projects', async () => {
+    for (const who of [app.manager, app.admin, hrOther]) {
+      const res = await move(who, INT_ARCH, 'HIRED', PROJECT)
+      expect([who.role, res.status, codeOf(res.body)]).toEqual([
+        who.role,
+        400,
+        'ARCHIVED_USER_CANNOT_JOIN_PROJECT',
+      ])
+      const post = await app.call(who, 'POST', '/api/projects', {
+        ...PROJECT,
+        seniorId: SENIOR_ARCH,
+      })
+      expect([who.role, post.status, codeOf(post.body)]).toEqual([
+        who.role,
+        400,
+        'ARCHIVED_USER_CANNOT_JOIN_PROJECT',
+      ])
+    }
     expect(await cardOf(INT_ARCH)).toEqual({ stage: 'HR_SCREEN', project: null })
     expect(await projectsOf(SENIOR_ARCH)).toHaveLength(0)
   })
 
-  it('a role that may not create a project cannot send one; its plain move works as before', async () => {
-    const refused = await move(senior, INT_SENIOR, 'HIRED', PROJECT)
-    expect(refused.status).toBe(403)
-    expect((await cardOf(INT_SENIOR)).stage).not.toBe('HIRED')
+  it('backlog 569: a first hire without the project and its rate is refused to every role', async () => {
+    for (const who of [app.admin, hr, senior]) {
+      const res = await move(who, INT_SENIOR, 'HIRED')
+      expect([who.role, res.status, codeOf(res.body)]).toEqual([
+        who.role,
+        400,
+        'INTERVIEW_HIRE_PROJECT_REQUIRED',
+      ])
+    }
+    const zero = await move(senior, INT_SENIOR, 'HIRED', { ...PROJECT, rate: 0 })
+    expect(zero.status).toBe(400)
+    expect(await cardOf(INT_SENIOR)).toEqual({ stage: 'HR_SCREEN', project: null })
+  })
 
-    // BIZ-07 unchanged: a hire without `project` still creates the draft, at rate 0.
-    const plain = await move(senior, INT_SENIOR, 'HIRED')
-    expect(plain.status).toBe(200)
+  it('backlog 569: a SENIOR hires from his own card with the rate he entered', async () => {
+    const res = await move(senior, INT_SENIOR, 'HIRED', PROJECT)
+    expect(res.status).toBe(200)
     const created = (await projectsOf(SENIOR)).find(
-      (p) => p.id === (plain.body as { createdProjectId: string }).createdProjectId,
+      (p) => p.id === (res.body as { createdProjectId: string }).createdProjectId,
     )
-    expect(Number(created?.rate)).toBe(0)
+    expect([Number(created?.rate), created?.currency, created?.status]).toEqual([
+      1500,
+      'USD',
+      'DRAFT',
+    ])
+    // Only the hire is open to him: `POST /projects` is not.
+    const post = await app.call(senior, 'POST', '/api/projects', { ...PROJECT, seniorId: SENIOR })
+    expect(post.status).toBe(403)
+  })
+
+  it('JUNIOR, DROP and a SENIOR on the card of another senior cannot hire', async () => {
+    for (const who of [junior, drop, senior]) {
+      const res = await move(who, INT_ADMIN, 'HIRED', PROJECT)
+      expect([who.role, res.status]).toEqual([who.role, 403])
+    }
+    expect(await cardOf(INT_ADMIN)).toEqual({ stage: 'HR_SCREEN', project: null })
   })
 
   it('an HR of another team cannot hire with a project', async () => {

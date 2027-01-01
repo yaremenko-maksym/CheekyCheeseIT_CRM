@@ -40,7 +40,7 @@ import { useVacancyActions } from './use-vacancy-actions'
 import { useVacancyWrites } from './use-vacancy-writes'
 
 const detailSearchSchema = z.object({
-  tab: z.literal('applications').optional().catch(undefined),
+  tab: z.enum(['details', 'applications']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({

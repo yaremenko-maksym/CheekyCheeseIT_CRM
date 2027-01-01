@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { decodeDelimiters, hitsOf, isPlaceholder, profileLinksIn } from './fixture-privacy-scan'
@@ -472,7 +472,10 @@ function walk(dir: string): string[] {
 // A label is a path relative to `__fixtures__`, or relative to this directory when it starts with
 // `__raw-captures__/`. One pair of functions, so a label and its file cannot be resolved differently.
 const RAW_LABEL_PREFIX = `${basename(RAW_ROOT)}/`
-const labelOf = (file: string) => relative(file.startsWith(RAW_ROOT) ? SOURCES_DIR : ROOT, file)
+const labelOf = (file: string) =>
+  relative(file.startsWith(RAW_ROOT) ? SOURCES_DIR : ROOT, file)
+    .split(sep)
+    .join('/')
 const pathOfLabel = (label: string) =>
   label.startsWith(RAW_LABEL_PREFIX) ? join(SOURCES_DIR, label) : join(ROOT, label)
 

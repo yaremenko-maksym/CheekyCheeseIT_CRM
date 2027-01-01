@@ -102,7 +102,7 @@ import { MeetingRecorderModule } from './integrations/meeting-recorder/meeting-r
     HealthModule,
     LegendsModule,
     CredentialsModule,
-    // ADMIN dashboard «центр действий» — KPI + active-transactions aggregate.
+    // ADMIN dashboard "action center" — KPI + active-transactions aggregate.
     AdminModule,
     // task-vacancies-api: public vacancies (landing) + admin CRUD (CRM).
     VacanciesModule,
@@ -126,7 +126,7 @@ import { MeetingRecorderModule } from './integrations/meeting-recorder/meeting-r
     // (propose/approve/reject). Consumed by ProjectsModule/UsersModule
     // (positions 4/5) and by PendingModule below (position 7c).
     ApprovalsModule,
-    // Position 7c of the same plan — GET /pending, the "Ждут решения" screen.
+    // Position 7c of the same plan — GET /pending, the "Awaiting decision" screen.
     PendingModule,
     // Manager-role plan PR 5a: ADMIN-only manager share setters (user / team / project).
     ManagerShareModule,

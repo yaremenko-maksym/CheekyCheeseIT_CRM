@@ -4,7 +4,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DatabaseService } from '../../database/database.service'
-import { interviewRecordings } from '../../database/schema'
+import { interviewRecordings, recordingMediaArtifacts } from '../../database/schema'
 import {
   MEETING_RECORDER_RECORDING_PURGE_BATCH,
   MEETING_RECORDER_RECORDING_RETENTION_MONTHS,
@@ -13,12 +13,15 @@ import {
   meetingRecorderRecordingRetentionCutoff,
   MeetingRecorderRetentionCronService,
 } from './meeting-recorder-retention.cron'
-import { purgeRecordingsInTx } from './media/recording-media-purge.service'
+import { purgeOrphanMediaInTx, purgeRecordingsInTx } from './media/recording-media-purge.service'
 
-vi.mock('./media/recording-media-purge.service', () => ({
+vi.mock('./media/recording-media-purge.service', async (original) => ({
+  ...(await original<typeof import('./media/recording-media-purge.service')>()),
   purgeRecordingsInTx: vi.fn(),
+  purgeOrphanMediaInTx: vi.fn(),
 }))
 const purgeMock = vi.mocked(purgeRecordingsInTx)
+const orphanMock = vi.mocked(purgeOrphanMediaInTx)
 
 function dbReturning(rows: unknown[]) {
   const returning = vi.fn().mockResolvedValue(rows)
@@ -143,7 +146,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     )
   })
 
-  it('keeps recordings for 12 months, counted in calendar months (Legal to confirm)', () => {
+  it('keeps recordings for 12 months, counted in calendar months', () => {
     expect(MEETING_RECORDER_RECORDING_RETENTION_MONTHS).toBe(12)
     expect(meetingRecorderRecordingRetentionCutoff(now)?.toISOString()).toBe(
       '2025-12-17T10:00:00.000Z',
@@ -209,7 +212,9 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     const cutoff = meetingRecorderRecordingRetentionCutoff(now)!.toISOString()
     // First page has no cursor; later pages continue strictly after the last id seen.
     expect(first!.sql).toContain('"purged_at" is null')
-    expect(first!.sql).toContain('"created_at" <')
+    // Our own clock at arrival; the recorder's start date never decides a deletion.
+    expect(first!.sql).toContain('"created_at" < $1')
+    expect(first!.sql).not.toContain('"started_at"')
     expect(first!.sql).not.toContain('"id" >')
     expect(first!.params).toEqual([cutoff])
     expect(second!.sql).toContain('"id" >')
@@ -266,7 +271,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     await expect(service.purgeExpiredRecordings(now)).resolves.toMatchObject({ purged: 1 })
   })
 
-  it('retries a failed batch one recording at a time, logs and counts the ids that still fail and keeps going', async () => {
+  it('retries a failed batch one recording at a time, counts the ones that still fail without logging an id and keeps going', async () => {
     const failure = new Error('bad row')
     const full = ids('a', MEETING_RECORDER_RECORDING_PURGE_BATCH)
     const bad = [full[3]!.id, full[9]!.id]
@@ -299,8 +304,8 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
         `Meeting Recorder recording retention: batch of ${MEETING_RECORDER_RECORDING_PURGE_BATCH} failed; retrying one by one`,
         failure.stack,
       ],
-      ...bad.map((id) => [
-        `Meeting Recorder recording retention: recording ${id} failed; will retry next cycle`,
+      ...bad.map(() => [
+        'Meeting Recorder recording retention: 1 recording failed; will retry next cycle',
         failure.stack,
       ]),
     ])
@@ -324,18 +329,114 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     )
   })
 
-  it('logs a failed recording retention cycle and lets the next run retry', async () => {
+  it('logs a failed recording retention cycle, still expires media and lets the next run retry', async () => {
     const service = new MeetingRecorderRetentionCronService(recordingPages([]).db)
     const failure = new Error('database unavailable')
     vi.spyOn(service, 'purgeExpiredRecordings').mockRejectedValue(failure)
+    vi.spyOn(service, 'purgeExpiredOrphanMedia').mockResolvedValue({ purged: 5, failedBatches: 1 })
     const logger = (service as unknown as { logger: Logger }).logger
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    const log = vi.spyOn(logger, 'log').mockImplementation(() => undefined)
+
+    await expect(service.handleRecordingRetention()).resolves.toBeUndefined()
+
+    expect(error.mock.calls).toEqual([
+      ['Meeting Recorder recording retention cron failed; will retry next cycle', failure.stack],
+    ])
+    expect(log.mock.calls).toEqual([
+      [
+        'Meeting Recorder media retention: expired 5 file(s) without a recording, 1 failed batch(es)',
+      ],
+    ])
+  })
+})
+
+describe('MeetingRecorderRetentionCronService media without a recording (backlog 280)', () => {
+  const now = new Date('2026-12-17T10:00:00.000Z')
+  const cutoff = meetingRecorderRecordingRetentionCutoff(now)!
+
+  beforeEach(() => {
+    orphanMock.mockReset()
+    orphanMock.mockImplementation((_tx, artifacts) => Promise.resolve(artifacts.length))
+  })
+
+  it('walks keyset batches of expired, unclaimed media and goes on after a failed batch', async () => {
+    const failure = new Error('deadlock')
+    const full = ids('a', MEETING_RECORDER_RECORDING_PURGE_BATCH)
+    const short = ids('b', 2)
+    orphanMock.mockRejectedValueOnce(failure)
+    const ctx = recordingPages([full, short, ids('c', 1)])
+    const service = new MeetingRecorderRetentionCronService(ctx.db)
+    const logger = (service as unknown as { logger: Logger }).logger
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+
+    await expect(service.purgeExpiredOrphanMedia(now)).resolves.toEqual({
+      purged: 2,
+      failedBatches: 1,
+    })
+
+    expect(ctx.select).toHaveBeenCalledWith({
+      id: recordingMediaArtifacts.id,
+      connectionId: recordingMediaArtifacts.connectionId,
+    })
+    expect(ctx.limits).toEqual([
+      MEETING_RECORDER_RECORDING_PURGE_BATCH,
+      MEETING_RECORDER_RECORDING_PURGE_BATCH,
+    ])
+    const [first, second] = ctx.filters.map(renderFilter)
+    expect(first!.params).toEqual([cutoff.toISOString(), 'purging', 'purged'])
+    expect(second!.params).toEqual([...first!.params, full.at(-1)!.id])
+    expect(second!.sql).toContain('"id" >')
+    expect(orphanMock.mock.calls).toEqual([
+      ['tx', full, cutoff],
+      ['tx', short, cutoff],
+    ])
+    expect(error.mock.calls).toEqual([
+      [
+        `Meeting Recorder media retention: batch of ${MEETING_RECORDER_RECORDING_PURGE_BATCH} failed; will retry next cycle`,
+        failure.stack,
+      ],
+    ])
+  })
+
+  it('stops at once when nothing is expired', async () => {
+    const ctx = recordingPages([[]])
+    const service = new MeetingRecorderRetentionCronService(ctx.db)
+    await expect(service.purgeExpiredOrphanMedia(now)).resolves.toEqual({
+      purged: 0,
+      failedBatches: 0,
+    })
+    expect(ctx.transaction).not.toHaveBeenCalled()
+  })
+
+  it('expires nothing and never queries when the cutoff cannot be computed', async () => {
+    const ctx = recordingPages([ids('a', 1)])
+    const service = new MeetingRecorderRetentionCronService(ctx.db)
+    const logger = (service as unknown as { logger: Logger }).logger
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+
+    await expect(service.purgeExpiredOrphanMedia(new Date(Number.NaN))).resolves.toEqual({
+      purged: 0,
+      failedBatches: 0,
+    })
+    expect(ctx.select).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith(
+      'Meeting Recorder media retention: no valid cutoff; expired nothing',
+    )
+  })
+
+  it('logs a failed media cycle and lets the next run retry', async () => {
+    const service = new MeetingRecorderRetentionCronService(recordingPages([[]]).db)
+    const failure = new Error('database unavailable')
+    vi.spyOn(service, 'purgeExpiredOrphanMedia').mockRejectedValue(failure)
+    const logger = (service as unknown as { logger: Logger }).logger
+    vi.spyOn(logger, 'log').mockImplementation(() => undefined)
     const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
 
     await expect(service.handleRecordingRetention()).resolves.toBeUndefined()
 
-    expect(error).toHaveBeenCalledWith(
-      'Meeting Recorder recording retention cron failed; will retry next cycle',
-      failure.stack,
-    )
+    expect(error.mock.calls).toEqual([
+      ['Meeting Recorder media retention cron failed; will retry next cycle', failure.stack],
+    ])
   })
 })

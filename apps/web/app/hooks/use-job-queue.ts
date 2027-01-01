@@ -38,6 +38,7 @@ import {
   type Role,
   type SessionUser,
 } from '@crm/shared'
+import { QUEUE_WRITE_KEY } from '@/hooks/queue-write-key'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 
@@ -403,6 +404,7 @@ function useQueueWrite<V, R>(
       }
       void queryClient.invalidateQueries({ queryKey: jobQueueScopeKey(started.scope) })
     },
+    mutationKey: QUEUE_WRITE_KEY,
   })
 }
 

@@ -48,7 +48,6 @@ import { DOCK_ROOM } from '@/components/recruiting/SidePanel'
 import { Button } from '@/components/ui/button'
 import { JobQueueCard } from '@/components/job-queue/JobQueueCard'
 import { JobQueueStatusTabs } from '@/components/job-queue/JobQueueStatusTabs'
-import { AiLimitsNotice } from '@/components/job-sourcing/AiLimitsNotice'
 import { HideQuestion } from '@/components/job-queue/HideQuestion'
 import { JobQueueList } from '@/components/job-queue/JobQueueList'
 import { QueueFrame, QueueToolbar, QueueTools } from '@/components/job-queue/JobQueueToolbar'
@@ -515,9 +514,6 @@ function QueueBody({
           seniors={seniorOptions.data?.items}
           onReset={resetFilters}
         />
-
-        {/* H.8: global state, shown beside (not instead of) the refresh / partial notice */}
-        <AiLimitsNotice notice={page?.sourcingNotice} testId="job-queue-ai-limits" />
         {notice}
 
         {queue.accessLost ? (

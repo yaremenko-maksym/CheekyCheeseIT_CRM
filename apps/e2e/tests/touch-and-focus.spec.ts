@@ -124,6 +124,56 @@ test('a click outside straight from the changed email asks first and keeps the d
   expect(writes).toEqual([])
 })
 
+test('Escape straight from the changed email asks first and keeps the dialog', async ({
+  asAdmin: page,
+}) => {
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+  const dialog = page.getByTestId('user-dialog')
+  const email = page.getByTestId('user-dialog-email')
+  await email.fill('senior-changed@cheekycheese.dev')
+  await email.press('Escape')
+  const warning = page.getByTestId('email-change-warning')
+  await expect(warning).toContainText('senior-changed@cheekycheese.dev')
+  await warning.getByRole('button', { name: 'Скасувати' }).click()
+  await expect(warning).toHaveCount(0)
+  await expect(email).toHaveValue(USERS.senior.email)
+  await expect(dialog.getByTestId('dialog-close')).toBeFocused()
+  await dialog.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('the corner X straight from the changed email asks first and keeps the dialog', async ({
+  asAdmin: page,
+}) => {
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+  const dialog = page.getByTestId('user-dialog')
+  await page.getByTestId('user-dialog-email').fill('senior-changed@cheekycheese.dev')
+  await dialog.getByTestId('dialog-close').click()
+  const warning = page.getByTestId('email-change-warning')
+  await expect(warning).toContainText('senior-changed@cheekycheese.dev')
+  await warning.getByRole('button', { name: 'Скасувати' }).click()
+  await expect(warning).toHaveCount(0)
+  await dialog.getByTestId('dialog-close').click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('the corner X closes a dialog with a wrong field at the first click', async ({
+  asAdmin: page,
+}) => {
+  // High enough for the dialog to grow when the error line appears: that moved the X away.
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  await page.goto('/finance')
+  await page.getByRole('button', { name: 'Нова транзакція' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Витрата компанії або спільна з менеджером' }).click()
+  await dialog.getByTestId('amount-currency-amount-input').fill('1 0')
+  // Between the press and the release, as a hand does: the error line had the time to appear.
+  await dialog.getByTestId('dialog-close').click({ delay: 100 })
+  await expect(dialog).toHaveCount(0)
+})
+
 test.describe('a tap straight from the changed email', () => {
   test.use({ hasTouch: true })
   for (const name of ['Save', 'Cancel', 'the close button'] as const) {

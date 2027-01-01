@@ -11,12 +11,12 @@ import { apiError } from '../common/api-error'
  * Resolve an operator-selected calendar date to transactions.tx_date while
  * preserving the repository's established UTC-date encoding.
  *
- * Date-only inputs are represented by UTC midnight. For the current UTC day we
- * retain the real instant so same-day rows keep their natural ordering. This
- * is the pre-existing behavior; centralising it prevents transaction writers
- * from drifting while strict parsing prevents invalid dates from becoming
- * "now" silently. Legacy midnight rows are intentionally not rewritten; the
- * frontend sort already falls back to createdAt when business dates tie.
+ * Date-only inputs are represented by UTC midnight. `resolveTransactionDate`
+ * retains the real instant for today, so same-day rows keep their natural
+ * ordering. Centralising it prevents transaction writers from drifting while
+ * strict parsing prevents invalid dates from becoming "now" silently. Legacy
+ * midnight rows are intentionally not rewritten; the frontend sort already
+ * falls back to createdAt when business dates tie.
  */
 export function parseTransactionBusinessDate(rawTxDate: string): Date {
   const parsed = new Date(`${rawTxDate}T00:00:00.000Z`)
@@ -97,5 +97,9 @@ export function resolveTransactionDate(
 
   const parsed = parseTransactionBusinessDate(businessDay)
 
-  return businessDay === formatTransactionBusinessDate(now) ? now : parsed
+  // `txDate` is read on both clocks (`period_month` by Kyiv, reports by UTC), so `now` may stand
+  // for a day only while both call it that day. UTC midnight is the same day on both.
+  const isToday =
+    businessDay === formatTransactionBusinessDate(now) && businessDay === kyivDayOf(now)
+  return isToday ? now : parsed
 }

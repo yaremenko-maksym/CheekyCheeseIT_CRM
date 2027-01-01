@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
@@ -22,6 +22,7 @@ import {
   Receipt,
 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
+import { transferUrl } from '@/lib/tx-hash'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
@@ -44,18 +45,20 @@ import {
   TYPE_COLORS,
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
+import { withLocalizedCompanyLabels } from '../counterparty-label'
 import { settlementSplit } from '../../cascade-preview'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
+import { PayoutDetailDialog } from './PayoutDetailDialog'
 import { canAttachReceipt } from '../receipt-permissions'
 import { AdminPeriodBadge } from '../TransactionRow'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-
-const ETHERSCAN_BASE = 'https://etherscan.io/tx/'
 
 function StatusIcon({ status }: { status: TransactionDto['status'] }) {
   switch (status) {
@@ -130,10 +133,10 @@ function ProjectLink({
   )
 }
 
-function TxHashLink({ hash }: { hash: string }) {
+function TxHashLink({ hash, receiptLink = null }: { hash: string; receiptLink?: string | null }) {
   return (
     <a
-      href={`${ETHERSCAN_BASE}${hash}`}
+      href={transferUrl(hash, receiptLink)}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
@@ -252,8 +255,8 @@ function ExpenseContent({ tx }: { tx: TransactionDto }) {
   const { t } = useLingui()
   return (
     <>
-      <Row icon={<User className="h-4 w-4" />} label={t`Хто створив`}>
-        <UserLink id={tx.senderId} name={tx.senderName} />
+      <Row icon={<User className="h-4 w-4" />} label={t`Відправник`}>
+        <UserLink id={tx.senderId} name={tx.senderName ?? tx.senderLabel} />
       </Row>
       <Row icon={<FileText className="h-4 w-4" />} label={t`Категорія`}>
         <span>{tx.receiverLabel ?? '—'}</span>
@@ -382,7 +385,7 @@ function PayoutContent({ tx }: { tx: TransactionDto }) {
       )}
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} />
+          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         </Row>
       )}
       {tx.notes && (
@@ -412,7 +415,7 @@ function PayoutAdminContent({ tx }: { tx: TransactionDto }) {
       )}
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} />
+          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         </Row>
       )}
     </>
@@ -476,6 +479,11 @@ export function TransactionDetailDialog({
   // button below ReceiptPanel (primary entry point on mobile — the row icon
   // in TransactionRow is hidden below md).
   const [attachOpen, setAttachOpen] = useState(false)
+  // The payout window with the manual confirmation, opened from the footer by an ADMIN.
+  const [payoutId, setPayoutId] = useState<string | null>(null)
+  // Asked for in the footer. It opens once the details are gone and focus is back on the row, so
+  // that the payout window returns focus there and not to the button that left with the details.
+  const nextPayoutId = useRef<string | null>(null)
 
   // Fetch fresh single transaction (includes payoutRequest details)
   const { data: detail, isLoading } = useQuery({
@@ -489,7 +497,7 @@ export function TransactionDetailDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Renamed from bare `t` (pre-existing) — `useLingui()`'s own `t` macro
@@ -503,6 +511,15 @@ export function TransactionDetailDialog({
   const hasExistingReceipt = !!(row?.receiptDocumentId || row?.receiptExternalUrl)
   // Former partner history §2: an ADMIN-era row is read-only here too (no attach, no payout).
   const readOnly = !!row?.adminPeriod
+  // What the endpoint accepts: an ADMIN, and a payout request that is not paid yet.
+  const manualPayoutId =
+    user?.role === 'ADMIN' &&
+    !readOnly &&
+    !row?.deletedAt &&
+    row?.type === 'PAYOUT' &&
+    row.status === 'PENDING_PAYMENT'
+      ? row.payoutRequestId
+      : null
   // A read-only row without a receipt has nothing to show in the panel: no empty split view.
   const showReceiptPanel = row
     ? RECEIPT_ELIGIBLE_TYPES.has(row.type) && !(readOnly && !hasExistingReceipt)
@@ -533,9 +550,15 @@ export function TransactionDetailDialog({
   return (
     <>
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
-        <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
+        <CrmDialogContent
+          maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
+          onCloseAutoFocus={() => {
+            setPayoutId(nextPayoutId.current)
+            nextPayoutId.current = null
+          }}
+        >
           <CrmDialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
+            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base">
               {row && (
                 <span
                   className={cn(
@@ -606,14 +629,15 @@ export function TransactionDetailDialog({
           </CrmDialogBody>
 
           {/* Footer: the quick payout shortcut, rendered only when the parent
-            signals eligibility (RBAC + status checks live there). A read-only
-            (ADMIN-period) row gets the footer with only an explicit close button. */}
-          {row && (readOnly || (canQuickPayout && onQuickPayout)) && (
+            signals eligibility (RBAC + status checks live there), and the ADMIN's
+            manual confirmation of an unpaid payout. A read-only (ADMIN-period) row
+            gets the footer with only an explicit close button. */}
+          {row && (readOnly || manualPayoutId || (canQuickPayout && onQuickPayout)) && (
             <CrmDialogFooter>
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
+                className="min-h-11 lg:min-h-8"
                 onClick={onClose}
                 data-testid="detail-close"
               >
@@ -622,12 +646,25 @@ export function TransactionDetailDialog({
               {!readOnly && canQuickPayout && onQuickPayout && (
                 <Button
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
+                  className="min-h-11 lg:min-h-8"
                   onClick={() => onQuickPayout(row)}
                   data-testid="detail-quick-payout"
                 >
                   <Wallet className="h-3.5 w-3.5 mr-1" />
                   {t`Виплатити`}
+                </Button>
+              )}
+              {manualPayoutId && (
+                <Button
+                  size="sm"
+                  className="min-h-11 lg:min-h-8"
+                  onClick={() => {
+                    nextPayoutId.current = manualPayoutId
+                    onClose()
+                  }}
+                  data-testid="detail-manual-confirm-payout"
+                >
+                  {t`Підтвердити вручну`}
                 </Button>
               )}
             </CrmDialogFooter>
@@ -639,6 +676,7 @@ export function TransactionDetailDialog({
           avoids stacking two Radix dialog roots which can fight over
           Escape/focus-trap). */}
       <AttachReceiptSheet tx={attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
+      <PayoutDetailDialog open={!!payoutId} onClose={() => setPayoutId(null)} payoutId={payoutId} />
     </>
   )
 }
@@ -646,7 +684,7 @@ export function TransactionDetailDialog({
 // ── Info block (left column or full-width depending on layout) ─────────────────
 
 function TransactionInfoBlock({
-  t: tx,
+  t: rawTx,
   rates,
   isLoading,
   detailReady,
@@ -659,9 +697,11 @@ function TransactionInfoBlock({
   /** ADMIN — the audience for the internal payment-fact triplet. */
   privileged: boolean
 }) {
-  // Prop kept as `t` at the call sites (unchanged) — renamed to `tx` on
+  // Prop kept as `t` at the call sites (unchanged) — renamed on
   // destructure so `useLingui()`'s own `t` macro is free to bind below.
   const { t, i18n } = useLingui()
+  // Once for every type below, like `FromTo`: the API books the company account as a raw code.
+  const tx = withLocalizedCompanyLabels(rawTx, t`Рахунок компанії`)
   const locale = useLocale()
   // task-cascade-preview-ui (task 5): null on every row without an accumulator.
   const settlement = settlementSplit(tx)
@@ -780,6 +820,8 @@ function TransactionInfoBlock({
           </span>
         </Row>
       )}
+
+      {tx.isTransferShared && <SharedTransferNote />}
 
       {/* Type-specific rows */}
       {isLoading && !detailReady ? (

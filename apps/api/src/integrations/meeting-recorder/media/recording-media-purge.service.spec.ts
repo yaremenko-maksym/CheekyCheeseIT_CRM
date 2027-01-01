@@ -7,12 +7,14 @@ import {
   interviewRecordings,
   interviews,
   meetingRecorderAuditLog,
+  meetingRecorderConnections,
   recordingMediaArtifacts,
   recordingMediaUploads,
 } from '../../../database/schema'
 import type { DrizzleTx } from '../../../database/types'
 import {
   purgeInterviewRecordingsInTx,
+  purgeOrphanMediaInTx,
   purgeRecordingsInTx,
   RecordingMediaPurgeService,
 } from './recording-media-purge.service'
@@ -366,6 +368,53 @@ describe('recording media purge', () => {
     expect(ctx.updates.map((entry) => entry.table)).toEqual([recordingMediaArtifacts])
     expect(ctx.auditValues).not.toHaveBeenCalled()
   })
+
+  it('removes media that never had a recording: no recording to lock, and the audit row names none', async () => {
+    const ctx = cleanupFixture([])
+    const service = new RecordingMediaPurgeService(ctx.db, ctx.storage as never)
+
+    await expect(service.cleanupArtifact(artifact, null)).resolves.toBe(true)
+
+    expect(ctx.storage.delete).toHaveBeenCalledWith(artifact.storageKey)
+    expect(ctx.recordingLocks).toEqual([])
+    expect(ctx.auditValues).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'media-purged', interviewRecordingId: null }),
+    )
+  })
+})
+
+describe('purgeOrphanMediaInTx', () => {
+  it('locks the distinct connections, then marks only media that is still expired and unclaimed', async () => {
+    const other = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', connectionId: CONN_B }
+    const same = { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', connectionId: CONN_A }
+    const batch = [artifact, same, other]
+    const cutoff = new Date('2025-12-27T04:15:00.000Z')
+    // One of the three found its recording before the lock, so the UPDATE returns two.
+    const ctx = purgeTx({ selects: [[]], artifacts: [artifact, other] })
+
+    await expect(purgeOrphanMediaInTx(ctx.tx, batch, cutoff)).resolves.toBe(2)
+
+    expect(ctx.selectedTables).toEqual([meetingRecorderConnections])
+    expect(ctx.selectedColumns).toEqual([['id']])
+    expect(ctx.returnedColumns).toEqual([['id']])
+    expect(ctx.lockModes).toEqual(['no key update'])
+    expect(params(ctx.selectWheres[0])).toEqual([CONN_A, CONN_B])
+    expect(ctx.updates).toHaveLength(1)
+    const [update] = ctx.updates
+    expect(update?.table).toBe(recordingMediaArtifacts)
+    expect(update?.values).toEqual({ status: 'purging', filename: '', requestFingerprint: '' })
+    expect(params(update?.filter)).toEqual([
+      artifact.id,
+      same.id,
+      other.id,
+      cutoff.toISOString(),
+      'purging',
+      'purged',
+    ])
+    expect(new PgDialect().sqlToQuery(update?.filter as never).sql).toContain(
+      'not exists (select 1 from "interview_recordings"',
+    )
+  })
 })
 
 const CONN_A = '11111111-1111-4111-8111-111111111111'
@@ -408,18 +457,21 @@ function purgeTx(opts: {
     return chain
   })
   const updates: Array<{ table: unknown; values: unknown; filter?: unknown }> = []
+  const returnedColumns: string[][] = []
   const update = vi.fn((table: unknown) => ({
     set: (values: unknown) => ({
       where: (filter: unknown) => {
         updates.push({ table, values, filter })
         return {
-          returning: (columns: Record<string, unknown>) =>
-            Promise.resolve(
+          returning: (columns: Record<string, unknown>) => {
+            returnedColumns.push(Object.keys(columns))
+            return Promise.resolve(
               project(
                 (table === interviewRecordings ? opts.purged : opts.artifacts) ?? [],
                 columns,
               ),
-            ),
+            )
+          },
         }
       },
     }),
@@ -436,6 +488,7 @@ function purgeTx(opts: {
     lockModes,
     update,
     updates,
+    returnedColumns,
     insert,
     auditValues,
   }
@@ -513,13 +566,20 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
 
     const [tombstone, media] = ctx.updates
     expect(tombstone?.table).toBe(interviewRecordings)
-    expect(tombstone?.values).toEqual({ snapshot: {}, purgedAt: now, updatedAt: now })
+    expect(tombstone?.values).toEqual({
+      snapshot: {},
+      title: '',
+      meetingId: null,
+      meetingUrl: null,
+      purgedAt: now,
+      updatedAt: now,
+    })
     expect(new PgDialect().sqlToQuery(tombstone?.filter as never).sql).toContain(
       '"purged_at" is null',
     )
     expect(params(tombstone?.filter)).toEqual([REC_1, REC_2])
     expect(media?.table).toBe(recordingMediaArtifacts)
-    expect(media?.values).toEqual({ status: 'purging' })
+    expect(media?.values).toEqual({ status: 'purging', filename: '', requestFingerprint: '' })
     expect(params(media?.filter)).toEqual([CONN_B, 'ext-1', CONN_A, 'ext-2', 'purged'])
 
     expect(ctx.insert).toHaveBeenCalledWith(meetingRecorderAuditLog)
@@ -592,7 +652,14 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     expect(params(ctx.selectWheres[1])).toEqual(['interview-1'])
     expect(params(ctx.selectWheres[2])).toEqual([REC_1, REC_2])
     expect(params(ctx.updates[0]?.filter)).toEqual([REC_1])
-    expect(ctx.updates[0]?.values).toEqual({ snapshot: {}, purgedAt: now, updatedAt: now })
+    expect(ctx.updates[0]?.values).toEqual({
+      snapshot: {},
+      title: '',
+      meetingId: null,
+      meetingUrl: null,
+      purgedAt: now,
+      updatedAt: now,
+    })
     expect(params(ctx.updates[1]?.filter)).toEqual([CONN_A, 'ext-1', 'purged'])
     expect(ctx.auditValues).toHaveBeenCalledWith([
       {
@@ -641,6 +708,9 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     expect(params(ctx.selectWheres[0])).toEqual([REC_1])
     expect(ctx.updates[0]?.values).toEqual({
       snapshot: {},
+      title: '',
+      meetingId: null,
+      meetingUrl: null,
       purgedAt: expect.any(Date),
       updatedAt: expect.any(Date),
     })
@@ -669,7 +739,7 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
  * `purging` rows behind the retry's own queries: the double honours the status, the id bound and
  * the limit of the scan. Deleting the object of a row `isFailing` names always fails.
  */
-function retryFixture(total: number, isFailing: (index: number) => boolean) {
+function retryFixture(total: number, isFailing: (index: number) => boolean, withRecording = true) {
   const rows = Array.from({ length: total }, (_, index) => {
     const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
     return {
@@ -682,6 +752,7 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
   })
   const failing = new Set(rows.filter((_, index) => isFailing(index)).map((row) => row.storageKey))
   const scans: string[] = []
+  const auditValues = vi.fn().mockResolvedValue(undefined)
 
   const scan = (filter: unknown) => {
     const query = new PgDialect().sqlToQuery(filter as never)
@@ -709,7 +780,7 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
         },
       }),
     }),
-    insert: () => ({ values: async () => undefined }),
+    insert: () => ({ values: auditValues }),
   }
   const db = {
     select: () => ({
@@ -717,7 +788,7 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
         where: (filter: unknown) => {
           if (table === recordingMediaArtifacts) return scan(filter)
           if (table === recordingMediaUploads) return Promise.resolve([])
-          return { limit: async () => [{ id: recordingId }] }
+          return { limit: async () => (withRecording ? [{ id: recordingId }] : []) }
         },
       }),
     }),
@@ -731,7 +802,7 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
     { db } as unknown as DatabaseService,
     { delete: deleteObject } as never,
   )
-  return { service, db, rows, scans, deleteObject }
+  return { service, db, rows, scans, deleteObject, auditValues }
 }
 
 describe('retryPendingPurges reaches every pending artifact', () => {
@@ -777,13 +848,11 @@ describe('retryPendingPurges reaches every pending artifact', () => {
     expect(scans).toEqual([start, onwards, onwards, start])
   })
 
-  it('says where the next run goes on when a run hits its limit, and nothing when it saw all', async () => {
+  it('says how many are left, without an id, when a run hits its limit, and nothing when it saw all', async () => {
     const full = retryFixture(102, () => true)
     await full.service.retryPendingPurges()
     expect(log.mock.calls).toEqual([
-      [
-        `Meeting Recorder media purge retry: limit of 100 reached, 2 left, the next run goes on after artifact ${full.rows[99]!.id}`,
-      ],
+      ['Meeting Recorder media purge retry: limit of 100 reached, 2 left for the next run'],
     ])
     log.mockClear()
 
@@ -799,6 +868,18 @@ describe('retryPendingPurges reaches every pending artifact', () => {
     expect(log).toHaveBeenCalledWith(
       'Meeting Recorder media purge retry: completed 100 artifact(s)',
     )
+  })
+
+  it.each([
+    ['names the recording of the media', true, recordingId],
+    ['names no recording for media that never had one', false, null],
+  ])('%s in the audit row', async (_name, withRecording, interviewRecordingId) => {
+    const { service, rows, auditValues } = retryFixture(1, () => false, withRecording)
+    await expect(service.retryPendingPurges()).resolves.toBe(1)
+    expect(rows[0]?.status).toBe('purged')
+    expect(auditValues.mock.calls).toEqual([
+      [expect.objectContaining({ action: 'media-purged', interviewRecordingId })],
+    ])
   })
 
   it('starts over after a full batch that was also the last one', async () => {

@@ -32,6 +32,9 @@ export function Section({
   )
 }
 
+/** What a field gives its control: the name comes from the label, the error or hint describes it. */
+export type FieldControlProps = { id: string; 'aria-describedby': string | undefined }
+
 export function Field({
   label,
   error,
@@ -43,29 +46,39 @@ export function Field({
 }: {
   label: string
   error?: string | undefined
-  /** `id` of the error line, for the control's `aria-describedby`. */
+  /** `id` of the error line, for a control that sets its own `aria-describedby`. */
   errorId?: string | undefined
   required?: boolean | undefined
   /** Inline helper text below the label — shown before/instead of error. */
   hint?: string | undefined
-  /** `id` of the hint line, for the control's `aria-describedby`. */
+  /** `id` of the hint line, for a control that sets its own `aria-describedby`. */
   hintId?: string | undefined
-  children: React.ReactNode
+  /** A function for a single control, which spreads the props it gets; nodes for anything else. */
+  children: React.ReactNode | ((control: FieldControlProps) => React.ReactNode)
 }) {
+  const ownId = useId()
+  const errorLineId = errorId ?? `${ownId}-error`
+  const hintLineId = hintId ?? `${ownId}-hint`
+  const wired = typeof children === 'function'
   return (
     <div className="grid gap-1.5">
-      <Label className={cn(error && 'text-destructive')}>
+      <Label htmlFor={wired ? ownId : undefined} className={cn(error && 'text-destructive')}>
         {label}
         {required && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
-      {children}
+      {wired
+        ? children({
+            id: ownId,
+            'aria-describedby': error ? errorLineId : hint ? hintLineId : undefined,
+          })
+        : children}
       {error ? (
-        // A field wired by `errorId` (the tech stack) announces its error when it appears.
-        <p id={errorId} role={errorId ? 'alert' : undefined} className="text-xs text-destructive">
+        // Announced when it appears: the focus may be on another control by then.
+        <p id={errorLineId} role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <p id={hintLineId} className="text-xs text-muted-foreground">
           {hint}
         </p>
       ) : null}

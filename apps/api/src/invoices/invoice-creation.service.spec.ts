@@ -33,6 +33,7 @@ interface Chain {
 
 interface Harness {
   svc: InvoiceCreationService
+  columns: string[][]
   froms: unknown[]
   wheres: unknown[]
   orders: unknown[][]
@@ -40,6 +41,8 @@ interface Harness {
   projectWheres: unknown[]
   updates: { table: unknown; values: unknown; where: unknown; inTransaction: boolean }[]
   inserts: { table: unknown; values: unknown; inTransaction: boolean }[]
+  /** User rows locked by the linking transaction, and the writes made before each lock. */
+  locks: { user: unknown[]; strength: string; writesBefore: number }[]
   pdf: ReturnType<typeof vi.fn>
   upload: ReturnType<typeof vi.fn>
   discard: ReturnType<typeof vi.fn>
@@ -71,6 +74,7 @@ function makeHarness(o: {
   const selectQueue = [...(o.selects ?? [])]
   const userQueue = [...(o.users ?? [])]
   const projectQueue = [...(o.projects ?? [])]
+  const columns: string[][] = []
   const froms: unknown[] = []
   const wheres: unknown[] = []
   const orders: unknown[][] = []
@@ -78,8 +82,10 @@ function makeHarness(o: {
   const projectWheres: unknown[] = []
   const updates: Harness['updates'] = []
   const inserts: Harness['inserts'] = []
+  const locks: Harness['locks'] = []
 
-  const select = vi.fn(() => {
+  const select = vi.fn((picked: Record<string, unknown> = {}) => {
+    columns.push(Object.keys(picked))
     const chain: Chain = {
       from: (t) => {
         froms.push(t)
@@ -142,6 +148,15 @@ function makeHarness(o: {
   const savepoint = { ...handle }
   const dbtx = {
     ...handle,
+    select: () => ({
+      from: () => ({
+        where: (user: unknown) => ({
+          for: async (strength: string) => {
+            locks.push({ user: params(user), strength, writesBefore: updates.length })
+          },
+        }),
+      }),
+    }),
     transaction: (run: (tx: typeof handle) => Promise<unknown>) => run(savepoint),
   }
   const db = {
@@ -162,7 +177,7 @@ function makeHarness(o: {
   let uploads = 0
   const upload = vi.fn(async () => ({ id: `doc-${++uploads}` }))
   const discard = vi.fn(async () => undefined)
-  const notify = vi.fn(async () => undefined)
+  const notify = vi.fn(async (_input: unknown) => undefined)
   const deps = {
     getAdminId: vi.fn(async () => 'admin-1'),
     resolvePayoutAggregateAmount: vi.fn(async () =>
@@ -177,11 +192,17 @@ function makeHarness(o: {
     db,
     { generateSignableInvoicePdf: pdf } as unknown as InvoicePdfService,
     { uploadInternal: upload, softDeleteInternal: discard } as unknown as DocumentsService,
-    { create: notify } as unknown as NotificationsService,
+    {
+      createInTx: (tx: unknown, input: unknown) => {
+        expect(tx).toBe(savepoint)
+        return notify(input)
+      },
+    } as unknown as NotificationsService,
     deps as unknown as InvoiceCreationDeps,
   )
   return {
     svc,
+    columns,
     froms,
     wheres,
     orders,
@@ -189,6 +210,7 @@ function makeHarness(o: {
     projectWheres,
     updates,
     inserts,
+    locks,
     pdf,
     upload,
     discard,
@@ -408,6 +430,7 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       '2026-03-04T00:00:00.000Z',
     ])
     expect(h.updates[0]!.inTransaction).toBe(true)
+    expect(h.locks).toEqual([{ user: [SENIOR_ID], strength: 'key share', writesBefore: 0 }])
     expect(h.discard).not.toHaveBeenCalled()
     expect(h.inserts).toHaveLength(1)
     expect(h.inserts[0]!.inTransaction).toBe(true)
@@ -427,11 +450,69 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       type: 'INVOICE_SIGN_REQUIRED',
       title: NOTIFICATION_TITLES.INVOICE_SIGN_REQUIRED,
       data: { amount: '1000.000000', currency: 'USDT' },
+      subjectType: 'TRANSACTION',
+      subjectId: 'aaaaaaaa-1111-2222-3333-444444444444',
       link: '/documents?category=INVOICE&openTx=aaaaaaaa-1111-2222-3333-444444444444',
     })
     expect(h.logger.log).toHaveBeenCalledWith(
       'autoCreate: tx=aaaaaaaa-1111-2222-3333-444444444444 type=SENIOR_INCOME counterparty=sen-1 doc=doc-1 hash=abcdef01',
     )
+  })
+
+  describe('the link and the signing request are written together or not at all', () => {
+    const failure = new TypeError('text that may quote a row')
+
+    it('a failed request: the uploaded document is discarded and the error is thrown on', async () => {
+      const h = makeHarness({ selects: [[row({})], []], users: [SENIOR, ADMIN] })
+      h.notify.mockRejectedValueOnce(failure)
+
+      await expect(h.svc.autoCreateForSeniorPayout('x')).rejects.toBe(failure)
+
+      expect(h.discard).toHaveBeenCalledExactlyOnceWith('doc-1', 'admin-1')
+      expect(h.froms).toEqual([nonDeletedTransactions, transactions])
+      expect(params(h.wheres[1])).toEqual(['doc-1'])
+      expect(h.pdf).toHaveBeenCalledTimes(1)
+      expect(h.logger.error).not.toHaveBeenCalled()
+      expect(h.logger.log).not.toHaveBeenCalled()
+    })
+
+    it('the commit went through although its answer was lost: the document stays', async () => {
+      const h = makeHarness({ selects: [[row({})], [{ id: 'x' }]], users: [SENIOR, ADMIN] })
+      h.notify.mockRejectedValueOnce(failure)
+
+      await expect(h.svc.autoCreateForSeniorPayout('x')).rejects.toBe(failure)
+
+      expect(h.discard).not.toHaveBeenCalled()
+      expect(h.columns.at(-1)).toEqual(['id'])
+    })
+
+    it('a failed clean-up is logged by ids and does not hide the first error', async () => {
+      const h = makeHarness({ selects: [[row({})], []], users: [SENIOR, ADMIN] })
+      h.notify.mockRejectedValueOnce(failure)
+      h.discard.mockRejectedValueOnce(new RangeError('text that may quote a row'))
+
+      await expect(h.svc.autoCreateForSeniorPayout('x')).rejects.toBe(failure)
+
+      expect(h.logger.error).toHaveBeenCalledExactlyOnceWith(
+        'invoice doc=doc-1 of tx=aaaaaaaa-1111-2222-3333-444444444444 was not linked and could not be discarded (RangeError)',
+      )
+    })
+
+    it('a deadlock links the same document again', async () => {
+      const h = makeHarness({ selects: [[row({})]], users: [SENIOR, ADMIN] })
+      h.notify.mockRejectedValueOnce(Object.assign(new Error('deadlock'), { code: '40P01' }))
+      vi.useRealTimers()
+
+      await h.svc.autoCreateForSeniorPayout('x')
+
+      expect(h.updates.map((update) => update.values)).toEqual([
+        expect.objectContaining({ invoiceDocumentId: 'doc-1' }),
+        expect.objectContaining({ invoiceDocumentId: 'doc-1' }),
+      ])
+      expect(h.notify).toHaveBeenCalledTimes(2)
+      expect(h.pdf).toHaveBeenCalledTimes(1)
+      expect(h.discard).not.toHaveBeenCalled()
+    })
   })
 
   describe('the row changed while its invoice was rendering', () => {
@@ -823,6 +904,8 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
       type: 'INVOICE_SIGN_REQUIRED',
       title: NOTIFICATION_TITLES.INVOICE_SIGN_REQUIRED,
       data: { amount: '1500.000000', currency: 'USDT' },
+      subjectType: 'TRANSACTION',
+      subjectId: PAYOUT_ID,
       link: `/documents?category=INVOICE&openTx=${PAYOUT_ID}`,
     })
     expect(h.logger.log).toHaveBeenCalledWith(

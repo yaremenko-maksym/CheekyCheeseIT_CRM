@@ -231,7 +231,7 @@ runs-on: ubuntu-latest
 permissions:
 steps:
 - name: Checkout (smoke script)
-uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 - name: Smoke-check production from outside (no credentials)
 env:
 PINS
@@ -395,7 +395,7 @@ printf '' >"$WS/smoke-allow.txt"
 assert_green "every line of the smoke job is guarded (deleted, then changed)" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DEPLOY_YML" smoke "$WS/smoke-allow.txt" -- "${SMOKE_ARGS[@]}"
 SMOKE_ARGS_LESS=()
-for a in "${SMOKE_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "SMOKE_ARGS_LESS[-1]" || SMOKE_ARGS_LESS+=("$a"); done
+for a in "${SMOKE_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "SMOKE_ARGS_LESS[${#SMOKE_ARGS_LESS[@]}-1]" || SMOKE_ARGS_LESS+=("$a"); done
 assert_red "walk: a smoke guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DEPLOY_YML" smoke "$WS/smoke-allow.txt" -- "${SMOKE_ARGS_LESS[@]}"
 

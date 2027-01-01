@@ -204,7 +204,7 @@ function estimateRequestWeight(route) {
 // ---------------------------------------------------------------------------
 // 1. Fetch the PUBLISHED vacancy list, once per locale (drives which
 //    /careers/:slug pages get prerendered + sitemap entries + hreflang
-//    exclusions — round-4 "дорезка", see `vacancyHreflangExcludes()` above
+//    exclusions — round-4 "final trim", see `vacancyHreflangExcludes()` above
 //    for why one request per locale, not one total). Failure on any single
 //    locale is non-fatal — the task explicitly requires the build not to
 //    fail when the API is unreachable; the live SPA still fetches this
@@ -248,29 +248,29 @@ async function fetchAllLocaleVacancies() {
   )
   const perLocale = Object.fromEntries(entries)
 
-  // ── Инцидент 2026-07-31: молчаливая потеря SEO ─────────────────────────
+  // ── Incident 2026-07-31: silent loss of SEO ────────────────────────────
   //
-  // Терпимость к сбою фетча — намеренная (см. комментарий у
-  // `fetchVacanciesForLocale`): сбой ОДНОЙ локали не должен ронять сборку.
-  // Но когда падают ВСЕ локали, это не «вакансий нет» — это «API лежит», и
-  // разница принципиальная:
+  // Tolerating a failed fetch is deliberate (see the comment at
+  // `fetchVacanciesForLocale`): a failure of ONE locale must not fail the build.
+  // But when ALL locales fail, it does not mean "there are no vacancies", it means
+  // "the API is down", and the difference is fundamental:
   //
-  //   `[]`   → вакансий не опубликовано. Штатная ситуация: careers-страница
-  //            пустая, `requireJsonLd` = null, ассерт не нужен.
-  //   `null` → фетч не удался. Раньше это шло по ТОЙ ЖЕ ветке, что и `[]`:
-  //            `hasVacancies` = false → ассерт `item-list` не включался →
-  //            сборка зелёная → в прод уезжал лендинг БЕЗ JobPosting/ItemList
-  //            и без единой страницы вакансии. Молча.
+  //   `[]`   → no vacancies are published. A normal situation: the careers page is
+  //            empty, `requireJsonLd` = null, no assertion is needed.
+  //   `null` → the fetch failed. This used to go down THE SAME branch as `[]`:
+  //            `hasVacancies` = false → the `item-list` assertion was not enabled →
+  //            the build was green → a landing WITHOUT JobPosting/ItemList and
+  //            without a single vacancy page went to production. Silently.
   //
-  // Ровно это и произошло: деплой собрался во время прод-инцидента, когда
-  // `/api/public/vacancies` отдавал 500, и выложил careers-страницы без
-  // разметки. Сборка при этом была зелёной, поэтому никто бы не заметил.
+  // That is exactly what happened: a deploy was built during a production incident,
+  // while `/api/public/vacancies` returned 500, and it published the careers pages
+  // without the markup. The build was green, so nobody would have noticed.
   //
-  // Теперь «все локали не ответили» — жёсткая ошибка. Escape hatch оставлен
-  // осознанно: если API лежит И нужно срочно выкатить фикс, блокировать
-  // деплой лендингом нельзя (иначе получаем «чтобы починить API, сначала
-  // почини API»). В этом случае — `PRERENDER_ALLOW_NO_API=1`, и деградация
-  // становится явным решением человека, а не тихим побочным эффектом.
+  // Now "no locale answered" is a hard error. The escape hatch is left on purpose: if
+  // the API is down AND a fix must ship urgently, the landing must not block the deploy
+  // (otherwise we get "to fix the API, fix the API first"). For that case there is
+  // `PRERENDER_ALLOW_NO_API=1`, and the degradation becomes an explicit human decision
+  // instead of a quiet side effect.
   const verdict = apiReachabilityVerdict(perLocale, {
     locales: LOCALES,
     allowNoApi: process.env['PRERENDER_ALLOW_NO_API'] === '1',
@@ -283,8 +283,8 @@ async function fetchAllLocaleVacancies() {
 }
 
 /**
- * Чистое решение «продолжать или падать», вынесенное из
- * `fetchAllLocaleVacancies` ради тестируемости (сама она делает сетевой I/O).
+ * The pure "continue or fail" decision, moved out of `fetchAllLocaleVacancies` so that
+ * it can be tested (that function itself does network I/O).
  *
  * @param {PerLocaleVacancies} perLocale
  * @param {{ locales: readonly string[], allowNoApi: boolean, apiOrigin: string }} opts
@@ -295,22 +295,22 @@ function apiReachabilityVerdict(perLocale, { locales, allowNoApi, apiOrigin }) {
   if (failed.length !== locales.length) return { fatal: false, message: null }
 
   const detail =
-    `не удалось получить вакансии НИ ДЛЯ ОДНОЙ из ${locales.length} локалей ` +
-    `(${apiOrigin}/api/public/vacancies) — признак недоступного API, а не отсутствия вакансий`
+    `could not fetch the vacancies for ANY of the ${locales.length} locales ` +
+    `(${apiOrigin}/api/public/vacancies) — a sign that the API is unreachable, not that there are no vacancies`
 
   if (allowNoApi) {
     return {
       fatal: false,
-      message: `${detail}; PRERENDER_ALLOW_NO_API=1 — продолжаю БЕЗ SEO-разметки careers, это осознанный выбор.`,
+      message: `${detail}; PRERENDER_ALLOW_NO_API=1 — continuing WITHOUT the careers SEO markup, a deliberate choice.`,
     }
   }
   return {
     fatal: true,
     message:
-      `prerender: ${detail}. Лендинг уехал бы в прод БЕЗ SEO-разметки careers и без ` +
-      `страниц вакансий. Почини API и пересобери. Если деплой нужен именно сейчас ` +
-      `(например, он и содержит фикс API) — PRERENDER_ALLOW_NO_API=1, тогда ` +
-      `деградация станет осознанным решением, а не тихим побочным эффектом.`,
+      `prerender: ${detail}. The landing would ship to prod WITHOUT the careers SEO markup and without ` +
+      `the vacancy pages. Fix the API and rebuild. If the deploy is needed right now ` +
+      `(for example, it contains the API fix itself), set PRERENDER_ALLOW_NO_API=1: then ` +
+      `the degradation is a deliberate decision, not a silent side effect.`,
   }
 }
 
@@ -424,7 +424,7 @@ async function preparePage(page) {
   // final, fully-visible state (both already gate on framer-motion's
   // useReducedMotion() — see terminal.tsx / routes/index.tsx) so the
   // snapshot never lands on a half-typed / opacity:0 frame (task §1
-  // "Пререндер-гард"). Same technique
+  // "Prerender guard"). Same technique
   // apps/e2e/tests/landing/responsive.spec.ts uses for the identical class
   // of problem.
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -589,7 +589,7 @@ async function main() {
     throw new Error(`prerender: ${DIST}/index.html not found — run "vite build" first`)
   }
 
-  // task-landing-i18n.md round-4 "дорезка" — one PUBLISHED-list fetch per
+  // task-landing-i18n.md round-4 "final trim" — one PUBLISHED-list fetch per
   // locale (5 total), not 1: the public API only reports `isFallback` for
   // the ONE `?locale=` a request asked about, so building an accurate
   // hreflang-exclusion map (`vacancyHreflangExcludes()`) needs every

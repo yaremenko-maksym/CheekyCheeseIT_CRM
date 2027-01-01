@@ -54,9 +54,9 @@ ALTER TABLE meeting_recorder_audit_log
 CREATE INDEX IF NOT EXISTS idx_meeting_recorder_audit_log_interview
   ON meeting_recorder_audit_log (interview_id);
 
--- Action-specific detail. For 'interview-call-changed' it holds the auto-match key
--- before and after the write, because call_url is overwritten in place and the log
--- would otherwise record that the key changed but not from what (SR-M-2 / SPEC-L-1).
+-- Action-specific detail. For 'interview-call-changed' it says whether the call
+-- link was set, changed or cleared, and gives the scheduled time before and after. Never
+-- the link itself: it can name the candidate, and these rows are kept for good.
 ALTER TABLE meeting_recorder_audit_log ADD COLUMN IF NOT EXISTS metadata jsonb;
 
 ALTER TABLE meeting_recorder_audit_log

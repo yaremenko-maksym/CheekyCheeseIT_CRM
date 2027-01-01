@@ -36,7 +36,7 @@ describe.each([
   {
     locale: 'uk' as const,
     loading: 'Завантаження PDF…',
-    error: 'Не вдалося завантажити PDF. Спробуйте ще раз трохи пізніше.',
+    error: 'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше.',
     iframeTitle: 'Попередній перегляд: document.pdf',
     blocked: 'Браузер заблокував вбудований перегляд PDF',
     download: 'Завантажити PDF',
@@ -44,7 +44,7 @@ describe.each([
   {
     locale: 'en' as const,
     loading: 'Loading PDF…',
-    error: 'Could not load the PDF. Try again a little later.',
+    error: 'Could not load the PDF. Check your connection or try again later.',
     iframeTitle: 'Preview: document.pdf',
     blocked: 'Your browser blocked the built-in PDF viewer',
     download: 'Download PDF',
@@ -81,7 +81,7 @@ describe.each([
 
   it('AC3: показывает состояние ошибки когда hasError=true', () => {
     renderPreview({ blobUrl: null, isLoading: false, hasError: true, filename: 'test.pdf' })
-    expect(screen.getByText(error)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(error)
     expect(screen.getByTestId('document-pdf-preview-error')).toBeInTheDocument()
   })
 
@@ -127,7 +127,7 @@ const UK = {
   iosCopy: 'Вбудований перегляд PDF недоступний на цьому пристрої',
   open: 'Відкрити PDF',
   download: 'Завантажити PDF',
-  error: 'Не вдалося завантажити PDF. Спробуйте ще раз трохи пізніше.',
+  error: 'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше.',
 }
 
 function stubDevice(kind: 'iphone' | 'desktop') {

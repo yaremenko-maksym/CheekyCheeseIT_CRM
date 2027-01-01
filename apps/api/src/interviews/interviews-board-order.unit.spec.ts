@@ -18,7 +18,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { archivedByChange, InterviewsService } from './interviews.service'
 
@@ -555,5 +555,74 @@ describe('InterviewsService.create — position under the board lock (CR6-L-3)',
     const result = await runCreate([])
 
     expect(result.inserted[0]?.['position']).toBe(0)
+  })
+})
+
+describe('InterviewsService.move: the project of a hire', () => {
+  const PROJECT = { name: 'P', rate: 1500 } as never
+
+  /** `linkedAfterWrite`: the card's project as the read after the stage write returns it. */
+  function hire(linkedAfterWrite: string | null, created: { id: string } | undefined) {
+    const card = {
+      id: '0b0a0000-0000-4000-aa00-000000000003',
+      seniorId: SENIOR_ID,
+      stage: 'HR_SCREEN',
+      position: 0,
+      companyName: 'Acme Corp',
+      senior: { displayName: 'Senior Name' },
+      hr: null,
+      createdProjectId: linkedAfterWrite,
+      createdAt: new Date('2026-11-19T10:00:00Z'),
+      updatedAt: new Date('2026-11-19T10:00:00Z'),
+    }
+    const written: Record<string, unknown>[] = []
+    const tx = {
+      execute: () => Promise.resolve({ rows: [{ id: card.id, stage: card.stage }] }),
+      select: () => ({
+        from: () => ({
+          where: () => Promise.resolve([{ archivedAt: null, createdProjectId: null }]),
+        }),
+      }),
+      update: () => ({
+        set: (values: Record<string, unknown>) => {
+          written.push(values)
+          return { where: () => Promise.resolve() }
+        },
+      }),
+      query: {
+        interviews: {
+          findMany: () => Promise.resolve([]),
+          findFirst: () => Promise.resolve(card),
+        },
+      },
+    }
+    const db = {
+      db: {
+        query: { interviews: { findFirst: () => Promise.resolve(card) } },
+        transaction: async <T>(cb: (txArg: typeof tx) => Promise<T>): Promise<T> => cb(tx),
+      },
+    }
+    const projects = {
+      assertMayCreateFromInterview: () => Promise.resolve(),
+      createFromInterview: vi.fn().mockResolvedValue(created),
+    }
+    const accessPolicy = { assertUpdateAccess: () => Promise.resolve() }
+    const service = new InterviewsService(db as never, projects as never, accessPolicy as never)
+    const result = service.move(card.id, { stage: 'HIRED', position: 0, project: PROJECT }, ADMIN)
+    return { result, tx, card, projects, written }
+  }
+
+  it('is created once in the same transaction and linked to the card', async () => {
+    const { result, tx, card, projects, written } = hire(null, { id: 'p-1' })
+    await expect(result).resolves.toMatchObject({ createdProjectId: 'p-1' })
+    expect(projects.createFromInterview.mock.calls).toEqual([[card, ADMIN, tx, PROJECT]])
+    expect(written.at(-1)).toEqual({ createdProjectId: 'p-1' })
+  })
+
+  it('is never created over a project the card already has', async () => {
+    const { result, projects, written } = hire('p-old', { id: 'p-1' })
+    await expect(result).resolves.toMatchObject({ createdProjectId: 'p-old' })
+    expect(projects.createFromInterview).not.toHaveBeenCalled()
+    expect(written).toHaveLength(1)
   })
 })

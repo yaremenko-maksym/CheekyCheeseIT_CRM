@@ -10,6 +10,7 @@ import {
   type TailoredResumeDetailDto,
   type TailoredResumeRowDto,
 } from '@crm/shared'
+import { QUEUE_WRITE_KEY } from '@/hooks/queue-write-key'
 import { api } from '@/lib/axios'
 import { OfflineWriteError, type QueueScopeSignature } from '@/hooks/use-job-queue'
 import { hasNoAnswer } from '@/lib/axios-utils'
@@ -174,6 +175,7 @@ export function useGenerateTailored(
       })
       return z.object({ runId: z.string().uuid() }).parse(res.data)
     },
+    mutationKey: QUEUE_WRITE_KEY,
     onSuccess: () => {
       onAccepted(stamp())
       return refresh()
@@ -201,6 +203,7 @@ export function useEditTailored(
       })
       return z.object({ renderId: z.string().uuid() }).parse(res.data)
     },
+    mutationKey: QUEUE_WRITE_KEY,
     onSuccess: () => refresh(),
     onError: (error) => (hasNoAnswer(error) ? refresh() : undefined),
   })

@@ -85,7 +85,7 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   const uploaderLabel = doc.uploadedByDisplayName ?? t`Видалений користувач`
   const displayName = getDocumentDisplayName(i18n, doc)
@@ -228,6 +228,7 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
           <Button
             size="sm"
             variant="outline"
+            className="max-lg:min-h-11 max-lg:min-w-11"
             onClick={() => restore.mutate(doc.id)}
             disabled={restore.isPending}
             data-testid="document-row-restore"
@@ -241,6 +242,7 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
           <Button
             size="sm"
             variant="destructive"
+            className="max-lg:min-h-11 max-lg:min-w-11"
             onClick={() => setConfirmHardDelete(true)}
             disabled={hardDelete.isPending}
             data-testid="document-row-hard-delete"

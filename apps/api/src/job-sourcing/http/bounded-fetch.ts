@@ -2,6 +2,7 @@ import type { JobSourceType } from '@crm/shared'
 import type { FetchRequest } from '../providers/reporting-provider'
 import { jitteredGapMs } from '../scheduling/jitter'
 import { assertEgressAllowed } from './egress-lookup'
+import { guardedFetch } from './guarded-fetch'
 import {
   SourceBlockedError,
   SourceHttpStatusError,
@@ -91,11 +92,13 @@ export interface BoundedFetchOptions {
   /**
    * U2: told, for the final (non-redirect) response, whether it carried a validator (`ETag` or
    * `Last-Modified`), whatever its status. Reads headers of a request that happens anyway. U6b: the
-   * second argument carries the verbatim header values, for the run checkpoint.
+   * second argument carries the verbatim header values, for the run checkpoint. The third is the
+   * response's status: the body alone does not tell a 200 from a 202.
    */
   onValidators?: (
     seen: boolean,
     validators: { etag: string | null; lastModified: string | null },
+    status: number,
   ) => void
   /**
    * U11 (SR-M-4): called once BEFORE each redirect hop's request (not the initial one — the caller
@@ -297,10 +300,9 @@ export async function boundedFetchBytes(
       if (hop > 0) opts.onHop?.()
       const host = assertAllowed(currentUrl, opts.allowedHosts)
       await throttle(host, minGapMs, opts.random, controller.signal)
-      // shortcut: pre-connect check, a DNS answer that changes between this lookup and fetch's own connect (rebinding) is not caught; upgrade to an undici dispatcher with connect.lookup once undici is a declared dependency (owner question, backlog 341f).
       await (opts.egressCheck ?? assertEgressAllowed)(host, controller.signal)
 
-      const response = await fetch(currentUrl, {
+      const response = await guardedFetch(currentUrl, {
         method,
         ...(body !== undefined ? { body } : {}),
         signal: controller.signal,
@@ -348,7 +350,11 @@ export async function boundedFetchBytes(
 
       const etag = response.headers.get('etag')
       const lastModified = response.headers.get('last-modified')
-      opts.onValidators?.(etag !== null || lastModified !== null, { etag, lastModified })
+      opts.onValidators?.(
+        etag !== null || lastModified !== null,
+        { etag, lastModified },
+        response.status,
+      )
 
       const refusal = refusalKind(response)
       if (refusal !== null) {

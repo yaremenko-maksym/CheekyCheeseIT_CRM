@@ -17,7 +17,7 @@ import type { Dictionary } from '../dictionary'
  * - process: this is the one locale that puts the claim in a positive frame
  *   instead of "no black box".
  *
- * Address form: «ви» зі рядкової. Industry terms stay in English where the
+ * Address form: lowercase «ви». Industry terms stay in English where the
  * Ukrainian equivalent reads like a textbook (senior, production, headless,
  * MLOps, LLM/RAG) — and the choice is per TERM, not per occurrence, so
  * `senior` is Latin everywhere, including in `aboutH2Line2` (a Cyrillic
@@ -72,10 +72,10 @@ export const uk: Dictionary = {
     heroChip: 'Аутсорс і аутстафінг · AI · EdTech · E-Commerce',
     heroH1Line1: 'Складне —',
     heroH1Highlight: 'щотижня',
-    // Ревʼю раунд 2 (HIGH-1): було «Три домени, які знаємо досконало» —
-    // межа, заявлена вище згину й раніше за розділ послуг, де тепер сказано
-    // протилежне. Формулювання навмисно НЕ повторює заголовок
-    // («Домен будь-який») — те саме твердження, інші слова.
+    // Review round 2 (HIGH-1): this was "Three domains we know inside out", a
+    // limit stated above the fold and before the services section, which now
+    // says the opposite. The wording deliberately does NOT repeat the heading
+    // ("Any domain"): the same claim, other words.
     heroParagraph:
       'Senior-only студія для міжнародних продуктових команд. Працюємо в будь-якому домені, 4+ години перетину з вашим робочим днем.',
     ctaStartProject: 'Почати проєкт',
@@ -149,9 +149,9 @@ export const uk: Dictionary = {
     challengeLabel: 'Задача',
     solutionLabel: 'Рішення',
     servicesEyebrow: 'Послуги',
-    // task-domains-expansion — обидві половини твердження мають дожити до
-    // української: домен будь-який І в трьох уже є продакшен. Попередній
-    // заголовок («Три домени, ціною помилок») обіцяв рівно три і нічого поза.
+    // task-domains-expansion — both halves of the claim must survive into
+    // Ukrainian: any domain AND three already in production. The old heading
+    // ("Three domains, learned the hard way") promised exactly three and no more.
     servicesH2Line1: 'Домен будь-який,',
     servicesH2Line2: 'три вже в проді',
     servicesP:
@@ -189,9 +189,9 @@ export const uk: Dictionary = {
           'Headless-вітрина для глобального DTC-бренду, оформлення замовлення та склад під навантаженням — тримають дні запусків і лишаються швидкими будь-де.',
         bullets: ['Headless-вітрини', 'Edge-оформлення замовлення й платежі', 'Склад і фулфілмент'],
       },
-      // Четверта картка — те саме «не прив'язані до домену», сказане прямо.
-      // Вигаданий четвертий кейс зробив би брехнею обіцянку з розділу
-      // «Роботи»: цифри там рівно ті, що були.
+      // The fourth card is that same "not tied to a domain", said outright. An
+      // invented fourth case study would make the promise of the "Work" section
+      // a lie: the numbers there are exactly what they really were.
       {
         domain: 'open',
         domainLabel: 'Будь-який домен',
@@ -299,20 +299,20 @@ export const uk: Dictionary = {
     notFoundBody: 'Ця вакансія вже закрита — але, можливо, є інші.',
     backToCareers: 'До всіх вакансій',
     allRoles: 'Усі вакансії',
-    // Галузевий жаргон не перекладаємо (скіл `copywriting` §5: FinTech, SaaS,
-    // iGaming на українському ринку живуть як є); звичайні слова, що мають
-    // нормальний український відповідник, — перекладаємо.
+    // Industry jargon is not translated (skill `copywriting` §5: FinTech, SaaS,
+    // iGaming live as they are on the Ukrainian market); ordinary words that
+    // have a normal Ukrainian equivalent are translated.
     domainLabels: {
       AI: 'AI / ML',
       EDTECH: 'EdTech',
       ECOMMERCE: 'E-Commerce',
       FINTECH: 'FinTech',
       IGAMING: 'iGaming',
-      // Раунд 2 (MED-3): єдиний виняток із правила «звичайні слова
-      // перекладаємо». В україномовному IT-наймі вертикаль називають саме
-      // «adult» латиницею («adult-індустрія», «adult-трафік»); «Дорослий
-      // контент» у тегу вакансії читається як опис, а не як індустрія.
-      // es/pt перекладені — там прижилося протилежне.
+      // Round 2 (MED-3): the only exception to the rule "ordinary words are
+      // translated". Ukrainian-language IT hiring calls this vertical "adult", in
+      // Latin letters («adult-індустрія», «adult-трафік»); «Дорослий контент» in a
+      // vacancy tag reads as a description, not as an industry.
+      // es/pt are translated: the opposite took hold there.
       ADULT: 'Adult',
       SAAS: 'SaaS',
       HEALTHTECH: 'HealthTech',

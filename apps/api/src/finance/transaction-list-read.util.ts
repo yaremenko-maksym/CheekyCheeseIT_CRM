@@ -11,6 +11,7 @@ import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { isFormerPartner, managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
+import { sharedTransferIds } from './shared-transfer.util'
 import { mapTx, mapTxsForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 
 export interface TransactionListFilters {
@@ -20,7 +21,7 @@ export interface TransactionListFilters {
   seniorId?: string
   month?: string
   /**
-   * task-soft-delete-and-money-audit (AC3). «Показать удалённые» toggle.
+   * task-soft-delete-and-money-audit (AC3). "Show deleted" toggle.
    * Default (undefined/false): the list NEVER includes a deleted row, for
    * ANY role — including ADMIN. Only when a privileged caller
    * explicitly passes `true` do deleted rows appear alongside active ones
@@ -217,5 +218,7 @@ export async function listTransactionsForViewer(
     // Filtered again on the mapped rows: a project his row hides never matches.
     return projectId ? rows.filter((tx) => tx.projectId === projectId) : rows
   }
-  return result.map((tx) => mapTx(tx, currentUser))
+  if (!privileged) return result.map((tx) => mapTx(tx, currentUser))
+  const shared = await sharedTransferIds(db, result)
+  return result.map((tx) => ({ ...mapTx(tx, currentUser), isTransferShared: shared.has(tx.id) }))
 }

@@ -100,11 +100,7 @@ function harness(scope: JobQueueViewScope, ...answers: Rows[]) {
   const transaction = vi.fn(<T>(fn: (tx: unknown) => Promise<T>, _config?: unknown) =>
     fn({ execute }),
   )
-  // H.8: the sourcing-notice read is the one select; push a row to raise MODEL_LIMITS_EXHAUSTED.
-  const flagRows: unknown[] = []
-  const limit = vi.fn(async () => flagRows)
-  const select = vi.fn(() => ({ from: () => ({ where: () => ({ limit }) }) }))
-  const db = { execute, transaction, select }
+  const db = { execute, transaction }
   const get = vi.fn(() => SECRET)
   const config = { get } as unknown as ConfigService<Env, true>
   const svc = new JobQueueService(
@@ -116,7 +112,7 @@ function harness(scope: JobQueueViewScope, ...answers: Rows[]) {
     const q = new PgDialect().sqlToQuery((execute.mock.calls[call] as [SQL])[0])
     return { text: q.sql.replace(/\s+/g, ' '), params: q.params }
   }
-  return { svc, execute, scopes, compiled, get, transaction, db, flagRows, select }
+  return { svc, execute, scopes, compiled, get, transaction, db }
 }
 
 async function refusal(p: Promise<unknown>): Promise<{ status: number; code: string }> {
@@ -234,17 +230,6 @@ describe('JobQueueService.list', () => {
       nextCursor: null,
       counts: { NEW: 0, SUBMITTED: 0, HIDDEN: 0 },
       generation: null,
-      sourcingNotice: null,
-    })
-    expect(h.execute).not.toHaveBeenCalled()
-  })
-
-  it('a NONE scope still carries a raised AI-limits notice (global state, H.8)', async () => {
-    const h = harness({ kind: 'NONE' })
-    h.flagRows.push({ flag: 'MODEL_LIMITS_EXHAUSTED' })
-    await expect(h.svc.list(user, query())).resolves.toMatchObject({
-      items: [],
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
     })
     expect(h.execute).not.toHaveBeenCalled()
   })
@@ -645,19 +630,8 @@ describe('JobQueueService.list', () => {
       nextCursor: null,
       counts: { NEW: 3, SUBMITTED: 1, HIDDEN: 2 },
       generation: FACTS,
-      sourcingNotice: null,
     })
     expect(h.execute).toHaveBeenCalledTimes(3)
-  })
-
-  it('a scoped page carries a raised AI-limits notice beside its rows (H.8)', async () => {
-    const h = harness(teamScope, [generationRow()], [generationRow()], [tally])
-    h.flagRows.push({ flag: 'MODEL_LIMITS_EXHAUSTED' })
-    await expect(h.svc.list(user, query({ seniorIds: [OTHER_TEAM] }))).resolves.toMatchObject({
-      counts: { NEW: 3, SUBMITTED: 1, HIDDEN: 2 },
-      sourcingNotice: 'AI_LIMITS_EXHAUSTED',
-    })
-    expect(h.select).toHaveBeenCalledTimes(1)
   })
 
   it('a mix of a foreign senior and a scope senior reads the page', async () => {
@@ -970,9 +944,13 @@ describe('toListItem', () => {
       expect(keywordsOf([tech(...upper, 'aws:CORE')])[0]).toBe('aws')
     })
 
-    it('orders two keywords that differ only by case the same way on every read', () => {
-      expect(keywordsOf([tech('react:CORE', 'React:CORE')])).toEqual(['React', 'react'])
-      expect(keywordsOf([tech('React:CORE', 'react:CORE')])).toEqual(['React', 'react'])
+    it('keeps one spelling of a skill, the same one on every read (backlog 572)', () => {
+      expect(keywordsOf([tech('react:CORE', 'React:CORE')])).toEqual(['React'])
+      expect(keywordsOf([tech('React:CORE', 'react:CORE')])).toEqual(['React'])
+      expect(keywordsOf([tech('nodejs:CORE'), tech('Node.js:CORE', 'go:CORE')])).toEqual([
+        'go',
+        'Node.js',
+      ])
     })
 
     it('drops a keyword that is only a strength suffix, before the union (SO-2)', () => {

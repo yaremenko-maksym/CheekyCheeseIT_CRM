@@ -686,6 +686,33 @@ describe('MatchedSeniors', () => {
     expect(evidence.textContent).not.toMatch(/BACKEND_ENGINEER|SITE_RELIABILITY_ENGINEER/)
   })
 
+  it('two spellings of one skill are one chip and one name in the evidence', async () => {
+    renderBlock(
+      cardFixture({
+        seniors: {
+          items: [
+            senior({
+              matchedKeywords: ['k8s', 'kubernetes', 'csharp'],
+              matchEvidence: [
+                { keyword: 'k8s', strength: 'CORE' },
+                { keyword: 'kubernetes', strength: 'CORE' },
+                { keyword: 'csharp', strength: 'CORE' },
+              ],
+            }),
+          ],
+          totalCount: 1,
+          nextCursor: null,
+        },
+      }),
+    )
+    expect(screen.getAllByTitle('Kubernetes')).toHaveLength(1)
+    expect(screen.getByTitle('C#')).toHaveTextContent('C#')
+    await userEvent.click(screen.getByRole('button', { name: 'Чому збіг' }))
+    expect(screen.getByTestId(`job-queue-senior-evidence-${S1}`)).toHaveTextContent(
+      /^Обов’язкові: Kubernetes, C#$/,
+    )
+  })
+
   it('renders a matched role in English too (the label is read, not the descriptor default)', async () => {
     await loadCatalog('en')
     renderBlock(cardFixture({ seniors: roleEvidence }))

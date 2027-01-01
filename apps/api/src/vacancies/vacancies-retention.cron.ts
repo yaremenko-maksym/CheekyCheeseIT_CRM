@@ -42,7 +42,7 @@
  * weekly job (`handleWeeklyIndexingRefresh`) that re-notifies Google of
  * every currently-PUBLISHED vacancy — sharing the class (rather than adding
  * a new one) mirrors how the task explicitly allows "existing
- * vacancies-retention.cron.ts (или отдельный cron-метод)"; NestJS supports
+ * vacancies-retention.cron.ts (or a separate cron method)"; NestJS supports
  * multiple `@Cron` methods per class, and both jobs are small/vacancies-
  * scoped enough that a second file would just be indirection.
  */

@@ -100,7 +100,7 @@ export class AuditInterceptor implements NestInterceptor {
       // the primary mutation has already been committed. We log loudly so
       // ops teams are alerted, but the HTTP response is still returned.
       //
-      // п.2: if legalFullName changed, emit an additional dedicated action
+      // point 2: if legalFullName changed, emit an additional dedicated action
       // BEFORE the generic one so the audit trail reads chronologically as
       // "legal name changed" → "profile edited".
       try {

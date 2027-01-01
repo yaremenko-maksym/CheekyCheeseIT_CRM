@@ -70,11 +70,13 @@ import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
 import { saveBlobUrl, useDocumentDownload } from '@/hooks/use-document-download'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
+import { useRetryWhenOnline } from '@/hooks/use-retry-when-online'
 import { fetchContractPdfBlob } from '@/components/user-profile/contract/useEmployeeContract'
 import { DocumentImage } from './document-image'
 import { getDocumentDisplayName } from './document-display-name'
 import { PdfPreview } from './pdf-preview'
 import {
+  ARCHIVED_FILE_MESSAGE,
   CATEGORY_LABEL_MESSAGES,
   DELETE_CONFIRM_MESSAGES,
   DOCUMENT_STATUS_MESSAGES,
@@ -120,6 +122,7 @@ function formatMessageFor(mimeType: string): MessageDescriptor {
 function useContractBlob(userId: string | undefined, open: boolean) {
   // `blobUrl: null`: it did not load.
   const [result, setResult] = useState<{ userId: string; blobUrl: string | null } | null>(null)
+  const attempt = useRetryWhenOnline(result !== null && result.blobUrl === null)
 
   useEffect(() => {
     if (!open || !userId) return
@@ -140,7 +143,7 @@ function useContractBlob(userId: string | undefined, open: boolean) {
       revokeBlob?.()
       setResult(null)
     }
-  }, [open, userId])
+  }, [open, userId, attempt])
 
   // The render that brings another person still holds the result of the one before.
   const own = result?.userId === userId ? result : null
@@ -174,6 +177,7 @@ export function DocumentDetailDialog({
   const isImage = doc?.mimeType.startsWith('image/') ?? false
   const isPdf = doc?.mimeType === 'application/pdf'
   const isContractVirtual = doc?.source === 'employee_contract'
+  const isFileArchived = isDeleted && !isContractVirtual
 
   const isOwner = doc != null && viewer.id === doc.ownerId
   const isAdmin = viewer.role === 'ADMIN'
@@ -182,7 +186,7 @@ export function DocumentDetailDialog({
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   // Uploader display name is part of the document DTO (LEFT JOIN
   // performed server-side). Fall back to a neutral «deleted user» label when the field is
@@ -216,7 +220,7 @@ export function DocumentDetailDialog({
   // Для загруженных PDF/файлов — presigned S3 URL → blob (кешируется SW)
   const docBlob = useDocumentBlob(
     isContractVirtual ? null : doc?.id,
-    open && !isContractVirtual && Boolean(doc),
+    open && !isContractVirtual && !isFileArchived && Boolean(doc),
     displayName,
   )
 
@@ -269,7 +273,7 @@ export function DocumentDetailDialog({
             <DialogTitle
               data-testid="document-detail-title"
               // On a phone this is the only place the whole file name can be read, so it wraps.
-              className="pr-8 max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
+              className="max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
               title={displayName}
             >
               {displayName}
@@ -300,7 +304,7 @@ export function DocumentDetailDialog({
             </div>
           </CrmDialogHeader>
 
-          <CrmDialogBody className="overflow-y-hidden pb-4">
+          <CrmDialogBody className="pb-4" data-testid="document-detail-body">
             {/* PR #56 final UT (AC5): 2-column split — metadata on the left
                 (~40%), large preview on the right (~60%). Mirrors the layout
                 used in TransactionDetailDialog for receipt previews so the
@@ -389,7 +393,15 @@ export function DocumentDetailDialog({
                 data-testid="document-detail-preview"
                 className="relative h-[60vh] max-h-[560px] min-h-[360px] w-full overflow-y-auto rounded-xl border border-border bg-muted"
               >
-                {isImage ? (
+                {isFileArchived ? (
+                  <div
+                    data-testid="document-archived-file"
+                    className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground"
+                  >
+                    <FileText className="h-20 w-20" aria-hidden />
+                    <p className="text-sm">{i18n._(ARCHIVED_FILE_MESSAGE)}</p>
+                  </div>
+                ) : isImage ? (
                   <DocumentImage
                     docId={doc.id}
                     alt={displayName}
@@ -411,14 +423,9 @@ export function DocumentDetailDialog({
                   <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
                     <FileText className="h-20 w-20" />
                     <p className="text-xs text-muted-foreground">
-                      {isDeleted ? (
-                        <Trans>Попередній перегляд недоступний</Trans>
-                      ) : (
-                        <Trans>
-                          Попередній перегляд недоступний — натисніть «Завантажити», щоб відкрити
-                          файл
-                        </Trans>
-                      )}
+                      <Trans>
+                        Попередній перегляд недоступний — натисніть «Завантажити», щоб відкрити файл
+                      </Trans>
                     </p>
                   </div>
                 )}
@@ -426,7 +433,10 @@ export function DocumentDetailDialog({
             </div>
           </CrmDialogBody>
 
-          <CrmDialogFooter>
+          <CrmDialogFooter
+            className="max-lg:[&>button]:min-h-11"
+            data-testid="document-detail-footer"
+          >
             <Button
               variant="outline"
               onClick={() => onOpenChange(false)}

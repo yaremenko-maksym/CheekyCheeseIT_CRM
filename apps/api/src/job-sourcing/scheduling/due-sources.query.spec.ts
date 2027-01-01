@@ -4,7 +4,11 @@ import { jobSources } from '../../database/schema'
 import { MAX_CONSECUTIVE_FAILURES } from './due-policy'
 import type { SQL } from 'drizzle-orm'
 import type { DatabaseService } from '../../database/database.service'
-import { dueSourcesPredicate, findDueSources } from './due-sources.query'
+import {
+  collectedWithoutResetPredicate,
+  dueSourcesPredicate,
+  findDueSources,
+} from './due-sources.query'
 import { hostOpenPredicate } from './host-state'
 
 /**
@@ -53,6 +57,19 @@ describe('dueSourcesPredicate, the sweep variant (U3, rendered)', () => {
     expect(() => dueSourcesPredicate('SCHEDULED', { sweepCycleId: `x${CYCLE}` })).toThrow(
       RangeError,
     )
+  })
+})
+
+describe('collectedWithoutResetPredicate (rendered)', () => {
+  it('is the switch, the gone code and the cap, and says nothing about when', () => {
+    const { sql, params } = new PgDialect().sqlToQuery(collectedWithoutResetPredicate())
+    expect(sql).toBe(
+      '("job_sources"."enabled" = $1 and "job_sources"."admin_state" = $2' +
+        ` and "job_sources"."last_error_code" IS DISTINCT FROM 'UPSTREAM_GONE'` +
+        ' and ("job_sources"."consecutive_failures" < $3::int' +
+        ` or "job_sources"."last_error_code" IS DISTINCT FROM 'ACCESS_POLICY'))`,
+    )
+    expect(params).toEqual([true, 'ACTIVE', MAX_CONSECUTIVE_FAILURES])
   })
 })
 

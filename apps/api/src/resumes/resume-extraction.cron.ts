@@ -45,7 +45,7 @@ export class ResumeExtractionCronService {
       // written, tested by nothing, and invoked from nowhere, so a render
       // abandoned by a container restart — which is EVERY DEPLOY — stayed
       // RUNNING for ever while the tab polled it every 2.5 s and showed
-      // "готовим PDF" indefinitely. It recovered only by accident, when some
+      // "preparing the PDF" indefinitely. It recovered only by accident, when some
       // later save or PDF request happened to re-queue the row.
       const renders = await this.resumes.sweepStuckRenders()
       if (renders > 0) this.logger.warn(`Re-queued ${renders} stuck resume render(s)`)

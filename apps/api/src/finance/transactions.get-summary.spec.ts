@@ -432,4 +432,23 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
     const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.dropBalances.find((d) => d.userId === DROP_ID)!.balance).toBeCloseTo(80, 6)
   })
+
+  it('each drop is summed over his own rows: a row between two drops moves both, one naming a drop twice moves none', async () => {
+    const svc = makeStub(
+      [
+        tx({ type: 'PAYOUT_DROP', amount: '100', receiverId: DROP_ID }),
+        tx({ type: 'PAYOUT_DROP', amount: '30', senderId: DROP_ID, receiverId: OTHER_ID }),
+        tx({ type: 'PAYOUT_DROP', amount: '7', senderId: DROP_ID, receiverId: DROP_ID }),
+        makePendingDropIncome(OTHER_ID),
+      ],
+      [dropUserStub, { ...dropUserStub, id: OTHER_ID, displayName: 'Other Drop' }],
+    )
+    const { dropBalances } = await adminSummary(svc.getSummary(user('ADMIN')))
+    expect(
+      dropBalances.map(({ userId, balance, pendingCount }) => ({ userId, balance, pendingCount })),
+    ).toEqual([
+      { userId: DROP_ID, balance: 70, pendingCount: 0 },
+      { userId: OTHER_ID, balance: 30, pendingCount: 1 },
+    ])
+  })
 })

@@ -1,18 +1,18 @@
 /**
- * Молчаливая заглушка `TelemetryErrorsService` для спек, которым канал
- * телеметрии безразличен.
+ * A silent stub of `TelemetryErrorsService` for specs that do not care about the
+ * telemetry channel.
  *
- * Заведена вместе с SR-H-1 (PR #664, круг 1): `NotificationsService` получил
- * второй параметр конструктора, а конструируют его напрямую три десятка спек.
- * Заглушка держится рядом с самим сервисом — по образцу
- * `notifications/__test-helpers__/notifications-stub.ts` и по той же причине:
- * следующая правка поверхности чинится в одном месте, а не в тридцати.
+ * Added together with SR-H-1 (PR #664, round 1): `NotificationsService` got a second
+ * constructor parameter, and about thirty specs construct it directly. The stub lives
+ * next to the service, following `notifications/__test-helpers__/notifications-stub.ts`
+ * and for the same reason: the next change to this surface is fixed in one place, not
+ * in thirty.
  *
- * Зависимость НЕ сделана опциональной (`@Optional()`) по тому же доводу, что
- * записан в соседней заглушке: забытая проводка модуля давала бы молчаливое
- * «ошибки просто не доезжают до телеметрии», то есть отказ канала
- * наблюдаемости, который никто не заметит. Обязательный параметр ломается
- * громко — в `app.module.container.spec.ts`, поднимающем реальный граф.
+ * The dependency is NOT made optional (`@Optional()`), by the same argument that the
+ * neighbouring stub records: forgotten module wiring would give a silent "errors just
+ * never reach telemetry", that is, a failure of the observability channel that nobody
+ * would notice. A required parameter breaks loudly — in
+ * `app.module.container.spec.ts`, which boots the real graph.
  */
 import { vi } from 'vitest'
 import type { TelemetryErrorsService } from '../telemetry-errors.service'

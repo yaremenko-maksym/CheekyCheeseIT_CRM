@@ -3,6 +3,7 @@
  * skeletons) and the view-mode "no access" notice, which only a loaded profile with no visible
  * tab may show. Same boundary mocks as UserProfileShell.tab-labels.test.tsx.
  */
+import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -33,7 +34,12 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 vi.mock('../tabs/OverviewTab', () => ({ OverviewTab: () => <div data-testid="stub-overview" /> }))
-vi.mock('../tabs/FinanceTab', () => ({ FinanceTab: () => <div data-testid="stub-finance" /> }))
+vi.mock('../tabs/FinanceTab', () => ({
+  FinanceTab: ({ userId }: { userId: string }) => {
+    const [openedFor] = useState(userId)
+    return <div data-testid="stub-finance">{openedFor}</div>
+  },
+}))
 vi.mock('../tabs/ProjectsTab', () => ({ ProjectsTab: () => <div data-testid="stub-projects" /> }))
 vi.mock('../tabs/TeamTab', () => ({ TeamTab: () => <div data-testid="stub-team" /> }))
 vi.mock('../tabs/InterviewsTab', () => ({
@@ -80,10 +86,10 @@ vi.mock('@/hooks/use-user-profile', () => ({
 // Import AFTER mocks are registered.
 import { UserProfileShell } from '../UserProfileShell'
 
-function loaded(tabs: ViewPermissions['tabs']) {
+function loaded(tabs: ViewPermissions['tabs'], id = 'target-1') {
   query = {
     data: {
-      user: { id: 'target-1', role: 'SENIOR', avatarDocumentId: null, avatarUrl: null },
+      user: { id, role: 'SENIOR', avatarDocumentId: null, avatarUrl: null },
       permissions: { tabs, actions: [], fields: {} },
       data: {},
     },
@@ -116,6 +122,21 @@ describe('UserProfileShell — loading', () => {
 })
 
 describe('UserProfileShell — loaded', () => {
+  it('starts the transactions tab anew for another person', () => {
+    const qc = new QueryClient()
+    const shell = (id: string) => (
+      <QueryClientProvider client={qc}>
+        <UserProfileShell mode="view" userId={id} tab="finance" onTabChange={vi.fn()} />
+      </QueryClientProvider>
+    )
+    loaded(['finance'])
+    const { rerender } = render(shell('target-1'), { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('stub-finance')).toHaveTextContent('target-1')
+    loaded(['finance'], 'target-2')
+    rerender(shell('target-2'))
+    expect(screen.getByTestId('stub-finance')).toHaveTextContent('target-2')
+  })
+
   it('a profile with visible tabs shows its header and tabs, no notice', () => {
     loaded(['overview'])
     renderShell()

@@ -2,9 +2,9 @@ import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
-import { and, eq, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
-import { teamMembers, teams, type User } from '../database/schema'
+import { projectMembers, projects, teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -115,8 +115,9 @@ export async function lockJoiningUsers(
  * `FOR KEY SHARE` is enough for a DROP team: `TeamsService.archiveDropTeam`, its only archive, holds
  * the row `FOR UPDATE` from before its check to its commit, and the two conflict. So either this
  * waits and reads the committed `archivedAt`, or the archive waits and detaches the new senior. It is
- * the lock the `team_members.team_id` FK takes at the insert anyway, so it adds no lock-order edge
- * there; on a reactivation it is new.
+ * the lock the `team_members.team_id` FK takes at the insert anyway, so in this strength it adds no
+ * lock-order edge there; on a reactivation it is new. The two stronger ones below do add one: a plain
+ * UPDATE of the team waits for them, so the caller first locks the users such a writer holds.
  *
  * The archive of a regular team (its senior's archive) is a plain UPDATE, `FOR NO KEY UPDATE`, which
  * KEY SHARE does not conflict with. That one needs no wait: it closes no membership, so a member who
@@ -125,11 +126,14 @@ export async function lockJoiningUsers(
  * A SENIOR joins under `no key update`, the lock of `rotateSenior`: it conflicts with itself, so two
  * seniors who join one team at once serialise and the second sees the first
  * (`assertTeamHasNoActiveSenior`).
+ *
+ * An HR adds under `share`: his right is his own active row, which `removeTeamMember` (NO KEY UPDATE)
+ * and an edit of the HR list (UPDATE) end under this team row.
  */
 export async function lockJoinedTeam(
   handle: DatabaseService['db'] | DrizzleTx,
   teamId: string,
-  strength: 'key share' | 'no key update' = 'key share',
+  strength: 'key share' | 'share' | 'no key update',
 ): Promise<void> {
   const [team] = await handle
     .select({ archivedAt: teams.archivedAt })
@@ -137,6 +141,45 @@ export async function lockJoinedTeam(
     .where(eq(teams.id, teamId))
     .for(strength)
   if (team?.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+}
+
+/**
+ * The teams these users are on, `teamId` aside, keep their manager and stay live until the caller's
+ * commit. The caller holds the `users` rows, so none of them joins a team meanwhile, and locks
+ * `teamId` itself next, in a stronger mode. In id order, as user archive takes them.
+ */
+export async function lockOtherTeamsOf(
+  handle: DrizzleTx,
+  teamId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  const joined = handle
+    .select({ id: teamMembers.teamId })
+    .from(teamMembers)
+    .where(and(inArray(teamMembers.userId, [...userIds]), isNull(teamMembers.leftAt)))
+  await handle
+    .select({ id: teams.id })
+    .from(teams)
+    .where(and(inArray(teams.id, joined), ne(teams.id, teamId)))
+    .orderBy(asc(teams.id))
+    .for('share')
+}
+
+/**
+ * The same for the projects this user is the senior or an active member of. The caller holds his
+ * `users` row and the team rows: teams, then projects.
+ */
+export async function lockTiedProjectsOf(handle: DrizzleTx, userId: string): Promise<void> {
+  const joined = handle
+    .select({ id: projectMembers.projectId })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt)))
+  await handle
+    .select({ id: projects.id })
+    .from(projects)
+    .where(or(eq(projects.seniorId, userId), inArray(projects.id, joined)))
+    .orderBy(asc(projects.id))
+    .for('share')
 }
 
 function throwMappedUniqueViolation(err: unknown): never {

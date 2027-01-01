@@ -50,8 +50,8 @@ interface MultipartField {
 }
 
 /**
- * Prod cap for vacancy-apply submissions — task §5.1: "жёсткий бакет ~5
- * запросов/час на IP". Relaxable in non-prod via THROTTLE_RELAXED (CI/E2E).
+ * Prod cap for vacancy-apply submissions — task §5.1: "a strict bucket of ~5
+ * requests/hour per IP". Relaxable in non-prod via THROTTLE_RELAXED (CI/E2E).
  */
 export const VACANCY_APPLY_LIMIT = 5
 const VACANCY_APPLY_TTL_MS = 60 * 60 * 1000 // 1 hour

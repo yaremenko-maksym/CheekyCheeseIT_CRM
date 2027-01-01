@@ -65,7 +65,7 @@
 #     environment does not.
 #   * drone-ssh prepends `export` lines for the variables named in the step's
 #     `envs:` list (IMAGE_TAG, GH_ACTOR, GHCR_TOKEN, CRM_CSP_MODE,
-#     DEPLOY_IS_ROLLBACK). A variable
+#     DEPLOY_IS_ROLLBACK, DEPLOY_RUN). A variable
 #     newly used here must be added to BOTH that step's `env:` block and its
 #     `envs:` list in deploy.yml, or it arrives unset and `set -u` kills the
 #     deploy. That coupling is the one thing this split made easier to overlook.
@@ -89,7 +89,7 @@ cd /opt/crm
 # lock when the script ends, however it ends. Taken before the first write.
 exec 9>/opt/crm/.deploy.lock
 flock -w 600 9 || {
-  echo "ERROR: another deploy is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
+  echo "ERROR: another deploy or a salary month shift is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
   exit 1
 }
 
@@ -105,7 +105,8 @@ flock -w 600 9 || {
 # run still leaves a fresh, not-stale, file for the summary step (which runs with
 # `if: always()`) to read — never a leftover from a PREVIOUS run's numbers
 # misattributed to this one.
-: > /opt/crm/.last-ddl-summary.txt
+# The first line names the run: that step prints the file only for its own run.
+echo "run ${DEPLOY_RUN:-unknown}" > /opt/crm/.last-ddl-summary.txt
 
 # DEPLOY_IS_ROLLBACK: "true" on a workflow_dispatch with image_tag set (a rollback that
 # redeploys an existing image), "false" otherwise. A one-time step that must run only
@@ -174,32 +175,30 @@ DEPLOY_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # ── Step 1: ensure postgres is up (persistent — usually already running) ──
 # api and nginx are started AFTER DDL is applied (see Step 3).
 #
-# Инцидент 2026-07-31: этот шаг положил прод. Когда compose решает
-# ПЕРЕСОЗДАТЬ postgres (менялись compose-файлы или
-# .env.production — а они переписываются каждым деплоем), он гасит
-# их и пересоздаёт сеть `crm_backend`. Но `api` этой командой не
-# управляется (стартует позже, на Step 3) и остаётся подключённым к
-# сети → `network crm_backend has active endpoints (crm-api-1)` →
-# шаг падает, ОСТАВИВ postgres лежать. `/api/health` при
-# этом отвечает 200 (в базу не ходит), а всё остальное — 500.
-# Следующий прогон падал уже иначе (`container ... is not connected
-# to the network`), потому что состояние стека рассогласовано.
+# Incident 2026-07-31: this step took production down. When compose decides to
+# RECREATE postgres (the compose files or .env.production changed, and every
+# deploy rewrites them), it stops postgres and recreates the `crm_backend`
+# network. This command does not manage `api` (it starts later, in Step 3), so
+# `api` stays attached to the network -> `network crm_backend has active
+# endpoints (crm-api-1)` -> the step fails and LEAVES postgres down. Meanwhile
+# `/api/health` answers 200 (it does not read the database) and everything else
+# answers 500. The next run failed in another way (`container ... is not
+# connected to the network`), because the stack was in an inconsistent state.
 #
-# Поэтому: пробуем как раньше (инкрементально, без простоя), а при
-# неудаче — сбрасываем стек целиком и поднимаем заново.
+# So: try as before (incremental, no downtime), and on a failure take the whole
+# stack down and start it again.
 #
-# !!! `down` — БЕЗ `-v` / `--volumes`. Это не стилистика: том
-# `postgres_data` объявлен именованным
-# в `docker-compose.prod.yml`, поэтому `down` сносит только
-# контейнеры и сети, а данные переживают. Добавление `-v` сюда
-# УНИЧТОЖИТ БОЕВУЮ БАЗУ. Никогда не добавлять.
+# !!! `down` WITHOUT `-v` / `--volumes`. This is not a matter of style: the
+# `postgres_data` volume is a named one in `docker-compose.prod.yml`, so `down`
+# removes only containers and networks and the data survives. Adding `-v` here
+# WOULD DESTROY THE PRODUCTION DATABASE. Never add it.
 echo "==> Ensuring postgres is up"
 if ! docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
   up -d postgres; then
-  echo "::warning::compose up failed — вероятно рассогласованная сеть crm_backend (см. инцидент 2026-07-31). Сбрасываю стек: контейнеры и сети пересоздаются, именованные тома НЕ трогаются."
+  echo "::warning::compose up failed — the crm_backend network is probably in an inconsistent state (see the incident of 2026-07-31). Resetting the stack: containers and networks are recreated, named volumes are NOT touched."
   docker compose \
     -f docker-compose.prod.yml \
     -f docker-compose.ghcr.yml \
@@ -247,7 +246,7 @@ done
 # not invent one in this step.
 #
 # THE HANDOFF rollout step 5 (PR B) adds, end to end (runbook §5.1 is the long form):
-#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v4` with
+#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v7` with
 #      `sparse-checkout: apps/api/src/database/privileges/scram-verifier.cli.mjs` and
 #      `persist-credentials: false`; the secret CRM_APP_DB_PASSWORD (owner adds it,
 #      ADR §4 step 1) enters ONLY that one step's `env:`; the step runs
@@ -487,23 +486,18 @@ docker compose \
 echo "==> vacancies module DDL applied successfully"
 
 # ── Step 2f: telemetry module tables + enums (idempotent, GUARDED) ───────────────
-# task-infra-telemetry-digest (T3, this infra-PR): prod-error tracking +
-# UX-event analytics (docs/superpowers/specs/2026-07-24-crm-telemetry-design.md).
-# UNLIKE Step 2e above, this infra-PR merges BEFORE task-telemetry-api (T1, PR
-# #412, feature/telemetry-api) and does NOT carry its own copy of the SQL file
-# (DevOps zone-of-write excludes apps/api/** — that file is Coder's to add in
-# #412). So this step SOFT-SKIPS via ::notice when the file isn't present yet,
-# instead of the fail-loud "scp-action flattened the tree" check every other DDL
-# step uses — a missing file here is the EXPECTED steady state until #412 merges,
-# not an error. copy-compose's OPTIONAL list mirrors this
-# same guard on the scp side. Once #412 merges, the file exists on every
-# subsequent deploy and this step applies it exactly like the others (idempotent:
-# guarded CREATE TYPE + CREATE TABLE/INDEX IF NOT EXISTS).
+# Prod-error tracking + UX-event analytics
+# (docs/superpowers/specs/2026-07-24-crm-telemetry-design.md).
+# UNLIKE Step 2e above, a missing file SOFT-SKIPS via ::notice instead of the
+# fail-loud "scp-action flattened the tree" check: it means that the deployed
+# commit is older than the file (a rollback), not an error. The copy-compose
+# job's OPTIONAL list mirrors this guard on the scp side. Idempotent: guarded
+# CREATE TYPE + CREATE TABLE/INDEX IF NOT EXISTS.
 # Source: apps/api/drizzle/manual/2026-07-24_telemetry.sql
 TELEMETRY_FILE="/opt/crm/apps/api/drizzle/manual/2026-07-24_telemetry.sql"
 
 if [ ! -f "$TELEMETRY_FILE" ]; then
-  echo "::notice::Telemetry DDL file not found at $TELEMETRY_FILE — task-telemetry-api (PR #412) has not merged to main yet. Skipping this step; it applies automatically on the next deploy once #412 is in main. See scripts/devops/telemetry-digest-runbook.md."
+  echo "::notice::Telemetry DDL file not found at $TELEMETRY_FILE — the deployed commit is older than this file (a rollback). Skipping this step. See scripts/devops/telemetry-digest-runbook.md."
 else
   echo "==> Applying telemetry module DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -576,8 +570,8 @@ echo "==> company_account.requisites_markdown DDL applied successfully"
 # excluded) is dispatched in parallel with Part A (Coder, feature/csp-report-
 # endpoint), which is the branch that actually creates this DDL file and the
 # `csp_reports` table apps/api/src/csp-reports/ writes to. Order-independent by
-# design (see the task file's "КОНТРАКТ" section) — a missing file here is the
-# expected steady state until Part A merges, not an error, so this soft-skips via
+# design (see the task file's contract section) — a missing file here means that
+# the deployed commit is older than the file (a rollback), not an error, so this soft-skips via
 # ::notice like Step 2f rather than the fail-loud "scp-action flattened the tree"
 # check every OTHER DDL step above uses.
 # Source: apps/api/drizzle/manual/2026-07-26_csp_reports.sql (in the
@@ -585,7 +579,7 @@ echo "==> company_account.requisites_markdown DDL applied successfully"
 CSP_REPORTS_FILE="/opt/crm/apps/api/drizzle/manual/2026-07-26_csp_reports.sql"
 
 if [ ! -f "$CSP_REPORTS_FILE" ]; then
-  echo "::notice::CSP reports DDL file not found at $CSP_REPORTS_FILE — task-csp-reports-and-flip Part A (feature/csp-report-endpoint) has not merged to main yet, or used a different filename. Skipping this step; it applies automatically on a future deploy once the real file is wired in (see scripts/devops/csp-report-only-rollout-runbook.md)."
+  echo "::notice::CSP reports DDL file not found at $CSP_REPORTS_FILE — the deployed commit is older than this file (a rollback). Skipping this step. See scripts/devops/csp-report-only-rollout-runbook.md."
 else
   echo "==> Applying csp_reports DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -607,8 +601,8 @@ fi
 # OR TOGETHER WITH, #438 (its DDL file's own header says so: without this wiring the
 # new image starts writing to `consumed_tx_hashes`, which does not exist in prod →
 # 500 on every payout/deposit — same incident class as the 2026-07-25 vacancy-i18n
-# gap check-prod-ddl-wiring.py now guards against). A missing file here is the
-# expected steady state until #438 merges, not an error.
+# gap check-prod-ddl-wiring.py now guards against). A missing file here means that
+# the deployed commit is older than the file (a rollback), not an error.
 # Idempotent: CREATE TABLE/INDEX IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, backfill
 # INSERT ... ON CONFLICT DO NOTHING — safe to re-run every deploy.
 #
@@ -628,7 +622,7 @@ fi
 CONSUMED_TX_HASHES_FILE="/opt/crm/apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql"
 
 if [ ! -f "$CONSUMED_TX_HASHES_FILE" ]; then
-  echo "::notice::consumed_tx_hashes DDL file not found at $CONSUMED_TX_HASHES_FILE — task-onchain-payment-integrity (PR #438) has not merged to main yet. Skipping this step; it applies automatically on the next deploy once #438 is in main."
+  echo "::notice::consumed_tx_hashes DDL file not found at $CONSUMED_TX_HASHES_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying consumed_tx_hashes + tx_from_address DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   if ! CONSUMED_TX_HASHES_OUTPUT=$(docker compose \
@@ -655,11 +649,9 @@ fi
 
 # ── Step 2k: drop_cascade_origin marker column, FIRST PASS (idempotent, GUARDED) ──
 # security-review PR #443 (MED-B, round 2; semantics revised HIGH-1, round 4):
-# this infra-PR merges BEFORE (or alongside) fix/drop-share-pending-parity (PR
-# #443) — DevOps zone-of-write excludes apps/api/**, so this PR cannot carry a
-# copy of the file itself, same reason as telemetry's Step 2f / csp_reports's
-# Step 2i above. A missing file here is the expected steady state until #443
-# merges, not an error — soft-skip via ::notice, not the fail-loud check every
+# the DDL file came with PR #443. As in telemetry's Step 2f / csp_reports's
+# Step 2i above, a missing file here means that the deployed commit is older than
+# the file (a rollback), not an error — soft-skip via ::notice, not the fail-loud check every
 # ALREADY-present DDL file above uses. (Numbered 2k, not 2j — #438's
 # consumed_tx_hashes wiring above already claims 2j.)
 #
@@ -707,8 +699,8 @@ fi
 DROP_CASCADE_MARKER_FILE="/opt/crm/apps/api/drizzle/manual/2026-07-27_drop_cascade_origin_marker.sql"
 
 if [ ! -f "$DROP_CASCADE_MARKER_FILE" ]; then
-  echo "::notice::drop_cascade_origin marker DDL not found at $DROP_CASCADE_MARKER_FILE — PR #443 (fix/drop-share-pending-parity) has not merged to main yet. Skipping this and the precount step below; both apply automatically once #443 is in main. See scripts/devops/drop-share-pending-parity-backfill-runbook.md."
-  echo "=== drop_cascade_origin marker — SKIPPED (file not present; PR #443 not merged yet) ===" >> /opt/crm/.last-ddl-summary.txt
+  echo "::notice::drop_cascade_origin marker DDL not found at $DROP_CASCADE_MARKER_FILE — the deployed commit is older than this file (a rollback). Skipping this and the precount step below. See scripts/devops/drop-share-pending-parity-backfill-runbook.md."
+  echo "=== drop_cascade_origin marker — SKIPPED (the deployed commit does not have the file) ===" >> /opt/crm/.last-ddl-summary.txt
 else
   echo "==> Applying drop_cascade_origin marker DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   {
@@ -743,8 +735,8 @@ fi
 PRECOUNT_FILE="/opt/crm/apps/api/drizzle/manual/2026-07-27_drop_share_pending_parity_precount.sql"
 
 if [ ! -f "$PRECOUNT_FILE" ]; then
-  echo "::notice::drop-share pending-parity precount DDL not found at $PRECOUNT_FILE — PR #443 has not merged to main yet. Skipping. See scripts/devops/drop-share-pending-parity-backfill-runbook.md."
-  echo "=== drop-share pending-parity PRE-COUNT — SKIPPED (file not present; PR #443 not merged yet) ===" >> /opt/crm/.last-ddl-summary.txt
+  echo "::notice::drop-share pending-parity precount DDL not found at $PRECOUNT_FILE — the deployed commit is older than this file (a rollback). Skipping this step. See scripts/devops/drop-share-pending-parity-backfill-runbook.md."
+  echo "=== drop-share pending-parity PRE-COUNT — SKIPPED (the deployed commit does not have the file) ===" >> /opt/crm/.last-ddl-summary.txt
 else
   echo "==> Applying drop-share pending-parity PRE-COUNT (read-only) — user=${PGUSER} db=${PGDB}"
   {
@@ -766,7 +758,7 @@ fi
 # missing baseSalary in JobPosting structured data.
 # GUARDED for the same reason as Steps 2f/2i/2j above — this wiring is DevOps zone
 # and lands separately from the Coder branch that creates the file, so a missing
-# file is the expected steady state until #459 merges, not an error.
+# file means that the deployed commit is older than the file (a rollback), not an error.
 # Idempotent: ADD COLUMN IF NOT EXISTS, additive only. Columns are NULLABLE by
 # design — the three vacancies already published on prod predate this feature, and
 # mandatory-ness is enforced at create/publish time, never retroactively. The read
@@ -777,7 +769,7 @@ fi
 VACANCY_SALARY_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql"
 
 if [ ! -f "$VACANCY_SALARY_FILE" ]; then
-  echo "::notice::Vacancy salary range DDL file not found at $VACANCY_SALARY_FILE — task-vacancy-salary-range (PR #459) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Vacancy salary range DDL file not found at $VACANCY_SALARY_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying vacancy salary range DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -799,7 +791,8 @@ fi
 # carries.
 # GUARDED for the same reason as Steps 2f/2i/2j/2m above — DevOps zone-of-write
 # excludes apps/api/**, this wiring lands separately from the Coder branch, and a
-# missing file here is the expected steady state until #456 merges, not an error.
+# missing file here means that the deployed commit is older than the file (a
+# rollback), not an error.
 # copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 #
 # CONCURRENTLY note — verified EMPIRICALLY, not by reading the file (this is
@@ -821,7 +814,7 @@ fi
 TRANSACTION_SOFT_DELETE_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql"
 
 if [ ! -f "$TRANSACTION_SOFT_DELETE_FILE" ]; then
-  echo "::notice::Transaction soft-delete DDL file not found at $TRANSACTION_SOFT_DELETE_FILE — task-soft-delete-and-money-audit (PR #456) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Transaction soft-delete DDL file not found at $TRANSACTION_SOFT_DELETE_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying transaction soft-delete DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -843,8 +836,8 @@ fi
 # resume_size_bytes to nullable: the 180-day resume-only retention purge clears
 # both columns to NULL while keeping the application row itself (hiring-history
 # value survives; only the file is scrubbed).
-# GUARDED for the same reason as the blocks above — missing file is the expected
-# steady state until #462 merges, not an error. Order-independent vs Step 2n
+# GUARDED for the same reason as the blocks above — missing file means that the
+# deployed commit is older than the file (a rollback), not an error. Order-independent vs Step 2n
 # above and vs main — this file's DDL does not reference `transactions` or
 # anything #456 adds, and #456's does not reference `vacancy_applications` or
 # `document_access_log`, so either PR can merge/deploy before, after, or without
@@ -855,7 +848,7 @@ fi
 FILE_STORAGE_HARDENING_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql"
 
 if [ ! -f "$FILE_STORAGE_HARDENING_FILE" ]; then
-  echo "::notice::File storage hardening DDL file not found at $FILE_STORAGE_HARDENING_FILE — task-file-storage-hardening (PR #462) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::File storage hardening DDL file not found at $FILE_STORAGE_HARDENING_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying file storage hardening DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -876,8 +869,8 @@ fi
 # soft-deleted row (the filter IS the view's FROM target, not a WHERE a caller
 # could omit), and list/aggregate/join reads across three modules now go through
 # it instead of the raw `transactions` table.
-# GUARDED for the same reason as every block above — missing file is the expected
-# steady state until #456 merges, not an error. copy-compose job's OPTIONAL
+# GUARDED for the same reason as every block above — missing file means that the
+# deployed commit is older than the file (a rollback), not an error. copy-compose job's OPTIONAL
 # list mirrors this guard on the scp side.
 #
 # ORDER MATTERS — UNLIKE Step 2o vs Step 2n above (those two are mutually
@@ -903,7 +896,7 @@ fi
 NON_DELETED_TX_VIEW_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql"
 
 if [ ! -f "$NON_DELETED_TX_VIEW_FILE" ]; then
-  echo "::notice::non_deleted_transactions view DDL file not found at $NON_DELETED_TX_VIEW_FILE — task-soft-delete-and-money-audit (PR #456) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::non_deleted_transactions view DDL file not found at $NON_DELETED_TX_VIEW_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying non_deleted_transactions view DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -926,7 +919,7 @@ fi
 # NULL on every pre-existing row means "never paid through the amount-aware flow").
 # GUARDED for the same reason as the blocks above — DevOps zone-of-write excludes
 # apps/api/**, this wiring lands separately from the Coder branch, and a missing
-# file here is the expected steady state until #485 merges, not an error.
+# file here means that the deployed commit is older than the file (a rollback), not an error.
 # copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 # ORDER REQUIRED, unlike e.g. Step 2n vs Step 2o above (mutually independent): the
 # api reads these three columns on EVERY transaction read (part of the row SELECT
@@ -941,7 +934,7 @@ fi
 SALARY_PAID_AMOUNT_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql"
 
 if [ ! -f "$SALARY_PAID_AMOUNT_FILE" ]; then
-  echo "::notice::Salary paid-amount DDL file not found at $SALARY_PAID_AMOUNT_FILE — task-salary-pay-amount (PR #485) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Salary paid-amount DDL file not found at $SALARY_PAID_AMOUNT_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying salary paid-amount DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -955,13 +948,12 @@ else
 fi
 
 # ── Step 2r: vacancy_domain enum expansion (idempotent, GUARDED, ORDER-CRITICAL) ──
-# feature/domains-expansion (parallel branch, not yet merged to main at the time
-# this infra-PR lands, no PR number assigned yet): widens the `vacancy_domain` enum
-# from its current 4 values (AI/EDTECH/ECOMMERCE/OTHER) with roughly fifteen new
+# feature/domains-expansion: widens the `vacancy_domain` enum
+# from its first 4 values (AI/EDTECH/ECOMMERCE/OTHER) with roughly fifteen new
 # domain values via `ALTER TYPE vacancy_domain ADD VALUE IF NOT EXISTS '...'`.
 # GUARDED for the same reason as the blocks above — DevOps zone-of-write excludes
 # apps/api/**, this wiring lands separately from the Coder branch, and a missing
-# file here is the expected steady state until that branch merges, not an error.
+# file here means that the deployed commit is older than the file (a rollback), not an error.
 # copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 #
 # ORDER CRITICAL, stricter than the usual "new columns" case above (e.g. Step 2q):
@@ -990,7 +982,7 @@ fi
 VACANCY_DOMAIN_EXPANSION_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql"
 
 if [ ! -f "$VACANCY_DOMAIN_EXPANSION_FILE" ]; then
-  echo "::notice::vacancy_domain expansion DDL file not found at $VACANCY_DOMAIN_EXPANSION_FILE — feature/domains-expansion has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::vacancy_domain expansion DDL file not found at $VACANCY_DOMAIN_EXPANSION_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying vacancy_domain expansion DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1011,7 +1003,7 @@ fi
 # VALUE addition to an already-live enum is (Step 2r immediately above). GUARDED
 # for the same reason as the blocks above — DevOps zone-of-write excludes
 # apps/api/**, this wiring lands separately from the Coder branch, and a missing
-# file here is the expected steady state until #493 merges, not an error.
+# file here means that the deployed commit is older than the file (a rollback), not an error.
 # copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 # Still placed BEFORE Step 3 (like every DDL step above): the new api image reads/
 # writes these tables on every job-sourcing request the moment it serves traffic —
@@ -1025,7 +1017,7 @@ fi
 JOB_SOURCING_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-07_job_sourcing.sql"
 
 if [ ! -f "$JOB_SOURCING_FILE" ]; then
-  echo "::notice::Job sourcing DDL file not found at $JOB_SOURCING_FILE — task-job-sourcing-slice1 (PR #493) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Job sourcing DDL file not found at $JOB_SOURCING_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying job sourcing module DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1050,8 +1042,8 @@ fi
 # vacancies/job-sourcing module DDL above, not order-critical the way an enum-VALUE
 # addition to an already-live enum is. GUARDED for the same reason as the blocks
 # above — DevOps zone-of-write excludes apps/api/**, this wiring lands separately
-# from the Coder branch, and a missing file here is the expected steady state until
-# #504 merges, not an error. copy-compose job's OPTIONAL
+# from the Coder branch, and a missing file here means that the deployed commit is
+# older than the file (a rollback), not an error. copy-compose job's OPTIONAL
 # list mirrors this guard on the scp side.
 # Still placed BEFORE Step 3 (like every DDL step above): the new api image reads/
 # writes senior_resumes on every resume request the moment it serves traffic — a new
@@ -1066,7 +1058,7 @@ fi
 SENIOR_RESUME_TEMPLATE_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql"
 
 if [ ! -f "$SENIOR_RESUME_TEMPLATE_FILE" ]; then
-  echo "::notice::Senior resume template DDL file not found at $SENIOR_RESUME_TEMPLATE_FILE — task-resume-template (PR #504) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Senior resume template DDL file not found at $SENIOR_RESUME_TEMPLATE_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying senior resume template module DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1088,8 +1080,8 @@ fi
 # job-sourcing/senior-resume module DDL above (Step 2s/2t/2u), not order-critical
 # the way an enum-VALUE addition to an already-live enum is (Step 2r). GUARDED for
 # the same reason as the blocks above — DevOps zone-of-write excludes apps/api/**,
-# this wiring lands separately from the Coder branch, and a missing file here is the
-# expected steady state until #515 merges, not an error. copy-compose job's OPTIONAL
+# this wiring lands separately from the Coder branch, and a missing file here means
+# that the deployed commit is older than the file (a rollback), not an error. copy-compose job's OPTIONAL
 # list mirrors this guard on the scp side.
 # Still placed BEFORE Step 3 (like every DDL step above): the new api image's job
 # collector reads these columns BEFORE it goes to the network on every collection
@@ -1105,7 +1097,7 @@ fi
 JOB_SOURCE_BUDGETS_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql"
 
 if [ ! -f "$JOB_SOURCE_BUDGETS_FILE" ]; then
-  echo "::notice::Job source budgets DDL file not found at $JOB_SOURCE_BUDGETS_FILE — task-vacancy-matching (PR #515) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Job source budgets DDL file not found at $JOB_SOURCE_BUDGETS_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying job source budgets DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1126,7 +1118,8 @@ fi
 # not order-critical the way an enum-VALUE addition to an already-live enum is
 # (Step 2r). GUARDED for the same reason as the blocks above — DevOps zone-of-write
 # excludes apps/api/**, this wiring lands separately from the Coder branch, and a
-# missing file here is the expected steady state until #517 merges, not an error.
+# missing file here means that the deployed commit is older than the file (a
+# rollback), not an error.
 # copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 #
 # Placed BEFORE Step 3 (like every DDL step above): once the companion
@@ -1151,7 +1144,7 @@ fi
 ADMIN_INCOME_DROP_BACKFILL_COLUMN_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql"
 
 if [ ! -f "$ADMIN_INCOME_DROP_BACKFILL_COLUMN_FILE" ]; then
-  echo "::notice::Admin-income drop-backfill column DDL file not found at $ADMIN_INCOME_DROP_BACKFILL_COLUMN_FILE — task-admin-income-drop-backfill (PR #517) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Admin-income drop-backfill column DDL file not found at $ADMIN_INCOME_DROP_BACKFILL_COLUMN_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying admin-income drop-backfill column DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1175,7 +1168,7 @@ fi
 # pending-parity summary step further down this job — no separate job-summary
 # plumbing is needed for the owner to read it here).
 #
-# Runs on EVERY deploy once PR #517 merges, same as the column step above — it
+# Runs on EVERY deploy, same as the column step above — it
 # makes zero writes, so there is no reason to ever de-wire it; it is the owner's
 # standing, always-current view of what the (still-unwired) backfill would do if
 # applied.
@@ -1189,7 +1182,7 @@ fi
 ADMIN_INCOME_DROP_BACKFILL_REPORT_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql"
 
 if [ ! -f "$ADMIN_INCOME_DROP_BACKFILL_REPORT_FILE" ]; then
-  echo "::notice::Admin-income drop-backfill report DDL file not found at $ADMIN_INCOME_DROP_BACKFILL_REPORT_FILE — task-admin-income-drop-backfill (PR #517) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Admin-income drop-backfill report DDL file not found at $ADMIN_INCOME_DROP_BACKFILL_REPORT_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying admin-income drop-backfill report DDL (read-only) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1213,8 +1206,8 @@ fi
 # DDL above (Step 2s-2w), not order-critical the way an enum-VALUE addition to an
 # already-live enum is (Step 2r). GUARDED for the same reason as the blocks above
 # — DevOps zone-of-write excludes apps/api/**, this wiring lands separately from
-# the Coder branch, and a missing file here is the expected steady state until
-# #523 merges, not an error. copy-compose job's OPTIONAL
+# the Coder branch, and a missing file here means that the deployed commit is older
+# than the file (a rollback), not an error. copy-compose job's OPTIONAL
 # list mirrors this guard on the scp side.
 #
 # Placed BEFORE Step 3 (like every DDL step above): once #523's code ships, every
@@ -1228,7 +1221,7 @@ fi
 # SELECT *` — Postgres does NOT retroactively add a newly-created base-table
 # column to an EXISTING view, even a `SELECT *` one, until the view is explicitly
 # re-applied. Step 2p already ran earlier in this script, before this column
-# existed, so on the deploy where #523 first merges, its rebuild of the view was
+# existed, so on the first deploy with #523 its rebuild of the view was
 # against the OLD column list. Step 2z immediately below re-applies that same view
 # file a second time, now that the column exists, so every finance read that goes
 # through the view (getAdminBalance / getSeniorBalance / getTotalEarned /
@@ -1243,7 +1236,7 @@ fi
 DROP_OBLIGATION_COMPANY_NAME_SNAPSHOT_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql"
 
 if [ ! -f "$DROP_OBLIGATION_COMPANY_NAME_SNAPSHOT_FILE" ]; then
-  echo "::notice::Drop-obligation company-name snapshot DDL file not found at $DROP_OBLIGATION_COMPANY_NAME_SNAPSHOT_FILE — task-drop-sees-own-obligations (PR #523) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Drop-obligation company-name snapshot DDL file not found at $DROP_OBLIGATION_COMPANY_NAME_SNAPSHOT_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying drop-obligation company-name snapshot DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -1260,8 +1253,8 @@ fi
 # Companion step required by Step 2y's own DDL file header (see
 # apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql).
 # This is the SAME view file Step 2p already applies earlier in this script — that
-# first application ran BEFORE Step 2y existed as a step, so on the deploy where
-# #523 first merges, Step 2p's rebuild was against `transactions` WITHOUT
+# first application ran BEFORE Step 2y existed as a step, so on the first deploy
+# with #523 Step 2p's rebuild was against `transactions` WITHOUT
 # `company_name_snapshot` yet (see Step 2y's own comment above for the failure this
 # avoids). Re-applying the identical file here, immediately after Step 2y adds the
 # column, is what actually closes that gap on THIS deploy rather than the next one
@@ -1280,7 +1273,7 @@ fi
 NON_DELETED_TX_VIEW_REAPPLY_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql"
 
 if [ ! -f "$DROP_OBLIGATION_COMPANY_NAME_SNAPSHOT_FILE" ]; then
-  echo "::notice::Skipping non_deleted_transactions view re-apply — task-drop-sees-own-obligations (PR #523) has not merged to main yet, so there is no new column for it to pick up early. Step 2p above already keeps the view current for every other column."
+  echo "::notice::Skipping non_deleted_transactions view re-apply — the deployed commit is older than the company_name_snapshot column (a rollback), so there is no new column for it to pick up early. Step 2p above already keeps the view current for every other column."
 elif [ ! -f "$NON_DELETED_TX_VIEW_REAPPLY_FILE" ]; then
   echo "::notice::non_deleted_transactions view DDL file not found at $NON_DELETED_TX_VIEW_REAPPLY_FILE — unexpected, since Step 2p above already found it. Skipping this step."
 else
@@ -1312,7 +1305,8 @@ fi
 # depth regardless of whether the old or new api image is running when it
 # lands. GUARDED for the same reason as the blocks above — DevOps zone-of-write
 # excludes apps/api/**, this wiring lands separately from the Coder branch, and
-# a missing file here is the expected steady state until #568 merges, not an
+# a missing file here means that the deployed commit is older than the file (a
+# rollback), not an
 # error. copy-compose job's OPTIONAL
 # list mirrors this guard on the scp side.
 #
@@ -1334,7 +1328,7 @@ fi
 SENDER_RECEIVER_INVARIANT_FILE="/opt/crm/apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql"
 
 if [ ! -f "$SENDER_RECEIVER_INVARIANT_FILE" ]; then
-  echo "::notice::Sender/receiver invariant DDL file not found at $SENDER_RECEIVER_INVARIANT_FILE — task-sender-receiver-invariant (PR #568) has not merged to main yet. Skipping this step; it applies automatically on a future deploy once the file is present."
+  echo "::notice::Sender/receiver invariant DDL file not found at $SENDER_RECEIVER_INVARIANT_FILE — the deployed commit is older than this file (a rollback). Skipping this step."
 else
   echo "==> Applying sender/receiver invariant DDL (idempotent) — user=${PGUSER} db=${PGDB}"
   docker compose \
@@ -3094,8 +3088,7 @@ echo "==> manager share snapshot applied successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
 # Creates the enum types expense_category and expense_scope and adds the nullable columns
-# transactions.expense_category / expense_scope / salary_override_conflict (manager-role plan
-# PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
+# transactions.expense_category / expense_scope (manager-role plan PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
 # MUST follow the manager share snapshot step and precede the container swap: the new API reads
 # and writes these columns. One transaction. Idempotent: every step runs only while its object is
 # missing, so a replay takes no lock and changes nothing; fails loud naming anything still missing.
@@ -3116,6 +3109,30 @@ docker compose \
   psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
   < "$EXPENSE_ATTRIBUTION_FILE"
 echo "==> expense attribution applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql
+# Drops project_finance_settings.junior_salary_override and transactions.salary_override_conflict
+# (owner decision 2026-12-27) and creates the `SELECT *` view non_deleted_transactions again with
+# its owner, options and grants. MUST follow the expense attribution step: an older copy of that
+# file adds the flag again. Refuses, with nothing changed, when a row holds a value. One
+# transaction. Idempotent: a replay finds no column and takes no lock on a table.
+DROP_SALARY_OVERRIDE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-28_drop_salary_override_columns.sql"
+
+if [ ! -f "$DROP_SALARY_OVERRIDE_FILE" ]; then
+  echo "ERROR: DDL file not found at $DROP_SALARY_OVERRIDE_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Dropping the salary override columns (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$DROP_SALARY_OVERRIDE_FILE"
+echo "==> salary override columns dropped successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
 # Adds the label MANAGER_PAYOUT to the type transaction_type (manager-role plan PR 7a). MUST
@@ -3769,7 +3786,7 @@ echo "==> database privileges catalog check passed"
 # landing.conf and default-server.conf all reference this exact
 # path via ssl_client_certificate (Authenticated Origin Pulls,
 # observation phase — docs/runbooks/origin-mtls-and-firewall.md
-# §2а). It is a RUNTIME-mounted file (docker-compose.prod.yml's
+# §2a). It is a RUNTIME-mounted file (docker-compose.prod.yml's
 # `/etc/nginx/certs:/etc/nginx/certs:ro` bind), not baked into the
 # image — see crm.conf's own comment for why nginx/Dockerfile's
 # build-time `nginx -t` gate cannot and does not catch this file
@@ -3789,8 +3806,8 @@ echo "==> database privileges catalog check passed"
 # Security review round 2 (PR #555, AOP-7): existence alone is NOT
 # enough — a plain `-f` check passes on an empty file or an HTML
 # error page just as happily as on a real certificate. This is
-# the EXACT failure mode runbook §2а step 1 already warns about
-# ("curl может отдать страницу ошибки со статусом 200") and
+# the EXACT failure mode runbook §2a step 1 already warns about
+# (curl can save an error page that came with status 200) and
 # already guards against there with a mandatory `openssl x509`
 # check — this preflight now runs the same class of check, not
 # just a weaker one. On a bad file nginx itself fails with
@@ -3810,9 +3827,9 @@ if [ ! -f "$CLOUDFLARE_AOP_CA_FILE" ]; then
   echo "nginx/conf.d/crm.conf, landing.conf and default-server.conf all"
   echo "reference this path via ssl_client_certificate (Authenticated"
   echo "Origin Pulls, observation phase — see"
-  echo "docs/runbooks/origin-mtls-and-firewall.md §2а). nginx will fail"
+  echo "docs/runbooks/origin-mtls-and-firewall.md §2a). nginx will fail"
   echo "to start without it. Fix: place the Cloudflare origin-pull CA at"
-  echo "this exact path on the host (runbook §2а step 1) then re-run this"
+  echo "this exact path on the host (runbook §2a step 1) then re-run this"
   echo "deploy. Refusing to proceed with the container swap — the"
   echo "currently-running api/nginx containers are left as-is by THIS"
   echo "step (this does not cover the rarer path where Step 1 above has"
@@ -3826,10 +3843,10 @@ if command -v openssl >/dev/null 2>&1; then
   if ! openssl x509 -in "$CLOUDFLARE_AOP_CA_FILE" -noout -subject >/dev/null 2>&1; then
     echo "ERROR: $CLOUDFLARE_AOP_CA_FILE exists but is not a valid X.509"
     echo "certificate (openssl x509 -noout -subject failed on it). This is"
-    echo "the same failure shape runbook §2а step 1 warns about — a plain"
+    echo "the same failure shape runbook §2a step 1 warns about — a plain"
     echo "curl can silently save an HTML error page (HTTP 200) instead of"
     echo "the real PEM, and nginx fails to start on such a file with"
-    echo "PEM_read_bio_X509_AUX() failed. Fix: re-download per §2а step 1"
+    echo "PEM_read_bio_X509_AUX() failed. Fix: re-download per §2a step 1"
     echo "and re-run BOTH commands there (the download AND the openssl"
     echo "verification) before re-running this deploy. Refusing to proceed"
     echo "with the container swap — same untouched-containers caveat as"
@@ -3980,8 +3997,7 @@ fi
 # filter that fails its canary. "Could not look" must not read as "nothing there", and
 # no request can cause any of them.
 # The window opens at DEPLOY_STARTED_AT, so the old container's history is not
-# this deploy's business (the standing watch, api-permission-denied-watch.yml,
-# owns that). Only metadata is printed, never the matching lines: this log is
+# this deploy's business. Only metadata is printed, never the matching lines: this log is
 # public. Scope: only what the API did while booting and during the health checks.
 # A cron that fires hours later is the standing watch's job, not this scan's.
 # COVERAGE DEPENDS ON THE API LOGGING THE CONTRACT LINE (PR #1042):
@@ -3997,8 +4013,27 @@ PERMISSION_DENIED_CONTRACT_RE='\[DatabasePrivilege\] db_privilege_denied.*sqlsta
 # SR-H-5: the API's Fastify request logger writes `req.url` (query string included) and,
 # for a 404, the requested path into pino JSON records, so an ANONYMOUS request such as
 # `GET /api/health?code=42501` would otherwise fail this deploy. These records are dropped
-# or stripped before matching; see api-permission-denied-remote.sh for the measured
-# reasoning. KEEP THE PYTHON IDENTICAL to that file (the test fails on drift).
+# or stripped before matching: below level 50 dropped, from level 50 up without req/res/reqId.
+# Only a line that STARTS as a JSON object (after docker's `service | timestamp ` prefix) is
+# touched, so an attacker cannot get a genuine text line dropped by echoing `{...}`.
+# FAIL-OPEN IS THE WRONG DIRECTION FOR A FILTER THAT REMOVES ATTACKER TEXT (SR-H-7).
+# Docker's json-file driver splits a log line over 16384 bytes and `--timestamps` stamps
+# EACH chunk, inline: a 16.5 KB pino record arrives with a second timestamp inside it. A
+# stamp that lands between JSON tokens made `json.loads` raise, and the old code kept the
+# line verbatim, `req.url` included; the client chooses where it lands (pino doubles each
+# `"` it escapes, so the byte count is theirs to tune). So:
+#   1. the level is read from the TEXT (`{"level":NN`), never from a parse: below 50 the
+#      record is dropped before json.loads is even tried;
+#   2. a record that will not parse has its embedded stamps stripped and is parsed again
+#      (a split record then parses);
+#   3. one that still will not, but LOOKS like pino (`{"level":`), is DROPPED, never kept,
+#      and counted: the count is written to the file named in argv[1] and printed, so the
+#      discard is visible rather than silent.
+#
+# Fail closed: no python3 (a documented VPS dependency already, see check-backup-freshness.sh),
+# a crash, a python3 that exits 0 and prints nothing, or one that just copies its input
+# (a broken shim or version-manager wrapper) fails the deploy, never "nothing found".
+# The last two are caught by a CANARY pushed through the same invocation (below).
 # --- BEGIN LOGSCAN_REQ_FILTER
 read -r -d '' LOGSCAN_REQ_FILTER <<'PYEOF' || true
 import json, re, sys
@@ -4120,35 +4155,66 @@ fi
 if [ "${PERMISSION_DENIED_HITS:-0}" -gt 0 ]; then
   echo "::warning::[DatabasePrivilege] db_privilege_denied sqlstate=42501 appeared ${PERMISSION_DENIED_HITS} time(s) in the api logs during this deploy: reported, NOT gating (a log line can be forged by a request; the standing watch reports it to the owner). If it is real, a grant is missing or a table is misclassified: read the container logs on the VPS (docker compose logs api); this log deliberately does not repeat them."
 fi
-# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file inside its
-# own container (privilege-denied-reporter.ts). A request can write a log line but not a file, so
-# an entry is genuine and fails the deploy. The time filter covers a container this deploy did not
-# recreate. No file = an image older than the journal (a rollback), or the API could not create it:
-# said out loud, not fatal, so a rollback cannot go red on it. A failed read IS fatal: "could not look" is not "nothing there".
+# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file on this
+# host, mounted into its container (privilege-denied-reporter.ts). A request can write a log line
+# but not a file, so an entry is genuine and fails the deploy. The file outlives the container, so
+# the time filter starts when the running container STARTED: until then the OLD one may write to it,
+# also after the new one was created. A crash and a restart move that start: then it is the creation.
+# "No entry" counts only next to a `writer alive` record of the running process: the API writes one
+# at its start and every 15 minutes. Without it (the server steps in the runbook are not done, a
+# full disk, or a rollback to an image from before the journal) this gate did not look: said out
+# loud, not fatal, so a rollback still goes through, and the standing watch is red on it. A failed
+# read, or a file the API may not write to, IS fatal.
 if ! PRIVILEGE_JOURNAL="$(docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
   exec -T api \
-  sh -c 'if [ -e /tmp/crm-db-privilege-denied.jsonl ]; then echo present; cat /tmp/crm-db-privilege-denied.jsonl; else echo absent; fi' </dev/null)"; then
-  echo "ERROR: could not read the api container's privilege journal; refusing to pass the 42501 check unread"
+  sh -c 'f=/var/lib/crm-privilege-journal/journal.jsonl; [ -e "$f" ] || { echo idle; exit; }; [ -w "$f" ] || exit 1; if [ -n "$(find "$f" -mmin -45)" ]; then echo written; else echo idle; fi; cat "$f"' </dev/null)"; then
+  echo "ERROR: the api container's privilege journal cannot be read or written; refusing to pass the 42501 check unread"
   exit 1
 fi
 case "$PRIVILEGE_JOURNAL" in
-  present*) ;;
-  absent) echo "::warning::the api container has no privilege journal (an image older than the journal, or the file could not be created: see "privilege journal not writable" in the api logs): the 42501 gate did not run" ;;
+  written* | idle*) ;;
   *)
     echo "ERROR: unexpected answer while reading the privilege journal; refusing to pass the 42501 check unread"
     exit 1 ;;
 esac
-# A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
-# start and an older time is skipped; any other line, an empty or cut-off one too, counts.
-PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="${DEPLOY_STARTED_AT%Z}" 'NR > 1 && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
-if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
-  echo "::error::the API was refused by Postgres (sqlstate 42501) ${PRIVILEGE_JOURNAL_HITS} time(s) since this deploy started, per its privilege journal. A grant is missing or a table is misclassified. The new containers are already running; read /tmp/crm-db-privilege-denied.jsonl in the api container for the tables."
+PRIVILEGE_JOURNAL_CONTAINER="$(docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  ps -q api | xargs docker inspect -f '{{.RestartCount}} {{.Created}} {{.State.StartedAt}}' || true)"
+case "$PRIVILEGE_JOURNAL_CONTAINER" in
+  [0-9]*\ 20[0-9][0-9]-*T*Z\ 20[0-9][0-9]-*T*Z) ;;
+  *)
+    echo "ERROR: could not read when the api container started; refusing to pass the 42501 check unread"
+    exit 1 ;;
+esac
+read -r PRIVILEGE_JOURNAL_RESTARTS PRIVILEGE_JOURNAL_SINCE PRIVILEGE_JOURNAL_STARTED <<<"$PRIVILEGE_JOURNAL_CONTAINER"
+# To the millisecond without the Z, as in a record: Docker prints up to nine digits and drops
+# trailing zeros ("31.5Z", "31Z"), and times of unequal length do not compare as text.
+journal_time() { local t="${1%Z}"; [[ "$t" == *.* ]] || t="$t."; t="${t}000"; printf %s "${t:0:23}"; }
+PRIVILEGE_JOURNAL_STARTED="$(journal_time "$PRIVILEGE_JOURNAL_STARTED")"
+PRIVILEGE_JOURNAL_SINCE="$(journal_time "$PRIVILEGE_JOURNAL_SINCE")"
+[ "$PRIVILEGE_JOURNAL_RESTARTS" != 0 ] || PRIVILEGE_JOURNAL_SINCE="$PRIVILEGE_JOURNAL_STARTED"
+# A container this deploy did not recreate is older; its older entries are not this deploy's.
+[[ "$PRIVILEGE_JOURNAL_SINCE" > "$DEPLOY_STARTED_AT" ]] || PRIVILEGE_JOURNAL_SINCE="$(journal_time "$DEPLOY_STARTED_AT")"
+# "<refusals> <other lines>". Characters 8-30 of a record are its time to the millisecond. A line of another
+# shape (a full disk cut it off) is no refusal: it is said apart, and the standing watch is red on it.
+PRIVILEGE_JOURNAL_COUNTS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR == 1 { next } !/^[{]"ts":"[0-9-]+T[0-9:.]+Z","line":"(writer alive|db_privilege_denied sqlstate=42501 [^"]+)"[}]$/ { odd++; next } !/"writer alive"[}]$/ && substr($0, 8, 23) >= since { n++ } END { print n + 0, odd + 0 }')"
+if [ "${PRIVILEGE_JOURNAL_COUNTS% *}" -gt 0 ]; then
+  echo "::error::the API was refused by Postgres (sqlstate 42501): ${PRIVILEGE_JOURNAL_COUNTS% *} record(s) in its privilege journal since ${PRIVILEGE_JOURNAL_SINCE}Z. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
   exit 1
 fi
-echo "No permission denied / 42501 gate passed: no journal entry since the deploy started (unless a warning above says there is no journal). The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
+if [ "${PRIVILEGE_JOURNAL_COUNTS#* }" -gt 0 ]; then
+  echo "::warning::${PRIVILEGE_JOURNAL_COUNTS#* } line(s) in the privilege journal are not records the API writes, so the 42501 gate cannot say it passed. Usually a full disk cut a record off. Clear them as api-permission-denied-runbook.md says; the standing watch is red until then."
+elif printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v started="$PRIVILEGE_JOURNAL_STARTED" 'NR == 1 && $0 != "written" { exit } /"line":"writer alive"[}]$/ && substr($0, 8, 23) >= started { ok = 1 } END { exit !ok }'; then
+  echo "No permission denied / 42501 gate passed: the running API writes its privilege journal, no refusal in it since ${PRIVILEGE_JOURNAL_SINCE}Z."
+else
+  echo "::warning::the 42501 gate DID NOT LOOK: the running api container wrote no mark into its privilege journal. The server steps of api-permission-denied-runbook.md are not done, it cannot write the file (see 'privilege journal not writable' in its logs), or its image is from before the journal (a rollback)."
+fi
+echo "The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
 
 # task-infra-locale-edge (security-review round 1, HIGH-2 follow-up;
 # hardened in round 2, LOW-3): unlike the CRM API check above (kept
@@ -4333,11 +4399,11 @@ fi
 # well-understood deploy-window race — it needs no owner judgment call the way
 # the (now de-wired, see the precount step above) one-time historical backfill
 # did. Runs UNCONDITIONALLY (same file-presence guard as Step 2k — soft-skip
-# until #443 merges), same as Step 2k itself — no per-run business decision
+# on a rollback to an older commit), same as Step 2k itself — no per-run business decision
 # needed here.
 if [ ! -f "$DROP_CASCADE_MARKER_FILE" ]; then
-  echo "::notice::drop_cascade_origin marker DDL not found at $DROP_CASCADE_MARKER_FILE — PR #443 has not merged to main yet. Skipping the second pass (same reason as Step 2k above)."
-  echo "=== drop_cascade_origin marker — SECOND PASS — SKIPPED (file not present; PR #443 not merged yet) ===" >> /opt/crm/.last-ddl-summary.txt
+  echo "::notice::drop_cascade_origin marker DDL not found at $DROP_CASCADE_MARKER_FILE — the deployed commit is older than this file (a rollback). Skipping the second pass."
+  echo "=== drop_cascade_origin marker — SECOND PASS — SKIPPED (the deployed commit does not have the file) ===" >> /opt/crm/.last-ddl-summary.txt
 else
   echo "==> Applying drop_cascade_origin marker DDL SECOND PASS (idempotent, sweeps deploy-window stragglers; new guarded api image already live+healthy) — user=${PGUSER} db=${PGDB}"
   {
@@ -4431,6 +4497,69 @@ else
       < "$CASH_MANAGER_BACKFILL_FILE" 2>&1
   } | tee -a /opt/crm/.last-ddl-summary.txt
   echo "==> cash manager snapshot backfill applied successfully"
+fi
+
+# ── on-chain claim backfill, ONE-TIME data-fix (#1688) ──
+# Source: apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql
+# Writes the missing consumed_tx_hashes claims of old settled incomes and salaries. After the
+# container swap and the health check, with the other one-time data-fixes. One transaction; any
+# other set of rows than the approved one raises and rolls everything back: the new code is live by
+# then, and later deploys stop here too until it is solved ("WHEN IT REFUSES" in the file). A replay
+# writes nothing. SKIPPED on a rollback deploy. De-wire into KNOWN_NOT_WIRED after the prod run.
+ONCHAIN_CLAIM_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::on-chain claim backfill SKIPPED: rollback deploy (image_tag=${IMAGE_TAG})."
+  echo "=== on-chain claim backfill — SKIPPED (rollback deploy) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$ONCHAIN_CLAIM_BACKFILL_FILE" ]; then
+    echo "ERROR: data-fix file not found at $ONCHAIN_CLAIM_BACKFILL_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying on-chain claim backfill (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== on-chain claim backfill, one-time data-fix (2026-12-27_onchain_claim_backfill.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$ONCHAIN_CLAIM_BACKFILL_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> on-chain claim backfill applied successfully"
+fi
+
+# ── Tron claim backfill, ONE-TIME data-fix (#1721) ──
+# Source: apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill_tron.sql
+# The same step for the transfers that a tronscan.org link names: same rules, same refusal, same
+# replay. Its own file, because its set of rows is approved on its own.
+TRON_CLAIM_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill_tron.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::Tron claim backfill SKIPPED: rollback deploy (image_tag=${IMAGE_TAG})."
+  echo "=== Tron claim backfill — SKIPPED (rollback deploy) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$TRON_CLAIM_BACKFILL_FILE" ]; then
+    echo "ERROR: data-fix file not found at $TRON_CLAIM_BACKFILL_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying Tron claim backfill (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== Tron claim backfill, one-time data-fix (2026-12-27_onchain_claim_backfill_tron.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$TRON_CLAIM_BACKFILL_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> Tron claim backfill applied successfully"
 fi
 
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──

@@ -422,7 +422,7 @@ how many other agents are running heavy work on this shared machine at push
 time** (this repo's dev environment routinely runs multiple concurrent Coder/
 Reviewer/DevOps sessions; `uptime` load averages of 15-23 on 8 cores are the
 ordinary case here, not an outlier — see `.claude/rules/common/light-track.md`
-"Параллельный диспатч" for the wider pattern). Two effects compound into that
+"Parallel dispatch" for the wider pattern). Two effects compound into that
 range: the ~3x structural gap over `@crm/shared`/`apps/web` (Stryker boots the
 full NestJS DI graph once per worker before it can run a single mutant,
 roughly 16-20s of the `@crm/api` total, present regardless of mutant count and
@@ -620,7 +620,7 @@ the header of `check-mutation-tally.mjs`.
 (task-mutation-gate nightly-alert-fidelity, 2026-09-03). Before this, every
 `KIND=mutation` failure — a leg crashing before Stryker even started, a
 corrupt report, zero reports produced, OR real survivors — produced the SAME
-issue body ("выжившие мутанты — вот что делать"). The nightly was red on
+issue body ("surviving mutants — here is what to do"). The nightly was red on
 every single scheduled run from its first trigger (2026-08-12) through at
 least 2026-09-03, and for most of that window the cause was a leg failing
 before any mutant ran — yet the open issue read, every night, as ordinary
@@ -936,10 +936,6 @@ Initial test run timed out!` at exactly 5:00 and zero mutants actually tried.
   data, and the unit suite does not boot the application, so its mutants would be
   survivors nobody can kill. Wiring that matters gets a spec that names it, as
   `app.module.spec.ts` does for the order of the global guards (backlog 47).
-- **A mutant whose only killers assert on a rejection can read as `Survived`**
-  (backlog 313). Apply the mutation by hand and run the unit suite. If tests fail,
-  suppress the line and write the measurement into the reason: which mutation,
-  which tests failed, how many.
 - **A per-package `vitest.config` that computes its own repo root by a FIXED
   `path.resolve(__dirname, '../..')` walk-up breaks the moment Stryker's
   sandbox reloads it from two levels deeper** (`apps/<pkg>/.stryker-tmp/

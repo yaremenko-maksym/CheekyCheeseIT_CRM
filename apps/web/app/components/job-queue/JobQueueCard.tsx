@@ -21,6 +21,7 @@ import { jobQueueScopeKey, useJobQueueCard, type QueueScopeSignature } from '@/h
 import { useOnline } from '@/hooks/use-online'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { QUEUE_WRITE_KEY } from '@/hooks/queue-write-key'
 import { AdminVacancyMenu } from './AdminMenus'
 import { AlsoSeenOn } from './AlsoSeenOn'
 import { HideButton } from './HideQuestion'
@@ -33,6 +34,7 @@ import {
 } from './JobQueueActions'
 import { SENIORITY_LABEL, sourceLabel } from './JobQueueRow'
 import { displayKeyword } from './keyword-display'
+import { skillKey, uniqueSkills } from '@crm/shared'
 import { HIT_CHIP, MatchedSeniors } from './MatchedSeniors'
 import { PossibleDuplicates } from './PossibleDuplicates'
 import { formatSalary } from './salary-format'
@@ -214,14 +216,17 @@ function CardBody({
  * style. A row stored before the stack was kept (Task 7.3b) falls back to the matched tokens.
  */
 function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
-  const stack = card.stackKeywords.length > 0 ? card.stackKeywords : card.matchedKeywords
+  const stack = uniqueSkills(
+    card.stackKeywords.length > 0 ? card.stackKeywords : card.matchedKeywords,
+  )
   if (stack.length === 0) return null
-  const hits = new Set(card.matchedKeywords.map((k) => k.toLowerCase()))
+  // By the API's own rule of one skill: a resume says `Amazon Web Services (AWS)` for the `aws` here.
+  const hits = new Set(card.matchedKeywords.map(skillKey))
   return (
     <Section heading="h3" title={<Trans>Збіг за стеком</Trans>}>
       <div data-testid="job-queue-card-stack" className="flex flex-wrap gap-1.5">
         {stack.map((keyword) => {
-          const hit = hits.has(keyword.toLowerCase())
+          const hit = hits.has(skillKey(keyword))
           return (
             <Fragment key={keyword}>
               <span
@@ -306,7 +311,7 @@ export function JobQueueCard({
   const closedOnLoss = useRef(false)
   const titleRef = useRef<HTMLSpanElement>(null)
   // QA-MED-1 (r3): a write's outcome is shown in this card, so Escape waits for it to settle
-  const writing = useIsMutating() > 0
+  const writing = useIsMutating({ mutationKey: QUEUE_WRITE_KEY }) > 0
 
   const loseAccess = useCallback(() => {
     if (closedOnLoss.current) return

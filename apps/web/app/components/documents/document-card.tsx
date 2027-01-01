@@ -116,7 +116,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   // Uploader display name is embedded in the API response (LEFT JOIN
   // on `users`). When the uploader was hard-deleted the field is null
@@ -163,7 +163,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             </Badge>
           ) : null}
         </div>
-        {isImage ? (
+        {isImage && !isDeleted ? (
           <DocumentImage
             docId={doc.id}
             alt={displayName}
@@ -332,6 +332,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="outline"
+              className="max-lg:min-h-11"
               onClick={() => restore.mutate(doc.id)}
               disabled={restore.isPending}
               data-testid="document-restore"
@@ -345,6 +346,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="destructive"
+              className="max-lg:min-h-11"
               onClick={() => setConfirmHardDelete(true)}
               disabled={hardDelete.isPending}
               data-testid="document-hard-delete"
