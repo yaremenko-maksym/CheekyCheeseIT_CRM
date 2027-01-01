@@ -422,6 +422,68 @@ describe('marker end (§9.2 «Marker ends»)', () => {
       expect(phases('o1', 'o2')).toEqual([undefined, 'unknown'])
     })
 
+    describe('another tab has written the same rows since', () => {
+      const newer = {
+        phase: 'unknown',
+        prevKey: 'PENDING|',
+        at: Date.now() + 60_000,
+        writeId: 'newer',
+      }
+      const otherTab = (...ids: string[]) =>
+        localStorage.setItem(ROW_WRITES_STORAGE_KEY, JSON.stringify(ids.map((id) => [id, newer])))
+      const stored = () =>
+        JSON.parse(localStorage.getItem(ROW_WRITES_STORAGE_KEY) ?? '[]') as unknown
+
+      it('«Зрозуміло» on the older write leaves the marks of the newer one and shows them', async () => {
+        await lost(['a1', 'a2'])
+        otherTab('a1', 'a2', 'c1')
+        acknowledgeRowWrite('a1')
+        expect(stored()).toEqual([
+          ['a1', newer],
+          ['a2', newer],
+          ['c1', newer],
+        ])
+        expect(getRowWrite('a1')).toEqual(newer)
+        expect(getRowWrite('a2')).toEqual(newer)
+        // Only the rows that were let go are read again.
+        expect(getRowWrite('c1')).toBeUndefined()
+        acknowledgeRowWrite('a2')
+        expect(phases('a1', 'a2')).toEqual([undefined, undefined])
+        expect(stored()).toEqual([['c1', newer]])
+      })
+
+      it('a fresh list that ends the older one leaves it too', async () => {
+        await lost(['a1'])
+        otherTab('a1')
+        settleRowWrites([{ ...tx, id: 'a1', status: 'PAID' }], Date.now() + 1)
+        expect(stored()).toEqual([['a1', newer]])
+        expect(getRowWrite('a1')).toEqual(newer)
+      })
+
+      it('a row it has let go already does not keep the others', async () => {
+        await lost(['a1', 'a2'])
+        const marks = JSON.parse(localStorage.getItem(ROW_WRITES_STORAGE_KEY)!) as [string][]
+        localStorage.setItem(
+          ROW_WRITES_STORAGE_KEY,
+          JSON.stringify(marks.filter(([id]) => id === 'a2')),
+        )
+        acknowledgeRowWrite('a1')
+        expect(stored()).toEqual([])
+      })
+
+      it('a mark of it without an id gives way to a write of this tab', () => {
+        const { writeId: _, ...old } = newer
+        localStorage.setItem(ROW_WRITES_STORAGE_KEY, JSON.stringify([['a1', old]]))
+        void trackRowWrite({ ...tx, id: 'a1' }, () => new Promise(() => {}))
+        expect(stored()).toEqual([])
+      })
+
+      it('so does a write of this tab that is over', async () => {
+        await trackRowWrite({ ...tx, id: 'a1' }, async () => otherTab('a1'))
+        expect(stored()).toEqual([['a1', newer]])
+      })
+    })
+
     it('a fresh list ends the mark of the row that moved on, not of the others', async () => {
       await lost(['a1', 'a2'])
       settleRowWrites(

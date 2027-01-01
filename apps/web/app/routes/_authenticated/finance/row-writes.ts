@@ -149,11 +149,12 @@ function readStored(): Map<string, RowWrite> {
 }
 
 /**
- * Read-modify-write of the changed ids only, so another tab's markers survive (SOL3-M-5). Only
+ * Read-modify-write of the changed ids only, so another tab's markers survive (SOL3-M-5), also a
+ * newer one on the same row: a marker that ends here takes only its own write out of the store. Only
  * unknown markers persist; a pending write does not outlive its tab. A pending edit does, as an
  * unknown one: nothing else would tell of it after a reload.
  */
-function persist(changed: Iterable<string>) {
+function persist(changed: Iterable<string>, before: ReadonlyMap<string, RowWrite>) {
   // A write that ends between the user-switch purge and the reload must not store its marker again.
   if (isPersistingStopped()) return
   try {
@@ -169,7 +170,7 @@ function persist(changed: Iterable<string>) {
           ...(w.writeId && { writeId: w.writeId }),
           ...(w.attribution && { attribution: w.attribution }),
         })
-      else stored.delete(id)
+      else if (stored.get(id)?.writeId === before.get(id)?.writeId) stored.delete(id)
     }
     if (stored.size) localStorage.setItem(STORAGE_KEY, JSON.stringify([...stored]))
     else localStorage.removeItem(STORAGE_KEY)
@@ -179,8 +180,9 @@ function persist(changed: Iterable<string>) {
 }
 
 function commit(next: Map<string, RowWrite>, changed: Iterable<string>) {
+  const before = writes
   writes = next
-  persist(changed)
+  persist(changed, before)
   listeners.forEach((l) => l())
 }
 
@@ -188,12 +190,15 @@ function end(ids: string[]) {
   const next = new Map(writes)
   for (const id of ids) next.delete(id)
   commit(next, ids)
+  // What another tab has left on these rows since now holds them here too.
+  loadRowWritesFromStorage(ids)
 }
 
-export function loadRowWritesFromStorage(): void {
+export function loadRowWritesFromStorage(only?: readonly string[]): void {
   try {
     const next = new Map(writes)
-    for (const [id, w] of readStored()) if (!next.has(id)) next.set(id, w)
+    for (const [id, w] of readStored())
+      if (!next.has(id) && (!only || only.includes(id))) next.set(id, w)
     writes = next
     listeners.forEach((l) => l())
   } catch {
