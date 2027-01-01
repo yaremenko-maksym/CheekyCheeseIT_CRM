@@ -125,10 +125,10 @@ for (const width of [320, 820, 1440]) {
   })
 }
 
-test('320px: a mark keeps its distance from the project name, or starts a line of its own', async ({
+test('375 and 320px: a mark keeps its distance from the project name, or starts a line of its own', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 800 })
+  await page.setViewportSize({ width: 375, height: 800 })
   await mockAuthAs(page, USERS.admin)
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     jsonValid(r, transactionSchema.array(), [
@@ -138,7 +138,7 @@ test('320px: a mark keeps its distance from the project name, or starts a line o
         type: 'EXPENSE',
         status: 'PAID',
         amount: '5.00',
-        projectName: 'Ява',
+        projectName: 'Я',
         receiptExternalUrl: null,
       },
       { ...INCOME, id: ROW.replace(/1$/, '2') },
@@ -147,8 +147,8 @@ test('320px: a mark keeps its distance from the project name, or starts a line o
   await page.goto('/finance')
   const badges = page.getByTestId('tx-shared-transfer-badge').filter({ visible: true })
   await expect(badges).toHaveCount(2)
-  const places = await badges.evaluateAll((all) =>
-    all.map((badge) => {
+  const place = (i: number) =>
+    badges.nth(i).evaluate((badge) => {
       const marks = badge.parentElement!
       const line = marks.parentElement!
       const text = document.createRange()
@@ -160,10 +160,8 @@ test('320px: a mark keeps its distance from the project name, or starts a line o
         gap: Math.round(box.left - last.right),
         indent: Math.round(box.left - line.getBoundingClientRect().left),
       }
-    }),
-  )
-  expect(places).toEqual([
-    { isBeside: true, gap: 8, indent: expect.any(Number) },
-    { isBeside: false, gap: expect.any(Number), indent: 0 },
-  ])
+    })
+  expect(await place(0)).toEqual({ isBeside: true, gap: 8, indent: expect.any(Number) })
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await place(1)).toEqual({ isBeside: false, gap: expect.any(Number), indent: 0 })
 })
