@@ -2989,7 +2989,7 @@ jobs:
           #     allowed (the same job restored a 177 MB entry at 22-41 MB/s)
           #   * "Restore apt .deb cache into apt's archives", including the
           #     SHA256 verification of every cached .deb against apt's own index
-          #     (round 4 review, SR-M-1): 7-9s in healthy runs, 60s allowed; its
+          #     (round 4 review, SR-M-1): under 10s in healthy runs, 60s allowed; its
           #     one index lookup is cut at 45s plus 5s of kill-after
           #   * this step: 360 + 60 + 60 + 30 + 60 = 570s worst (above)
           #   * the E2E run itself: 8s measured (9s/5s/5s on 44302203345 /
