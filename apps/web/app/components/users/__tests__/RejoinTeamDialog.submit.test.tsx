@@ -330,6 +330,33 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 
+  it('another team is left after the refusal: joining a team stays the choice', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [TEAM] })
+      .mockResolvedValue({ data: [OTHER] })
+    answer(list)
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, 'TEAM_ALREADY_ARCHIVED'))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    const teams = async () =>
+      fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    await teams()
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.getByTestId('rejoin-team-submit')).not.toHaveAttribute('aria-busy'),
+    )
+    // The new list is on the screen, and the mode is the one that was picked.
+    await teams()
+    expect(await screen.findByRole('option', { name: OTHER.name })).toBeInTheDocument()
+    expect(join).toBeChecked()
+  })
+
   it('the last free team is gone after the refusal: the own team is the choice again', async () => {
     const list = vi
       .fn()

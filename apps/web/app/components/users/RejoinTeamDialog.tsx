@@ -203,10 +203,10 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   })
 
   // The last free team is gone: an option that cannot be picked does not stay picked.
-  const noneLeft = dropTeamsQuery.data?.length === 0
+  const { data: dropTeams } = dropTeamsQuery
   useEffect(() => {
-    if (noneLeft) form.setFieldValue('teamMode', 'CREATE_NEW')
-  }, [noneLeft, form])
+    if (dropTeams?.length === 0) form.setFieldValue('teamMode', 'CREATE_NEW')
+  }, [dropTeams, form])
 
   const handleClose = () => {
     form.reset()
