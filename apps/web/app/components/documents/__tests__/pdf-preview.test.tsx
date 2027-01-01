@@ -36,7 +36,7 @@ describe.each([
   {
     locale: 'uk' as const,
     loading: 'Завантаження PDF',
-    error: 'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше',
+    error: 'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше.',
     iframeTitle: 'Попередній перегляд: document.pdf',
     blocked: 'Браузер заблокував вбудований перегляд PDF',
     download: 'Завантажити PDF',
@@ -44,7 +44,7 @@ describe.each([
   {
     locale: 'en' as const,
     loading: 'Loading PDF',
-    error: 'Could not load the PDF. Check your connection or try again later',
+    error: 'Could not load the PDF. Check your connection or try again later.',
     iframeTitle: 'Preview: document.pdf',
     blocked: 'Your browser blocked the built-in PDF viewer',
     download: 'Download PDF',
@@ -127,7 +127,7 @@ const UK = {
   iosCopy: 'Вбудований перегляд PDF недоступний на цьому пристрої',
   open: 'Відкрити PDF',
   download: 'Завантажити PDF',
-  error: 'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше',
+  error: 'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше.',
 }
 
 function stubDevice(kind: 'iphone' | 'desktop') {
