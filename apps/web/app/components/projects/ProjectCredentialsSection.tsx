@@ -236,7 +236,9 @@ function CredentialRow({
   const del = useDeleteCredential(projectId)
 
   // Plaintext lives ONLY here (component state) — never in the query cache.
-  const [plaintext, setPlaintext] = useState<string | null>(null)
+  const [shown, setShown] = useState<{ password: string; updatedAt: string } | null>(null)
+  // A password read before the account changed is not its password any more.
+  const plaintext = shown?.updatedAt === credential.updatedAt ? shown.password : null
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [clipboardStatus, setClipboardStatus] = useState('')
@@ -280,13 +282,13 @@ function CredentialRow({
   const handleToggleReveal = async () => {
     // Second click while shown → hide.
     if (plaintext !== null) {
-      setPlaintext(null)
+      setShown(null)
       return
     }
     setError(null)
     try {
       const password = await reveal.mutateAsync(credential.id)
-      setPlaintext(password)
+      setShown({ password, updatedAt: credential.updatedAt })
       reveal.reset()
     } catch (err: unknown) {
       const status = getAxiosStatus(err)
@@ -322,7 +324,7 @@ function CredentialRow({
 
   const handleAutoHide = () => {
     // CSS timer finished (30s) → clear plaintext (§7 / §9.5).
-    setPlaintext(null)
+    setShown(null)
   }
 
   const handleDelete = async () => {
@@ -363,9 +365,7 @@ function CredentialRow({
               </a>
             )}
             {credential.url && !href && (
-              <span className="truncate max-w-[120px] sm:max-w-[180px]" title={credential.url}>
-                {credential.url}
-              </span>
+              <span className="min-w-0 wrap-anywhere">{credential.url}</span>
             )}
           </div>
           {/* Static mask — NOT an input, never carries plaintext */}

@@ -74,20 +74,22 @@ function ProfileCredentialRow({
   const { t } = useLingui()
   const href = credential.url && safeHttpUrl(credential.url)
   const reveal = useRevealUserCredential(userId)
-  const [plaintext, setPlaintext] = useState<string | null>(null)
+  const [shown, setShown] = useState<{ password: string; updatedAt: string } | null>(null)
+  // A password read before the account changed is not its password any more.
+  const plaintext = shown?.updatedAt === credential.updatedAt ? shown.password : null
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const revealed = plaintext !== null
 
   const handleToggleReveal = async () => {
     if (revealed) {
-      setPlaintext(null)
+      setShown(null)
       return
     }
     setError(null)
     try {
       const password = await reveal.mutateAsync(credential.id)
-      setPlaintext(password)
+      setShown({ password, updatedAt: credential.updatedAt })
       reveal.reset()
     } catch (err: unknown) {
       const status = getAxiosStatus(err)
@@ -135,9 +137,7 @@ function ProfileCredentialRow({
               </a>
             )}
             {credential.url && !href && (
-              <span className="truncate max-w-[120px] sm:max-w-[180px]" title={credential.url}>
-                {credential.url}
-              </span>
+              <span className="min-w-0 wrap-anywhere">{credential.url}</span>
             )}
           </div>
           {revealed ? (
@@ -156,7 +156,7 @@ function ProfileCredentialRow({
                 <div
                   className="credentials-timer-bar h-full bg-primary/60"
                   data-testid={`profile-credentials-timer-bar-${credential.id}`}
-                  onAnimationEnd={() => setPlaintext(null)}
+                  onAnimationEnd={() => setShown(null)}
                 />
               </div>
             </div>

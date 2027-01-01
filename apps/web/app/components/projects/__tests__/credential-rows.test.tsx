@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -17,7 +17,11 @@ const SECTIONS = [
   ['profile', () => <ProfileCredentialsSection userId="user-1" />],
 ] as const
 
-function renderRow(section: () => React.ReactNode, url: string | null) {
+function renderRow(
+  section: () => React.ReactNode,
+  url: string | null,
+  updatedAt = () => '2026-01-01T00:00:00.000Z',
+) {
   vi.mocked(api.get).mockImplementation((path) =>
     Promise.resolve({
       data: path.endsWith('/reveal')
@@ -31,7 +35,7 @@ function renderRow(section: () => React.ReactNode, url: string | null) {
               url,
               notes: null,
               createdAt: '2026-01-01T00:00:00.000Z',
-              updatedAt: '2026-01-01T00:00:00.000Z',
+              updatedAt: updatedAt(),
             },
           ],
     }),
@@ -63,12 +67,30 @@ describe.each(SECTIONS)('credential row (%s)', (_name, section) => {
     expect(screen.getByText('plain-text')).toBeInTheDocument()
   })
 
+  it('the revealed password is hidden when the account changes', async () => {
+    let updatedAt = '2026-01-01T00:00:00.000Z'
+    const client = renderRow(section, null, () => updatedAt)
+    await userEvent.click(await screen.findByRole('button', { name: /^Показати пароль/ }))
+    await screen.findByText('plain-text')
+
+    await act(() => client.invalidateQueries())
+    expect(screen.getByText('plain-text')).toBeInTheDocument()
+
+    updatedAt = '2026-01-02T00:00:00.000Z'
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(screen.queryByText('plain-text')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /^Показати пароль/ }))
+    expect(await screen.findByText('plain-text')).toBeInTheDocument()
+  })
+
   it.each(['mailto:a@example.com', 'ftp://example.com', 'example.com'])(
     '%s is plain text: no link, no icon of an outside link',
     async (url) => {
       renderRow(section, url)
       const text = await screen.findByText(url)
-      expect(text).toHaveAttribute('title', url)
+      expect(text).toHaveClass('wrap-anywhere')
+      expect(text).not.toHaveClass('truncate')
+      expect(text).not.toHaveAttribute('title')
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
       expect(screen.queryByTestId('credential-link-icon')).not.toBeInTheDocument()
     },
