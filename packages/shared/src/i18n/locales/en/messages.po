@@ -273,6 +273,10 @@ msgstr "Small"
 msgid "Один клік на сторінці вакансії — і CRM відкриє форму зовнішньої подачі з полями, які вдалося заповнити."
 msgstr "One click on a vacancy page, and the CRM opens the external submission form with the fields it could fill in."
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Контракт підписано"
+msgstr "Contract signed"
+
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Завантаження контракту…"
 msgstr "Loading the contract…"
@@ -855,6 +859,10 @@ msgstr "Letter copied"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Проєктна робота"
 msgstr "Contract"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Спробуйте ще раз за хвилину."
+msgstr "Try again in a minute."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
 msgid "З вашого особистого рахунку"
@@ -5341,6 +5349,7 @@ msgstr "Connection enabled"
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Спробувати ще раз"
 msgstr "Try again"
 
@@ -7889,6 +7898,10 @@ msgstr "User created"
 msgid "Власник"
 msgstr "Owner"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевіряємо контракт"
+msgstr "Checking the contract"
+
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
@@ -7990,6 +8003,10 @@ msgstr "Last successful attempt: {lastSuccess}"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "і ще {more}"
 msgstr "and {more} more"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Контракт не знайдено"
+msgstr "Contract not found"
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
@@ -10854,6 +10871,10 @@ msgctxt "job source readiness"
 msgid "Заблоковано"
 msgstr "Blocked"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевірте посилання або відскануйте QR-код ще раз."
+msgstr "Check the link or scan the QR code again."
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Трудовий договір</0>"
 msgstr "Contract type: <0>Employment contract</0>"
@@ -11447,6 +11468,10 @@ msgstr "Other sections"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Створення…"
 msgstr "Creating…"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевірка контракту"
+msgstr "Contract check"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни версії адаптера"
@@ -13288,6 +13313,7 @@ msgid "Telegram"
 msgstr "Telegram"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Дата підписання"
 msgstr "Signing date"
 
@@ -13668,6 +13694,10 @@ msgstr "No transcript received"
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Зарплату вказано"
 msgstr "Salary stated"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Не вдалося перевірити контракт"
+msgstr "Could not check the contract"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
@@ -14222,6 +14252,10 @@ msgstr "Can't archive yourself"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося очистити аватар"
 msgstr "Could not clear the avatar"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Номер контракту"
+msgstr "Contract number"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
