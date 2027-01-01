@@ -49,9 +49,12 @@ export function PayoutDetailDialog({
   const state = usePayoutPaymentForm(payoutId, open, { onAutoClose: onClose })
   const { payout, onChainStatus, submitDisabled, payMutation } = state
 
+  // Closed at once: a fading window without its record shrinks, and moves.
+  if (!open) return null
+
   return (
     <Dialog
-      open={open}
+      open
       // It has no trigger, so it only asks to be closed.
       onOpenChange={() => onClose()}
     >

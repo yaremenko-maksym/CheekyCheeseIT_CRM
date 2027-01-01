@@ -66,9 +66,12 @@ export function RestoreTransactionDialog({
   )
   const startWrite = useFormSession(tx?.id, restoreMutation.reset)
 
+  // Closed at once: a fading window without its record shrinks, and moves.
+  if (!tx) return null
+
   return (
     <Dialog
-      open={!!tx}
+      open
       onOpenChange={(o) => {
         if (!o) {
           handleClose()
@@ -89,12 +92,10 @@ export function RestoreTransactionDialog({
             <p>
               <Trans>Транзакція знову з’явиться в загальному списку та в усіх розрахунках.</Trans>
             </p>
-            {tx && (
-              <p className="font-medium text-foreground">
-                {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
-              </p>
-            )}
-            {tx?.deletionReason && (
+            <p className="font-medium text-foreground">
+              {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
+            </p>
+            {tx.deletionReason && (
               <p className="text-xs">
                 <Trans>
                   Причина видалення: <span className="italic">{tx.deletionReason}</span>
@@ -134,7 +135,7 @@ export function RestoreTransactionDialog({
           <WriteButton
             size="sm"
             onClick={() =>
-              tx && restoreMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
+              restoreMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
             }
             isPending={restoreMutation.isPending}
             disabled={reason.trim().length < 3}

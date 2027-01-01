@@ -10,6 +10,7 @@ import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
+import { holdExitAnimation } from '@/test/hold-exit-animation'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const ADMIN = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
@@ -301,23 +302,6 @@ describe.each(PLACES)('a failure of an earlier opening: $place', (place) => {
 })
 
 describe('a dialog that fades out', () => {
-  /** Radix keeps closed content mounted for its exit animation; the test DOM runs no CSS. */
-  function holdExitAnimation() {
-    const real = window.getComputedStyle.bind(window)
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-      const style = real(el, pseudo)
-      if (el.getAttribute('role') !== 'dialog') return style
-      return new Proxy(style, {
-        get: (target, key) => {
-          if (key === 'animationName')
-            return el.getAttribute('data-state') === 'closed' ? 'exit' : 'enter'
-          const value: unknown = Reflect.get(target, key, target)
-          return typeof value === 'function' ? value.bind(target) : value
-        },
-      })
-    })
-  }
-
   function Owner() {
     const [open, setOpen] = useState(true)
     return <CreateTransactionDialog open={open} onClose={() => setOpen(false)} />

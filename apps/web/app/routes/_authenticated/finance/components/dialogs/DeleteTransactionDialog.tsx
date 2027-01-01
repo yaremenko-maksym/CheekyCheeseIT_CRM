@@ -67,9 +67,12 @@ export function DeleteTransactionDialog({
   )
   const startWrite = useFormSession(tx?.id, deleteMutation.reset)
 
+  // Closed at once: a fading window without its record shrinks, and moves.
+  if (!tx) return null
+
   return (
     <Dialog
-      open={!!tx}
+      open
       onOpenChange={(o) => {
         if (!o) {
           handleClose()
@@ -100,11 +103,9 @@ export function DeleteTransactionDialog({
                 Транзакцію буде прибрано із загального списку. Відновити її може лише адміністратор.
               </Trans>
             </p>
-            {tx && (
-              <p className="font-medium text-foreground">
-                {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
-              </p>
-            )}
+            <p className="font-medium text-foreground">
+              {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
+            </p>
           </div>
           <div className="space-y-1">
             <label htmlFor="delete-tx-reason" className="text-xs font-medium text-foreground">
@@ -146,7 +147,7 @@ export function DeleteTransactionDialog({
             variant="destructive"
             size="sm"
             onClick={() =>
-              tx && deleteMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
+              deleteMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
             }
             isPending={deleteMutation.isPending}
             disabled={reason.trim().length < 3}
