@@ -2316,7 +2316,7 @@ jobs:
             # tests/profile-self-edit, requisites-warning, onboarding-regression-pr110 (backlog
             # 135.2, 2026-12-15, from misc): mock-only (mockAuthAs + page.route, no loginViaApi),
             # chromium project like the rest of this list; ~31 s. Predicted leg specs ~155 s.
-            files: tests/auth.spec.ts tests/navigation.spec.ts tests/app-shell-responsive.spec.ts tests/e2e-origin-agnostic-guard.spec.ts tests/notifications-popup-overflow.spec.ts tests/notification-types.spec.ts tests/job-source-admin-responsive.spec.ts tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/onboarding-regression-pr110.spec.ts
+            files: tests/auth.spec.ts tests/navigation.spec.ts tests/app-shell-responsive.spec.ts tests/e2e-origin-agnostic-guard.spec.ts tests/notifications-popup-overflow.spec.ts tests/notification-types.spec.ts tests/job-source-admin-responsive.spec.ts tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/onboarding-regression-pr110.spec.ts tests/contract-public-verify.spec.ts
           # Renamed from `team-users` (backlog 135.2, 2026-12-15): tests/team.spec.ts moved to
           # drop-finance and tests/users.spec.ts to drop-lifecycle — both mock-only (asAdmin /
           # mockAuthAs + page.route, no loginViaApi), ~94 s of this leg's ~236 s spec time (it was
