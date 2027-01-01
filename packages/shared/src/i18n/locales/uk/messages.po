@@ -15783,6 +15783,10 @@ msgstr "Внутрішня нотатка, видна лише адмініст�
 msgid "Додати ({0})"
 msgstr "Додати ({0})"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Розрахунок за приблизним курсом"
+msgstr "Розрахунок за приблизним курсом"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
 msgstr "Згенеровано"

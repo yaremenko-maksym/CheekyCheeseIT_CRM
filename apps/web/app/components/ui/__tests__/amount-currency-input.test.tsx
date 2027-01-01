@@ -239,6 +239,21 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     expect(screen.queryByText(/приблизний курс|05\.08\.2026/)).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['UAH', '1 USD = 40.00 UAH', 'text-muted-foreground'],
+    ['USD', '1 USD = 1 USD', 'font-medium'],
+  ] as const)('the %s hint wraps between its parts', async (currency, rate, tone) => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', rateDate: '20260805' },
+    })
+    renderFor('2026-08-05', currency)
+    const part = await screen.findByText(rate)
+    expect(part).toHaveClass('whitespace-nowrap', tone)
+    // eslint-disable-next-line testing-library/no-node-access -- the hint box has no role or test id
+    expect(part.parentElement).toHaveClass('flex', 'flex-wrap', 'text-blue-400')
+    expect(screen.queryAllByText(/≈/)).toHaveLength(currency === 'USD' ? 0 : 1)
+  })
+
   it('an emptied day field asks for no rate', () => {
     mockApiGet.mockClear()
     renderFor('')
@@ -284,7 +299,7 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
       { wrapper: I18nTestProvider },
     )
     // eslint-disable-next-line testing-library/no-node-access -- the skeleton has no role or test id
-    expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
+    expect(document.querySelector('.border-border\\/50 > .animate-pulse')).toBeInTheDocument()
   })
 })
 

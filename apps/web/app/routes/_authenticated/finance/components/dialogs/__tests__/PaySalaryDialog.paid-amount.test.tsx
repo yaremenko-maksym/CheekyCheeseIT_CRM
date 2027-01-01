@@ -267,10 +267,20 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     [
       { rateDate: '20260731' },
       'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+      'Розрахунок за курсом НБУ',
     ],
-    [{ stale: true }, 'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс'],
-    [{ rateDate: '20260805' }, null],
-  ])('the payout day has the rate %j: the note is %s', async (extra, note) => {
+    [
+      { rateDate: '20260731', stale: true },
+      'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+      'Розрахунок за курсом НБУ',
+    ],
+    [
+      { stale: true },
+      'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс',
+      'Розрахунок за приблизним курсом',
+    ],
+    [{ rateDate: '20260805' }, null, 'Розрахунок за курсом НБУ'],
+  ])('the payout day has the rate %j: note %s, row %s', async (extra, note, row) => {
     const get = vi.mocked(api.get)
     const served = get.getMockImplementation()!
     get.mockImplementation((url: string) =>
@@ -285,6 +295,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
       })
       await waitFor(() => expect(amountInput().value).toBe('750.00'))
       expect(screen.queryByTestId('pay-salary-rate-date-note')?.textContent ?? null).toBe(note)
+      expect(screen.getByText(/^Розрахунок за/)).toHaveTextContent(row)
     } finally {
       get.mockImplementation(served)
     }

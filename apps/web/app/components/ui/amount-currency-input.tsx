@@ -260,7 +260,7 @@ export function AmountCurrencyInput({
       {needsRate && (isFetching || rates) && (
         <div
           className={cn(
-            'flex items-center gap-2 rounded-md border px-3 py-2 text-xs',
+            'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-3 py-2 text-xs',
             isFetching ? 'border-border/50' : 'border-blue-500/20 bg-blue-500/5 text-blue-400',
           )}
         >
@@ -269,11 +269,17 @@ export function AmountCurrencyInput({
           ) : rates ? (
             <>
               {convertedUsd && currency !== 'USD' && (
-                <span className="font-medium">
+                <span className="font-medium whitespace-nowrap">
                   ≈ {formatMoney(convertedUsd, 'USD', locale)}&nbsp;·&nbsp;
                 </span>
               )}
-              <span className={currency !== 'USD' ? 'text-muted-foreground' : 'font-medium'}>
+              <span
+                className={
+                  currency !== 'USD'
+                    ? 'whitespace-nowrap text-muted-foreground'
+                    : 'whitespace-nowrap font-medium'
+                }
+              >
                 {currency === 'EUR'
                   ? `1 EUR = ${(parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)} USD`
                   : currency === 'USD'
@@ -283,12 +289,12 @@ export function AmountCurrencyInput({
               {/* A stand-in has no day to name. USD converts 1 to 1, so nothing in it is approximate. */}
               {rates.stale && !rates.rateDate ? (
                 currency !== 'USD' && (
-                  <span className="ml-auto text-muted-foreground">
+                  <span className="ml-auto whitespace-nowrap text-muted-foreground">
                     <Trans>приблизний курс</Trans>
                   </span>
                 )
               ) : (
-                <span className="ml-auto text-muted-foreground/60">
+                <span className="ml-auto whitespace-nowrap text-muted-foreground">
                   {fmtRateDate(rates.rateDate ?? rates.date, locale)}
                 </span>
               )}

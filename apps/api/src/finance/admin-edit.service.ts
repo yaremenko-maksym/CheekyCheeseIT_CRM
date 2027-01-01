@@ -129,11 +129,10 @@ export class AdminEditService {
     // Metadata-only edits (notes / receipt / category) remain allowed on PAID rows.
     //
     // BIZ-18-fix (2026-07-06): change-based guard, not presence-based.
-    // The edit form sends only the fields the user changed, but the API also accepts
-    // a stored value sent back unchanged. A presence-based check
-    // (data.amount !== undefined) would refuse such a metadata-only edit on a PAID
-    // row, as it did while the form sent its full state. The guard must compare NEW
-    // vs STORED value and only block when a money-defining field actually differs.
+    // The API accepts a stored value sent back unchanged, so a presence-based check
+    // (data.amount !== undefined) would refuse a metadata-only edit on a PAID row.
+    // The guard must compare NEW vs STORED value and only block when a
+    // money-defining field actually differs.
     //
     // Float-safe comparison: DB stores numeric(15,6) as a string e.g. '233304.560000';
     // incoming data.amount is a JS number (e.g. 233304.56). `amountsDiffer`

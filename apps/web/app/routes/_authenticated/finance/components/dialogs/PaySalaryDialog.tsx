@@ -133,6 +133,7 @@ export function PaySalaryDialog({
     enabled: !!tx && !!payoutDate,
   })
   const rateNote = useRateDateNote(rates, rateDateParam)
+  const isStandInRate = rates?.stale && !rates.rateDate
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or if they are unusable) — the field then stays empty
@@ -466,11 +467,15 @@ export function PaySalaryDialog({
               back to it after a manual edit. Only meaningful when a conversion
               actually happened. */}
           {isConverted && expectedAmount !== null && (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-xs">
               <span className="text-muted-foreground shrink-0">
-                <Trans>Розрахунок за курсом НБУ</Trans>
+                {isStandInRate ? (
+                  <Trans>Розрахунок за приблизним курсом</Trans>
+                ) : (
+                  <Trans>Розрахунок за курсом НБУ</Trans>
+                )}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-2">
                 <span
                   className="font-medium tabular-nums text-right"
                   data-testid="pay-salary-expected-amount"

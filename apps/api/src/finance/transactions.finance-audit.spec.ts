@@ -12,8 +12,7 @@
  *       (0 rows updated) throws and does NOT fire a second invoice.
  *
  * BIZ-18-fix: adminUpdateTransaction — change-based guard (presence-based regression)
- *   The frontend then sent amount+currency in every PATCH body, even for receipt-only edits.
- *   It now sends only the changed fields; the API still accepts unchanged ones.
+ *   A PATCH may repeat the stored amount+currency, e.g. in a receipt-only edit.
  *   Guard must block ONLY if a money-defining field actually CHANGES (new value ≠ stored value).
  *   Float-safe comparison: both sides rounded to 6 decimal places.
  *
@@ -642,9 +641,8 @@ describe('createMonthlySalaries — #7: resolve any admin as author', () => {
 //
 // Regression: the BIZ-18 guard blocked ANY PATCH that included amount/currency
 // in the payload, even when those values were IDENTICAL to what is already stored.
-// The frontend edit form then sent its full state (amount+currency+notes+receipt),
-// so metadata-only edits on PAID rows were falsely rejected with 400. It now sends
-// only the changed fields; the API still accepts unchanged ones.
+// A request with the full form state (amount+currency+notes+receipt) was then
+// falsely rejected with 400 when it edited only the metadata of a PAID row.
 //
 // Fix: block ONLY if a money-defining field CHANGES (stored ≠ incoming).
 // Float-safe: both sides normalised to Number(…).toFixed(6) for comparison.

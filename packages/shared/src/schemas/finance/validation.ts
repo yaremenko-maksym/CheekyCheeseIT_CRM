@@ -199,7 +199,7 @@ export function transactionAmountError(value: number): string | null {
  * skipped, see `receipt-panel.tsx`).
  *
  * The refine also refuses whitespace in the host: Chromium's `URL` accepts it and Node's does not,
- * so `.url()` alone let a form send a link that the API refuses. A space after the host is fine.
+ * so `.url()` alone would let a form send a link that the API refuses.
  */
 export const receiptFields = {
   // Lower case as stored: the services compare it with the id already on the row.

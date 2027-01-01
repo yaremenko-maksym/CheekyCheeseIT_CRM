@@ -356,9 +356,8 @@ export const adminUpdateTransactionSchema = z
     ...receiptFields,
     category: z.string().min(1).max(255).optional(),
     salaryMonth: salaryMonthSchema.optional(),
-    // The business date. The edit form sends it only when the day was changed, and
-    // the server checks again: only a day that differs from the stored one reaches
-    // the date policy.
+    // The business date. Change-based on the server: only a day that differs from
+    // the stored one reaches the date policy.
     ...transactionBusinessDateFields,
     /**
      * task-cascade-apply (task 3) — the optimistic-locking token
