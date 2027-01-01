@@ -58,6 +58,7 @@ export function adminCreateUserInput(
     ...(dto.locale !== undefined && { locale: dto.locale }),
     actorRole: currentUser.role,
     actorId: currentUser.id,
+    impersonatorId: currentUser.impersonatorId,
   }
 }
 
@@ -96,6 +97,7 @@ export function hrCreateUserInput(
     // belongs to (see UsersService.createUser's check).
     actorRole: currentUser.role,
     actorId: currentUser.id,
+    impersonatorId: currentUser.impersonatorId,
   }
 }
 
@@ -134,6 +136,7 @@ export function managerCreateUserInput(
     ...(dto.locale !== undefined && { locale: dto.locale }),
     actorRole: currentUser.role,
     actorId: currentUser.id,
+    impersonatorId: currentUser.impersonatorId,
   }
 }
 
@@ -155,7 +158,7 @@ export function adminCreateDropInput(dto: CreateDropDto): CreateDropInput {
     bankUahRnokpp: dto.bankUahRnokpp ?? null,
     bankUahBankName: dto.bankUahBankName ?? null,
     // Contract data — persist so the drop's MSA contract renders the legal
-    // ФИО / registration address the admin typed (previously dropped).
+    // full name / registration address the admin typed (previously dropped).
     legalFullName: dto.legalFullName ?? null,
     registrationAddress: dto.registrationAddress ?? null,
     ...(dto.locale !== undefined && { locale: dto.locale }),

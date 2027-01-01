@@ -15,7 +15,7 @@ import { Card, CardContent } from '@/components/ui/card'
 
 import { api } from '@/lib/axios'
 import { financeApi } from './api'
-import type { ExchangeRates } from './constants'
+import { todayRateStaleTime, type ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
 import { forgetRowFailures } from './row-failures'
 import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
@@ -100,7 +100,11 @@ export const Route = createFileRoute('/_authenticated/finance/')({
   staticData: { fullWidth: true },
   // URL schema §6.1 (finance-list spec): every invalid value is dropped, never thrown;
   // `?status=PENDING` deep links keep working.
-  validateSearch: parseFinanceSearch,
+  // The router puts the raw search under the checked one, so a dropped key has to be there, empty.
+  validateSearch: (raw: Record<string, unknown>): FinanceSearch => ({
+    ...Object.fromEntries(Object.keys(raw).map((key) => [key, undefined])),
+    ...parseFinanceSearch(raw),
+  }),
 })
 
 // ── Main page ──────────────────────────────────────────────────────────────────
@@ -352,7 +356,7 @@ function FinancePage() {
   } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Payout-requests query is not needed here — the SENIOR initiates a payout

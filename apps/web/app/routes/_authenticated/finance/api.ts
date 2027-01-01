@@ -218,8 +218,11 @@ export const financeApi = {
       .get<OnChainHashInspection>('/transactions/onchain-hash', { params: { txHash } })
       .then((r) => r.data),
 
+  /** `heldBy`: the other income that names the transfer and holds it now; null = the hash is free. */
   releaseOnChainHash: (data: ReleaseOnChainHashDto) =>
-    api.post('/transactions/onchain-hash/release', data),
+    api
+      .post<{ heldBy: string | null }>('/transactions/onchain-hash/release', data)
+      .then((r) => r.data),
 
   // Payout requests
   getPayoutRequest: (id: string) =>

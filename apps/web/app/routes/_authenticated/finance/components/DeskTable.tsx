@@ -15,6 +15,7 @@ import { draftIdOfRow } from '../draft-view'
 import { useRowWritesSnapshot } from '../row-writes'
 import { RowStatusPill } from './RowStatusPill'
 import { AdminPeriodBadge } from './TransactionRow'
+import { SharedTransferBadge } from './transaction-row/SharedTransfer'
 
 const PRIMARY_KEY_LABEL = msg`Основна дія транзакції`
 const EDIT_KEY_LABEL = msg`Редагувати транзакцію`
@@ -319,6 +320,7 @@ export function DeskTable({
                     <span className="flex shrink-0 flex-wrap justify-end gap-1">
                       <RowStatusPill tx={tx} />
                       {tx.adminPeriod ? <AdminPeriodBadge /> : null}
+                      {tx.isTransferShared ? <SharedTransferBadge /> : null}
                     </span>
                   </div>
                 </td>

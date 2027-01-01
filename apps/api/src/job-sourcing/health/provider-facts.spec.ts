@@ -12,8 +12,10 @@ import type { FetchProfile } from '../scheduling/next-slot'
 import {
   declaredCapBytesFor,
   expiryWindowMsFor,
+  WINDOW_NEVER_EXPIRES_TYPES,
   feedDepthMsFor,
   freshnessMaxAgeMsFor,
+  typesThatNeverExpire,
   policyDeadlineFor,
 } from './provider-facts'
 import { isEmployerBoard } from '../providers/employer-board'
@@ -38,9 +40,22 @@ describe('freshnessMaxAgeMsFor', () => {
 })
 
 describe('feedDepthMsFor (CR-M-3)', () => {
-  it("is TheirStack's default posted_at_max_age_days (7 days); unknown elsewhere", () => {
+  it('is 7 days for TheirStack (its default) and Arbeitnow (a rolling week); unknown elsewhere', () => {
+    expect(feedDepthMsFor('ARBEITNOW_API')).toBe(7 * 24 * HOUR)
     expect(feedDepthMsFor('THEIRSTACK_API')).toBe(7 * 24 * HOUR)
     expect(feedDepthMsFor('REMOTIVE_API')).toBeUndefined()
+  })
+})
+
+describe('WINDOW_NEVER_EXPIRES_TYPES (owner 2026-12-27)', () => {
+  it('names the types whose feed forgets a posting before its expiry window ends', () => {
+    expect([...WINDOW_NEVER_EXPIRES_TYPES].sort()).toEqual(['ARBEITNOW_API', 'THEIRSTACK_API'])
+  })
+
+  it('counts a feed as deep as its window, not one that reaches further back', () => {
+    const window = expiryWindowMsFor('ARBEITNOW_API')
+    expect(typesThatNeverExpire({ ARBEITNOW_API: window })).toEqual(['ARBEITNOW_API'])
+    expect(typesThatNeverExpire({ ARBEITNOW_API: window + 1 })).toEqual([])
   })
 })
 

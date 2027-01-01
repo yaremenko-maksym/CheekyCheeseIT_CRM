@@ -169,7 +169,7 @@ export function ReceiptInput({
   const resolvedLabel = label ?? t`Чек / підтвердження`
   const errorId = useId()
   const link = useCheckedError(state.externalUrl, (value) =>
-    value === storedUrl ? null : txLinkError(value),
+    value === storedUrl ? null : txLinkError(value, explorerOnly),
   )
   // A stored link that nobody edited is not judged: the API accepts it unchanged too.
   const typedRef = useRef<string | null>(null)
@@ -564,8 +564,10 @@ export function ReceiptInput({
             spellCheck={false}
             value={state.externalUrl}
             onChange={(e) => {
-              typedRef.current = e.target.value
-              onChange({ ...state, mode: 'url', externalUrl: e.target.value })
+              // A pasted link often has a space around it, and a url field keeps that space.
+              const externalUrl = e.target.value.trim()
+              typedRef.current = externalUrl
+              onChange({ ...state, mode: 'url', externalUrl })
             }}
             onBlur={() => {
               if (typedRef.current === state.externalUrl) link.check()

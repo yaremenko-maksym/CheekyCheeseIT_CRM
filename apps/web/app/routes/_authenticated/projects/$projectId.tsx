@@ -6,7 +6,7 @@ import { useLingui } from '@lingui/react/macro'
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
 import { useState } from 'react'
 import type { ProjectDetailDto, ProjectMemberDto } from '@crm/shared'
-import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import { todayRateStaleTime, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
@@ -57,7 +57,7 @@ function ProjectDetailPage() {
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   const {

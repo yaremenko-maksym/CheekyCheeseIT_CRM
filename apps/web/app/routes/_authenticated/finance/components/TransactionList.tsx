@@ -60,6 +60,8 @@ import {
 } from './RowActionButtons'
 import { SwipeRow, type SwipeTile } from './SwipeRow'
 import { partiesFor, partyText, type PartyViewer } from './transaction-row/tx-parties'
+import { useShownPartyNames } from './transaction-row/shown-parties'
+import { SharedTransferBadge } from './transaction-row/SharedTransfer'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const ACTIVE_FILTERS = msg`Фільтри, активних: {count}`
@@ -166,6 +168,7 @@ export function TransactionList({
   const online = useOnline()
   const locale = useLocale()
   const company = t`Рахунок компанії`
+  const shownPartyNames = useShownPartyNames(role)
   const isAdmin = role === 'ADMIN'
   const [filtersOpen, setFiltersOpen] = useState(false)
 
@@ -194,9 +197,10 @@ export function TransactionList({
         rates,
         currentUserId,
         companyLabel: company,
+        partyNames: shownPartyNames,
         paged: false,
       }),
-    [transactions, search, role, rates, currentUserId, company],
+    [transactions, search, role, rates, currentUserId, company, shownPartyNames],
   )
   const queueCount = useMemo(() => transactions.filter(isValidateQueueRow).length, [transactions])
 
@@ -307,6 +311,7 @@ export function TransactionList({
       status,
       isRefused ? t`Не збережено` : '',
       tx.adminPeriod ? t`Попередній період` : '',
+      tx.isTransferShared ? t`Спільний переказ` : '',
     ]
       .filter(Boolean)
       .join(', ')
@@ -337,19 +342,28 @@ export function TransactionList({
                   </span>
                 }
                 type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
-                project={place ?? undefined}
+                project={
+                  place || tx.adminPeriod || tx.isTransferShared ? (
+                    <>
+                      {place}
+                      {/* Beside the status they would take the width of the name on a phone. */}
+                      <span className="inline-flex flex-wrap gap-1.5 align-middle not-first:ml-2">
+                        {tx.adminPeriod ? <AdminPeriodBadge /> : null}
+                        {tx.isTransferShared ? <SharedTransferBadge /> : null}
+                      </span>
+                    </>
+                  ) : undefined
+                }
                 trailing={
                   // SOL3-M-7: a write marker needs the slot on a paid row too.
                   isOptimistic ||
                   tx.deletedAt ||
                   tx.status !== 'PAID' ||
-                  tx.adminPeriod ||
                   hasReceipt ||
                   isRefused ||
                   writeState.length > 0 ? (
                     <>
                       {pill}
-                      {tx.adminPeriod ? <AdminPeriodBadge /> : null}
                       {hasReceipt ? (
                         <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
                       ) : null}

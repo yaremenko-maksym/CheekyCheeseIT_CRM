@@ -27,6 +27,7 @@ import {
   STATUS_COLORS,
   statusLabelMessage,
   typeLabelMessage,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
@@ -41,6 +42,7 @@ import {
   type DetailActionItems,
 } from '../DetailActions'
 import type { RowActionHandlers } from '../RowActionButtons'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
 import { PayoutDetailDialog } from './PayoutDetailDialog'
@@ -374,7 +376,7 @@ function useTransactionDetail(tx: TransactionDto | null) {
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Renamed from bare `t` (pre-existing) — `useLingui()`'s own `t` macro
@@ -479,6 +481,11 @@ function TransactionDetailBody({
       <div className="min-w-0">
         <RowWriteUnknownBanner txId={row.id} onRefresh={checkRow} />
         <DetailHead tx={row} rates={d.rates} isRatePending={d.isRatePending} />
+        {row.isTransferShared && (
+          <div className="mb-4">
+            <SharedTransferNote />
+          </div>
+        )}
         <TransactionFacts
           tx={row}
           rates={d.rates}

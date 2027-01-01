@@ -4,7 +4,7 @@ import { CspReportsController } from './csp-reports.controller'
 import { CspReportsService } from './csp-reports.service'
 
 /**
- * CspReportsModule — task-csp-reports-and-flip §Часть A.
+ * CspReportsModule — task-csp-reports-and-flip §Part A.
  *
  * `DatabaseModule` is `@Global()` (see database.module.ts) — no explicit
  * import needed here, same as `TelemetryModule`. The digest

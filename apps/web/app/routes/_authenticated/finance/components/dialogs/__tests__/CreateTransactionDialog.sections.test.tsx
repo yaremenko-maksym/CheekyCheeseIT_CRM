@@ -6,7 +6,7 @@
  * Expected values are literals; class assertions pin the error / active / inactive
  * state the user actually sees.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { ProjectOption, UserOption } from '../create-transaction/shared'
@@ -104,6 +104,7 @@ describe('SalaryFields', () => {
       fieldErrors: {} as Record<string, string>,
       salaryTargets: EMPLOYEES,
       salaryTargetsLoadFailed: false,
+      salaryTargetsRetrying: false,
       onRetrySalaryTargets: vi.fn(),
       salaryMonth: '2025-03',
       setSalaryMonth: vi.fn(),
@@ -238,10 +239,16 @@ describe('ProjectSelectSection', () => {
       adminProjects: [ADMIN_POOL],
       dropProjects: [DROP_POOL],
       myProjects: [OWN],
-      offered: [OWN, ADMIN_POOL, DROP_POOL],
       projects: [OWN, ADMIN_POOL, DROP_POOL],
       userId: 'u-1',
       onProjectChange: vi.fn(),
+      projectsLoaded: true,
+      projectsLoadFailed: false,
+      projectsRetrying: false,
+      onRetryProjects: vi.fn(),
+      archivedLoadFailed: false,
+      archivedRetrying: false,
+      onRetryArchived: vi.fn(),
       ...over,
     }
     ui(<ProjectSelectSection {...props} />)
@@ -257,17 +264,30 @@ describe('ProjectSelectSection', () => {
   }
 
   it('ADMIN_INCOME offers the admin pool', async () => {
-    renderSection({ type: 'ADMIN_INCOME', offered: [ADMIN_POOL] })
+    renderSection({ type: 'ADMIN_INCOME' })
     expect(await optionNames()).toEqual(['Admin Pool Project'])
   })
 
   it('DROP_INCOME offers the drop pool', async () => {
-    renderSection({ type: 'DROP_INCOME', offered: [DROP_POOL] })
+    renderSection({ type: 'DROP_INCOME' })
     expect(await optionNames()).toEqual(['Drop Pool Project'])
   })
 
   it('SENIOR_INCOME offers the senior pool', async () => {
-    renderSection({ type: 'SENIOR_INCOME', offered: [OWN] })
+    renderSection({ type: 'SENIOR_INCOME' })
+    expect(await optionNames()).toEqual(['Own Project'])
+  })
+
+  it('a PROJECT expense offers the ACTIVE projects of the shared list, never the ADMIN income pool', async () => {
+    renderSection({
+      type: 'EXPENSE',
+      expenseScope: 'PROJECT',
+      adminProjects: [{ ...ADMIN_POOL, status: 'ACTIVE', archivedAt: '2026-11-01T00:00:00.000Z' }],
+      projects: [
+        { ...OWN, status: 'ACTIVE' },
+        { ...DROP_POOL, status: 'DRAFT' },
+      ],
+    })
     expect(await optionNames()).toEqual(['Own Project'])
   })
 
@@ -295,6 +315,11 @@ describe('ProjectSelectSection', () => {
     )
   })
 
+  it('a long name never squeezes the chevron of the project select, nor touches it', () => {
+    renderSection()
+    expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass('[&>svg]:shrink-0')
+  })
+
   it('no project error: plain border, no message', () => {
     renderSection()
     expect(screen.getByTestId('create-transaction-project-trigger')).not.toHaveAttribute(
@@ -304,6 +329,20 @@ describe('ProjectSelectSection', () => {
       'border-destructive',
     )
     expect(screen.queryByTestId('create-transaction-error-project')).not.toBeInTheDocument()
+  })
+
+  it('a failed archived load shows under ADMIN_INCOME, the only type that offers archived projects', () => {
+    const failed = { archivedLoadFailed: true }
+    renderSection({ ...failed, type: 'ADMIN_INCOME' })
+    const alert = screen.getByTestId('create-transaction-archived-projects-error')
+    // 44 px for a finger below 1024 px.
+    expect(within(alert).getByRole('button')).toHaveClass('max-lg:min-h-11')
+    cleanup()
+    renderSection({ ...failed, type: 'EXPENSE', expenseScope: 'PROJECT' })
+    expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('create-transaction-archived-projects-error'),
+    ).not.toBeInTheDocument()
   })
 
   it('types without a project render no selector at all', () => {

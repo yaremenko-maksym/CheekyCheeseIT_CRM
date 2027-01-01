@@ -21,7 +21,7 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPage }: P
   return (
     <div
       data-testid="finance-pager"
-      className="flex items-center justify-end gap-2 px-4 py-3 text-xs text-muted-foreground tabular-nums"
+      className="flex items-center justify-end gap-2 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 px-4 py-3 text-xs text-muted-foreground tabular-nums"
     >
       <span>
         <Trans>

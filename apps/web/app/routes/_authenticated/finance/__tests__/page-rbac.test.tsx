@@ -50,6 +50,8 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+import { api } from '@/lib/axios'
+import { MANAGER_DTO } from '../components/__tests__/__fixtures__/manager-mapped-dtos'
 import { Route } from '../index'
 
 function renderPage(role: SessionUser['role'] | null) {
@@ -110,6 +112,27 @@ describe('/finance — «Нова транзакція» visibility', () => {
     await waitFor(() => expect(screen.getByTestId('finance-page')).toBeInTheDocument())
     expect(screen.queryByTestId(CREATE)).not.toBeInTheDocument()
   })
+})
+
+it('the payout button of a SENIOR is a full touch target below 1024 px', async () => {
+  await loadCatalog('uk')
+  const income = {
+    ...MANAGER_DTO.payableSalary,
+    type: 'SENIOR_INCOME',
+    status: 'VALIDATED',
+    payoutRequestId: null,
+    receiverId: 'viewer-1',
+  }
+  vi.mocked(api.get).mockImplementation((url) =>
+    Promise.resolve({ data: url === '/transactions' ? [income] : [] }),
+  )
+  try {
+    renderPage('SENIOR')
+    // 48 px, and 36 px only from 1024 px on.
+    expect(await screen.findByTestId('company-share-cta-button')).toHaveClass('h-12', 'lg:h-9')
+  } finally {
+    vi.mocked(api.get).mockResolvedValue({ data: [] })
+  }
 })
 
 describe('/finance — «Перевірити хеш» visibility', () => {

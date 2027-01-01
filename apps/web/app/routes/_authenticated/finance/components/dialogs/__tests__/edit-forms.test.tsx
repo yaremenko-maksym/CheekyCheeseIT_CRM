@@ -540,6 +540,14 @@ describe('the receipt in an edit form', () => {
     expect(kind.call).not.toHaveBeenCalled()
   })
 
+  it('receipt: a link to another site is refused on a USDT row before the request', () => {
+    open(RECEIPT, row({ currency: 'USDT' }))
+    fireEvent.change(link(), { target: { value: OTHER_LINK } })
+    press(RECEIPT.submit)
+    expect(link()).toHaveAccessibleDescription(/Посилання має вести на etherscan.io/)
+    expect(RECEIPT.call).not.toHaveBeenCalled()
+  })
+
   it.each(ALL)('$name: a new http:// link is refused on its field', (kind) => {
     open(kind, kind.tx)
     typeLink('http://not-https.example/receipt.jpg')

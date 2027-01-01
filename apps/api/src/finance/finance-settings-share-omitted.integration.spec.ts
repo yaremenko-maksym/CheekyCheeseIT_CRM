@@ -125,16 +125,12 @@ describe.skipIf(!hasDatabaseUrl())(
         .from(projects)
         .where(eq(projects.id, PROJECT_ID))
       const [settings] = await dbSvc.db
-        .select({
-          share: projectFinanceSettings.seniorSharePercentOverride,
-          junior: projectFinanceSettings.juniorSalaryOverride,
-        })
+        .select({ share: projectFinanceSettings.seniorSharePercentOverride })
         .from(projectFinanceSettings)
         .where(eq(projectFinanceSettings.projectId, PROJECT_ID))
       return {
         projectShare: project?.share,
         settingsShare: settings?.share,
-        junior: settings?.junior,
       }
     }
 
@@ -253,10 +249,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // Owner decision 2026-12-27: the junior gets only the salary of the profile, so nothing sets a project one.
-    it('an old client that still sends a junior salary saves the share, and the stored salary stays', async () => {
-      await dbSvc.db
-        .insert(projectFinanceSettings)
-        .values({ projectId: PROJECT_ID, juniorSalaryOverride: '700' })
+    it('an old client that still sends a junior salary saves only the share', async () => {
       const saved = await settingsSvc.upsertProjectFinanceSettings(
         PROJECT_ID,
         updateProjectFinanceSettingsSchema.parse({
@@ -267,7 +260,7 @@ describe.skipIf(!hasDatabaseUrl())(
       )
       expect(saved).toMatchObject({ seniorSharePercentOverride: 35 })
       expect(saved).not.toHaveProperty('juniorSalaryOverride')
-      expect(await bothRows()).toEqual({ projectShare: 35, settingsShare: 35, junior: '700.00' })
+      expect(await bothRows()).toEqual({ projectShare: 35, settingsShare: 35 })
     })
   },
 )

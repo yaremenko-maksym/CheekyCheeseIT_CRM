@@ -236,9 +236,14 @@ describe('who paid and who received', () => {
       'EXPENSE',
       { ...FROM_OLEH, receiverLabel: 'Оренда' },
       'MANAGER',
-      ['Хто створив: Олег > /profile/oleh', 'Категорія: Оренда'],
+      ['Відправник: Олег > /profile/oleh', 'Категорія: Оренда'],
     ],
-    ['EXPENSE', { senderLabel: 'Каса', receiverLabel: 'Оренда' }, 'ADMIN', ['Категорія: Оренда']],
+    [
+      'EXPENSE',
+      { senderLabel: 'Каса', receiverLabel: 'Оренда' },
+      'ADMIN',
+      ['Відправник: Каса', 'Категорія: Оренда'],
+    ],
     ['ADMIN_TRANSFER', { ...FROM_OLEH, ...TO_ANNA }, 'MANAGER', [OLEH, ANNA]],
     ['PAYOUT', FROM_OLEH, 'MANAGER', [OLEH, 'Отримувач: CheekyCheeseIT']],
     ['PAYOUT_ADMIN', { ...FROM_OLEH, ...TO_ANNA }, 'MANAGER', [OLEH, ANNA]],
@@ -253,7 +258,7 @@ describe('who paid and who received', () => {
     ['DROP_INCOME', { senderLabel: 'Клієнт', ...TO_ANNA }, 'MANAGER', [ANNA]],
     ['SALARY', { receiverLabel: 'Хтось' }, 'MANAGER', ['Отримувач: Хтось']],
   ])('%s %j for %s', (type, over, role, expected) => {
-    const PARTY = /^(Платник|Отримувач|Хто створив|Категорія|Спосіб виплати): /
+    const PARTY = /^(Платник|Отримувач|Відправник|Категорія|Спосіб виплати): /
     expect(lines({ ...over, type }, { role }).filter((line) => PARTY.test(line))).toEqual(expected)
   })
 
@@ -321,6 +326,13 @@ describe('the other lines', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       isShown ? ['https://etherscan.io/tx/0xabc'] : [],
     )
+  })
+
+  it('the hash opens the link of the receipt that names it', () => {
+    const txHash = `0x${'ab'.repeat(32)}`
+    const receiptExternalUrl = `https://bscscan.com/tx/${txHash}`
+    lines({ type: 'PAYOUT', txHash, receiptExternalUrl })
+    expect(screen.getByRole('link', { name: txHash })).toHaveAttribute('href', receiptExternalUrl)
   })
 
   it.each<[string, Over, string[]]>([

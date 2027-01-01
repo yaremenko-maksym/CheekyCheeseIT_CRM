@@ -2,7 +2,34 @@ import { ArrowRight } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { txParties } from './tx-parties'
+import { useShownParties } from './shown-parties'
+
+export function FromTo({ tx }: { tx: TransactionDto }) {
+  const { t } = useLingui()
+  const parties = useShownParties()(tx)
+  if (!parties) return <span className="text-muted-foreground">{t`Не вказано`}</span>
+
+  const arrow = <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
+  if (tx.type === 'PAYOUT_ADMIN' || tx.type === 'PAYOUT_CONFIRMED') {
+    return (
+      // The method label can be long; on its own line it keeps the full cell width.
+      <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
+        <Party {...parties.from} type="user" />
+        <div className="flex items-center gap-1.5 min-w-0">
+          {arrow}
+          <Party {...parties.to} type="user" />
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="flex items-center gap-1.5 min-w-0">
+      <Party {...parties.from} type="user" />
+      {arrow}
+      <Party {...parties.to} type="user" />
+    </div>
+  )
+}
 
 // A party (sender or receiver) — clickable if it's a known user or project
 export function Party({
@@ -51,35 +78,5 @@ export function Party({
     <span className="text-muted-foreground break-words max-w-44 block" title={display}>
       {display}
     </span>
-  )
-}
-
-/** The visible sender → receiver pair; who the parties are is `txParties`. */
-export function FromTo({ tx }: { tx: TransactionDto }) {
-  const { t } = useLingui()
-  const parties = txParties(tx, t`Рахунок компанії`)
-  if (!parties) return <span className="text-muted-foreground">{t`Не вказано`}</span>
-
-  const arrow = <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-  const from = <Party {...parties.from} type="user" />
-  const to = <Party {...parties.to} type="user" />
-
-  if (tx.type === 'PAYOUT_CONFIRMED' || tx.type === 'PAYOUT_ADMIN')
-    return (
-      // The method label can be long; on its own line it keeps the full cell width.
-      <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
-        {from}
-        <div className="flex items-center gap-1.5 min-w-0">
-          {arrow}
-          {to}
-        </div>
-      </div>
-    )
-  return (
-    <div className="flex items-center gap-1.5 min-w-0">
-      {from}
-      {arrow}
-      {to}
-    </div>
   )
 }

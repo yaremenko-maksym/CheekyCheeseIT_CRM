@@ -38,11 +38,7 @@ describe('ProjectFinanceSettingsService.getProjectFinanceSettings — MANAGER', 
   it('his live project: returns the settings', async () => {
     const { svc, findFirst } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await expect(svc.getProjectFinanceSettings('proj-1', MANAGER)).resolves.toEqual(SETTINGS)
-    // The old project salary is not read: it never leaves the API.
-    expect(findFirst).toHaveBeenCalledExactlyOnceWith({
-      where: expect.anything(),
-      columns: { juniorSalaryOverride: false },
-    })
+    expect(findFirst).toHaveBeenCalledExactlyOnceWith({ where: expect.anything() })
   })
 
   it('reads only the scope columns of the project', async () => {

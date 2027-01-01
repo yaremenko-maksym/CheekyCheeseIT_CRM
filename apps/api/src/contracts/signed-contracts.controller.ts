@@ -63,7 +63,7 @@ export class SignedContractsController {
       textHash: input?.textHash,
       ip,
       userAgent,
-      // Бэклог 212 — see signed-contracts.service.ts `sign()` doc.
+      // Backlog 212 — see signed-contracts.service.ts `sign()` doc.
       impersonatorId: user.impersonatorId ?? null,
       openedByUserId: input?.userId,
     })
@@ -80,7 +80,7 @@ export class SignedContractsController {
    *
    * AC1 fix: the JUNIOR hub was reading GET /contracts/me (signed_contracts list)
    * which returned rows WITHOUT a `status` field — causing contractMeDtoSchema.parse()
-   * to throw, query to land in error state, and the card to render «Контракт не оформлен»
+   * to throw, query to land in error state, and the card to say the contract was not drawn up
    * even for SIGNED users.
    *
    * This endpoint reads employee_contracts.status directly.

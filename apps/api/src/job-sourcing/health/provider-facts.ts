@@ -76,18 +76,35 @@ export function expiryWindowMsFor(type: JobSourceType): number {
 /**
  * CR-M-3: how far back a WINDOW type's feed reaches. A posting published (or first seen) before a
  * run's start minus this was outside what the run could list, so its absence is no expiry miss;
- * 60-day retention removes it instead. A type not listed has no known depth: unlimited.
+ * the age limit (`retention.ts`) removes it instead. A type not listed has no known depth: unlimited.
  *
  * TheirStack: `posted_at_max_age_days`, 7 by default (`theirstack.provider.ts`). shortcut: a source
  * configured below 7 days is not read here; per-config depth if one ever is.
+ *
+ * Arbeitnow: the whole public feed is a rolling 7 days (2026-12-27: 21 pages, none published
+ * earlier), however many pages a run reads.
  */
 export const FEED_DEPTH_MS: Partial<Record<JobSourceType, number>> = {
+  ARBEITNOW_API: 7 * DAY_MS,
   THEIRSTACK_API: 7 * DAY_MS,
 }
 
 export function feedDepthMsFor(type: JobSourceType): number | undefined {
   return FEED_DEPTH_MS[type]
 }
+
+/**
+ * Types whose WINDOW run can never expire a posting: the feed forgets a posting (its depth) before
+ * the posting has been unseen long enough to count as gone (the expiry window). A WINDOW run of
+ * such a source is therefore no closure proof (`store/opportunity-purge.ts`, owner 2026-12-27).
+ */
+export function typesThatNeverExpire(depths: Partial<Record<JobSourceType, number>>) {
+  return (Object.entries(depths) as [JobSourceType, number][])
+    .filter(([type, depthMs]) => depthMs <= expiryWindowMsFor(type))
+    .map(([type]) => type)
+}
+
+export const WINDOW_NEVER_EXPIRES_TYPES = typesThatNeverExpire(FEED_DEPTH_MS)
 
 /**
  * A provider's known policy deadline after which it may stop serving us (ADR section 10: Recruitee

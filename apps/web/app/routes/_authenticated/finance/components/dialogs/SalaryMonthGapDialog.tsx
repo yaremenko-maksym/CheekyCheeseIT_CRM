@@ -8,6 +8,7 @@ import { useLocale } from '@/lib/i18n'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
+import { useLoadError } from '@/hooks/use-load-error'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -96,6 +97,7 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
     queryFn: () => financeApi.getSalaryMonthGap(month),
     networkMode: 'always',
   })
+  const gapError = useLoadError(gap)
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
@@ -157,17 +159,18 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
 
   const body = () => {
     // A failed refresh keeps the list that is already loaded.
-    if (gap.isLoadingError)
+    if (!gap.data && gapError)
       return (
         <CrmDialogBody className={BODY}>
           <CashPartiesLoadError
             testId="salary-gap-error"
-            message={getApiErrorMessage(gap.error, t`Не вдалося завантажити пропущені зарплати`)}
+            message={getApiErrorMessage(gapError, t`Не вдалося завантажити пропущені зарплати`)}
+            retrying={gap.isFetching}
             onRetry={() => void gap.refetch()}
           />
         </CrmDialogBody>
       )
-    if (gap.isPending)
+    if (!gap.data)
       return (
         <CrmDialogBody
           // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
@@ -204,10 +207,10 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
               data-testid={`salary-gap-row-${r.userId}`}
             >
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium [overflow-wrap:anywhere]">{r.displayName}</span>
                   <Badge variant="outline">{i18n._(ROLE_LABEL_MESSAGES[r.role])}</Badge>
-                </p>
+                </div>
                 {r.projectName && (
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {r.projectName}

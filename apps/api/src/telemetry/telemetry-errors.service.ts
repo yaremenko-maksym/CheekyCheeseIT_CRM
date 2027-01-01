@@ -7,7 +7,7 @@ import { computeFingerprint } from './fingerprint'
 import { toPathname } from './route'
 import { sanitizeAndTruncate, sanitizeText } from './sanitize'
 
-/** Contract: `message text (≤500)` / `stack text (≤4000, санитизированный)`. */
+/** Contract: `message text (≤500)` / `stack text (≤4000, sanitized)`. */
 export const MESSAGE_MAX_LENGTH = 500
 export const STACK_MAX_LENGTH = 4000
 /** Per value of `meta`. */
@@ -146,7 +146,7 @@ function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
- * TelemetryErrorsService — task-telemetry-api §"Таблицы" + §"Endpoints",
+ * TelemetryErrorsService — task-telemetry-api §"Tables" + §"Endpoints",
  * row-cap hardening per task-telemetry-caps (security audit, MED).
  *
  * The ONE place that writes to `telemetry_errors`. Used by BOTH:

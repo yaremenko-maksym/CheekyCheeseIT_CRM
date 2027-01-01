@@ -6,14 +6,13 @@ import { formatDate, formatMonthLabel, formatNumber, type TransactionDto } from 
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
+import { transferUrl } from '@/lib/tx-hash'
 import { cn } from '@/lib/utils'
 import { dayOf } from '../../list-view'
 import { settlementSplit } from '../../cascade-preview'
 import { fmtAmount, fmtRate, typeLabelMessage, type ExchangeRates } from '../../constants'
 import { CopyHashButton } from '../CopyHashButton'
 import { partiesFor, partyText, txParties, type TxParty } from '../transaction-row/tx-parties'
-
-const ETHERSCAN_BASE = 'https://etherscan.io/tx/'
 
 /** One card of rows; the lines between them start at the labels (detail-375). */
 export function FactCard({ children, ...rest }: { children: ReactNode; 'data-testid'?: string }) {
@@ -107,13 +106,13 @@ function Fact(props: FactProps) {
   )
 }
 
-function HashFact({ hash }: { hash: string }) {
+function HashFact({ hash, receiptLink }: { hash: string; receiptLink: string | null }) {
   const { t } = useLingui()
   return (
     <Fact label={t`Хеш транзакції`} value={hash} stacked>
       <span className="flex items-start gap-1">
         <a
-          href={`${ETHERSCAN_BASE}${hash}`}
+          href={transferUrl(hash, receiptLink)}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex min-w-0 items-center gap-1.5 break-all font-mono text-xs text-primary underline-offset-2 hover:underline pointer-coarse:min-h-11"
@@ -168,7 +167,7 @@ function usePartyFacts(tx: TransactionDto): { label: string; party: TxParty }[] 
   switch (tx.type) {
     case 'EXPENSE':
       return [
-        { label: t`Хто створив`, party: { ...from, label: null } },
+        { label: t`Відправник`, party: from },
         { label: t`Категорія`, party: to },
       ]
     case 'ADMIN_INCOME':
@@ -366,7 +365,7 @@ export function TransactionFacts({
         (tx.type === 'PAYOUT' ||
           tx.type === 'PAYOUT_ADMIN' ||
           (tx.type === 'SALARY' && !tx.receiptDocumentId && !tx.receiptExternalUrl)) && (
-          <HashFact hash={tx.txHash} />
+          <HashFact hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
         )}
       <PayoutFacts tx={tx} isPending={isPending} />
     </FactCard>

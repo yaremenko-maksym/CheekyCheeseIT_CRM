@@ -16,3 +16,8 @@ export function cancelForm(): void {
   const leave = screen.queryByTestId('create-transaction-dirty-close-act')
   if (leave) fireEvent.click(leave)
 }
+
+/** The same where a role may have one kind only, and so no picker. */
+export function pickKindIfOffered(kind: string): void {
+  if (screen.queryByTestId('create-transaction-kind-trigger')) pickKind(kind)
+}

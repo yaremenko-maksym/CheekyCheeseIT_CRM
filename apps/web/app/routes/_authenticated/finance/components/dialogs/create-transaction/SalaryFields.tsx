@@ -21,6 +21,7 @@ export function SalaryFields({
   fieldErrors,
   salaryTargets,
   salaryTargetsLoadFailed,
+  salaryTargetsRetrying,
   onRetrySalaryTargets,
   salaryMonth,
   setSalaryMonth,
@@ -32,6 +33,7 @@ export function SalaryFields({
   fieldErrors: Record<string, string>
   salaryTargets: UserOption[]
   salaryTargetsLoadFailed: boolean
+  salaryTargetsRetrying: boolean
   onRetrySalaryTargets: () => void
   salaryMonth: string
   setSalaryMonth: (v: string) => void
@@ -90,6 +92,7 @@ export function SalaryFields({
             testId="create-transaction-salary-recipients-error"
             message={<Trans>Не вдалося завантажити список співробітників.</Trans>}
             onRetry={onRetrySalaryTargets}
+            retrying={salaryTargetsRetrying}
           />
         )}
       </div>

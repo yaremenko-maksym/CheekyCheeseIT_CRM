@@ -23,6 +23,7 @@ import {
   findConsumedTxHash,
   minorUnitsFromString,
   normalizeEthAddress,
+  txHashRefusal,
   usdtToMinorUnits,
 } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
@@ -157,7 +158,7 @@ export class PayoutSettlementService {
     const suppliedTxHash = txHash?.trim() ?? ''
     if (suppliedTxHash !== '' && extractedTxHash === null) {
       // Fail LOUD rather than settling with an unregistrable hash.
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHash, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
     const effectiveTxHash =
       extractedTxHash ??
@@ -365,7 +366,7 @@ export class PayoutSettlementService {
     if (noteTxHash !== '' && extractedTxHash === null) {
       // Fail LOUD: a supplied-but-unparseable hash must never silently degrade
       // into an unregistered credit (it would also poison the audit column).
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(noteTxHash, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
     // A REAL on-chain hash was supplied (vs. a synthesized 0xMANUAL marker).
     // Only a real hash references an actual on-chain transfer that could be

@@ -18,6 +18,7 @@ import { MeetingRecorderRetentionCronService } from '../integrations/meeting-rec
 import { ResumeExtractionCronService } from '../resumes/resume-extraction.cron'
 import { JobSourcingCronService } from '../job-sourcing/job-sourcing.cron'
 import { JobQueueActionRetentionCronService } from '../job-sourcing/job-queue-action-retention.cron'
+import { InvoiceRetryCronService } from '../finance/invoice-retry.cron'
 import { SalaryCronService } from '../finance/salary-cron.service'
 import { TelemetryRetentionCronService } from '../telemetry/telemetry-retention.cron'
 import { DocumentAccessLogRetentionCronService } from '../documents/document-access-log-retention.cron'
@@ -86,6 +87,19 @@ const CASES: Case[] = [
       const svc = new JobQueueActionRetentionCronService({} as never)
       vi.spyOn(svc, 'purgeExpiredActions').mockRejectedValue(failure)
       return () => svc.handleRetention()
+    },
+  },
+  {
+    name: 'InvoiceRetryCronService.handleMissingInvoices',
+    arrange: (failure) => {
+      const groupBy = vi.fn().mockRejectedValue(failure)
+      const from = () => ({ innerJoin: () => ({ where: () => ({ groupBy }) }) })
+      const svc = new InvoiceRetryCronService(
+        { db: { select: () => ({ from }) } } as never,
+        {} as never,
+        {} as never,
+      )
+      return () => svc.handleMissingInvoices()
     },
   },
   {

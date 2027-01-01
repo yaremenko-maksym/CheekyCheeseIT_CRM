@@ -105,19 +105,20 @@ describe('TransactionDetailDialog — MANAGER rows from the real mapper (fix rou
   })
 })
 
-// Fix round 6 (QA-LOW-7): his own expense names him as the creator and shows its category.
+// Fix round 6 (QA-LOW-7): his own expense names him as the sender and shows its category.
 describe('TransactionDetailDialog — MANAGER expense (fix round 6)', () => {
-  it('his own expense: himself as the creator, the category', async () => {
+  it('his own expense: himself as the sender, the category', async () => {
     renderDetail(MANAGER_DTO.ownExpense)
-    expect(await screen.findByText('Хто створив')).toBeInTheDocument()
+    expect(await screen.findByText('Відправник')).toBeInTheDocument()
     expect(screen.getAllByText('Manager Name').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Office rent').length).toBeGreaterThan(0)
   })
 
-  it('an expense he did not author: no creator name, no category', async () => {
+  it('an expense an ADMIN paid: the company as the sender, no category', async () => {
     renderDetail(MANAGER_DTO.foreignExpense)
-    expect(await screen.findByText('Дата')).toBeInTheDocument()
-    expect(screen.queryByText('Хто створив')).not.toBeInTheDocument()
+    expect(await screen.findByText('Відправник')).toBeInTheDocument()
+    // In the head of the details and beside «Відправник».
+    expect(screen.getAllByText('CheekyCheeseIT')).toHaveLength(2)
     expect(screen.queryByText('Admin Name')).not.toBeInTheDocument()
     expect(screen.queryByText('Office rent')).not.toBeInTheDocument()
   })

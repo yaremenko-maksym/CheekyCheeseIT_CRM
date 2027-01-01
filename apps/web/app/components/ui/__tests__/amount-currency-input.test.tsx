@@ -181,6 +181,58 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     // 10 EUR * (45.0 / 41.5) = 10.84 USD; uk locale renders it "10,84".
     const converted = await screen.findByText(/≈/)
     expect(converted).toHaveTextContent('≈ 10,84 USD')
+    // Without a rate day: the current rate, and the day the answer names.
+    expect(mockApiGet).toHaveBeenLastCalledWith('/finance/exchange-rate')
+    expect(screen.getByText('01.01.2026')).toBeInTheDocument()
+  })
+
+  function renderFor(rateDay: string) {
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AmountCurrencyInput
+          amount="4000"
+          currency="UAH"
+          rateDay={rateDay}
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+  }
+
+  it('with a rate day the hint asks for the rate of that day and names the day of the rate', async () => {
+    mockApiGet.mockClear()
+    mockApiGet.mockResolvedValueOnce({
+      data: {
+        usdUah: '40',
+        usdtUah: '40',
+        eurUah: '45',
+        date: '20260805',
+        rateDate: '20260731',
+      },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
+    expect(mockApiGet.mock.calls).toEqual([['/finance/exchange-rate?date=20260805']])
+    expect(screen.getByText(/31\.07\.2026/)).toBeInTheDocument()
+  })
+
+  it('a rate without a day of its own is not shown as the rate of the asked day', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
+    expect(screen.queryByText(/05\.08\.2026/)).not.toBeInTheDocument()
+  })
+
+  it('an emptied day field asks for no rate', () => {
+    mockApiGet.mockClear()
+    renderFor('')
+    expect(mockApiGet).not.toHaveBeenCalled()
   })
 
   it.each(['UAH', 'EUR'] as const)('%s with an unusable rate: no hint', async (currency) => {
@@ -312,6 +364,12 @@ describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)',
     fireEvent.click(document.body)
     expect(input).toHaveFocus()
     expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
+  })
+
+  it('a press on the label keeps the focus in the field, so no error line moves the label away', async () => {
+    renderInput(() => {})
+    // `false`: the press was cancelled, so the browser does not blur the field.
+    expect(fireEvent.mouseDown(screen.getByText('Сума'))).toBe(false)
   })
 
   it('stops listening for clicks when it is gone', () => {

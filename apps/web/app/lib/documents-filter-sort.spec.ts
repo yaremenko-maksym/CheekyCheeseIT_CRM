@@ -320,15 +320,15 @@ describe('filter/sort on a virtual employee contract (PR2)', () => {
 
   it('uk: found by the visible word and number, not by the marker', async () => {
     await loadCatalog('uk')
-    expect(filterDocuments([contract], 'договір', i18n)).toHaveLength(1)
+    expect(filterDocuments([contract], 'контракт', i18n)).toHaveLength(1)
     expect(filterDocuments([contract], 'chk-7f', i18n)).toHaveLength(1)
     expect(filterDocuments([contract], 'employee-contract', i18n)).toHaveLength(0)
   })
 
   it('en: found by the English visible word', async () => {
     await loadCatalog('en')
-    expect(filterDocuments([contract], 'employment', i18n)).toHaveLength(1)
-    expect(filterDocuments([contract], 'договір', i18n)).toHaveLength(0)
+    expect(filterDocuments([contract], 'employee contract', i18n)).toHaveLength(1)
+    expect(filterDocuments([contract], 'контракт', i18n)).toHaveLength(0)
   })
 
   it('name sort orders the contract by its visible name', async () => {
@@ -336,7 +336,7 @@ describe('filter/sort on a virtual employee contract (PR2)', () => {
     const before = makeDoc({ id: 'a', originalName: 'Анкета.pdf' })
     const after = makeDoc({ id: 'z', originalName: 'Я.pdf' })
     const sorted = sortDocuments([after, contract, before], 'name_asc', 'uk', i18n)
-    // «Анкета» < «Трудовий договір …» < «Я»; the marker «employee-contract»
+    // «Анкета» < «Контракт співробітника …» < «Я»; the marker «employee-contract»
     // would have sorted by latin «e» instead.
     expect(sorted.map((d) => d.id)).toEqual(['a', 'contract', 'z'])
   })

@@ -24,7 +24,7 @@ import { RelaxableThrottle } from '../config/throttle-decorators'
 import { ContactService } from './contact.service'
 
 /**
- * Prod cap — task §Защита: "строгий rate-limit по IP (ориентир 3/час)".
+ * Prod cap — task §Protection: "strict rate limit per IP (about 3/hour)".
  * Relaxable in non-prod via THROTTLE_RELAXED (CI/E2E), same guardrail as
  * every other `@RelaxableThrottle` call site.
  */

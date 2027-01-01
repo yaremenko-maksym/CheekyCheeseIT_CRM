@@ -42,7 +42,8 @@ import {
 } from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
-import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
+import { fmtAmount, convertAmount, dayRateStaleTime, type ExchangeRates } from '../../constants'
+import { useRateDateNote } from './use-rate-date-note'
 import {
   FundingSourceFields,
   useDefaultPayerId,
@@ -166,7 +167,8 @@ export function SettleSeniorPayoutDialog({
   // CreateTransactionDialog's `rateDateParam` pattern byte-for-byte (date
   // with dashes → NBU's own "YYYYMMDD" query param). `staleTime` 24h is safe
   // for BOTH a past date (a historical rate never changes) and today's date
-  // (today's rate is quoted once published and does not change intraday) —
+  // (today's rate is quoted once published and does not change intraday; a
+  // stand-in is asked again after five minutes) —
   // was already the pre-existing assumption for the "always today" query
   // this replaces. Only fetched for a DROP payout (a SENIOR settle never
   // shows the currency-conversion field, and never sends a date either).
@@ -209,19 +211,11 @@ export function SettleSeniorPayoutDialog({
 
   const rateDateParam = txDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
-    // The `'exchange-rate'` label's exact text is functionally inert — it
-    // exists only so this query never collides with an unrelated
-    // react-query cache entry; nothing in this component (or
-    // AmountCurrencyInput's own, separately-keyed 'exchange-rate' query)
-    // reads or compares the string itself. `rateDateParam` is the part that
-    // actually has to change for a refetch to fire on a new date, and IS
-    // covered (see the rerender test asserting a NEW `?date=` fetch fires).
-    // Stryker disable next-line StringLiteral: the literal's exact text is unobservable — see the comment above; react-query only needs it to be STABLE and distinct from unrelated queries, not any particular string
+    // The same key as the hint of AmountCurrencyInput (`rateDay`): one request, one rate for both.
     queryKey: ['exchange-rate', rateDateParam],
     queryFn: () =>
       api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
-    // Stryker disable next-line ArithmeticOperator: cache-freshness WINDOW (24h) — affects only whether a background refetch happens after a long-idle tab, not any single-render output a unit test observes; same untested-by-design shape as the identical literal in PaySalaryDialog.tsx and amount-currency-input.tsx (pre-existing, not part of this diff)
-    staleTime: 1000 * 60 * 60 * 24,
+    staleTime: dayRateStaleTime,
     enabled: !!tx && isDropPayout && !!txDate,
   })
 
@@ -230,26 +224,7 @@ export function SettleSeniorPayoutDialog({
   // from the requested date — the same graceful holiday/weekend fallback
   // `PendingSettlementService` accepts server-side (see `rates.rateDate` in
   // nbu-currency.service.ts). Shown BEFORE submit, next to the amount.
-  //
-  // Precomputed as the full STRING (not just a boolean) — rather than an
-  // inline `{rateDateDiffers && rates?.rateDate && (<p>…</p>)}` in the JSX
-  // below — for two reasons: (1) early returns give TS a single, genuine
-  // narrowing point for `rates.rateDate` (no REDUNDANT second `?.` needed,
-  // unlike a chained `&&` condition would require); (2) any Stryker
-  // suppression this needs can be a plain `//` comment here — JSX children
-  // only support `{/* */}` block comments, which Stryker's "disable
-  // next-line" scanner does not recognise.
-  const rateDateNote = ((): string | null => {
-    // `rates` is genuinely `undefined` on every render before the query
-    // resolves — this `?.` is a REAL defensive check, not a redundant one:
-    // removing it would throw on that (extremely common — every DROP
-    // dialog mount goes through it) render pass.
-    if (!rates?.rateDate) return null
-    // TS narrows `rates.rateDate` to `string` for the rest of this closure
-    // from the guard above — no further `?.` needed anywhere below.
-    if (rates.rateDate === rateDateParam) return null
-    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний, застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
-  })()
+  const rateDateNote = useRateDateNote(rates, rateDateParam)
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or unusable) — the amount field then stays empty
@@ -421,11 +396,12 @@ export function SettleSeniorPayoutDialog({
     const fields = receiptFields(receipt)
     const err = keepsReceipt
       ? null
-      : (receiptMandatoryError(fields, currency) ?? txLinkError(fields.receiptExternalUrl))
+      : (txLinkError(fields.receiptExternalUrl, currency === 'USDT') ??
+        receiptMandatoryError(fields, currency))
+    // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
+    // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
+    setReceiptError(err ? (translateZodMessage(err) ?? err) : null)
     if (err) {
-      // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
-      // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
-      setReceiptError(translateZodMessage(err) ?? err)
       focusRefusedField()
       return
     }
@@ -654,10 +630,14 @@ export function SettleSeniorPayoutDialog({
                 amount={expectedAmount !== null ? amountInputText(expectedAmount, locale) : ''}
                 currency={currency}
                 onAmountChange={() => {}}
-                onCurrencyChange={setCurrency}
+                onCurrencyChange={(v) => {
+                  setCurrency(v)
+                  setReceiptError(null)
+                }}
                 label={t`Сума розрахунку`}
                 disableAmount
                 errorTestId="settle-senior-amount-error"
+                rateDay={txDate}
               />
             </div>
           )}

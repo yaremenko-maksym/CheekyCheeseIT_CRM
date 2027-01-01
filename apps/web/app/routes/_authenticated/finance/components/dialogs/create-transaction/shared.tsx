@@ -10,7 +10,7 @@ import {
   kyivToday,
   roundShareAmount,
 } from '@crm/shared'
-import { typeLabelMessage } from '../../../constants'
+import { typeLabelMessage, type ExchangeRates } from '../../../constants'
 import { emptyReceiptState, type ReceiptState } from '../../ReceiptInput'
 
 // UI-level transaction kind for THIS dialog.
@@ -73,8 +73,10 @@ export type ProjectOption = {
   effectiveDropShareSource?: 'PROJECT' | 'USER_DEFAULT' | null
   /** ADMIN viewers only (owner 2026-12-10): offered as an ADMIN_INCOME receiver. */
   managerId?: string | null
-  /** `GET /projects` returns it; only ACTIVE projects are offered for an expense (owner 2026-12-12). */
+  /** `GET /projects` returns it; only ACTIVE projects are offered for an expense (owner 2026-12-12)
+   * or an ADMIN_INCOME. Archiving leaves it as it was: read `archivedAt` for that. */
   status?: string | null
+  archivedAt?: string | null
 }
 
 // Owner 2026-12-12: who carries an EXPENSE. Exactly the keys `refineExpenseScope` accepts
@@ -94,7 +96,7 @@ export function expenseScopeFields(
   return { expenseScope: 'GENERAL' }
 }
 export type UserOption = { id: string; displayName: string; role: Role }
-export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }
+export type ExchangeRate = ExchangeRates
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 export type SalaryPrefill = {
@@ -297,6 +299,26 @@ export const emptyCreateForm = (type: DialogTxType, isManager: boolean): CreateF
   txDate: kyivToday(),
   backdateReason: '',
 })
+
+/** The projects the select offers for `type`; a project outside them is not a valid choice. */
+export function projectPool({
+  type,
+  adminProjects,
+  dropProjects,
+  myProjects,
+  projects,
+}: {
+  type: DialogTxType
+  adminProjects: ProjectOption[]
+  dropProjects: ProjectOption[]
+  myProjects: ProjectOption[]
+  projects: ProjectOption[]
+}): ProjectOption[] {
+  if (type === 'ADMIN_INCOME') return adminProjects
+  if (type === 'DROP_INCOME') return dropProjects
+  if (type === 'EXPENSE') return projects.filter((p) => p.status === 'ACTIVE')
+  return myProjects
+}
 
 /**
  * The form holds something its opening did not: typed text, a picked value or a receipt. The kind

@@ -1,6 +1,6 @@
 /**
  * useCoarsePointer — media-query-based touch/coarse-pointer detection
- * (docs/design/landing-redesign.md §M v3.3 п.2). Fakes `window.matchMedia`
+ * (docs/design/landing-redesign.md §M v3.3 point 2). Fakes `window.matchMedia`
  * with a controllable listener registry so tests can flip the "match" state
  * mid-test, same shape as the browser's real `MediaQueryList` API.
  */

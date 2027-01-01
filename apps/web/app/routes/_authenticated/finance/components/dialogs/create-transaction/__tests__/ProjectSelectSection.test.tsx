@@ -30,11 +30,17 @@ function renderSection(opts: {
       adminProjects={ACTIVE as ProjectOption[]}
       dropProjects={[]}
       myProjects={[]}
-      offered={ACTIVE as ProjectOption[]}
       projects={opts.projects ?? (DRAFT_ONLY as ProjectOption[])}
       isManager={opts.isManager ?? false}
       userId="u-1"
       onProjectChange={vi.fn()}
+      projectsLoaded
+      projectsLoadFailed={false}
+      projectsRetrying={false}
+      onRetryProjects={vi.fn()}
+      archivedLoadFailed={false}
+      archivedRetrying={false}
+      onRetryArchived={vi.fn()}
       {...(opts.expenseScope ? { expenseScope: opts.expenseScope } : {})}
     />,
     { wrapper: I18nTestProvider },

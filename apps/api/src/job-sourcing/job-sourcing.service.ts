@@ -48,7 +48,6 @@ import {
 import { SourceBlockedError } from './http/source-errors'
 import { JobSourceDeliberateStopError } from './source-budget.error'
 import { toSafeFailureMessage } from './safe-failure-message'
-import { readSourcingNotice } from './sourcing-notice'
 import { apiError } from '../common/api-error'
 import { markExclusionDirty } from './dirty-producers'
 import { DETAIL_FETCH, enqueueDirty } from './ownership/dirty-work.store'
@@ -725,8 +724,7 @@ export class JobSourcingService {
         )
       }
     }
-    // H.8: read after the run, so a model stage that stopped on limits in it has raised the flag.
-    return { results, failures, sourcingNotice: await readSourcingNotice(this.db.db) }
+    return { results, failures }
   }
 
   /** The daily retention pass over the legacy store: `purgeStalePostings` in retention.ts. */

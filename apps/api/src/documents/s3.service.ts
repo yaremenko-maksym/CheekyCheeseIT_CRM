@@ -199,7 +199,7 @@ export class S3Service {
    *
    * `downloadAs` (optional): when provided, the URL embeds a
    * Content-Disposition header that pins the filename in the browser's save
-   * dialog (so a file uploaded as "Договор Иванов.pdf" survives the ASCII-
+   * dialog (so a file uploaded under a Cyrillic name keeps it despite the ASCII-
    * only S3 key tail). The default disposition is **`inline`** — this lets
    * receipt previews (image / PDF) render directly inside `<img>` / `<iframe>`
    * / `<object>` tags instead of triggering an auto-download every time a

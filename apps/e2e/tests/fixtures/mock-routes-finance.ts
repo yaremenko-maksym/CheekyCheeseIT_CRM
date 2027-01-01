@@ -65,6 +65,17 @@ export const MOCK_PAYOUT_REQUEST = {
   updatedAt: '2026-05-01T10:00:00.000Z',
 }
 
+/** The rates of the forms; `over` is for the cases about the day the rate was taken from. */
+export async function mockExchangeRate(
+  page: Page,
+  over: { date?: string; rateDate?: string; stale?: boolean } = {},
+) {
+  // nbu-currency.service getRates answers an API-local ExchangeRateResult; no @crm/shared schema.
+  await page.route(new RegExp(`${API_RE}/finance/exchange-rate(\\?.*)?$`), (r) =>
+    jsonOk(r, { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-05-10', ...over }),
+  )
+}
+
 export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
   // Every transaction write answers `findOne` (loadTransactionForViewer → mapTx), a TransactionDto.
@@ -256,10 +267,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
       parts: [],
     }),
   )
-  // nbu-currency.service getRates answers an API-local ExchangeRateResult; no @crm/shared schema.
-  await page.route(new RegExp(`${API_RE}/finance/exchange-rate(\\?.*)?$`), (r) =>
-    jsonOk(r, { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-05-10' }),
-  )
+  await mockExchangeRate(page)
   // Manager finance parity: ConfirmPayoutDialog (every role) and the MANAGER party pickers read
   // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the sole seed ADMIN
   // (company account removal S2: one active ADMIN, as on prod after #1640).

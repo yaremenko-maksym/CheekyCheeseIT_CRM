@@ -397,6 +397,16 @@ describe('the small picture', () => {
 })
 
 describe('a link', () => {
+  it('a link pasted with spaces around it is taken without them', () => {
+    open()
+    press('input-mode-url')
+    const field = byId('input-url-field')
+    // A browser keeps the spaces of a url field; happy-dom drops them, so it gets a text field.
+    field.setAttribute('type', 'text')
+    fireEvent.change(field, { target: { value: ' https://example.test/r ' } })
+    expect(current).toMatchObject({ externalUrl: 'https://example.test/r' })
+  })
+
   it('takes the place of the picker and is checked when the field is left', () => {
     open()
     press('input-mode-url')

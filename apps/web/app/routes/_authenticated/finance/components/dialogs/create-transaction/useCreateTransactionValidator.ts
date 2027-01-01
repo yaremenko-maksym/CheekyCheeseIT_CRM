@@ -79,8 +79,8 @@ export function useCreateTransactionValidator({
     // rules never drift (design-spec §3.1).
     if (showReceipt) {
       const receiptError =
+        txLinkError(receiptExternalUrl, effectiveCurrency === 'USDT') ??
         receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency) ??
-        txLinkError(receiptExternalUrl) ??
         (receipt.uploadId && !receipt.documentId ? t`Чек ще завантажується` : null)
       // fix-round 1 (CR-M-1): `receiptMandatoryError` now returns a
       // `zod.<CODE>` key, not prose — translate it through the catalog

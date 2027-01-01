@@ -57,7 +57,7 @@ function AttachReceiptForm({
   // This form never removes a receipt (`isRemovable`).
   const receipt = form.receipt as ReceiptState | null
   const isPicked = !!(receipt?.uploadId || receipt?.documentId || receipt?.externalUrl)
-  const common = useCommonErrors(base, form)
+  const common = useCommonErrors(base, form, base.currency === 'USDT')
   const isReplace = hasStoredReceipt(base)
   // The row was deleted, paid with a receipt, or no longer takes a receipt from this person while the
   // form was open.

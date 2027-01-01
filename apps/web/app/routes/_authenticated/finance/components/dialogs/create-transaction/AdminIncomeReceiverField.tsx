@@ -33,6 +33,7 @@ export function AdminIncomeReceiverField({
   isSelectedProjectUsdt,
   managerParties,
   managerPartiesLoadFailed,
+  managerPartiesRetrying,
   onRetryManagerParties,
 }: {
   receiverId: string
@@ -45,6 +46,7 @@ export function AdminIncomeReceiverField({
   managerParties?: ManagerPartyOption[]
   /** MANAGER only: `/finance/cash-parties` failed — the receiver list holds only himself. */
   managerPartiesLoadFailed?: boolean
+  managerPartiesRetrying?: boolean
   onRetryManagerParties?: () => void
 }) {
   const { t } = useLingui()
@@ -108,6 +110,7 @@ export function AdminIncomeReceiverField({
         <CashPartiesLoadError
           testId="create-transaction-admin-income-parties-error"
           message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+          retrying={managerPartiesRetrying}
           onRetry={onRetryManagerParties}
         />
       )}

@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -103,6 +104,7 @@ export function FundingSourceFields({
   const { user } = useAuth()
   // `/finance/cash-parties` for every viewer: active ADMINs only, so no card the server refuses.
   const payersQuery = useCashParties(enabled)
+  const payersError = useLoadError(payersQuery, enabled)
   // Same query key (one request), with the MANAGER himself put first.
   const managerParties = useManagerPartyOptions(enabled)
   const payers = selfPayer
@@ -151,12 +153,13 @@ export function FundingSourceFields({
             </button>
           ))}
           {/* The two partners hold their place, so nothing below moves when the list comes. */}
-          {payersQuery.isLoading && (
+          {payersQuery.isLoading && !payersError && (
             <span role="status" className="sr-only">
               <Trans>Завантажуємо платників</Trans>
             </span>
           )}
           {payersQuery.isLoading &&
+            !payersError &&
             [1, 2].map((place) => (
               <div
                 key={place}
@@ -169,10 +172,11 @@ export function FundingSourceFields({
 
         {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an
             empty list) — say so and offer a retry. */}
-        {payersQuery.isError && (
+        {payersError && (
           <CashPartiesLoadError
             testId={`${testIdPrefix}-payers-error`}
             message={<Trans>Не вдалося завантажити список платників.</Trans>}
+            retrying={payersQuery.isFetching}
             onRetry={() => void payersQuery.refetch()}
           />
         )}

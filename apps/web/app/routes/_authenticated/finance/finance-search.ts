@@ -194,6 +194,8 @@ export type FinanceListContext = {
   currentUserId: string | null | undefined
   /** The localized «Рахунок компанії» (from `useLingui`, so it is passed in). */
   companyLabel: string
+  /** The names a row shows (`useShownPartyNames`): the search finds these, never a raw code. */
+  partyNames: (tx: TransactionDto) => (string | null | undefined)[]
   /** `false` on the phone: it renders from memory in batches and ignores `page` (§6.2). */
   paged?: boolean
 }
@@ -224,13 +226,7 @@ export function applyFinanceSearch(
     if (month && transactionBusinessDay(tx.txDate, tx.createdAt)?.slice(0, 7) !== month)
       return false
     if (q) {
-      const haystack = [
-        tx.senderName,
-        tx.receiverName,
-        tx.senderLabel,
-        tx.receiverLabel,
-        tx.projectName,
-      ]
+      const haystack = [...ctx.partyNames(tx), tx.projectName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()

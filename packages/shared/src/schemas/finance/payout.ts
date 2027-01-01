@@ -4,7 +4,9 @@ import { manualPayoutMethodSchema, salaryFundingSourceSchema } from './enums'
 import { transactionSchema } from './transaction'
 import {
   extractOnChainTxHash,
+  extractTypedTxHash,
   mandatoryReceiptRefine,
+  namesTwoTransfers,
   receiptFields,
   transactionBusinessDateFields,
   transactionBusinessDateSchema,
@@ -69,8 +71,9 @@ export const releaseOnChainHashSchema = z.object({
     .string()
     .min(1)
     .max(255)
-    .refine((v) => extractOnChainTxHash(v) !== null, {
-      message: 'zod.TX_HASH_FORMAT',
+    .refine((v) => extractTypedTxHash(v) !== null, {
+      error: ({ input }) =>
+        namesTwoTransfers(String(input)) ? 'zod.TX_LINK_TWO_TRANSFERS' : 'zod.TX_HASH_FORMAT',
     }),
   reason: z.string().trim().min(3, 'zod.REASON_REQUIRED_RELEASE').max(500),
 })

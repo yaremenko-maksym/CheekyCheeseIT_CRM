@@ -53,6 +53,7 @@ describe('non_deleted_transactions — schema.ts predicate matches the prod migr
     expect(files).toContain('2026-08-03_non_deleted_transactions_view.sql')
     expect(files).toContain('2026-10-04_multiple_salary_transactions_prepare.sql')
     expect(files).toContain('2026-12-06_expense_attribution.sql')
+    expect(files).toContain('2026-12-28_drop_salary_override_columns.sql')
   })
 
   it.each(VIEW_STATEMENTS)(

@@ -496,29 +496,49 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('SR-M-13: impersonation token WITH impersonatorUserEmailId → stop-impersonating → restored admin token carries userEmailId', async () => {
-      const token = signImpersonationToken(jwtSvc, {
-        id: SENIOR_ID,
-        email: SENIOR_EMAIL,
-        role: 'SENIOR',
-        impersonatorId: ADMIN_ID,
-        impersonatorUserEmailId: 'a9e10001-0000-4000-8000-0000000000e1',
-      })
+      // The guard reads this row too, so it has to exist under an id no other case has cached.
+      const adminEmailRowId = 'a9e10001-0000-4000-8000-0000000000e3'
+      await dbSvc.db
+        .insert(userEmails)
+        .values({
+          id: adminEmailRowId,
+          userId: ADMIN_ID,
+          email: ADMIN_EMAIL,
+          kind: 'WORK',
+          canLogin: true,
+          verifiedAt: new Date(),
+        })
+        .onConflictDoNothing()
 
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/auth/stop-impersonating',
-        headers: { cookie: jwtCookie(token) },
-      })
+      try {
+        const token = signImpersonationToken(jwtSvc, {
+          id: SENIOR_ID,
+          email: SENIOR_EMAIL,
+          role: 'SENIOR',
+          impersonatorId: ADMIN_ID,
+          impersonatorUserEmailId: adminEmailRowId,
+        })
 
-      expect(res.statusCode).toBe(200)
-      const cookieHeader = res.headers['set-cookie']
-      const cookieStr = Array.isArray(cookieHeader) ? cookieHeader.join(';') : (cookieHeader ?? '')
-      const rawCookieValue = cookieStr.match(/jwt=([^;]+)/)?.[1]
-      expect(rawCookieValue).toBeTruthy()
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/auth/stop-impersonating',
+          headers: { cookie: jwtCookie(token) },
+        })
 
-      const decoded = jwtSvc.verify<{ id: string; userEmailId?: string }>(rawCookieValue!)
-      expect(decoded.id).toBe(ADMIN_ID)
-      expect(decoded.userEmailId).toBe('a9e10001-0000-4000-8000-0000000000e1')
+        expect(res.statusCode).toBe(200)
+        const cookieHeader = res.headers['set-cookie']
+        const cookieStr = Array.isArray(cookieHeader)
+          ? cookieHeader.join(';')
+          : (cookieHeader ?? '')
+        const rawCookieValue = cookieStr.match(/jwt=([^;]+)/)?.[1]
+        expect(rawCookieValue).toBeTruthy()
+
+        const decoded = jwtSvc.verify<{ id: string; userEmailId?: string }>(rawCookieValue!)
+        expect(decoded.id).toBe(ADMIN_ID)
+        expect(decoded.userEmailId).toBe(adminEmailRowId)
+      } finally {
+        await dbSvc.db.delete(userEmails).where(eq(userEmails.id, adminEmailRowId))
+      }
     })
 
     // ── SR-M-13, full circuit: the reviewer's own controlled reproduction ───

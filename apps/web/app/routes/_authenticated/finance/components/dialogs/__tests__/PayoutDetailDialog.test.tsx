@@ -203,6 +203,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      error: new Error('down'),
       refetch,
     } as unknown as ReturnType<typeof useQuery>)
     renderDialog()
@@ -212,6 +213,23 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     )
     fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('the alert and its button stay while the payout is asked for again', () => {
+    const answer = (over: object) =>
+      vi.mocked(useQuery).mockReturnValue({
+        data: undefined,
+        refetch: vi.fn(),
+        ...over,
+      } as unknown as ReturnType<typeof useQuery>)
+    answer({ isLoading: false, isError: true, isFetching: false, error: new Error('down') })
+    const { rerender } = renderDialog()
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    // A query without data drops its error and is loading again.
+    answer({ isLoading: true, isError: false, isFetching: true, error: null })
+    rerender(<PayoutDetailDialog open onClose={() => undefined} payoutId={PAYOUT.id} />)
+    expect(screen.getByRole('button', { name: 'Повторити' })).toBe(retry)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
   })
 
   it('tells the payer the admin has not set a wallet when contractAddress is null', () => {

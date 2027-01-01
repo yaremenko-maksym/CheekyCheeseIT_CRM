@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { isExplorerUrl } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { getApiErrorMessage, translateZodCode } from '@/lib/axios-utils'
 import { formatBytes } from '@/lib/format-bytes'
@@ -451,12 +450,9 @@ function LinkSlot({
   error: string | undefined
   errorId: string
 }) {
-  const link = useCheckedError(url, (value) => {
-    if (value === storedUrl) return null
-    return isExplorerOnly && value !== '' && !isExplorerUrl(value)
-      ? translateZodCode('RECEIPT_USDT_LINK_REQUIRED')
-      : txLinkError(value)
-  })
+  const link = useCheckedError(url, (value) =>
+    value === storedUrl ? null : txLinkError(value, isExplorerOnly),
+  )
   const shownError = error ?? link.error
   const inputId = useId()
   const slot = cn(
@@ -486,7 +482,8 @@ function LinkSlot({
             autoCorrect="off"
             spellCheck={false}
             value={url}
-            onChange={(e) => onChange(e.target.value)}
+            // A pasted link often has a space around it, and a url field keeps that space.
+            onChange={(e) => onChange(e.target.value.trim())}
             onBlur={link.check}
             placeholder={isExplorerOnly ? 'https://etherscan.io/tx/0x' : 'https://'}
             aria-invalid={!!shownError}

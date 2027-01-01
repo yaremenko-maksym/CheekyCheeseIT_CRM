@@ -177,29 +177,6 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     expect(compileWhere(getProjectLogWhere()).params).toEqual(['project_unarchived', 'proj-1'])
   })
 
-  // Owner decision 2026-12-27: only the salary in the junior's own profile is paid.
-  it('an amount stored on the project is not read: the profile salary is expected', async () => {
-    const jr = {
-      id: 'jr-2',
-      email: 'jr-2@test.spec',
-      displayName: 'Junior Two',
-      role: 'JUNIOR',
-      monthlySalary: '900',
-      archivedAt: null,
-    }
-    const { svc } = makeService({
-      activeMembers: [
-        juniorMember(jr, {
-          id: 'proj-2',
-          name: 'Proj Two',
-          financeSettings: { juniorSalaryOverride: '1234' },
-        }),
-      ],
-    })
-    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing[0]?.expectedAmount).toBe(900)
-  })
-
   // security-review round 3 (mutation gate): MED-2's dedup guard
   // (`seenReceiverIds`) previously had ONLY integration-level coverage
   // (salary-month-gap.integration.spec.ts, real Postgres) — invisible to

@@ -41,12 +41,14 @@ import {
   refreshRows,
 } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
   fmtRate,
   fmtInUsd,
   TYPE_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 
@@ -97,7 +99,7 @@ export function ValidateDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx && needsRate,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   /** Індекс поточної tx у черзі (або -1, якщо немає). */
@@ -278,6 +280,8 @@ export function ValidateDialog({
                 </div>
               )}
             </div>
+
+            {tx.isTransferShared && <SharedTransferNote />}
 
             {/* AC6: inline receipt preview — shown when a receipt is attached */}
             {(tx.receiptDocumentId || tx.receiptExternalUrl) && <ReceiptPanel tx={tx} compact />}

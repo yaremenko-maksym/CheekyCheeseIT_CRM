@@ -33,6 +33,32 @@ export interface PartyViewer {
 }
 
 /**
+ * PR #1629 QA-MED-1: the API strips the receiver of a MANAGER's own payout and returns them no
+ * other, so the row names the viewer.
+ */
+export function withOwnPayoutName(
+  tx: TransactionDto,
+  role: string,
+  user: Omit<PartyViewer, 'role'> | null,
+): TransactionDto {
+  if (role !== 'MANAGER' || tx.type !== 'MANAGER_PAYOUT' || !user) return tx
+  return {
+    ...tx,
+    receiverId: tx.receiverId ?? user.id ?? null,
+    receiverName: tx.receiverName ?? user.displayName ?? null,
+  }
+}
+
+/**
+ * Whether the row prints the sender and the receiver. The API strips the parties of a MANAGER's
+ * rows, except on their own payout and on an ADMIN-period row (spec §5.1). Elsewhere their row
+ * names at most the receiver.
+ */
+export function showsPartyPair(tx: TransactionDto, role: string): boolean {
+  return role !== 'MANAGER' || tx.type === 'MANAGER_PAYOUT' || !!tx.adminPeriod
+}
+
+/**
  * The pair a viewer may read in the detail and hear in the list. A MANAGER's rows arrive masked:
  * only the payee the API names is left, with no paying side. His own payout (the API returns him
  * no other) names him as the receiver (PR #1629 QA-MED-1). An admin-period row carries both.
@@ -42,12 +68,8 @@ export function partiesFor(
   viewer: PartyViewer,
   companyLabel: string,
 ): TxParties | null {
-  if (viewer.role !== 'MANAGER' || tx.adminPeriod) return txParties(tx, companyLabel)
-  if (tx.type === 'MANAGER_PAYOUT') {
-    const receiverId = tx.receiverId ?? viewer.id ?? null
-    const receiverName = tx.receiverName ?? viewer.displayName ?? null
-    return txParties({ ...tx, receiverId, receiverName }, companyLabel)
-  }
+  if (showsPartyPair(tx, viewer.role))
+    return txParties(withOwnPayoutName(tx, viewer.role, viewer), companyLabel)
   return { from: alias(null), to: { id: tx.receiverId, name: tx.receiverName, label: null } }
 }
 

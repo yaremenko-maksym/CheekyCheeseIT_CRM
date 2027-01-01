@@ -60,6 +60,7 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/TransactionDetailDia
 vi.mock('@/routes/_authenticated/finance/constants', () => ({
   STATUS_LABEL_MESSAGES: {},
   TYPE_LABEL_MESSAGES: {},
+  todayRateStaleTime: 3_600_000,
 }))
 
 import { refreshPayoutQueries } from '@/routes/_authenticated/finance/utils/refresh-payout'
@@ -133,6 +134,22 @@ describe('FinanceTab — empty-state text (CPY-1)', () => {
   })
 })
 
+describe('FinanceTab — own profile', () => {
+  it('shows only the rows the person sent or received', async () => {
+    viewerRole = 'SENIOR'
+    serve(Promise.resolve({ data: [] }))
+    clientList.mockResolvedValueOnce([
+      { ...TX, id: 'sent', senderId: VIEWER_ID, receiverId: TARGET_ID },
+      { ...TX, id: 'received', senderId: TARGET_ID, receiverId: VIEWER_ID },
+      { ...TX, id: 'of-others', senderId: TARGET_ID, receiverId: TARGET_ID },
+    ])
+    renderTab(VIEWER_ID)
+    await waitFor(() => expect(rowProps).toHaveBeenCalled())
+    const ids = rowProps.mock.calls.map(([props]) => (props as { tx: TransactionDto }).tx.id)
+    expect([...new Set(ids)].sort()).toEqual(['received', 'sent'])
+  })
+})
+
 describe('FinanceTab — a failed list is not an empty list', () => {
   it('says that the first load failed, and the button loads the list again', async () => {
     serve(Promise.reject(new Error('network')))
@@ -141,9 +158,26 @@ describe('FinanceTab — a failed list is not an empty list', () => {
     expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
 
     serve(Promise.resolve({ data: [TX] }))
-    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    retry.focus()
+    fireEvent.click(retry)
     await waitFor(() => expect(rowProps).toHaveBeenCalled())
     expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
+    // The type filter, the first button of the card.
+    await waitFor(() => expect(screen.getAllByRole('combobox')[0]).toHaveFocus())
+  })
+
+  it('hides the reset of the filters while the list is loaded again', async () => {
+    serve(Promise.reject(new Error('network')))
+    renderTab()
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'a' } })
+    expect(screen.getByRole('button', { name: 'Скинути' })).toBeInTheDocument()
+
+    serve(new Promise(() => {}))
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.getByRole('searchbox')).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Скинути' })).not.toBeInTheDocument()
   })
 
   it('without a connection there is no answer yet, so no row is drawn', async () => {
@@ -154,6 +188,7 @@ describe('FinanceTab — a failed list is not an empty list', () => {
       expect(await screen.findByRole('searchbox')).toBeInTheDocument()
       expect(getMock).not.toHaveBeenCalled()
       expect(rowProps).not.toHaveBeenCalled()
+      expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
     } finally {
       onlineManager.setOnline(true)
     }

@@ -160,8 +160,18 @@ describe('isValidateQueueRow (M22)', () => {
   })
 })
 
+/** The names a row shows, as the list passes them. */
+const partyNames = (t: TransactionDto) =>
+  [t.senderName, t.senderLabel, t.receiverName, t.receiverLabel].filter((n) => n !== null)
+
 describe('applyFinanceSearch', () => {
-  const ctx = { role: 'ADMIN', rates: RATES, currentUserId: 'me', companyLabel: 'Рахунок компанії' }
+  const ctx = {
+    role: 'ADMIN',
+    rates: RATES,
+    currentUserId: 'me',
+    companyLabel: 'Рахунок компанії',
+    partyNames,
+  }
 
   it('filters by q over parties, labels and project (case-insensitive)', () => {
     const a = tx({ receiverLabel: 'Хостинг Альфа' })
@@ -352,7 +362,13 @@ describe('DROP filters in the URL (SOL-M-4)', () => {
 })
 
 describe('finance-search edges (mutation round 2)', () => {
-  const ctx = { role: 'ADMIN', rates: RATES, currentUserId: 'me', companyLabel: 'Рахунок компанії' }
+  const ctx = {
+    role: 'ADMIN',
+    rates: RATES,
+    currentUserId: 'me',
+    companyLabel: 'Рахунок компанії',
+    partyNames,
+  }
 
   it('an empty or all-default query parses to an object with no keys at all', () => {
     expect(parseFinanceSearch({})).toStrictEqual({})

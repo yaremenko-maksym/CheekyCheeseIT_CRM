@@ -21,7 +21,11 @@ export function useEditErrors(form: EditForm, errors: EditErrors) {
 }
 
 /** The rules both edit forms share. A stored value that is not sent is never asked to be corrected. */
-export function useCommonErrors(tx: TransactionDto, form: EditForm): EditErrors {
+export function useCommonErrors(
+  tx: TransactionDto,
+  form: EditForm,
+  isExplorerOnly = false,
+): EditErrors {
   const { t } = useLingui()
   const { receipt } = form
   return {
@@ -37,6 +41,6 @@ export function useCommonErrors(tx: TransactionDto, form: EditForm): EditErrors 
           ? t`Чек ще завантажується`
           : receipt.externalUrl === tx.receiptExternalUrl
             ? null
-            : txLinkError(receipt.externalUrl),
+            : txLinkError(receipt.externalUrl, isExplorerOnly),
   }
 }

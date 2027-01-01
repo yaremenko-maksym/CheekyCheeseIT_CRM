@@ -449,7 +449,7 @@ const batchAt = (): RecomputeBatch => ({ evaluationTime: NOW })
 describe('createRecomputeSteps: claim and fail through the store', () => {
   it('claims for the owner with the batch size, and maps the rows', async () => {
     const { db, did } = recordingDb(world({}))
-    const [claimed] = await createRecomputeSteps(db).claim('own', 17)
+    const [claimed] = await createRecomputeSteps(db).claim('own', 17, false)
     expect(did(/WITH picked AS/)[0]?.params).toContain('own')
     expect(did(/WITH picked AS/)[0]?.params).toContain(17)
     expect(claimed).toMatchObject({ owner: 'own', fencingEpoch: 2, targetVersion: 3 })
@@ -936,7 +936,7 @@ describe('createRecomputeSteps: role-scope gate (role-AI spend)', () => {
     expect(statusWrites(did)).toEqual([
       [JSON.stringify([]), 'OUT_OF_SCOPE', 'rc.2', work(1).entityId],
     ])
-    const verdict = evaluate.mock.results.at(-1)?.value as Excluded
+    const verdict = evaluate.mock.results.at(-1)?.value as funnel.Excluded
     expect(verdict.reasons.map((r) => r.code)).toEqual(['ROLE_OUT_OF_SCOPE'])
     expect(did(/INSERT INTO job_dirty_work/)).toEqual([])
   })
@@ -966,7 +966,7 @@ describe('createRecomputeSteps: role-scope gate (role-AI spend)', () => {
     const reachable = await run({ opportunity: unclassified('Senior Product Engineer') })
     expect(statusWrites(reachable.did)).toEqual([])
     const { did } = await run({ opportunity: unclassified('Junior Product Engineer') })
-    const verdict = evaluate.mock.results.at(-1)?.value as Excluded
+    const verdict = evaluate.mock.results.at(-1)?.value as funnel.Excluded
     expect(verdict.reasons.map((r) => r.code)).toContain('LAYER1_REJECT')
     expect(statusWrites(did)).toEqual([
       [JSON.stringify([]), 'OUT_OF_SCOPE', 'rc.2', work(1).entityId],

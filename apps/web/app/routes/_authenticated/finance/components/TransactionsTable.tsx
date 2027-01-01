@@ -25,6 +25,7 @@ import {
   typeLabelMessage,
   type ExchangeRates,
 } from '../constants'
+import { useShownPartyNames } from './transaction-row/shown-parties'
 import {
   applyFinanceSearch,
   DEFAULT_PAGE_SIZE,
@@ -330,6 +331,7 @@ export function TransactionsTable({
   useShortcuts(
     onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
   )
+  const shownPartyNames = useShownPartyNames(role)
   // task-i18n-stage3d-pr1 (Task 1, Step 4, template G-fin). Moved off the
   // module level — a module-level `i18n._()` call would freeze every label at
   // whatever locale was active on first import (`constants.ts`'s own
@@ -389,8 +391,9 @@ export function TransactionsTable({
         rates,
         currentUserId,
         companyLabel: t`Рахунок компанії`,
+        partyNames: shownPartyNames,
       }),
-    [transactions, search, role, rates, currentUserId, t],
+    [transactions, search, role, rates, currentUserId, t, shownPartyNames],
   )
 
   // One «Скинути» rule (§6.1, P6): it clears filters, sort and page and keeps `q`; the search

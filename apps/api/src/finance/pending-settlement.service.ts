@@ -69,6 +69,7 @@ import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
 import { settledAmountError, throwSettledAmountError } from './exchange-rate.util'
 import { parseTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
+import { txHashOrRefuse } from './onchain-tx'
 import { toObligationDto } from './pending-settlement-mapper.util'
 import { settleResponseFor } from './pending-settlement-response.util'
 import { loadTransactionForViewer } from './transaction-read.util'
@@ -557,6 +558,7 @@ export class PendingSettlementService {
             currency,
           )
       if (receiptErr) throw zodErrorBadRequest(receiptErr)
+      txHashOrRefuse(funding.receiptExternalUrl)
       if (funding.receiptDocumentId) {
         await assertReceiptDocumentBindable(this.db.db, funding.receiptDocumentId, actor)
       }

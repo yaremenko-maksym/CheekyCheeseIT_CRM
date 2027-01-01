@@ -13,7 +13,7 @@ import type { Dictionary } from '@/i18n/dictionary'
 
 /**
  * Contact form (task-landing-contact-and-hiring-strip.md — owner decision §1:
- * "Открывается форма прямо на странице"). Built by the SAME recipe as
+ * "The form opens right on the page"). Built by the SAME recipe as
  * `VacancyApplyForm` — Turnstile + honeypot + a client-side Zod mirror of the
  * server contract (`contactRequestSchema`, `packages/shared/src/schemas/
  * contact.ts`) + a 3-state machine (idle/submitting → success | error) — not

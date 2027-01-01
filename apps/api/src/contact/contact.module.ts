@@ -19,10 +19,10 @@ import { ContactService } from './contact.service'
 import { MailerModule } from './mailer.module'
 
 @Module({
-  // `ResendMailerService` переехал в `MailerModule` (позиция 7a): тот же
-  // отправщик понадобился `NotificationsModule`, а импорт ЭТОГО модуля замкнул
-  // бы кольцо notifications → contact → vacancies → notifications. Реэкспорт
-  // оставляет `UsersModule` (импортирует нас ради приглашений) без изменений.
+  // `ResendMailerService` moved to `MailerModule` (position 7a): `NotificationsModule`
+  // needed the same sender, and importing THIS module there would have closed the cycle
+  // notifications → contact → vacancies → notifications. The re-export leaves
+  // `UsersModule` (which imports us for the invites) unchanged.
   imports: [MailerModule, VacanciesModule, TelemetryModule],
   controllers: [ContactController],
   providers: [ContactService],

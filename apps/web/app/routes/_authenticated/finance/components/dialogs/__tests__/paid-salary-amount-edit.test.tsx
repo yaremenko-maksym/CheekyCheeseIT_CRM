@@ -105,6 +105,9 @@ function renderDialog(tx: TransactionDto) {
   )
 }
 
+// The preview starts after a 400 ms debounce; the default 1 s wait is too short under load.
+const PREVIEW_WAIT = { timeout: 5_000 }
+
 function amountInput() {
   return screen.getByTestId('amount-currency-amount-input') as HTMLInputElement
 }
@@ -137,7 +140,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     renderDialog(PAID_SALARY)
     fireEvent.change(amountInput(), { target: { value: '48867' } })
 
-    const line = await screen.findByTestId('cascade-salary-obligation')
+    const line = await screen.findByTestId('cascade-salary-obligation', {}, PREVIEW_WAIT)
     // COPY-M-1: the OBLIGATION, old → new, in its own currency (USD, not the
     // paid UAH); COPY-M-2: the rate by locale, with its pair.
     expect(line.textContent).toMatch(
@@ -151,8 +154,9 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     // obligation IS recomputed.
     expect(screen.queryByTestId('cascade-preview-empty')).toBeNull()
     expect(screen.queryByTestId('cascade-salary-rate-missing')).toBeNull()
-    await waitFor(() =>
-      expect(screen.getByTestId('admin-edit-save')).toHaveAttribute('aria-disabled', 'false'),
+    await waitFor(
+      () => expect(screen.getByTestId('admin-edit-save')).toHaveAttribute('aria-disabled', 'false'),
+      PREVIEW_WAIT,
     )
   })
 
@@ -169,7 +173,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     renderDialog({ ...PAID_SALARY, exchangeRate: null } as TransactionDto)
     fireEvent.change(amountInput(), { target: { value: '48867' } })
 
-    const line = await screen.findByTestId('cascade-salary-rate-missing')
+    const line = await screen.findByTestId('cascade-salary-rate-missing', {}, PREVIEW_WAIT)
     // COPY-M-4: future tense, the obligation named, its figure quoted.
     expect(line.textContent).toMatch(
       /^Курс переказу не записано. Зобов’язання залишиться 1\D?180,00\sUSD, зміниться лише виплачена сума\.$/,
@@ -191,7 +195,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     renderDialog({ ...PAID_SALARY, originalCurrency: null } as TransactionDto)
     fireEvent.change(amountInput(), { target: { value: '48867' } })
 
-    const line = await screen.findByTestId('cascade-salary-obligation')
+    const line = await screen.findByTestId('cascade-salary-obligation', {}, PREVIEW_WAIT)
     // No currency ⇒ no «null», and no half a pair on the rate.
     expect(line.textContent).toMatch(
       /^Зобов’язання за зарплатою: 1\D?180,00\s+→ 1\D?184,65\s+за курсом переказу 41,25$/,
@@ -258,7 +262,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     })
     renderDialog(PAID_SALARY)
     fireEvent.change(amountInput(), { target: { value: '400000' } })
-    const banner = await screen.findByTestId('cascade-blocked-banner')
+    const banner = await screen.findByTestId('cascade-blocked-banner', {}, PREVIEW_WAIT)
     expect(banner.textContent).toContain(
       'За записаним курсом переказу зобов’язання за зарплатою виходить за допустимі межі. Перевірте суму',
     )
@@ -288,7 +292,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     )
     renderDialog(PAID_SALARY)
     fireEvent.change(amountInput(), { target: { value: '48867' } })
-    const line = await screen.findByTestId('cascade-salary-obligation')
+    const line = await screen.findByTestId('cascade-salary-obligation', {}, PREVIEW_WAIT)
     expect(line.textContent).toMatch(/за курсом переказу 41,1235\sUAH\/USD$/)
   })
 
@@ -319,7 +323,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     })
     renderDialog({ ...PAID_SALARY, currency: 'USDT', originalCurrency: 'UAH' } as TransactionDto)
     fireEvent.change(amountInput(), { target: { value: '1200' } })
-    const line = await screen.findByTestId('cascade-salary-obligation')
+    const line = await screen.findByTestId('cascade-salary-obligation', {}, PREVIEW_WAIT)
     // Six significant digits: 0.02412345 → «0,0241235». At four decimal places
     // this was «0,0241» — the same rate for every figure in that neighbourhood.
     expect(line.textContent).toContain('0,0241235')
@@ -375,7 +379,7 @@ describe('rows whose amount stays pinned: disabled on open, not refused after ty
     renderDialog(PAID_SALARY)
     fireEvent.change(amountInput(), { target: { value: '400000' } })
 
-    const banner = await screen.findByTestId('cascade-blocked-banner')
+    const banner = await screen.findByTestId('cascade-blocked-banner', {}, PREVIEW_WAIT)
     expect(banner.textContent).toContain('Суму цього платежу зафіксовано разом із курсом переказу')
     expect(banner.textContent).not.toContain('документ об оплате')
   })

@@ -84,6 +84,7 @@ export function PayoutPaymentForm({
   const locale = useLocale()
   const {
     payoutQuery,
+    hasPayoutFailed,
     payout,
     txHash,
     setTxHash,
@@ -129,7 +130,7 @@ export function PayoutPaymentForm({
 
   return (
     <div className="space-y-4">
-      {payoutQuery.isLoading && (
+      {payoutQuery.isLoading && !hasPayoutFailed && (
         <div className="space-y-2">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-10 w-full" />
@@ -138,13 +139,14 @@ export function PayoutPaymentForm({
         </div>
       )}
 
-      {payoutQuery.isError && (
+      {hasPayoutFailed && (
         <CashPartiesLoadError
           testId="payout-detail-load-error"
           message={
             <Trans>Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше.</Trans>
           }
           onRetry={() => void payoutQuery.refetch()}
+          retrying={payoutQuery.isFetching}
         />
       )}
 

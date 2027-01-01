@@ -13,7 +13,7 @@
  *
  *   2. At trigger time we:
  *      - Render a signable PDF with the COMPANY auto-signature (and the
- *        "Ожидает подписи" placeholder for the counterparty).
+ *        "awaiting signature" placeholder for the counterparty).
  *      - Upload via DocumentsService.uploadInternal (category=INVOICE,
  *        owner=counterparty, bypasses RBAC + MIME checks).
  *      - Link the new document to the transaction via FK
@@ -22,7 +22,7 @@
  *      - Emit a `INVOICE_SIGN_REQUIRED` notification for the counterparty.
  *      Idempotent: a second trigger with the same tx is a no-op.
  *
- *   3. When the counterparty clicks "Подписать":
+ *   3. When the counterparty clicks "Sign":
  *      - Re-download the current PDF, compute SHA-256, compare with the
  *        COMPANY signature's stored hash — if they differ, refuse with 409
  *        (someone replaced the document between gen and sign).
@@ -280,7 +280,7 @@ export class InvoicesService {
     transactionId: string,
     req: FastifyRequest,
   ): Promise<InvoiceDto> {
-    // Fix-раунд 3 (task-680, SR-M-4). Checked FIRST, before the transaction
+    // Fix round 3 (task-680, SR-M-4). Checked FIRST, before the transaction
     // fetch or any write, so an impersonated sign attempt writes no signature
     // (backlog 215: only the denial audit row via `denyUnderImpersonation`)
     // — mirrors the identical guard closed for contract signing
@@ -454,8 +454,8 @@ export class InvoicesService {
 
     const txInfo: InvoiceTransactionInfo = {
       id: tx.id,
-      // PAYOUT rows render with the SENIOR_INCOME template (АКТ ВЫПОЛНЕННЫХ
-      // РАБОТ) — same legal document, just aggregated content.
+      // PAYOUT rows render with the SENIOR_INCOME template (the act of services
+      // rendered) — same legal document, just aggregated content.
       type: (tx.type === 'PAYOUT' ? 'SENIOR_INCOME' : tx.type) as 'SENIOR_INCOME' | 'SALARY',
       // security-review round 5 (PR #600, HIGH-4): `payoutAmount!` — see
       // the field's own comment above for why this is safe: for a PAYOUT

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLoadError } from '@/hooks/use-load-error'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import {
@@ -105,6 +106,7 @@ export function usePayoutPaymentForm(
     queryFn: () => financeApi.getPayoutRequest(payoutId!),
     enabled: active && !!payoutId,
   })
+  const hasPayoutFailed = useLoadError(payoutQuery, active && !!payoutId) !== null
   const payout = payoutQuery.data
   const payoutTx = payout?.transactions?.find((tx) => tx.type === 'PAYOUT')
   // Backlog 338: the PAYOUT row's business day — the same day the server floors
@@ -310,6 +312,7 @@ export function usePayoutPaymentForm(
 
   return {
     payoutQuery,
+    hasPayoutFailed,
     payout,
     txHash,
     setTxHash,

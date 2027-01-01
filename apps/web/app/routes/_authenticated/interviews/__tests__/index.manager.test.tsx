@@ -117,7 +117,6 @@ vi.mock('../components/InterviewDetailSheet', () => ({
 }))
 
 vi.mock('../components/StagePicker', () => ({ StagePicker: () => null }))
-vi.mock('../components/HireConfirmDialog', () => ({ HireConfirmDialog: () => null }))
 
 vi.mock('../components/CreateInterviewDialog', () => ({
   CreateInterviewDialog: ({ seniors }: { seniors: { id: string; displayName: string }[] }) => (

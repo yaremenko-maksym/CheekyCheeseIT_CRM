@@ -321,6 +321,74 @@ assert_red "unknown subcommand -> usage error" \
   --contains "usage:" \
   -- run frobnicate
 
+# A column leaves the schema in two deploys, so production's view may still select it.
+# Only additional plain columns that the head's tables no longer declare are tolerated;
+# everything else in the view must match.
+view_dump() { head_plus "CREATE VIEW public.$1 AS" " SELECT $2" "   FROM ${4:-public.users}" "  WHERE ($3);"; }
+view_dump live_users 'id, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/head-view.sql"
+view_dump live_users 'id, legacy, email, lower(email) AS email_key, "old note"' 'deleted_at IS NULL' >"$WS/view-extra.sql"
+view_dump live_users 'id, legacy, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-missing-column.sql"
+view_dump live_users 'email, id, legacy, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-changed-order.sql"
+view_dump live_users 'id, legacy, email, lower(email) AS email_key' 'deleted_at IS NOT NULL' >"$WS/view-changed-where.sql"
+view_dump live_users 'id, legacy, email, upper(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-changed-expression.sql"
+view_dump live_users 'id, email, lower(email) AS email_key, upper(email) AS shout' 'deleted_at IS NULL' >"$WS/view-extra-expression.sql"
+view_dump live_users 'id, email AS legacy, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-extra-alias.sql"
+view_dump other_users 'id, legacy, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-renamed.sql"
+view_dump "live_users WITH (security_invoker='true')" 'id, legacy, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-other-options.sql"
+view_dump live_users 'DISTINCT id, email' 'deleted_at IS NULL' >"$WS/head-view-distinct.sql"
+view_dump live_users 'DISTINCT id, email, legacy' 'deleted_at IS NULL' >"$WS/view-extra-distinct.sql"
+
+assert_green "production's view selects more plain columns -> visible warning that names them" \
+  --contains '::warning::view public.live_users selects column(s) in production that the schema no longer declares: legacy, "old note".' \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/view-extra.sql" "$WS/head-view.sql"
+
+for difference in missing-column changed-order changed-where changed-expression extra-expression extra-alias renamed other-options; do
+  assert_red "production's view: $difference -> blocked" \
+    --contains "  - CREATE VIEW public.live_users AS SELECT id, email" \
+    --not-contains "::warning::view" \
+    -- run compare "$WS/view-$difference.sql" "$WS/head-view.sql"
+done
+
+view_dump live_users 'id, score, email, lower(email) AS email_key' 'deleted_at IS NULL' >"$WS/view-narrowed.sql"
+assert_red "the PR takes a column out of the view that the table keeps -> blocked" \
+  --contains "  - CREATE VIEW public.live_users AS SELECT id, email" \
+  --not-contains "::warning::view" \
+  -- run compare "$WS/view-narrowed.sql" "$WS/head-view.sql"
+
+JOINED='(public.users u JOIN public.events e ON ((e.id = u.score)))'
+view_dump live_users 'u.id, u.email' 'u.score > 0' "$JOINED" >"$WS/head-view-join.sql"
+view_dump live_users 'u.id, u.legacy, u.email' 'u.score > 0' "$JOINED" >"$WS/view-join-gone.sql"
+view_dump live_users 'u.id, u.email, e.at' 'u.score > 0' "$JOINED" >"$WS/view-join-narrowed.sql"
+assert_green "a joined view selects a column neither table declares -> visible warning" \
+  --contains "no longer declares: u.legacy." \
+  --contains "Schema parity: OK" \
+  -- run compare "$WS/view-join-gone.sql" "$WS/head-view-join.sql"
+assert_red "a joined view loses a column the second table keeps -> blocked" \
+  --contains "  - CREATE VIEW public.live_users AS SELECT u.id, u.email" \
+  --not-contains "::warning::view" \
+  -- run compare "$WS/view-join-narrowed.sql" "$WS/head-view-join.sql"
+
+view_dump live_users 'id, email' 'deleted_at IS NULL' public.all_users >"$WS/head-view-unknown.sql"
+view_dump live_users 'id, legacy, email' 'deleted_at IS NULL' public.all_users >"$WS/view-unknown.sql"
+assert_red "a view that reads something other than a declared table -> blocked" \
+  --contains "  - CREATE VIEW public.live_users AS SELECT id, email FROM public.all_users" \
+  --not-contains "::warning::view" \
+  -- run compare "$WS/view-unknown.sql" "$WS/head-view-unknown.sql"
+
+SUBQUERY='( SELECT users.id, users.score AS points FROM public.users) s'
+view_dump live_users 's.id' 's.id IS NOT NULL' "$SUBQUERY" >"$WS/head-view-subquery.sql"
+view_dump live_users 's.id, s.points' 's.id IS NOT NULL' "$SUBQUERY" >"$WS/view-subquery.sql"
+assert_red "a view that reads a subquery -> blocked" \
+  --contains "  - CREATE VIEW public.live_users AS SELECT s.id FROM" \
+  --not-contains "::warning::view" \
+  -- run compare "$WS/view-subquery.sql" "$WS/head-view-subquery.sql"
+
+assert_red "an extra column under DISTINCT changes the rows -> blocked" \
+  --contains "  - CREATE VIEW public.live_users AS SELECT DISTINCT id" \
+  -- run compare "$WS/view-extra-distinct.sql" "$WS/head-view-distinct.sql"
+
 # plan reads the real deploy.yml (through check-prod-ddl-wiring.py's parser).
 plan_order() {
   local out

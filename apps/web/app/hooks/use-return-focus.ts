@@ -63,6 +63,14 @@ function focusFirst(targets: HTMLElement[]) {
 }
 
 /**
+ * The same for an action without a dialog: call it when the action is done, with the control that
+ * started it. The control may be disabled by then, or leave with its row a moment later.
+ */
+export function returnFocusFrom(opener: HTMLElement) {
+  focusFirst(returnTargets(opener))
+}
+
+/**
  * Focus return for a Radix dialog surface (`DialogContent`, `SheetContent`). Radix refocuses only
  * a `<Dialog.Trigger>`; a surface opened by state (the rail «Ще», ⌘K, a table row's name button)
  * would otherwise drop focus to <body> on close (shell-v2 §6). The opener is captured on open

@@ -31,6 +31,7 @@ import { WriteButton, WriteDialogFooter } from './WriteDialog'
 import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   Dialog,
@@ -104,6 +105,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // the manager-options flag unobservable (the dialog's own query already fetches the key).
   const isOpen = !!tx
   const cashParties = useCashParties(isOpen)
+  const recipientsError = useLoadError(cashParties, isOpen)
   const managerParties = useManagerPartyOptions(isOpen)
   const recipientOptions = isManager ? managerParties : (cashParties.data ?? [])
 
@@ -350,10 +352,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             </Select>
             {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
                   MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
-            {cashParties.isError ? (
+            {recipientsError ? (
               <CashPartiesLoadError
                 testId="confirm-payout-recipients-error"
                 message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                retrying={cashParties.isFetching}
                 onRetry={() => void cashParties.refetch()}
               />
             ) : (

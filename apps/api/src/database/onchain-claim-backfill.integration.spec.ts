@@ -1,7 +1,7 @@
 /**
- * #1688 — the one-time claim backfill, run against REAL Postgres.
+ * #1688, #1721 — the two one-time claim backfills, run against REAL Postgres.
  *
- * Runs the ACTUAL files: the read-only listing and the write file. Each test works on temp tables
+ * Runs the ACTUAL files of each: the read-only listing and the write file. Each test works on temp tables
  * of the real shape (`LIKE public.…`) that hide the real ones for its connection only, so the rows
  * of other specs are neither read nor written.
  *
@@ -14,17 +14,28 @@ import path from 'node:path'
 import { Client, type QueryResult } from 'pg'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { normalizeOnChainTxHash } from '../finance/onchain-tx'
+import { namedTransferHash } from '../finance/onchain-tx'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 const read = (file: string) => readFileSync(path.resolve(__dirname, '../../drizzle', file), 'utf8')
-const WRITE_SQL = read('manual/2026-12-27_onchain_claim_backfill.sql')
-const LISTING_SQL = read('manual-private/2026-12-27_onchain_claim_listing.sql')
-const SKIPPED = 'onchain claim backfill: already applied, skipped'
 const APPROVED = /(approved constant text := ')[0-9a-f]{64}'/
 
-const hash = (byte: string) => `0x${byte.repeat(32)}`
-const link = (txHash: string) => `https://etherscan.io/tx/${txHash}`
+const BACKFILLS = [
+  {
+    log: 'onchain claim backfill',
+    WRITE_SQL: read('manual/2026-12-27_onchain_claim_backfill.sql'),
+    LISTING_SQL: read('manual-private/2026-12-27_onchain_claim_listing.sql'),
+    hash: (byte: string) => `0x${byte.repeat(32)}`,
+    link: (txHash: string) => `https://etherscan.io/tx/${txHash}`,
+  },
+  {
+    log: 'tron claim backfill',
+    WRITE_SQL: read('manual/2026-12-27_onchain_claim_backfill_tron.sql'),
+    LISTING_SQL: read('manual-private/2026-12-27_onchain_claim_listing_tron.sql'),
+    hash: (byte: string) => byte.repeat(32),
+    link: (txHash: string) => `https://tronscan.org/#/transaction/${txHash}`,
+  },
+]
 
 interface Row {
   type?: string
@@ -34,7 +45,7 @@ interface Row {
   deleted?: boolean
 }
 
-describe('on-chain claim backfill: the two files', () => {
+describe.each(BACKFILLS)('$log: the two files', ({ WRITE_SQL, LISTING_SQL }) => {
   it('find the rows with the same text', () => {
     const query = (sql: string) => {
       const text = sql.replace(/\s+/g, ' ')
@@ -45,7 +56,9 @@ describe('on-chain claim backfill: the two files', () => {
   })
 })
 
-describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
+describe.skipIf(!hasDatabaseUrl()).each(BACKFILLS)('$log', (files) => {
+  const { log, WRITE_SQL, LISTING_SQL, hash, link } = files
+  const SKIPPED = `${log}: already applied, skipped`
   let client: Client
   let notices: string[]
 
@@ -142,7 +155,7 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
       },
       { tx_hash: hash('bb'), purpose: 'SALARY', reference_id: salary, consumed_by_user_id: null },
     ])
-    expect(notices).toEqual(['onchain claim backfill: claims written'])
+    expect(notices).toEqual([`${log}: claims written`])
     expect(await claimsOfTheBackfill()).toBe(2)
     expect(await listing()).toEqual([])
   })
@@ -168,7 +181,7 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
     await backfill()
 
     expect(await claims()).toEqual([])
-    expect(notices).toEqual(['onchain claim backfill: nothing to claim'])
+    expect(notices).toEqual([`${log}: nothing to claim`])
   })
 
   it('refuses any other set than the approved one and writes nothing', async () => {
@@ -255,12 +268,36 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
       `https://x.example/a0x${body}`,
       `https://x.example/0x${body.slice(2)}`,
       'https://drive.example/file',
+      ` ${body.toUpperCase()} `,
+      `https://tronscan.org/#/transaction/${body}`,
+      `HTTPS://WWW.TRONSCAN.ORG/#/TRANSACTION/${body.toUpperCase()}?a=1`,
+      `https://me@tronscan.org:443/?u=%2Ftransaction%2F${body}`,
+      `https://tronscan.org/#/transaction/${body}0`,
+      `https://tronscan.org/#/transaction/a${body}`,
+      `https://nottronscan.org/#/transaction/${body}`,
+      `https://evil.example\\@tronscan.org/#/transaction/${body}`,
+      `https://tronscan.org:x@evil.example/#/transaction/${body}`,
+      `https://x.example/${body}`,
     ]
-    const expected = links.map((url) => normalizeOnChainTxHash(url) !== null)
+    const other = '7e'.repeat(32)
+    const rows: Pick<Row, 'txHash' | 'url'>[] = [
+      ...links.map((url) => ({ url })),
+      { txHash: `0x${body}`, url: `https://tronscan.org/#/transaction/${other}` },
+      { txHash: '0xSIM-1', url: `https://tronscan.org/#/transaction/${body}` },
+    ]
+    // Each file claims the transfers of its own chains.
+    const isTron = !hash('aa').startsWith('0x')
+    const isMine = (named: string | null) => named?.startsWith('0x') === !isTron
+    // The first file is approved as it is: it does not know that a bare hash names a Tron transfer,
+    // so it reads the link of such a row.
+    if (isTron) rows.push({ txHash: body, url: `0x${body}` })
+    const expected = rows.map(({ txHash = null, url = null }) =>
+      isMine(namedTransferHash({ txHash, receiptExternalUrl: url })),
+    )
     const actual: boolean[] = []
-    for (const url of links) {
-      const id = await add({ url })
-      actual.push((await listing()).some((row) => row.id === id))
+    for (const row of rows) {
+      const id = await add(row)
+      actual.push((await listing()).some((found) => found.id === id))
       await client.query('DELETE FROM transactions WHERE id = $1', [id])
     }
     expect(actual).toEqual(expected)
