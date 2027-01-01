@@ -460,6 +460,17 @@ describe('wrong fields', () => {
     },
   )
 
+  it('the next form does not show the failure of the last one while its people load', async () => {
+    env.users = Promise.reject(new Error('x'))
+    open()
+    await screen.findByTestId('create-lists-load-error')
+    cancelForm()
+    env.users = new Promise<never>(() => {})
+    reopen()
+    expect(byId('dialog')).toBeInTheDocument()
+    expect(screen.queryByTestId('create-lists-load-error')).not.toBeInTheDocument()
+  })
+
   it('another project takes the message of the receiver away and leaves the others', async () => {
     open()
     submit()

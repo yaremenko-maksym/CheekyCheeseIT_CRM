@@ -112,6 +112,19 @@ describe('CreateTransactionDialog — ADMIN_INCOME mandatory receipt (legacy fun
   // task-admin-income-unified (§2): ADMIN now ALWAYS picks an explicit
   // receiver — the flat "Счёт получателя" Select replaces the old implicit
   // "always credits self" default.
+  // The currency decides which receipt is taken.
+  it('another currency takes the message of the receipt away until the next submit', async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-kind-trigger')
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox', { name: /Валюта/ }))
+    fireEvent.click(await screen.findByRole('option', { name: 'USDT' }))
+    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+  })
+
   it('submits with a plain url receipt (non-explorer, currency=USD default)', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-kind-trigger')

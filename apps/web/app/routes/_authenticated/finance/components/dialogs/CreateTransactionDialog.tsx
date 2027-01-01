@@ -370,10 +370,7 @@ function CreateTransactionForm({
 
   // People that failed with nothing cached: without this the pickers read as «still loading» for
   // ever. A MANAGER picks people from his own lists, which have their own notices.
-  const peopleLoadFailed =
-    useLoadError(usersQuery, open && (isAdmin || isManager)) !== null &&
-    !usersQuery.data &&
-    !isManager
+  const peopleLoadFailed = useLoadError(usersQuery) !== null && !usersQuery.data && isAdmin
 
   const adminUsers = allUsers.filter((u) => u.role === 'ADMIN')
   const adminUserIds = new Set(adminUsers.map((u) => u.id))
@@ -625,7 +622,6 @@ function CreateTransactionForm({
   function handlePrimary() {
     if (isHeld) return
     if (draft?.phase !== 'unknown') return isRecord ? undefined : handleSubmit()
-    if (draft.isChecking) return
     sentHere.current = draft.id
     sendAgain(draft.id)
     holdPresses()
