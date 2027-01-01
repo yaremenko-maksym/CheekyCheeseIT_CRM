@@ -308,7 +308,14 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
       data: {
         items: [
           makeIncome({ id: 'i-pending', status: 'pending' }),
-          makeIncome({ id: 'i-payout', status: 'pending', awaitsPayout: true }),
+          makeIncome({ id: 'i-owed-by-me', status: 'pending', awaitsPayout: true }),
+          makeIncome({
+            id: 'i-owed-to-me',
+            status: 'pending',
+            awaitsPayout: true,
+            model: 'obligation',
+          }),
+          makeIncome({ id: 'i-booked', status: 'paid', model: 'obligation' }),
           makeIncome({ id: 'i-validated', status: 'validated' }),
           makeIncome({ id: 'i-paid', status: 'paid' }),
           makeIncome({ id: 'i-rejected', status: 'rejected' }),
@@ -321,8 +328,14 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     })
     renderPage()
     expect(screen.getByTestId('drop-income-status-i-pending')).toHaveTextContent('Очікує валідації')
-    expect(screen.getByTestId('drop-income-status-i-payout')).toHaveTextContent('Очікує виплати')
-    expect(screen.getByTestId('drop-income-status-i-payout')).toHaveClass('bg-secondary')
+    expect(screen.getByTestId('drop-income-status-i-owed-by-me')).toHaveTextContent(
+      'Очікує вашої оплати',
+    )
+    expect(screen.getByTestId('drop-income-status-i-owed-by-me')).toHaveClass('bg-secondary')
+    expect(screen.getByTestId('drop-income-status-i-owed-to-me')).toHaveTextContent(
+      'Очікує виплати',
+    )
+    expect(screen.getByTestId('drop-income-status-i-booked')).toHaveTextContent('Оплачено')
     expect(screen.getByTestId('drop-income-status-i-validated')).toHaveTextContent('Підтверджено')
     expect(screen.getByTestId('drop-income-status-i-paid')).toHaveTextContent('Оплачено')
     expect(screen.getByTestId('drop-income-status-i-rejected')).toHaveTextContent('Відхилено')
@@ -343,7 +356,7 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     expect(resetBtn).toBeInTheDocument()
   })
 
-  it('the option "Очікує виплати" asks the API for the rows that wait for the payout', async () => {
+  it('one option asks the API for the rows that wait for a payment, whoever pays', async () => {
     const user = userEvent.setup()
     useDropIncomesMock.mockReturnValue({
       data: { items: [makeIncome({ id: 'declared-1' })], total: 1, page: 1, limit: 20 },
@@ -351,7 +364,7 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     })
     renderPage()
     await user.click(screen.getByTestId('drop-filter-status'))
-    await user.click(screen.getByRole('option', { name: 'Очікує виплати' }))
+    await user.click(screen.getByRole('option', { name: 'Очікує оплати або виплати' }))
     expect(useDropIncomesMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ status: 'pending_payment' }),
     )

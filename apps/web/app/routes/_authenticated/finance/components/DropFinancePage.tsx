@@ -75,26 +75,30 @@ type DropPaymentStatus = 'pending' | 'confirmed' | 'failed'
 // block (урок #707, same reasoning as `TYPE_LABEL_MESSAGES` in constants.ts).
 const INCOME_STATUS_MESSAGES = {
   pending: msg`Очікує валідації`,
-  pending_payment: msg`Очікує виплати`,
+  pending_payment: msg`Очікує оплати або виплати`,
   validated: msg`Підтверджено`,
   paid: msg`Оплачено`,
   rejected: msg`Відхилено`,
 } satisfies Record<DropIncomeStep, MessageDescriptor>
 
-function IncomeStatusBadge({ status, id }: { status: DropIncomeStep; id: string }) {
+// Who pays depends on the model: the DROP pays the company its share of a declared income,
+// the company pays the DROP an obligation.
+const AWAITS_PAYOUT_MESSAGES = {
+  declared: msg`Очікує вашої оплати`,
+  obligation: msg`Очікує виплати`,
+} satisfies Record<DropIncomeDto['model'], MessageDescriptor>
+
+function IncomeStatusBadge({ income }: { income: DropIncomeDto }) {
   const { i18n } = useLingui()
+  const { id, status, model, awaitsPayout } = income
   const config: Record<
-    DropIncomeStep,
+    DropIncomeDto['status'],
     {
       variant: 'secondary' | 'default' | 'outline' | 'destructive'
       icon: React.ReactNode
     }
   > = {
     pending: {
-      variant: 'secondary',
-      icon: <Clock className="mr-1 h-3 w-3" />,
-    },
-    pending_payment: {
       variant: 'secondary',
       icon: <Clock className="mr-1 h-3 w-3" />,
     },
@@ -113,9 +117,13 @@ function IncomeStatusBadge({ status, id }: { status: DropIncomeStep; id: string 
   }
   const { variant, icon } = config[status]
   return (
-    <Badge variant={variant} data-testid={`drop-income-status-${id}`} className="text-xs">
+    <Badge
+      variant={variant}
+      data-testid={`drop-income-status-${id}`}
+      className="text-xs whitespace-nowrap"
+    >
       {icon}
-      {i18n._(INCOME_STATUS_MESSAGES[status])}
+      {i18n._(awaitsPayout ? AWAITS_PAYOUT_MESSAGES[model] : INCOME_STATUS_MESSAGES[status])}
     </Badge>
   )
 }
@@ -348,10 +356,7 @@ function DropIncomesTable() {
                       <IncomeModelBadge model={income.model} />
                     </TableCell>
                     <TableCell>
-                      <IncomeStatusBadge
-                        status={income.awaitsPayout ? 'pending_payment' : income.status}
-                        id={income.id}
-                      />
+                      <IncomeStatusBadge income={income} />
                     </TableCell>
                     <TableCell />
                   </TableRow>

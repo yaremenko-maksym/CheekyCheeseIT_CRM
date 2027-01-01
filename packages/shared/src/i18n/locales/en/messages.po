@@ -5212,6 +5212,10 @@ msgstr "Confirm the change"
 msgid "Це не партнерський рахунок: гроші, що залишаються в руках власника, показано для довідки."
 msgstr "Not a partner account: money the owner holds, shown for reference."
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Очікує оплати або виплати"
+msgstr "Awaiting payment or payout"
+
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Проєкти, де ви дроп"
 msgstr "Your projects as drop"
@@ -7433,6 +7437,10 @@ msgstr "Not filled in. A contract that uses this variable cannot be marked ready
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни конфігурації на версію {0}"
 msgstr "Began with a config change to version {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Очікує вашої оплати"
+msgstr "Awaiting your payment"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Показати"

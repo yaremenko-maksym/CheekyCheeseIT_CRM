@@ -5212,6 +5212,10 @@ msgstr "Підтвердити зміну"
 msgid "Це не партнерський рахунок: гроші, що залишаються в руках власника, показано для довідки."
 msgstr "Це не партнерський рахунок: гроші, що залишаються в руках власника, показано для довідки."
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Очікує оплати або виплати"
+msgstr "Очікує оплати або виплати"
+
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Проєкти, де ви дроп"
 msgstr "Проєкти, де ви дроп"
@@ -7433,6 +7437,10 @@ msgstr "Не заповнено — контракт із цією змінно�
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни конфігурації на версію {0}"
 msgstr "Почалося зі зміни конфігурації на версію {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Очікує вашої оплати"
+msgstr "Очікує вашої оплати"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Показати"
