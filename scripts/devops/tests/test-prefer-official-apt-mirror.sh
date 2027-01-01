@@ -315,4 +315,134 @@ kill "$SLEEPER_PID" 2> /dev/null || true
 wait "$SLEEPER_PID" 2> /dev/null || true
 unset APT_PROC_REGEX_FOR_CASE APT_LOCK_WAIT_MAX_SECONDS_FOR_CASE APT_LOCK_POLL_SECONDS_FOR_CASE
 
+# ── 11. an UNCHANGED list whose refresh times out: one try on the archive ───
+# The measured case: the runner's own list (azure first) passed the limit, and
+# the install then ran against an incomplete index. The fixture is that list as
+# the runner ships it, and the stub answers by what the list SAYS: it succeeds
+# only when the archive has the first priority. Without a priority apt picks a
+# mirror at random, so file order alone would not move it off azure.
+runner_list() {
+  printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n\n'
+}
+cat > "$WORK/update-azure-slow" << 'STUB'
+#!/usr/bin/env bash
+echo call >> "$UPDATE_CALLS"
+if grep -qE '//archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$' "$MIRRORS_FILE"; then
+  echo "Reading package lists... Done"
+else
+  exit 124
+fi
+STUB
+cat > "$WORK/update-always-slow" << 'STUB'
+#!/usr/bin/env bash
+echo call >> "$UPDATE_CALLS"
+exit 124
+STUB
+cat > "$WORK/update-counted-ok" << 'STUB'
+#!/usr/bin/env bash
+echo call >> "$UPDATE_CALLS"
+STUB
+chmod +x "$WORK/update-azure-slow" "$WORK/update-always-slow" "$WORK/update-counted-ok"
+export UPDATE_CALLS="$WORK/update-calls"
+update_calls() { echo "calls=$(wc -l < "$UPDATE_CALLS" | tr -d ' ')"; }
+
+runner_list > "$WORK/mirrors-slow"
+: > "$UPDATE_CALLS"
+assert_red_signal "a refresh that times out on an unchanged list is tried once more on the official archive" \
+  --contains "Mirror list unchanged" \
+  --contains "apt-get update exited 124" \
+  --contains "Trying once more" \
+  --contains "Recovered" \
+  --not-contains "Rolling back" \
+  -- run_subject "$WORK/mirrors-slow" "$WORK/policy-ok" "$WORK/update-azure-slow"
+
+assert_contract "exactly two refreshes ran" --contains "calls=2" -- update_calls
+
+assert_green "the list now puts the archive first and azure second" \
+  --contains "$(printf 'http://archive.ubuntu.com/ubuntu/\tpriority:1')" \
+  --contains "$(printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:2')" \
+  -- cat "$WORK/mirrors-slow"
+
+# ── 12. both refreshes fail: the runner's list is back, byte for byte ───────
+runner_list > "$WORK/mirrors-both"
+runner_list > "$WORK/mirrors-both.expected"
+: > "$UPDATE_CALLS"
+assert_red_signal "when the archive fails too, the original list is restored and nothing claims recovery" \
+  --contains "Trying once more" \
+  --contains "Rolling back the mirror list" \
+  --contains "is byte-for-byte what the runner shipped with (cmp)" \
+  --contains "Still unresolvable" \
+  --not-contains "Recovered" \
+  -- run_subject "$WORK/mirrors-both" "$WORK/policy-ok" "$WORK/update-always-slow"
+
+assert_contract "exactly two refreshes ran: a third would not fit the job's time sum" \
+  --contains "calls=2" -- update_calls
+
+assert_contract "the restored list is byte-identical to the runner's own" \
+  -- cmp "$WORK/mirrors-both" "$WORK/mirrors-both.expected"
+
+# ── 13. the ec2 path keeps its two refreshes ────────────────────────────────
+printf '%s\n' "$EC2_LIST" > "$WORK/mirrors-ec2-slow"
+: > "$UPDATE_CALLS"
+assert_red_signal "a rewritten ec2 list that fails is rolled back without a third refresh" \
+  --contains "Rolling back the mirror list" \
+  --not-contains "Trying once more" \
+  -- run_subject "$WORK/mirrors-ec2-slow" "$WORK/policy-ok" "$WORK/update-always-slow"
+
+assert_contract "exactly two refreshes ran on the ec2 path" --contains "calls=2" -- update_calls
+
+# ── 14. a missing candidate after a GOOD refresh is not a mirror problem ────
+runner_list > "$WORK/mirrors-nocandidate"
+: > "$UPDATE_CALLS"
+assert_red_signal "no retry when the refresh succeeded and only the candidate is missing" \
+  --contains "changed no file on this runner" \
+  --not-contains "Trying once more" \
+  -- run_subject "$WORK/mirrors-nocandidate" "$WORK/policy-missing" "$WORK/update-counted-ok"
+
+assert_contract "one refresh only" --contains "calls=1" -- update_calls
+
+# ── 15. the retry waits out a live apt/dpkg process first ───────────────────
+runner_list > "$WORK/mirrors-retrywait"
+: > "$UPDATE_CALLS"
+sleep 30 &
+SLEEPER_PID=$!
+APT_PROC_REGEX_FOR_CASE='sleep'
+APT_LOCK_WAIT_MAX_SECONDS_FOR_CASE=1
+APT_LOCK_POLL_SECONDS_FOR_CASE=1
+assert_red_signal "a still-running holder is waited out before the second refresh" \
+  --contains "waiting up to 1s" \
+  --contains "Recovered" \
+  -- run_subject "$WORK/mirrors-retrywait" "$WORK/policy-ok" "$WORK/update-azure-slow"
+kill "$SLEEPER_PID" 2> /dev/null || true
+wait "$SLEEPER_PID" 2> /dev/null || true
+unset APT_PROC_REGEX_FOR_CASE APT_LOCK_WAIT_MAX_SECONDS_FOR_CASE APT_LOCK_POLL_SECONDS_FOR_CASE
+
+# ── 16. a retry list that did not reach the file is not a recovery ──────────
+# The sudo stand-in reports a successful `tee` that wrote nothing and runs
+# everything else; the refresh would succeed if it were asked a second time.
+cat > "$WORK/tee-noop-sudo" << 'STUB'
+#!/usr/bin/env bash
+if [ "$1" = tee ]; then
+  cat > /dev/null
+  exit 0
+fi
+exec "$@"
+STUB
+cat > "$WORK/update-second-try" << 'STUB'
+#!/usr/bin/env bash
+echo call >> "$UPDATE_CALLS"
+[ "$(wc -l < "$UPDATE_CALLS")" -gt 1 ] || exit 124
+STUB
+chmod +x "$WORK/tee-noop-sudo" "$WORK/update-second-try"
+runner_list > "$WORK/mirrors-nowrite"
+: > "$UPDATE_CALLS"
+APT_SUDO_FOR_CASE="$WORK/tee-noop-sudo"
+assert_red_signal "a retry list that never reached the file claims no recovery" \
+  --contains "Could not write" \
+  --not-contains "Recovered" \
+  -- run_subject "$WORK/mirrors-nowrite" "$WORK/policy-ok" "$WORK/update-second-try"
+unset APT_SUDO_FOR_CASE
+assert_contract "no second refresh on a list that was not written" \
+  --contains "calls=1" -- update_calls
+
 guard_test_summary "test-prefer-official-apt-mirror.sh"
