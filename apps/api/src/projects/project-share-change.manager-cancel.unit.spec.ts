@@ -42,7 +42,8 @@ function makeSvc(rows: unknown[]) {
     limit: vi.fn().mockResolvedValue(rows),
   }
   const select = vi.fn((_fields: Record<string, unknown>) => chain)
-  const tx = { select }
+  // `select` on the prototype: the transaction still equals `{}` in an assertion.
+  const tx = Object.create({ select }) as object
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx))
   const db = { db: { select, transaction } }
   const approvals = {
@@ -57,7 +58,7 @@ function makeSvc(rows: unknown[]) {
     {} as never,
     {} as never,
   )
-  return { svc, transaction, approvals, select, tx }
+  return { svc, transaction, approvals, select }
 }
 
 const refusal = async (p: Promise<unknown>) => {
@@ -67,9 +68,9 @@ const refusal = async (p: Promise<unknown>) => {
 
 describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => {
   it('his live project: reaches the withdrawal', async () => {
-    const { svc, approvals, tx } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
+    const { svc, approvals } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await expect(svc.cancelSeniorShareChange('proj-1', user('MANAGER'))).rejects.toBe(REACHED)
-    expect(approvals.cancelInTx).toHaveBeenCalledWith(tx, 'PROJECT_SENIOR_SHARE', 'proj-1')
+    expect(approvals.cancelInTx).toHaveBeenCalledWith({}, 'PROJECT_SENIOR_SHARE', 'proj-1')
   })
 
   it('reads only the scope columns of the project', async () => {
@@ -127,7 +128,7 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
   it.each(['ADMIN', 'MANAGER'] as const)(
     'a locked %s who is refused: his own 403, before any read of the project',
     async (role) => {
-      const { svc, approvals, select, tx } = makeSvc([])
+      const { svc, approvals, select } = makeSvc([])
       lockCaller.mockImplementation(async (_tx, _actor, _others, _allowed, refuse) => {
         throw refuse!()
       })
@@ -137,7 +138,7 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
         body: { code: 'SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY' },
       })
       const call = lockCaller.mock.calls[0]!.slice(0, 4)
-      expect(call).toEqual([tx, user(role), [], ['ADMIN', 'MANAGER']])
+      expect(call).toEqual([{}, user(role), [], ['ADMIN', 'MANAGER']])
       expect(select).not.toHaveBeenCalled()
       expect(approvals.cancelInTx).not.toHaveBeenCalled()
     },

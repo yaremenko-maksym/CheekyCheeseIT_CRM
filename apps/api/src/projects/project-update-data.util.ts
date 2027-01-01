@@ -212,8 +212,8 @@ async function resetDropShareAtDefault(
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
  * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a
  * lock, so writing it back could restore a drop a concurrent write had just changed.
- * Every edit runs under the project row lock, taken after one pass over the `users` rows it decides
- * on: the caller, a new drop (who is asked) and a new manager. Under it the project must still be in the scope of a MANAGER or an HR
+ * Every edit runs under the project row lock, taken after one pass over the `users` rows of the
+ * caller, a new drop and a new manager. Under it the project must still be in the scope of a MANAGER or an HR
  * (`assertStillInScope`, SR-H-2 of #1719), and what depends on the old row comes from the locked one.
  * When a drop change finds a DRAFT, `onDraftDropChange` gets the locked row, after the write.
  * A new logo takes its `documents` row last, after the project, as a creation does.

@@ -170,8 +170,8 @@ export class ProjectShareChangeService {
    * other.
    *
    * The rows of the caller and of the approver come first and are held until COMMIT: a role change or
-   * an archive of the approver either finds this proposal and cancels it, or refuses it here. The project row does the same for
-   * an archive of the project.
+   * an archive of the approver either finds this proposal and cancels it, or refuses it here. The
+   * project row does the same for an archive of the project.
    */
   async proposeSeniorShareChange(
     projectId: string,

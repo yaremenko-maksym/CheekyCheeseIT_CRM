@@ -78,6 +78,19 @@ describe('seniorShareErrorMessage — own default fallback (no `fallback` argume
     // own fallback, so this is the only place that specific string is read.
     expect(seniorShareErrorMessage({})).toBe('Не вдалося виконати дію. Спробуйте ще раз')
   })
+
+  it('a 409 about the proposal says it is decided; one about the caller himself has its own text', () => {
+    const conflict = (code: string) => ({
+      isAxiosError: true,
+      response: { status: 409, data: { statusCode: 409, code, message: 'x' } },
+    })
+    expect(seniorShareErrorMessage(conflict('APPROVAL_ALREADY_DECIDED'))).toBe(
+      'Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.',
+    )
+    expect(
+      seniorShareErrorMessage(conflict('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')),
+    ).toBe('Запис змінився, поки ви з ним працювали — оновіть сторінку та спробуйте ще раз')
+  })
 })
 
 describe('useUpdateMe', () => {

@@ -12,7 +12,12 @@ import type {
   UserWithPermissionsResponse,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { extractBackendMessage, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import {
+  extractBackendMessage,
+  getApiErrorCode,
+  getApiErrorMessage,
+  getAxiosStatus,
+} from '@/lib/axios-utils'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -72,7 +77,8 @@ export function seniorShareErrorMessage(err: unknown, fallback?: string): string
       msg`Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.`,
     )
   }
-  if (status === 409) {
+  // The caller's own role changed meanwhile: that code has its own text, the proposal is undecided.
+  if (status === 409 && getApiErrorCode(err) !== 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING') {
     return i18n._(msg`Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.`)
   }
   // task-648-fix-round-2 (COPY-L-6): merging four call sites onto one helper
