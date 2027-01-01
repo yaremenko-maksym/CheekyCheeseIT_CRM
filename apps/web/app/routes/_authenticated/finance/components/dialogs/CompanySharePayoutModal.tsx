@@ -48,6 +48,7 @@ import {
 } from '../../utils/company-share'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { UnknownNotice } from '../UnknownNotice'
+import { useForgetRefusal } from '../../hooks/useForgetRefusal'
 import { useFormSession } from '../../hooks/useFormSession'
 import { payoutName, usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
@@ -323,6 +324,7 @@ export function CompanySharePayoutModal({
     const clamped = [payoutDate, minPayoutDate].sort()[1]!
     setPayoutDate(clamped)
   }, [minPayoutDate, payoutDate])
+  useForgetRefusal(payoutDate, createMutation)
   // selectedTxs is a derived array (new reference per render); depending on
   // `selected` + `validatedTxs` directly keeps this memo correct without an
   // extra dep-churn workaround.
@@ -542,11 +544,7 @@ export function CompanySharePayoutModal({
                   <DatePickerField
                     id="company-share-payout-date"
                     value={payoutDate}
-                    onChange={(day) => {
-                      setPayoutDate(day)
-                      // The server may have refused the old day.
-                      if (createMutation.isError) createMutation.reset()
-                    }}
+                    onChange={setPayoutDate}
                     {...(minPayoutDate ? { minDate: minPayoutDate } : {})}
                     {...(minPayoutDate
                       ? { 'aria-describedby': 'company-share-payout-date-helper' }

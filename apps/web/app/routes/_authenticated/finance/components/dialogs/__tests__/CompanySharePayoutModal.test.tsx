@@ -952,6 +952,26 @@ describe('CompanySharePayoutModal — a refused create', () => {
     expect(date).toHaveValue('2099-05-07')
   })
 
+  it('a newer income that moves the day takes the reason away, one of the same day does not', async () => {
+    const day = (id: string, txDate: string) => makeTx({ id, txDate })
+    const validatedTxs = [
+      day('first', '2099-05-06T00:00:00.000Z'),
+      day('same', '2099-05-06T00:00:00.000Z'),
+      day('newer', '2099-05-08T00:00:00.000Z'),
+    ]
+    renderModal({ validatedTxs, preselectedTxIds: ['first'] })
+    const date = screen.getByTestId('company-share-payout-date')
+    await waitFor(() => expect(date).toHaveValue('2099-05-06'))
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('company-share-income-checkbox-same'))
+    expect(screen.getByTestId('company-share-income-checkbox-same')).toBeChecked()
+    expect(screen.getByText(REFUSAL)).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('company-share-income-checkbox-newer'))
+    await waitFor(() => expect(date).toHaveValue('2099-05-08'))
+    await waitFor(() => expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument())
+  })
+
   it('a day changed while the answer is on its way does not hide the reason', async () => {
     let refuse = (_: unknown) => {}
     createPayoutRequestMock.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))

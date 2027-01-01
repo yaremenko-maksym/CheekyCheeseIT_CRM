@@ -37,7 +37,7 @@ function setup(onAutoClose = vi.fn()) {
     </QueryClientProvider>
   )
   const view = renderHook(() => usePayoutPaymentForm('payout-1', true, { onAutoClose }), { wrapper })
-  return { ...view, onAutoClose }
+  return { ...view, qc, onAutoClose }
 }
 
 beforeAll(async () => {
@@ -250,11 +250,11 @@ describe('a refused confirmation by hand and the day', () => {
   async function press() {
     let refuse = (_: unknown) => {}
     manualConfirmPayout.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
-    const { result } = setup()
+    const { result, qc } = setup()
     await waitFor(() => expect(result.current.payout).toBeDefined())
     act(() => result.current.submitManual())
     await waitFor(() => expect(manualConfirmPayout).toHaveBeenCalledOnce())
-    return { result, refuse: () => act(async () => refuse(definite())) }
+    return { result, qc, refuse: () => act(async () => refuse(definite())) }
   }
 
   it('another day takes the reason away', async () => {
@@ -264,6 +264,17 @@ describe('a refused confirmation by hand and the day', () => {
     act(() => result.current.setPayoutDate('2026-01-03'))
     await waitFor(() => expect(result.current.manualError).toBeNull())
     expect(result.current.payoutDate).toBe('2026-01-03')
+  })
+
+  it('a payout of a later day, read again, moves the day and takes the reason away', async () => {
+    const { result, qc, refuse } = await press()
+    await refuse()
+    await waitFor(() => expect(result.current.manualError).not.toBeNull())
+    const later = { ...payoutRow, txDate: '2099-05-06T00:00:00.000Z' }
+    getPayoutRequest.mockResolvedValue({ ...payout, transactions: [income, later] })
+    await act(() => qc.invalidateQueries())
+    await waitFor(() => expect(result.current.payoutDate).toBe('2099-05-06'))
+    await waitFor(() => expect(result.current.manualError).toBeNull())
   })
 
   it('a day changed while the answer is on its way does not hide the reason', async () => {
