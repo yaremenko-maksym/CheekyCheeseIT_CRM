@@ -2,7 +2,7 @@
  * The add-transaction sheet and the draft it sends (Task 1.3, slice 1b): the sheet closes at once,
  * a kept draft opens again.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MessageDescriptor } from '@lingui/core'
@@ -888,20 +888,25 @@ describe('a draft with an unknown result, opened', () => {
     await waitFor(() => expect(queryId('dialog')).not.toBeInTheDocument())
   })
 
+  const chooseProject = async (name: string) => {
+    fireEvent.click(byId('project-trigger'))
+    fireEvent.click(await within(screen.getByRole('listbox')).findByText(name))
+  }
+
   // #1912: the server knows both routes of a project income by one key.
-  async function sendIncome(paymentType: string) {
+  async function sendIncome(paymentType: string, project = 'Бета') {
     env.paymentType = paymentType
     open()
     pickKind('admin_income')
     // The list opens once the projects are there.
     await checked()
-    fireEvent.click(byId('project-trigger'))
-    fireEvent.click(await within(screen.getByRole('listbox')).findByText('Бета'))
+    await chooseProject(project)
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
     fireEvent.click(await within(screen.getByRole('listbox')).findByText(/Віктор/))
     type('5')
     // A USDT project takes a link only, so its field is there at once.
-    if (paymentType !== 'USDT') fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    if (paymentType !== 'USDT' || project !== 'Бета')
+      fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'a'.repeat(64)}` },
     })
@@ -938,6 +943,38 @@ describe('a draft with an unknown result, opened', () => {
       [expect.objectContaining({ amount: 5, idempotencyKey: expect.any(String) }), route],
       [{ ...body(0), amount: 6 }, route],
     ])
+  })
+
+  it('a refused income of a USDT project keeps its currency when the page is left', async () => {
+    await sendIncome('USDT')
+    await server.fail(http(400))
+    const id = draftId()
+    cleanup()
+    expect(getCreateDraft(id)).toMatchObject({ currency: 'USDT', form: { currency: 'USDT' } })
+  })
+
+  it('a refused income moved to a USDT project is kept in USDT, and in USD once it is moved back', async () => {
+    await sendIncome('USDT', 'Альфа')
+    await server.fail(http(400))
+    reopenDraft()
+    await checked()
+    await chooseProject('Бета')
+    fireEvent.click(byId('cancel'))
+    expect(getCreateDraft(draftId())).toMatchObject({
+      amount: 5,
+      currency: 'USDT',
+      form: { amount: '5', currency: 'USDT', projectId: 'p0' },
+    })
+    reopenDraft()
+    await checked()
+    await chooseProject('Альфа')
+    expect(screen.getByRole('combobox', { name: 'Валюта: USD' })).toBeInTheDocument()
+    fireEvent.click(byId('cancel'))
+    expect(getCreateDraft(draftId())).toMatchObject({
+      amount: 5,
+      currency: 'USD',
+      form: { amount: '5', currency: 'USD', projectId: 'p1' },
+    })
   })
 
   it.each([

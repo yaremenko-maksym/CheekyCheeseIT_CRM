@@ -651,7 +651,9 @@ function CreateTransactionForm({
 
   function leave(next: () => void) {
     if (draft) {
-      keepDraftEdits(draft.id, { type, amount: amtNum, currency, form })
+      // A USDT project locks the currency without a word in the form: what is kept says what is sent.
+      const kept = { ...form, currency: effectiveCurrency }
+      keepDraftEdits(draft.id, { type, amount: amtNum, currency: kept.currency, form: kept })
       next()
     } else if (dirty) setLeaving({ next })
     else next()
