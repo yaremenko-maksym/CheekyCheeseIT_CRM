@@ -26,6 +26,8 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock('../common/lock-session-actor')
 vi.mock('../job-sourcing/dirty-producers', async (importOriginal) => ({
   // The real column predicate decides whether the update opens a transaction; the enqueue is inert.
   ...(await importOriginal<typeof import('../job-sourcing/dirty-producers')>()),
@@ -391,13 +393,13 @@ describe('ProjectsService.create — seniorApprovalPending/dropApprovalPending c
           teamMembers: { findFirst: async () => null, findMany: teamMembersFindMany },
         },
         transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+          // Locked and re-checked in the tx: the senior, then the drop.
+          const lockedUser = vi
+            .fn()
+            .mockResolvedValueOnce([{ role: 'SENIOR', archivedAt: null }])
+            .mockResolvedValueOnce([{ role: 'DROP', archivedAt: null }])
           const tx = {
-            // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.
-            select: () => ({
-              from: () => ({
-                where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
-              }),
-            }),
+            select: () => ({ from: () => ({ where: () => ({ for: lockedUser }) }) }),
             // A drop-project gets the 20% senior override at create, mirrored to finance settings.
             query: { projectFinanceSettings: { findFirst: async () => undefined } },
             insert: (_table: unknown) => ({

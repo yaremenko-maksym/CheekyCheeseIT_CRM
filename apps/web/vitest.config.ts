@@ -147,6 +147,11 @@ export default defineConfig({
       // same reason.
       '@crm/seed-templates': path.resolve(worktreeRoot, 'apps/api/src/database/seed-templates'),
       '@crm/contract-drafts': path.resolve(worktreeRoot, 'docs/legal/contract-drafts'),
+      // The same move breaks this relative import of a spec: the spec did not load in the mutation run.
+      '../../../../../../packages/shared/src/__fixtures__': path.resolve(
+        worktreeRoot,
+        'packages/shared/src/__fixtures__',
+      ),
       // The real bundle is a nested Vite build (`vite-bookmarklet.ts`, tested on its own); unit
       // tests of the install dialog only need a stand-in URL.
       'virtual:bookmarklet': path.resolve(__dirname, 'app/test/bookmarklet-stub.ts'),
@@ -186,6 +191,7 @@ export default defineConfig({
     // Raise testTimeout and limit workers so heavy tests don't hit the wall.
     // (Vitest 4 removed `poolOptions.forks.maxForks`; `maxWorkers` is the cap.)
     testTimeout: worktree ? 30000 : 15000,
+    hookTimeout: worktree ? 30000 : 15000,
     ...(worktree && { pool: 'forks', maxWorkers: 2 }),
     projects: [
       {

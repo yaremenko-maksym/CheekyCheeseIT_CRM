@@ -112,9 +112,9 @@ export class ContractTemplatesController {
    *   2. No company requisites section is appended (OD-7; sign-time appends
    *      none either), so the preview matches what a signed contract will contain.
    *   3. Rendered in UNSIGNED/preview mode — empty `contractNumber` (shows '—'),
-   *      empty `signedTypedName` (signature block shows «Требуется подпись» /
-   *      «Awaiting signature»), `signedAt = now` (deterministic metadata only),
-   *      and empty `verifyUrl` (no QR / no verify footer). Same letterhead /
+   *      empty `signedTypedName` (signature block shows "participant signature required",
+   *      or "Awaiting signature" in a bilingual body), `signedAt = now` (deterministic
+   *      metadata only), and empty `verifyUrl` (no QR / no verify footer). Same letterhead /
    *      legal / layout as a real contract so the preview is faithful. The letterhead
    *      prints the stored company details.
    *
@@ -136,8 +136,8 @@ export class ContractTemplatesController {
     const { pdfBuffer } = await this.contractPdf.generateContractPdf({
       contractNumber: '', // unsigned → renders '—'
       bodyMarkdown,
-      signedTypedName: '', // unsigned → «Требуется подпись» / «Awaiting signature»
-      signedAt: new Date(), // deterministic metadata only; no «Подписан» line when unsigned
+      signedTypedName: '', // unsigned → "participant signature required" / "Awaiting signature"
+      signedAt: new Date(), // deterministic metadata only; no "signed" line when unsigned
       verifyUrl: '', // no QR / no verify footer in preview
       company: (await readCompanyDetails(this.db.db)).details,
     })

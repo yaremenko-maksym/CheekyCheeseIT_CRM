@@ -496,7 +496,7 @@ describe('AC3 — three-segment quota bar', () => {
     listed = [source({ meter: meter() })]
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
-    const img = bar('Використано 120, зарезервовано 10, невизначено 5 з 200')
+    const img = bar('Використано 120, зарезервовано 10, не підтверджено 5 з 200')
     expect(within(img).getByTestId('job-source-quota-used')).toHaveStyle({ width: '60%' })
     expect(within(img).getByTestId('job-source-quota-reserved')).toHaveStyle({ width: '5%' })
     expect(within(img).getByTestId('job-source-quota-uncertain')).toHaveStyle({ width: '2.5%' })
@@ -524,7 +524,7 @@ describe('AC3 — three-segment quota bar', () => {
       'Зарезервовано 10',
     )
     expect(screen.getByTestId('job-source-quota-legend-uncertain')).toHaveTextContent(
-      'Невизначено 5',
+      'Не підтверджено 5',
     )
   })
 
@@ -551,14 +551,14 @@ describe('AC3 — three-segment quota bar', () => {
     listed = [source({ meter: meter({ used: 40, reserved: 0, uncertain: 0 }) })]
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
-    expect(bar('Використано 40, зарезервовано 0, невизначено 0 з 200')).toBeInTheDocument()
+    expect(bar('Використано 40, зарезервовано 0, не підтверджено 0 з 200')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /232/ })).toBeNull()
   })
 
   it('without a meter it falls back to the legacy budget counter (no reserved / uncertain)', async () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
-    const img = bar('Використано 232, зарезервовано 0, невизначено 0 з 500')
+    const img = bar('Використано 232, зарезервовано 0, не підтверджено 0 з 500')
     expect(within(img).getByTestId('job-source-quota-used')).toHaveStyle({ width: '46.4%' })
     expect(within(img).getByTestId('job-source-quota-reserved')).toHaveStyle({ width: '0%' })
     expect(within(img).getByTestId('job-source-quota-uncertain')).toHaveStyle({ width: '0%' })
@@ -608,7 +608,7 @@ describe('AC3 — three-segment quota bar', () => {
     listed = [source({ meter: null })]
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
-    expect(bar('Використано 232, зарезервовано 0, невизначено 0 з 500')).toBeInTheDocument()
+    expect(bar('Використано 232, зарезервовано 0, не підтверджено 0 з 500')).toBeInTheDocument()
   })
 
   it('caps an overspent window at 100 %', async () => {
@@ -697,7 +697,7 @@ describe('AC3 — three-segment quota bar', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(
-      bar('Використано 1,50 USD, зарезервовано 0,25 USD, невизначено 0,00 USD з 5,00 USD'),
+      bar('Використано 1,50 USD, зарезервовано 0,25 USD, не підтверджено 0,00 USD з 5,00 USD'),
     ).toBeInTheDocument()
     expect(plain(screen.getByTestId('job-source-quota-limit').textContent)).toBe(
       'Ліміт акаунта на місяць: 1,50 USD / 5,00 USD',
@@ -1085,7 +1085,9 @@ describe('AC5 — a refused enable', () => {
     // policy / cost state untouched: same chip, same note, same bar, no refetch
     expect(screen.getByTestId('job-source-state-chip')).toHaveTextContent('Заблоковано')
     expect(
-      screen.getByRole('img', { name: 'Використано 310, зарезервовано 0, невизначено 0 з 400' }),
+      screen.getByRole('img', {
+        name: 'Використано 310, зарезервовано 0, не підтверджено 0 з 400',
+      }),
     ).toBeInTheDocument()
     expect(screen.getByTestId('job-source-card').textContent).toBe(before + failure.textContent)
     expect(sourceGets()).toBe(getsBefore)
@@ -1459,7 +1461,7 @@ describe('AC7 — English', () => {
       'Could not enable. Reason: authorization expired. Nothing was changed.',
     )
     expect(
-      screen.getAllByRole('img', { name: 'Used 232, reserved 0, uncertain 0 of 500' }),
+      screen.getAllByRole('img', { name: 'Used 232, reserved 0, unconfirmed 0 of 500' }),
     ).toHaveLength(2)
     expect(screen.getAllByTestId('job-source-quota-limit')[0]?.textContent).toBe(
       "This month's source limit: 232 / 500 requests",
@@ -1468,7 +1470,7 @@ describe('AC7 — English', () => {
       'Reserved 0',
     )
     expect(screen.getAllByTestId('job-source-quota-legend-uncertain')[0]).toHaveTextContent(
-      'Uncertain 0',
+      'Unconfirmed 0',
     )
   })
 })

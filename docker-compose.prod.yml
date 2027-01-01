@@ -51,9 +51,10 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
-    # Must exceed the run worker's 45 s shutdown budget (WorkerOptions.shutdownBudgetMs): on SIGTERM
-    # the worker cancels its active collection runs and waits for them to end before the DB pool
-    # closes. Docker's default 10 s would SIGKILL first and leave the runs to LEASE_EXPIRED recovery.
+    # Must exceed the run worker's two shutdown budgets, 50 s together: 45 s for its active collection
+    # runs (WorkerOptions.shutdownBudgetMs; on SIGTERM it cancels them and waits for them to end), then
+    # 5 s for bans that are still being recorded, all before the DB pool closes. Docker's default 10 s
+    # would SIGKILL first and leave the runs to LEASE_EXPIRED recovery.
     stop_grace_period: 60s
     env_file:
       - .env.production

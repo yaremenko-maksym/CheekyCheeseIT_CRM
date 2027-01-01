@@ -31,16 +31,9 @@ function makeRow(
   }
 }
 
-/** The `select().from().where()` shape `collectAll` and `readSourcingNotice` both use. */
+/** The `select().from().where()` shape `collectAll` uses. */
 function dbWith(rows: ReturnType<typeof makeRow>[]): DatabaseService {
-  const selectQuery = {
-    from: () => ({
-      where: () =>
-        Object.assign(Promise.resolve(rows), {
-          limit: () => Promise.resolve([]),
-        }),
-    }),
-  }
+  const selectQuery = { from: () => ({ where: () => Promise.resolve(rows) }) }
   return { db: { select: () => selectQuery } } as unknown as DatabaseService
 }
 

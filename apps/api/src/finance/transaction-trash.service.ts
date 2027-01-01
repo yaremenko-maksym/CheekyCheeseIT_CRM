@@ -73,7 +73,7 @@ export class TransactionTrashService {
     if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
 
     // Denial-money-operation: the reason is mandatory (owner requirement —
-    // "через полгода «почему это удалили» без причины не восстановить").
+    // "in half a year nobody can recover why this was deleted without a reason").
     // Re-checked here (defense-in-depth) even though `deleteTransactionSchema`
     // already enforces `min(3)` at the controller boundary.
     const trimmedReason = reason.trim()
@@ -252,8 +252,9 @@ export class TransactionTrashService {
       }
       const settlement = restoredSettlement(restored)
       // Legacy rows carry the hash only in the receipt link (#1688).
-      const recordedHash = normalizeOnChainTxHash(restored.txHash)
-      const txHash = recordedHash ?? normalizeOnChainTxHash(restored.receiptExternalUrl)
+      const txHash =
+        normalizeOnChainTxHash(restored.txHash) ??
+        normalizeOnChainTxHash(restored.receiptExternalUrl)
       if (settlement && txHash && settlementConsumesTransfer(settlement)) {
         reclaimed = await this.claimRestoredTxHash(
           dbtx,
@@ -262,9 +263,6 @@ export class TransactionTrashService {
             id: tx.id,
             purpose: settlement.kind,
             txHash,
-            // A link-only SALARY is checked but stays unclaimed, as it was: two of them may share
-            // one transfer, and the second must still come back.
-            claims: restored.type !== 'SALARY' || recordedHash !== null,
           },
           currentUser,
         )
@@ -289,18 +287,19 @@ export class TransactionTrashService {
    * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted record (an income, a
    * salary since #1697, a deposit), and another record may spend that transfer before this one
    * comes back. The restored row claims its hash again, or the restore is refused: a transfer
-   * claimed by one record never has a second live row.
+   * claimed by one record never has a second live row, except that several incomes may share one.
    */
   private async claimRestoredTxHash(
     dbtx: DrizzleTx,
-    row: { id: string; purpose: ConsumedTxPurpose; txHash: string; claims: boolean },
+    row: { id: string; purpose: ConsumedTxPurpose; txHash: string },
     currentUser: SessionUser,
   ): Promise<ReclaimRecord | null> {
     const { id, purpose, txHash } = row
     const owner = await findConsumedTxHash(dbtx, txHash)
     if (owner?.referenceId === id) return null
-    if (owner) throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
-    if (!row.claims) return null
+    // Another income may keep the claim; `consumeTxHash` below then claims nothing for this one.
+    if (owner && !(purpose === 'ADMIN_INCOME' && owner.purpose === 'ADMIN_INCOME'))
+      throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
     try {
       const claim = await consumeTxHash(dbtx, {
         txHash,
@@ -329,7 +328,7 @@ export class TransactionTrashService {
   // security-review PR #456 (MED-3): `transaction_audit_log` was write-only —
   // every DELETE/RESTORE/VALIDATE/REJECT/CREATE/AMOUNT_OR_RECEIVER_CHANGE/
   // ATTACH/REPLACE/ONCHAIN_* entry landed in the table, but nothing in the API
-  // ever read it back. "Мы пишем то, что нельзя посмотреть." ADMIN-only (the
+  // ever read it back. "We write what nobody can look at." ADMIN-only (the
   // journal can name any user in the system as `actorId`, including under
   // impersonation). A full audit-log UI page is
   // out of scope for a security fix; this is the read endpoint that makes the

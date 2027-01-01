@@ -39,6 +39,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     displayName: `Test ${role}`,
     email: `${id}@test.com`,
     avatarUrl: null,
+    locale: 'uk',
     avatarDocumentId: null,
     seniorSharePercent: 26,
   }
@@ -322,6 +323,13 @@ function mainLedger(): Row[] {
   ]
 }
 
+/** The company form of the reply; a MANAGER gets another one. */
+async function companySummary(svc: SummaryService) {
+  const summary = await svc.getSummary(user('ADMIN'))
+  if (!('totalIncome' in summary)) throw new Error('expected the company summary')
+  return summary
+}
+
 describe('SummaryService.getSummary — figures (hand-computed literals)', () => {
   it('totals, net balance, admin HOLDING balances and the monthly series', async () => {
     const { svc, cap } = makeDb({
@@ -329,7 +337,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       admins: ADMINS,
       closingIds: ['settle-1'],
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
 
     // income: 1000 + 400 + 300 + 50 + 5 (4 EUR*50/40)
     //         + 100 (4000 UAH/40); the 260 settlement slice is excluded.
@@ -381,7 +389,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
         '20260302': { usdUah: '41.5', usdtUah: '41.5', eurUah: '44.8', stale: true },
       },
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 100, stale: true },
       { userId: 'a2', displayName: 'Bob', balance: 9, stale: false },
@@ -420,7 +428,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       ],
       admins: ADMINS,
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 100, stale: false },
       { userId: 'a2', displayName: 'Bob', balance: 70, stale: false },
@@ -447,7 +455,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       admins: ADMINS,
       ratesByDay: { '20261120': { usdUah: '50', usdtUah: '50', eurUah: '55' } },
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(nbu.getRatesForDays).toHaveBeenCalledWith(['20261120'], expect.anything())
     // 4000 UAH / 50 (the 20 Nov rate), not / 40 (the live rate)
     expect(r.adminBalances[1]).toEqual({
@@ -466,7 +474,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       ],
       admins: ADMINS,
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(nbu.getRatesForDays).not.toHaveBeenCalled()
     expect(r.adminBalances[0]).toEqual({
       userId: 'a1',
@@ -484,7 +492,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       ],
       drops: [{ id: 'd1', displayName: 'Dan', dropSharePercent: 7 }],
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(r.dropBalances).toEqual([
       {
         userId: 'd1',
@@ -502,7 +510,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       txs: [stx({ type: 'PAYOUT_ADMIN', amount: '70', receiverId: 'a1' })],
       admins: [],
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(r.totalIncome).toBe(0)
     expect(r.totalExpenses).toBe(0)
     expect(r.totalSalaries).toBe(0)
@@ -553,7 +561,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       ],
       admins: [],
     })
-    const r = await svc.getSummary(user('ADMIN'))
+    const r = await companySummary(svc)
     expect(r.monthly).toEqual([
       { month: '2026-01', income: 43, expenses: 12.75, salaries: 7, profit: 23.25, stale: false },
     ])

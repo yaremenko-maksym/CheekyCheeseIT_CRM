@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /**
  * Renders the official Cloudflare Turnstile widget into `containerRef` and
- * exposes the resulting token (task-landing-redesign.md §Скоуп item 6).
+ * exposes the resulting token (task-landing-redesign.md "Scope" item 6).
  *
  * The `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js">`
  * is injected lazily by THIS hook, not loaded eagerly from `index.html`
- * (task-landing-seo-prerender.md §3 "defer всего некритичного") — Turnstile
+ * (task-landing-seo-prerender.md §3 "defer everything non-critical") — Turnstile
  * is only used by the two public forms (VacancyApplyForm on `/careers/:slug`,
  * ContactForm on the home page), so a global static tag cost every visitor a
  * ~24 KB script fetch + a widget-iframe round trip most of them never use.

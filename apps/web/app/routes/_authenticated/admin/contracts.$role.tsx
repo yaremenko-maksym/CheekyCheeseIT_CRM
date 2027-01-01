@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { contractTargetRoleSchema } from '@crm/shared'
+import { contractTemplateEditorRoleSchema } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { ContractEditor } from './components/contracts/ContractEditor'
 
@@ -12,10 +12,10 @@ function ContractEditorPage() {
   const { role } = Route.useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const parsed = contractTargetRoleSchema.safeParse(role.toUpperCase())
+  const parsed = contractTemplateEditorRoleSchema.safeParse(role.toUpperCase())
 
   useEffect(() => {
-    if (!parsed.success) void navigate({ to: '/admin/contracts' })
+    if (!parsed.success) void navigate({ to: '/admin/contracts', replace: true })
   }, [parsed.success, navigate])
 
   // Another role or another account starts from its own published text, never from this draft.

@@ -9,7 +9,7 @@ import type { Dictionary } from '@/i18n/dictionary'
 /**
  * `/careers` list body — extracted from the route component so it is
  * unit-testable with plain props (task-landing-redesign.md AC5 "careers-
- * список (данные/пусто)") without wiring up a TanStack Router loader
+ * list (data/empty)") without wiring up a TanStack Router loader
  * harness. No filters/tabs (owner decision 2026-07-23, AC2).
  */
 export function CareersList({

@@ -16,23 +16,37 @@ export async function lockUserRowFirst(tx: DrizzleTx, userId: string): Promise<v
   await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('key share')
 }
 
+/** Weakest first. */
+const STRENGTHS = ['key share', 'share', 'no key update', 'update'] as const
+
 /**
  * Every user row a transaction locks for a team write, in ONE ascending id order whatever the
  * strength of each: a transaction that locked the senior first and then his HRs would deadlock with
  * one that locks them by id while a role change waits between the two.
  *
- * A role change waits for each strength, and each waits for a role change: the UPDATE of a
+ * An id given twice is locked once, in the strongest of its strengths: a weaker first lock would be
+ * upgraded later, and two such transactions deadlock.
+ *
+ * From `'share'` up, a role change waits for the lock and the lock for a role change: the UPDATE of a
  * `users` row takes `FOR NO KEY UPDATE`, which conflicts with all three. User archive holds its row
  * `FOR UPDATE` until it commits. So `role` and `archivedAt`, returned as read under the lock, hold
  * until the caller's COMMIT. Only `'update'` conflicts with the `FOR KEY SHARE` of a foreign key: an
- * audit or notification insert that names the user waits for it, and never for the other two.
+ * audit or notification insert that names the user waits for it, and never for the others.
+ *
+ * `'key share'` is that foreign key's own lock, taken early for the order alone (as
+ * `lockUserRowFirst`): it waits for an archive, not for a role change, so nothing read under it holds.
  */
 export async function lockUserRowsFirst(
   tx: DatabaseService['db'] | DrizzleTx,
-  locks: Iterable<readonly [userId: string, strength: 'share' | 'no key update' | 'update']>,
+  locks: Iterable<readonly [userId: string, strength: (typeof STRENGTHS)[number]]>,
 ): Promise<Array<Pick<User, 'id' | 'role' | 'archivedAt'>>> {
   // Lower case: a caller's uuid may not be, and the order must be the same for everyone.
-  const strengths = new Map([...locks].map(([id, strength]) => [id.toLowerCase(), strength]))
+  // Sorted weakest first: the last entry of an id, its strongest, is the one the Map keeps.
+  const strengths = new Map(
+    [...locks]
+      .sort(([, a], [, b]) => STRENGTHS.indexOf(a) - STRENGTHS.indexOf(b))
+      .map(([id, strength]) => [id.toLowerCase(), strength]),
+  )
   const rows: Array<Pick<User, 'id' | 'role' | 'archivedAt'>> = []
   for (const id of [...strengths.keys()].sort()) {
     const [row] = await tx

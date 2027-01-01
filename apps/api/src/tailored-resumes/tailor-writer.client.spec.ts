@@ -45,6 +45,7 @@ function workerEnv(): void {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -205,5 +206,25 @@ describe('TailorWriterClient.readiness — the worker preflight, no model reques
         }),
     )
     expect(await new TailorWriterClient().readiness()).toBe('READY')
+  })
+
+  it('a worker that does not answer is UNREACHABLE after 10 s, not earlier', async () => {
+    vi.useFakeTimers()
+    workerEnv()
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: { signal?: AbortSignal }) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+          )
+        }),
+    )
+    const seen = vi.fn()
+    void new TailorWriterClient().readiness().then(seen)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(seen).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(seen).toHaveBeenCalledExactlyOnceWith('UNREACHABLE')
   })
 })

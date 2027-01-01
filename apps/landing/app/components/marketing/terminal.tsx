@@ -231,7 +231,11 @@ const NEXT_SNIPPET_DELAY_MS = 400
 export function Terminal({
   ariaLabel = 'Animated code editor previewing CheekyCheeseIT project source across AI, EdTech and E-Commerce',
 }: {
-  /** task-landing-i18n.md — localized per `Dictionary['home']['terminalAriaLabel']`; the code snippets themselves stay English (source code, not natural-language copy — task-landing-i18n.md "терминал-хинт не ломать"). */
+  /**
+   * task-landing-i18n.md — localized per `Dictionary['home']['terminalAriaLabel']`; the code
+   * snippets themselves stay English (source code, not natural-language copy —
+   * task-landing-i18n.md "do not break the terminal hint").
+   */
   ariaLabel?: string
 }) {
   const reducedMotion = useReducedMotion()

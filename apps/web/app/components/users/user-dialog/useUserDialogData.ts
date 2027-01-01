@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import type { ProjectDto, TeamDto, UserProfileDto } from '@crm/shared'
 import { kyivToday } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { dayRateStaleTime } from '@/routes/_authenticated/finance/constants'
 import { fetchUsersForDialog, type ExchangeRates } from './validation'
 
 type UseUserDialogDataArgs = {
@@ -47,7 +48,7 @@ export function useUserDialogData({
   const { data: exchangeRates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', exchangeTodayKey],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60 * 24,
+    staleTime: dayRateStaleTime,
     enabled: open,
   })
 

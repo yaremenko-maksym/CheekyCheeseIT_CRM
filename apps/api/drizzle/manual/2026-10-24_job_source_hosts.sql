@@ -1,5 +1,5 @@
 -- =============================================================================
--- Host-level state (r5 Task 2.5 T8) — prod forward DDL (STAGED)
+-- Host-level state (r5 Task 2.5 T8) — prod forward DDL
 -- =============================================================================
 --
 -- WHAT THIS FILE DOES
@@ -25,13 +25,6 @@
 -- The Drizzle declaration of the same objects is `jobSources` / `jobSourceHosts` in
 -- apps/api/src/database/schema/job-sourcing.ts; job-opportunities-store-forward-ddl
 -- .integration.spec.ts applies this file and compares the catalog with `db:push`.
---
--- WHY THIS FILE IS STAGED, NOT IN manual/
--- ---------------------------------------
--- Same reason as manual-staged/2026-10-24_job_run_single_flight.sql:
--- scripts/devops/check-prod-ddl-wiring.py fails a build holding a manual/ file the deploy
--- does not copy and apply, and wiring the deploy is DevOps work. The text names no
--- directory, so the move changes no byte of it.
 --
 -- APPLY ORDER (load-bearing)
 -- --------------------------

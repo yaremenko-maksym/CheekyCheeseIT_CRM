@@ -236,11 +236,13 @@ const normalise = (set: Record<string, unknown>) =>
 const ADMIN_PERSONAL = {
   fundingSource: 'ADMIN_PERSONAL' as const,
   payerAdminId: ADMIN_ID,
-  receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
 }
 const COMPANY = {
   fundingSource: 'COMPANY_ACCOUNT' as const,
-  receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
 }
 
 describe('settleByAdmin — transaction body (L4 characterization)', () => {
@@ -407,7 +409,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
         senderLabel: 'Admin P',
         fundingSource: 'ADMIN_PERSONAL',
         receiptDocumentId: null,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         payoutRequestId: null,
         seniorSharePercent: null,
         seniorSharePercentSource: null,
@@ -545,7 +548,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
         senderLabel: 'Admin P',
         fundingSource: 'ADMIN_PERSONAL',
         receiptDocumentId: null,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
         payoutRequestId: null,
         seniorSharePercent: null,
         seniorSharePercentSource: null,
@@ -617,7 +621,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
     })
 
     it('the PAY entry records the receipt the flipped row carries (fix round 6, SO-4)', async () => {
-      const url = 'https://etherscan.io/tx/0xabc123'
+      const url =
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090'
       const s = build({
         flipRows: [
           {

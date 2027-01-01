@@ -403,7 +403,7 @@ export function RecordingDetailDialog({
       >
         <CrmDialogContent maxWidth="max-w-[calc(100vw-1rem)] sm:max-w-3xl">
           <CrmDialogHeader>
-            <DialogTitle className="pr-6 break-words">
+            <DialogTitle className="break-words">
               {detail?.title ?? t`Запис співбесіди`}
             </DialogTitle>
             <DialogDescription>

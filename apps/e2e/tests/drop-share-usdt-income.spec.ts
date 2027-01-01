@@ -46,7 +46,7 @@
  * endpoint contract in isolation.
  */
 
-import { test, expect, uniqueExplorerTxUrl } from './fixtures'
+import { test, expect, REAL_API_BASE, uniqueExplorerTxUrl } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
   SEED_ADMIN_EMAIL,
@@ -74,7 +74,10 @@ function uniqueSuffix(): string {
  * obligation math deterministic ($1000 × 20% = $200 senior, × 10% = $100 drop)
  * regardless of seed defaults.
  */
-async function provisionUsdtDropProject(page: import('@playwright/test').Page): Promise<{
+async function provisionUsdtDropProject(
+  page: import('@playwright/test').Page,
+  nameTail = '',
+): Promise<{
   dropId: string
   dropEmail: string
   projectId: string
@@ -87,7 +90,7 @@ async function provisionUsdtDropProject(page: import('@playwright/test').Page): 
   // Select shows EVERY USDT project across the whole seed/scratch DB, so
   // concurrently-running tests need distinguishable exact names (strict-mode
   // safe `getByRole('option', { name, exact: true })` at the call-site).
-  const projectName = `USDT Flow1 ${suffix}`
+  const projectName = `USDT Flow1 ${suffix}${nameTail}`
 
   await loginViaApi(page, SEED_ADMIN_EMAIL)
   const { dropId } = await createDropViaAPI(page, {
@@ -447,6 +450,75 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await loginViaApi(page, dropEmail)
       const dropBalanceAfter = await getDropSelfSummaryViaAPI(page)
       expect(dropBalanceAfter.balance).toBeCloseTo(100, 2)
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
+      await cleanupDropViaAPI(page, dropId)
+    }
+  })
+
+  // Issue #1994: an archived project still receives a late client payment.
+  test('ADMIN records an income on an ARCHIVED project: the select marks it, the income and both obligations are booked', async ({
+    page,
+  }) => {
+    const uk = await loadMessages('uk')
+    const { dropId, projectId, projectName, seniorId } = await provisionUsdtDropProject(
+      page,
+      ' long client platform name'.repeat(4),
+    )
+
+    try {
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const archived = await page.request.delete(`${REAL_API_BASE}/api/projects/${projectId}`)
+      expect(archived.ok(), 'the project must be archived first').toBe(true)
+
+      await page.goto('/finance')
+      await page.getByTestId('finance-create-transaction-button').click()
+      const dialog = page.getByTestId('create-transaction-dialog')
+      await expect(dialog).toBeVisible()
+
+      // The mark is part of the option's name; the bare name is not offered.
+      await dialog.getByTestId('create-transaction-project-trigger').click()
+      const mark = assertInCatalog(uk, '(в архіві)')
+      await expect(
+        page.getByRole('option', { name: `${projectName} ${mark}`, exact: true }),
+      ).toBeVisible()
+      await expect(page.getByRole('option', { name: projectName, exact: true })).toHaveCount(0)
+      await page.getByRole('option', { name: `${projectName} ${mark}`, exact: true }).click()
+
+      // On a phone the name is longer than the closed select: the name is cut, never the mark,
+      // and the chevron keeps its size.
+      const viewport = page.viewportSize()!
+      await page.setViewportSize({ width: 320, height: 720 })
+      // The closing list renders the chosen text again, so a node read before that is detached.
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      const trigger = dialog.getByTestId('create-transaction-project-trigger')
+      const name = trigger.getByText(projectName, { exact: true })
+      await expect(name).toHaveCSS('text-overflow', 'ellipsis')
+      await expect(name).toHaveCSS('overflow-x', 'hidden')
+      expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+      const markBox = (await trigger.getByText(mark, { exact: true }).boundingBox())!
+      const chevronBox = (await trigger.locator('svg').boundingBox())!
+      expect(markBox.x + markBox.width).toBeLessThan(chevronBox.x)
+      expect(chevronBox.width).toBe(16)
+      await page.setViewportSize(viewport)
+
+      await dialog.getByTestId('admin-income-receiver-trigger').click()
+      await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
+      await dialog.getByPlaceholder('0.00').fill('1000')
+      await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
+
+      const declareRes = page.waitForResponse(
+        (r) => r.url().includes('/finance/usdt-income') && r.request().method() === 'POST',
+      )
+      await dialog.getByTestId('create-transaction-submit').click()
+      const res = await declareRes
+      expect(res.status()).toBeLessThan(300)
+      await expect(dialog).not.toBeVisible()
+
+      const txs = await listTransactionsByProjectViaAPI(page, projectId)
+      expect(txs.find((t) => t.type === 'ADMIN_INCOME')?.receiverId).toBe(MAKSYM_ID)
+      expect(txs.find((t) => t.type === 'SENIOR_PENDING_PAYOUT')?.receiverId).toBe(seniorId)
+      expect(txs.find((t) => t.type === 'DROP_PENDING_PAYOUT')?.receiverId).toBe(dropId)
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)

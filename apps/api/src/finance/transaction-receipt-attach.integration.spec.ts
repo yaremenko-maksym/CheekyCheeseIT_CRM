@@ -79,7 +79,7 @@ const DMYTRO: SessionUser = {
 
 const TAG = 'receipt-attach-integration'
 const EXPLORER_URL = `https://etherscan.io/tx/0x${'a77ac401'.repeat(8)}`
-const EXPLORER_URL_2 = 'https://tronscan.org/#/transaction/receiptattach02'
+const EXPLORER_URL_2 = `https://tronscan.org/#/transaction/${'ab'.repeat(32)}`
 const ANY_URL = 'https://drive.google.com/file/receipt-attach'
 
 const DOC_FILE_A = 'f2000001-0000-4000-a000-000000000001'

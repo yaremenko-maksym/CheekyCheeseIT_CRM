@@ -162,8 +162,8 @@ export class HealthController {
  * match a hex-only pattern regardless. The explicit `!== undefined` guard
  * was true defense-in-depth for TYPES (this codebase does not pass `unknown`
  * here) but added no OBSERVABLE behaviour a test could pin — so per this
- * project's own mutation-gate policy ("недостающая проверка или лишняя
- * сложность?"), the answer here was simplify, not suppress: `String(value)`
+ * project's own mutation-gate policy ("a missing check or needless
+ * complexity?"), the answer here was simplify, not suppress: `String(value)`
  * below makes the SAME coercion `.test()` already performed implicit
  * anyway, explicit and self-documenting, and removes the redundant
  * conditional entirely rather than hiding it behind a suppression comment.

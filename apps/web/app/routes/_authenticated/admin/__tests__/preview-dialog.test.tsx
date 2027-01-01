@@ -36,4 +36,6 @@ it('a request that was given up and fails later does not hide the PDF that has c
   await act(async () => fail(new Error('canceled')))
   expect(screen.queryByText(/^Не вдалося завантажити PDF/)).not.toBeInTheDocument()
   expect(screen.getByTitle(/x\.pdf/)).toHaveAttribute('src', expect.stringContaining('blob:pdf'))
+  // On a screen lower than the PDF the box scrolls, so all of it can be reached.
+  expect(screen.getByTestId('preview-dialog-document')).toHaveClass('min-h-0', 'overflow-y-auto')
 })

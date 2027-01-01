@@ -93,7 +93,7 @@ export class TransactionsController {
   @Get()
   findAll(
     @CurrentUser() user: SessionUser,
-    // task-soft-delete-and-money-audit (AC3): `includeDeleted` («показать удалённые») — the
+    // task-soft-delete-and-money-audit (AC3): `includeDeleted` ("show deleted") — the
     // service enforces the RBAC gate (ADMIN only, and default
     // false for everyone) so a non-privileged caller passing this is a no-op.
     @Query() query: unknown,
@@ -586,9 +586,9 @@ export class FinanceSummaryController {
     return this.svc.getSummary(user)
   }
 
-  // task-drop-share-override-and-receiver (D3). ADMIN declares USDT project income
-  // on a USDT-payment project. POST /api/finance/usdt-income — ADMIN ONLY (Q4).
-  // The @Roles('ADMIN') gate runs BEFORE the handler
+  // task-drop-share-override-and-receiver (D3). ADMIN or MANAGER declares USDT project
+  // income on a USDT-payment project. POST /api/finance/usdt-income (Q4: ADMIN; PR 7b: MANAGER).
+  // The @Roles('ADMIN', 'MANAGER') gate runs BEFORE the handler
   // (RolesGuard via class-level @UseGuards) — 403 for SENIOR/DROP/HR/JUNIOR
   // at the guard layer — in ADDITION to the service-side role check.
   // Body validated via createUsdtIncomeSchema (receiverId = an ADMIN uuid). The
@@ -607,7 +607,7 @@ export class FinanceSummaryController {
     )
   }
 
-  // «Контроль приходов» (task-income-compliance). Company-wide overview of which
+  // "Income tracking" (task-income-compliance). Company-wide overview of which
   // income receivers (SENIOR / ADMIN-as-senior / DROP) have / have NOT registered
   // a counted (VALIDATED|PAID) income per active project this month. GET
   // /api/finance/income-compliance?month=YYYY-MM — ADMIN ONLY.
@@ -628,7 +628,7 @@ export class FinanceSummaryController {
 
   // task-salary-month-gap-and-status (E-5). Company-wide visibility into who
   // the monthly SALARY cron was SUPPOSED to accrue for `month` and didn't
-  // (HR with `monthlySalary` set, JUNIOR on an active project) —
+  // (every HR and JUNIOR employed in that month) —
   // making a missed/failed cron run OBSERVABLE instead of silently losing a
   // month. GET /api/finance/salary-month-gap?month=YYYY-MM — ADMIN
   // ONLY (same gate as income-compliance: company-wide aggregate, not
@@ -642,7 +642,7 @@ export class FinanceSummaryController {
     return this.svc.getSalaryMonthGapReport(user, month)
   }
 
-  // task-salary-month-gap-and-status (E-5/AC4). Explicit «дозаполнить месяц X»
+  // task-salary-month-gap-and-status (E-5/AC4). Explicit "fill in month X"
   // — re-runs the SAME idempotent `createMonthlySalaries` the cron calls, for
   // an explicit past (or any) month, then reports what (if anything) is still
   // missing. ADMIN ONLY, deliberately narrower than the read-only gap report
@@ -680,7 +680,7 @@ export class FinanceSummaryController {
   }
 
   // SENIOR dashboard (task-senior-dashboard). Self-scoped KPI snapshot for the
-  // senior ролевой дашборд (SeniorDashboard). GET /api/finance/senior-summary —
+  // senior role dashboard (SeniorDashboard). GET /api/finance/senior-summary —
   // SENIOR + ADMIN ONLY; the service throws ForbiddenException for every other
   // role (JUNIOR / HR / DROP). STRICTLY scoped to currentUser.id —
   // there is NO target-user param, so one senior can NEVER read another senior's

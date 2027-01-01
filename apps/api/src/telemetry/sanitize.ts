@@ -5,8 +5,8 @@
  * There should be no live secrets in client-side error text in the first
  * place (the CRM is a server-rendered-data SPA, not a place that embeds
  * tokens in JS), but this is a pattern-filter safety net — belt-and-braces,
- * same rationale as the design spec: "уже нет секретов в клиенте, но
- * паттерн-фильтр Bearer/cookie на всякий".
+ * same rationale as the design spec: "there are no secrets in the client already, but
+ * a pattern filter for Bearer/cookie just in case".
  *
  * The SAME function sanitizes:
  *   - client-submitted error reports (POST /api/telemetry/errors)

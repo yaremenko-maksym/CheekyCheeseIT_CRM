@@ -108,7 +108,7 @@ export async function repairInvoicesAfterAdminEdit(
       if (stage) failedStages.push({ id: reissueId, stage })
     }
   } else if (tx.type === 'SALARY' && tx.status === 'PAID') {
-    // «Повторное сохранение чинит»: a save that did not move the amount is
+    // "Saving again repairs it": a save that did not move the amount is
     // the operator's way back to an invoice an earlier edit left broken —
     // whether the void failed (the old signed document is still current) or
     // the re-issue did (no document at all). SR-M-3: both stages, so the

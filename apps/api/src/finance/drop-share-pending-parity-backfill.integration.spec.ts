@@ -562,7 +562,8 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     const settled = await settleSvc.settleByAdmin(obligation!.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xdsppbackfillroundtrip01',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x9d953c364cbbc0e7233f1487cba1fba3c8c1b38431db92ef34eb3bf7faf544af',
     })
     expect(settled.obligation.status).toBe('PAID')
     const payoutDrop = settled.created.find((c) => c.type === 'PAYOUT_DROP')
@@ -591,7 +592,8 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       settleSvc.settleByAdmin(obligation!.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xdsppbackfillretained01',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6888e228859e5d55130ee22bad3e7d39acb7d77f6ff77c511e9daa3730950852',
       }),
     ).rejects.toMatchObject({
       response: expect.objectContaining({

@@ -7,21 +7,17 @@ import { z } from 'zod'
  * Shared money-floor primitives — factored out into their own module once
  * the "obligation recorded as zero" bug (PR #485) turned out to have a
  * SECOND, cross-file home. `SalaryAccrualService.createMonthlySalaries`
- * inserts a JUNIOR salary from `juniorSalaryOverride` or `monthlySalary`,
- * WHICHEVER `resolveJuniorSalaryAmount` picks, directly into
- * `transactions.amount` — bypassing `createSalarySchema` entirely. Flooring
- * only `juniorSalaryOverride` (in `finance.ts`) left the exact same bug
- * reachable through `monthlySalary` (defined in `users.ts`, read by the SAME
- * rule, written via `createUserSchema` / `adminUpdateUserSchema` /
- * `changeSalarySchema` in `admin-actions.ts`) — three more unguarded write
- * paths for the identical column scale. Living here (not in `finance.ts` or
+ * inserts `users.monthlySalary` directly into `transactions.amount`,
+ * bypassing `createSalarySchema` entirely. It is written via
+ * `createUserSchema` / `adminUpdateUserSchema` (in `users.ts`) and
+ * `changeSalarySchema` (in `admin-actions.ts`). Living here (not in `finance.ts` or
  * `users.ts`) avoids an arbitrary cross-file dependency between two schema
  * files that otherwise import from each other for no other reason.
  *
  * IMPORTANT — 0 is NOT rejected by either floor below, deliberately, because
  * `.nonnegative()` is the pre-existing business decision on every field this
- * module guards (a person/project may genuinely earn/owe nothing). That
- * means an explicit `monthlySalary: 0` / `juniorSalaryOverride: 0` still
+ * module guards (a person may genuinely earn/owe nothing). That
+ * means an explicit `monthlySalary: 0` still
  * reaches `createMonthlySalaries`'s `if (!emp.monthlySalary) continue` guard
  * as the STRING `"0.00"` (drizzle's numeric representation) — which is
  * truthy, so the guard does not skip it — and the resulting PENDING SALARY
@@ -30,7 +26,7 @@ import { z } from 'zod'
  * `parseFloat(existingRow.amount)` with no floor/positivity re-check at
  * all). The floor in THIS file closes "a value that would silently round to
  * a nonzero-intended amount landing as zero" — it does not, and was never
- * meant to, make a $0 salary/override impossible. Whether $0 should be
+ * meant to, make a $0 salary impossible. Whether $0 should be
  * creatable/payable at all is a separate, open business question, not a gap
  * in this fix.
  *
@@ -140,10 +136,8 @@ export function withMoneyFloor<T extends z.ZodNumber>(schema: T) {
 }
 
 /**
- * Scale of every `numeric(10,2)` salary-shaped column in this monorepo:
- * `users.monthly_salary` and `project_finance_settings.junior_salary_override`
- * (an override OF the former — see the module comment above for the shared
- * write path that makes them the SAME bug surface). DIFFERENT from the
+ * Scale of the `numeric(10,2)` salary column `users.monthly_salary` (see the
+ * module comment above for its write paths). DIFFERENT from the
  * scale-6 `transactions.amount` columns above (`MIN_TRANSACTION_AMOUNT`/
  * `AMOUNT_DECIMAL_PLACES`) — reusing those here would be wrong in the
  * OPPOSITE direction: they would happily accept e.g. `0.001`, which THIS

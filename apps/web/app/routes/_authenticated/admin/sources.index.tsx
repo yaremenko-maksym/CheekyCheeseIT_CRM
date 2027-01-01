@@ -4,7 +4,6 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight, Rss } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { JobSourceOperationalRowDto } from '@crm/shared'
-import { AiLimitsNotice } from '@/components/job-sourcing/AiLimitsNotice'
 import {
   SourceEnableHint,
   SourceEnableSwitch,
@@ -214,8 +213,6 @@ function SourcesHealthPage() {
           періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій.
         </Trans>
       </p>
-
-      <AiLimitsNotice notice={data?.sourcingNotice} testId="job-source-admin-ai-limits" />
 
       {isError && data ? <StaleNotice onRetry={() => void refetch()} /> : null}
 

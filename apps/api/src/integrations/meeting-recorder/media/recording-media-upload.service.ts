@@ -14,6 +14,7 @@ import {
 } from '../../../database/schema'
 import type { Env } from '../../../config/env'
 import { RECORDING_MEDIA_COMPLETION_LEASE_MS } from './recording-media-constants'
+import { isPurgedInAnotherConnection } from './recording-media-purge.service'
 import {
   RecordingMediaStorageService,
   type UploadedMediaPart,
@@ -103,7 +104,10 @@ export class RecordingMediaUploadService {
       const result = await this.db.db.transaction(async (tx) => {
         // A row lock serializes create, restart and quota checks for this connection.
         const [connection] = await tx
-          .select({ enabled: meetingRecorderConnections.enabled })
+          .select({
+            enabled: meetingRecorderConnections.enabled,
+            expectedSource: meetingRecorderConnections.expectedSource,
+          })
           .from(meetingRecorderConnections)
           .where(eq(meetingRecorderConnections.id, connectionId))
           .for('no key update')
@@ -111,7 +115,7 @@ export class RecordingMediaUploadService {
         if (!connection || !connection.enabled)
           throw mediaError('MEDIA_CONNECTION_DISABLED', HttpStatus.GONE)
 
-        const [recordingTombstone] = await tx
+        const [ownRecording] = await tx
           .select({ purgedAt: interviewRecordings.purgedAt })
           .from(interviewRecordings)
           .where(
@@ -121,7 +125,14 @@ export class RecordingMediaUploadService {
             ),
           )
           .limit(1)
-        if (recordingTombstone?.purgedAt) {
+        // A connection that has had no webhook yet has no source to compare. Its media is accepted;
+        // the webhook of a purged recording marks it for deletion (`ingestSnapshot`), and media
+        // that never gets a webhook falls under the orphan rule of the retention job.
+        const purged = ownRecording
+          ? ownRecording.purgedAt !== null
+          : connection.expectedSource !== null &&
+            (await isPurgedInAnotherConnection(tx, connection.expectedSource, input.recordingId))
+        if (purged) {
           throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
         }
 

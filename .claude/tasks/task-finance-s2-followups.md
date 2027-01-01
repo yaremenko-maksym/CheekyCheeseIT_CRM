@@ -113,8 +113,10 @@ PR #1715, fix round 1
 38. In "Edit transaction" and "Edit income" a malformed transaction link does not disable the save
     button. A click shows the reason under the field, announces it, and sends nothing. An E2E asserts
     the viewport at 320x568, 375x667, 768x1024 and 1440x900.
-39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled only when the replaced receipt link carried the
-    recorded hash. Replacing a file, or a link without a hash, journals nothing.
+39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled when the replaced or removed link named a transfer
+    the row still holds, whether the hash is recorded on the row or stands only in the link.
+    Replacing a file, or a link without a hash, journals nothing. A new link that names ANOTHER
+    transfer journals it whenever the row still holds the old one.
 
 PR #1715, fix round 2
 
@@ -123,7 +125,7 @@ PR #1715, fix round 2
     every form that uses `ReceiptInput`.
 41. An Etherscan answer that says "rate limit" in `message` with an empty `result` is "verifier
     unavailable", never "not found" or "pending", also when the one repeat is already spent.
-42. A link field refuses a bare hash locally and asks for the full transaction link, in uk and en. No raw
+42. A link field refuses bare hashes and malformed transaction links locally and asks for the full transaction link, in uk and en. No raw
     server text is shown. Hash fields still accept a bare hash.
 43. The refusal panel does not ask to check the hash when the hash is right: not in a block yet, too few
     confirmations, or reverted. An ADMIN still sees the hint about manual confirmation.
@@ -172,9 +174,9 @@ Finance API paths are in `apps/api/src/finance`, finance web paths in
 
 | Leaf                        | Wave | Owns                                                                                                                                                                                                                                            |
 | --------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A payout settlement         | 1    | `payout-confirmation.service.ts`, `payout-settlement.service.ts`, `payout-settlement-drop.util.ts`, new `payout-settlement-steps.util.ts`, the API specs of these                                                                                |
-| B shared contract, verifier | 1    | `packages/shared/src/schemas/finance/validation.ts`, `packages/shared/src/schemas/api-errors/finance-invoices/*`, the `api-error.*` ids in both `messages.po`, `etherscan.service.ts`, `__test-helpers__/etherscan-fake.ts`, their specs         |
-| C finance display           | 1    | `components/finance/ConfirmPayoutDialog.tsx`, `FromTo.tsx`, `create-transaction/shared.tsx`, `ObligationPreviewBanner.tsx`, `utils/tx-date.ts`, `ValidateDialog.tsx`, `packages/shared/src/i18n/format.ts`, their tests                          |
+| A payout settlement         | 1    | `payout-confirmation.service.ts`, `payout-settlement.service.ts`, `payout-settlement-drop.util.ts`, new `payout-settlement-steps.util.ts`, the API specs of these                                                                               |
+| B shared contract, verifier | 1    | `packages/shared/src/schemas/finance/validation.ts`, `packages/shared/src/schemas/api-errors/finance-invoices/*`, the `api-error.*` ids in both `messages.po`, `etherscan.service.ts`, `__test-helpers__/etherscan-fake.ts`, their specs        |
+| C finance display           | 1    | `components/finance/ConfirmPayoutDialog.tsx`, `FromTo.tsx`, `create-transaction/shared.tsx`, `ObligationPreviewBanner.tsx`, `utils/tx-date.ts`, `ValidateDialog.tsx`, `packages/shared/src/i18n/format.ts`, their tests                         |
 | D documents and toast       | 1    | `documents/components/*`, the shared dialog and sheet primitives in `components/ui`, their tests                                                                                                                                                |
 | E API hash claims           | 2    | `onchain-claim.service.ts`, `onchain-tx.ts`, `salary-payment.service.ts`, `transaction-trash.service.ts`, `admin-income.service.ts`, `income-receipt.service.ts`, the admin-edit service, then the verifier codes in the payout services, specs |
 | F web hash forms            | 2    | `usePayoutPaymentForm.ts`, `PayoutPaymentForm.tsx`, `PayoutDetailDialog.tsx`, `CompanySharePayoutModal.tsx`, `PaySalaryDialog.tsx`, `ConfirmPayoutDialog.tsx`, every other finance form with a hash, their tests                                |
@@ -183,15 +185,15 @@ Finance API paths are in `apps/api/src/finance`, finance web paths in
 
 ## Allowed differences between the two payout paths
 
-| Field                             | `confirmPayout`                                                                                                  | `manualConfirmPayout` / `payPayoutRequest`                                                      |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| receiver of `PAYOUT_CONFIRMED`    | the recipient the operator chose                                                                                 | the sole ADMIN                                                                                  |
-| method marker (`senderLabel`)     | `PAYOUT_METHOD:<CRYPTO or CASH>`                                                                                 | the marker of its own method                                                                    |
-| hash without an on-chain transfer | `null`                                                                                                           | a generated `0xMANUAL…` marker                                                                  |
-| actor                             | ADMIN, or the MANAGER of the payout                                                                              | ADMIN, or the payer                                                                             |
-| reviewer stamp on the `PAYOUT`    | `validatedBy` and `validatedAt`: one person reviews one row                                                      | not set: the request is settled, no row is reviewed; `PAYOUT_SETTLED` names the actor           |
-| date when the operator gives none | today, with the old and the new date in the `PAYOUT_SETTLED` metadata                                            | the `PAYOUT` row keeps its date, so there is no change to record                                |
-| note                              | always present; names the real operator under impersonation, then the method                                     | `manualConfirmPayout` writes the same sentence with the session user; `payPayoutRequest`: none |
+| Field                             | `confirmPayout`                                                              | `manualConfirmPayout` / `payPayoutRequest`                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| receiver of `PAYOUT_CONFIRMED`    | the recipient the operator chose                                             | the sole ADMIN                                                                                 |
+| method marker (`senderLabel`)     | `PAYOUT_METHOD:<CRYPTO or CASH>`                                             | the marker of its own method                                                                   |
+| hash without an on-chain transfer | `null`                                                                       | a generated `0xMANUAL…` marker                                                                 |
+| actor                             | ADMIN, or the MANAGER of the payout                                          | ADMIN, or the payer                                                                            |
+| reviewer stamp on the `PAYOUT`    | `validatedBy` and `validatedAt`: one person reviews one row                  | not set: the request is settled, no row is reviewed; `PAYOUT_SETTLED` names the actor          |
+| date when the operator gives none | today, with the old and the new date in the `PAYOUT_SETTLED` metadata        | the `PAYOUT` row keeps its date, so there is no change to record                               |
+| note                              | always present; names the real operator under impersonation, then the method | `manualConfirmPayout` writes the same sentence with the session user; `payPayoutRequest`: none |
 
 The last three rows existed on the base and follow from the date policy and the contract of each
 path. The fix keeps them.
@@ -220,10 +222,11 @@ The sole ADMIN lookup runs for a drop project only, so `confirmPayout` can now a
 - `paySalary` claims the hash and changes the status in one transaction. The partial unique index on
   active claims decides a race; `23505` maps to `FINANCE_TX_HASH_ALREADY_CONSUMED`.
 
-**Accepted best-effort.**
+**Accepted best-effort** (issue #1721).
 
-- CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged
-  and the invoice can be created by hand. Same contract as on the base; no new backlog item.
+- CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged,
+  and `InvoiceRetryCronService` prints the missing invoice of a payout, a salary or a senior's
+  share that an ADMIN settled, for the next 3 days.
 
 **Helper.** `withDeadlockRetry`. The closure has no side effect outside the transaction: logging,
 notifications and the invoice run after the commit.

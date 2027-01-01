@@ -28,7 +28,10 @@ Subcommands:
   compare <db1.sql> <db2.sql> [--base-push <base.sql>]
                            normalise both `pg_dump --schema-only` outputs and fail when
                            database 2 (what Drizzle models) holds an item database 1
-                           lacks. Items only database 1 holds are judged by kind:
+                           lacks. One exception: a view that in database 1 only selects
+                           more plain columns, which no table it reads declares any more,
+                           is a warning (a column leaves in two deploys).
+                           Items only database 1 holds are judged by kind:
                              - a column on a table Drizzle declares, absent from the
                                Drizzle table, NOT NULL and with no default (identity and
                                generated columns have one): FAIL. Every insert the app
@@ -261,6 +264,69 @@ def compare(db1_dump, db2_dump):
     return sorted(db2 - db1), sorted(db1 - db2), notes
 
 
+# One plain SELECT: a view with options, a CTE or DISTINCT (where an extra column changes
+# the rows) does not match and stays an exact comparison.
+VIEW_RE = re.compile(r"^CREATE VIEW (\S+) AS SELECT (?!DISTINCT\b)(.*)$")
+PLAIN_COLUMN_RE = re.compile(r'(?:(?:\w+|"(?:[^"]|"")+")\.)*(?:\w+|"(?:[^"]|"")+")')
+
+
+def split_view(item):
+    """(name, select list, rest from FROM on) of a plain CREATE VIEW, else None."""
+    view = VIEW_RE.match(item)
+    if not view:
+        return None
+    name, body = view.groups()
+    depth, quoted = 0, False
+    for i, ch in enumerate(body):
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted and ch in "()":
+            depth += 1 if ch == "(" else -1
+        elif not quoted and depth == 0 and body.startswith(" FROM ", i):
+            return name, split_top_level(body[:i]), body[i:]
+    return None
+
+
+# What a view reads. A comma of an argument list, a subquery or another view gives a name that
+# is no declared table: the source is then unknown and the view stays a failure.
+VIEW_SOURCE_RE = re.compile(r"(?:\b(?:FROM|JOIN)|,)\s[\s(]*([^\s(),]+)")
+LAST_NAME_RE = re.compile(r'(?:\w+|"(?:[^"]|"")+")$')
+
+
+def columns_are_gone(columns, rest, declared):
+    """True if the view reads only declared tables and none of them declares these columns."""
+    sources = VIEW_SOURCE_RE.findall(rest)
+    names = {LAST_NAME_RE.search(column).group() for column in columns}
+    return all(source in declared and not names & declared[source] for source in sources)
+
+
+def split_wider_views(missing, extra, declared):
+    """Return (still missing, [(view, extra columns)]).
+
+    The first deploy of a column removal cannot recreate the view: the old API still reads
+    the column by name. So a view of database 1 that differs only by additional plain
+    columns the head no longer declares, the shared ones in the same order, is no gap.
+    """
+    production = {view[0]: view for view in map(split_view, extra) if view}
+    still_missing, wider = [], []
+    for item in missing:
+        name, columns, rest = split_view(item) or (None, [], "")
+        _, production_columns, production_rest = production.get(name, (None, [], None))
+        shared, more = iter(columns), []
+        expected = next(shared, None)
+        for column in production_columns:
+            if column == expected:
+                expected = next(shared, None)
+            else:
+                more.append(column)
+        same = rest == production_rest and expected is None and all(map(PLAIN_COLUMN_RE.fullmatch, more))
+        if same and columns_are_gone(more, rest, declared):
+            wider.append((name, more))
+        else:
+            still_missing.append(item)
+    return still_missing, wider
+
+
 COLUMN_ITEM_RE = re.compile(r'^COLUMN (\S+): ("(?:[^"]|"")+"|\S+) (.*)$')
 UNIQUE_INDEX_RE = re.compile(r"^CREATE UNIQUE INDEX \S+ ON (?:ONLY )?(\S+) ")
 UNIQUE_CONSTRAINT_RE = re.compile(r"^ALTER TABLE (?:ONLY )?(\S+) ADD CONSTRAINT \S+ (?:UNIQUE|PRIMARY KEY)\b")
@@ -351,6 +417,10 @@ def main(argv):
         print("{} item(s) only in base push + manual DDL (not in the head push; judged below):".format(len(extra)))
         for item in extra:
             print("  + " + item)
+        missing, wider_views = split_wider_views(missing, extra, declared_columns(normalise(db2_dump)[0]))
+        for name, columns in wider_views:
+            print("::warning::view {} selects column(s) in production that the schema no longer declares: {}."
+                  " Recreate the view in a manual file once no running API reads them.".format(name, ", ".join(columns)))
         not_null, unique = classify_extras(db1_dump, db2_dump)
         for item in unique:
             print("::warning::unique index or constraint on a Drizzle table that the schema does not declare"

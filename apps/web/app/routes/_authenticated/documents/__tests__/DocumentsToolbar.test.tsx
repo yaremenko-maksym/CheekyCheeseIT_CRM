@@ -129,6 +129,26 @@ describe('the size', () => {
   })
 })
 
+describe('clearing the search', () => {
+  it('has one clear icon: ours, and the one of the browser is hidden', async () => {
+    const onSearchInputChange = vi.fn()
+    toolbar('desktop', {}, { searchInput: 'cv', onSearchInputChange })
+    expect(byId('documents-search')).toHaveClass(
+      '[&::-webkit-search-cancel-button]:appearance-none',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
+    expect(onSearchInputChange).toHaveBeenCalledExactlyOnceWith('')
+  })
+
+  it.each([
+    ['desktop', ['pr-8', 'pointer-coarse:pr-11']],
+    ['tablet', ['pr-11']],
+  ] as const)('on %s a typed text ends before the clear button', (device, room) => {
+    toolbar(device, {}, { searchInput: 'cv' })
+    expect(byId('documents-search')).toHaveClass(...room)
+  })
+})
+
 describe('what a control keeps in every state', () => {
   it('its words stay on one line, and the keyboard sees where it is', () => {
     toolbar('tablet', {}, { searchInput: 'акт' })

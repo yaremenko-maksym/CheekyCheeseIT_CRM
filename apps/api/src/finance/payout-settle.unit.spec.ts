@@ -60,6 +60,7 @@ function user(
     email: `${id}@x.com`,
     avatarUrl: null,
     avatarDocumentId: null,
+    locale: 'uk',
     seniorSharePercent: 26,
     ...extra,
   }
@@ -638,13 +639,29 @@ describe('payPayoutRequest — dev-simulate toggle is fail-closed', () => {
   })
 })
 
+const TWO_TRANSFERS = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`
+const TRON_WITH_0X = `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`
+
 describe('payPayoutRequest — hash shape', () => {
-  it('a supplied-but-unparseable hash fails LOUD with 400 TX_HASH_INVALID (even in dev-simulate)', async () => {
+  it.each([
+    ['a link with two transfers', TWO_TRANSFERS, 'FINANCE_TX_LINK_TWO_TRANSFERS'],
+    ['a Tron link with 0x', TRON_WITH_0X, 'FINANCE_ETHEREUM_TX_HASH_INVALID'],
+  ] as const)('%s → 400, nothing written', async (_case, raw, code) => {
+    const h = build()
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, raw, SENIOR),
+      code,
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).toEqual(['base query payoutRequests'])
+  })
+
+  it('a supplied-but-unparseable hash fails LOUD with 400 ETHEREUM_TX_HASH_INVALID (even in dev-simulate)', async () => {
     vi.stubEnv('NODE_ENV', 'development')
     const h = build()
     await expectApiError(
       h.svc.payPayoutRequest(REQUEST_ID, '0xshort', SENIOR, 'success'),
-      'FINANCE_TX_HASH_INVALID',
+      'FINANCE_ETHEREUM_TX_HASH_INVALID',
       HttpStatus.BAD_REQUEST,
     )
     expect(h.labels()).toEqual(['base query payoutRequests'])
@@ -1005,21 +1022,34 @@ describe('manualConfirmPayout — gates', () => {
 })
 
 describe('manualConfirmPayout — hash handling and funding marker', () => {
-  it('a supplied-but-unparseable hash → 400 TX_HASH_INVALID, nothing written', async () => {
+  it.each([
+    ['a link with two transfers', TWO_TRANSFERS, 'FINANCE_TX_LINK_TWO_TRANSFERS'],
+    ['a Tron link with 0x', TRON_WITH_0X, 'FINANCE_ETHEREUM_TX_HASH_INVALID'],
+  ] as const)('%s → 400, nothing written', async (_case, txHash, code) => {
     const h = build()
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: '0xshort' }),
-      'FINANCE_TX_HASH_INVALID',
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash }),
+      code,
       HttpStatus.BAD_REQUEST,
     )
     expect(h.labels()).toEqual(['base query payoutRequests'])
   })
 
-  it.each([undefined, null, '', '   '])(
+  it('a supplied-but-unparseable hash → 400 ETHEREUM_TX_HASH_INVALID, nothing written', async () => {
+    const h = build()
+    await expectApiError(
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: '0xshort' }),
+      'FINANCE_ETHEREUM_TX_HASH_INVALID',
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).toEqual(['base query payoutRequests'])
+  })
+
+  it.each([{}, { txHash: null }, { txHash: '' }, { txHash: '   ' }])(
     'no usable hash (%j) → synthesized 0xMANUAL marker (0xMANUAL + 52 hex), registry untouched',
-    async (raw) => {
+    async (options) => {
       const h = build()
-      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: raw })
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, options)
       expect(h.one('update payout_requests').set!['txHash']).toMatch(/^0xMANUAL[0-9a-f]{52}$/)
       expect(h.labels()).not.toContain('insert consumed_tx_hashes')
       expect(h.labels()).not.toContain('base query consumedTxHashes')
@@ -1168,13 +1198,16 @@ describe('manualConfirmPayout — audit note', () => {
     )
   })
 
-  it.each([undefined, null, ''])('an empty note (%j) adds no suffix', async (note) => {
-    const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN, { note })
-    expect(h.find('update transactions')[1]!.set!['notes']).toBe(
-      `Manual payout confirmation by admin-1 at ${NOW.toISOString()} (method=CASH)`,
-    )
-  })
+  it.each([{}, { note: null }, { note: '' }])(
+    'an empty note (%j) adds no suffix',
+    async (options) => {
+      const h = build()
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN, options)
+      expect(h.find('update transactions')[1]!.set!['notes']).toBe(
+        `Manual payout confirmation by admin-1 at ${NOW.toISOString()} (method=CASH)`,
+      )
+    },
+  )
 })
 
 // ═══════════════════════════════════════════════════════════════════════════

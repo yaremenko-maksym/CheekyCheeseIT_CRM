@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, FileText } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { contractTargetRoleSchema, formatDate } from '@crm/shared'
+import { contractTemplateEditorRoleSchema, formatDate } from '@crm/shared'
 import type { ContractTargetRole, ContractTemplateRow, Locale } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
@@ -19,8 +19,8 @@ export const Route = createFileRoute('/_authenticated/admin/contracts/')({
   component: ContractsListPage,
 })
 
-// Every contract target role (ADMIN excluded per spec), in schema order
-const ALL_ROLES: readonly ContractTargetRole[] = contractTargetRoleSchema.options
+// Every role that signs a contract, in schema order
+const ALL_ROLES: readonly ContractTargetRole[] = contractTemplateEditorRoleSchema.options
 
 type ActiveByRole = Partial<Record<ContractTargetRole, ContractTemplateRow>>
 

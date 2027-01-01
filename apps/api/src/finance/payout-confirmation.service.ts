@@ -10,7 +10,12 @@ import { payoutRequests, transactionAuditLog, transactions, users } from '../dat
 import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
+import {
+  consumeTxHash,
+  findConsumedTxHash,
+  normalizeOnChainTxHash,
+  txHashRefusal,
+} from './onchain-tx'
 import {
   CLAIMED_REQUEST_COLUMNS,
   bookPayoutCredit,
@@ -147,7 +152,9 @@ export class PayoutConfirmationService {
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
         const txHash = normalizeOnChainTxHash(receiptExternalUrl)
-        if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
+        const holder = txHash && (await findConsumedTxHash(dbtx, txHash))
+        // Another income on the same transfer is accepted; the ADMIN was warned (#1721).
+        if (holder && holder.purpose !== 'ADMIN_INCOME') {
           throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
 
@@ -285,7 +292,7 @@ export class PayoutConfirmationService {
     // transfer, so the input must BE one. The normalised hash is what is stored and claimed.
     const recordedTxHash = method === 'CRYPTO' ? extractOnChainTxHash(txHashRaw) : null
     if (method === 'CRYPTO' && !recordedTxHash) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHashRaw, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
 
     const payoutTx = await this.db.db.query.transactions.findFirst({

@@ -2,7 +2,11 @@ import { Logger } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConfigService } from '@nestjs/config'
 import type { DatabaseService } from '../database/database.service'
-import { CLOSED_TICK_CYCLE_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL } from './retention'
+import {
+  CLOSED_TICK_CYCLE_PURGE_SQL,
+  FINISHED_WORK_PURGE_SQL,
+  UNCLAIMED_AVAILABILITY_PURGE_SQL,
+} from './retention'
 
 const sweep = vi.fn()
 vi.mock('./store/opportunity-purge', () => ({
@@ -150,17 +154,23 @@ describe('VacancyRetentionCronService', () => {
     expect(VACANCY_RETENTION_FAILURE_MARKER).toBe('vacancy_retention_purge_failed')
   })
 
-  describe('housekeeping purges (backlog 343(ii), 347 item 2; owner 2026-12-15)', () => {
+  describe('housekeeping purges (backlog 343(ii), 347 item 2, 470)', () => {
     const empty = { deleted: 0, tombstoned: 0, skipped: 0, failed: 0, records: 0, blobs: 0 }
 
     it('run even with VACANCY_RETENTION_ENABLED=false, and log their counts', async () => {
       vi.stubEnv('VACANCY_RETENTION_ENABLED', 'false')
       inner.execute
+        .mockResolvedValueOnce({ rows: [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'c1' }, { id: 'c2' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'w1' }] })
       await service(false).handleRetention()
       expect(sweep).not.toHaveBeenCalled()
-      expect(executed()).toEqual([CLOSED_TICK_CYCLE_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL])
+      expect(executed()).toEqual([
+        FINISHED_WORK_PURGE_SQL,
+        CLOSED_TICK_CYCLE_PURGE_SQL,
+        UNCLAIMED_AVAILABILITY_PURGE_SQL,
+      ])
+      expect(log).toHaveBeenCalledWith('Job sourcing retention: purged 3 finished work rows')
       expect(log).toHaveBeenCalledWith('Job sourcing retention: purged 2 tick cycles')
       expect(log).toHaveBeenCalledWith(
         'Job sourcing retention: purged 1 unclaimed availability work',
@@ -171,27 +181,35 @@ describe('VacancyRetentionCronService', () => {
     it('no ConfigService reads as availability OFF, like the availability cron', async () => {
       sweep.mockResolvedValue(empty)
       await service().handleRetention()
-      expect(executed()).toEqual([CLOSED_TICK_CYCLE_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL])
+      expect(executed()).toEqual([
+        FINISHED_WORK_PURGE_SQL,
+        CLOSED_TICK_CYCLE_PURGE_SQL,
+        UNCLAIMED_AVAILABILITY_PURGE_SQL,
+      ])
     })
 
     it('JOB_AVAILABILITY_RECONCILE_ENABLED on: unclaimed availability work is NOT purged', async () => {
       sweep.mockResolvedValue(empty)
       await service(true).handleRetention()
-      expect(executed()).toEqual([CLOSED_TICK_CYCLE_PURGE_SQL])
+      expect(executed()).toEqual([FINISHED_WORK_PURGE_SQL, CLOSED_TICK_CYCLE_PURGE_SQL])
       expect(log).toHaveBeenCalledWith(
         'Job sourcing retention: purged 0 unclaimed availability work',
       )
     })
 
-    it('one purge failing is logged with its marker; the other still runs; nothing rethrows', async () => {
+    it('one purge failing is logged with its marker; the others still run; nothing rethrows', async () => {
       sweep.mockResolvedValue(empty)
       inner.execute.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ rows: [] })
       await expect(service(false).handleRetention()).resolves.toBeUndefined()
-      expect(executed()).toEqual([CLOSED_TICK_CYCLE_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_SQL])
+      expect(executed()).toEqual([
+        FINISHED_WORK_PURGE_SQL,
+        CLOSED_TICK_CYCLE_PURGE_SQL,
+        UNCLAIMED_AVAILABILITY_PURGE_SQL,
+      ])
       expect(error).toHaveBeenCalledTimes(1)
       expect(String(error.mock.calls[0]?.[0])).toMatch(
         new RegExp(
-          `^${HOUSEKEEPING_PURGE_FAILURE_MARKER} Job sourcing retention of tick cycles failed`,
+          `^${HOUSEKEEPING_PURGE_FAILURE_MARKER} Job sourcing retention of finished work rows failed`,
         ),
       )
       expect(log).toHaveBeenCalledWith(

@@ -96,7 +96,7 @@ export function PreviewDialog({
           </DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-hidden" data-testid="preview-dialog-document">
+        <div className="min-h-0 flex-1 overflow-y-auto" data-testid="preview-dialog-document">
           <ServerPdf key={attempt} request={request} />
         </div>
         <DialogFooter className="grid grid-cols-2 gap-2 sm:space-x-0">

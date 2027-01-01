@@ -296,7 +296,6 @@ describe('loading and failing', () => {
     show((client) =>
       client.setQueryData(jobSourceHealthQueryKey, {
         items: [{ ...SOURCE, id: 'another', type: 'ARBEITNOW_API' }, SOURCE],
-        sourcingNotice: null,
       }),
     )
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^REMOTIVE_API$/)

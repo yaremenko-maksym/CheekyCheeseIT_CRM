@@ -238,7 +238,7 @@ test.describe('PR-2: employee_contract virtual entries', () => {
     await expect(badge).toHaveText(assertInCatalog(uk, 'Чернетка'))
     // The name is rendered from `nameKind` via the catalog, not from `name`.
     await expect(page.getByTestId('document-row-title').first()).toHaveText(
-      assertInCatalog(uk, 'Трудовий договір (чернетка)'),
+      assertInCatalog(uk, 'Контракт співробітника (чернетка)'),
     )
   })
 
@@ -256,7 +256,7 @@ test.describe('PR-2: employee_contract virtual entries', () => {
     await expect(badge).toHaveAttribute('data-badge-state', 'ready')
     await expect(badge).toHaveText(assertInCatalog(uk, 'Готовий до підписання'))
     await expect(page.getByTestId('document-row-title').first()).toHaveText(
-      assertInCatalog(uk, 'Трудовий договір (очікує підпису)'),
+      assertInCatalog(uk, 'Контракт співробітника (очікує підпису)'),
     )
   })
 })

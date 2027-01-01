@@ -10,14 +10,14 @@ import {
   type RecordCspViolationInput,
 } from './csp-reports.service'
 
-/** Contract: "ориентир 60/час" — an hourly bucket (see throttle-decorators.ts). */
+/** Contract: "about 60/hour" — an hourly bucket (see throttle-decorators.ts). */
 const CSP_REPORT_TTL_MS = 60 * 60 * 1000
 /** Security round 1 (MED-3) — fixed message, see `recordIngestFailure`'s own doc comment. */
 export const CSP_REPORT_WRITE_FAILURE_MESSAGE = 'csp-reports: write to csp_reports failed'
 
 /**
  * CspReportsController — `POST /api/public/csp-report` (task-csp-reports-and-
- * flip КОНТРАКТ). PUBLIC, unauthenticated — browsers submit these natively,
+ * flip CONTRACT). PUBLIC, unauthenticated — browsers submit these natively,
  * with no session — `@Public()` opts out of the globally registered
  * `JwtAuthGuard`, same pattern as `PublicVacanciesController`.
  *
@@ -27,7 +27,7 @@ export const CSP_REPORT_WRITE_FAILURE_MESSAGE = 'csp-reports: write to csp_repor
  * `{ "csp-report": {...} }` object. This is more robust than re-parsing a
  * header that can carry a `; charset=...` suffix.
  *
- * КОНТРАКТ: the response is UNCONDITIONALLY 204 — a malformed/garbage body
+ * CONTRACT: the response is UNCONDITIONALLY 204 — a malformed/garbage body
  * (including a `.parse()` throw, or a body that failed to even JSON.parse in
  * `csp-report-content-type-parser.ts` and arrived here as `null`) is caught
  * and swallowed, never surfaced as a 4xx/5xx to the reporting browser — same
@@ -42,8 +42,8 @@ export const CSP_REPORT_WRITE_FAILURE_MESSAGE = 'csp-reports: write to csp_repor
  * violations" (nothing recorded because `csp_reports` writes are actually
  * broken — e.g. the DDL step in the OTHER PR didn't run). That distinction
  * matters specifically because the 03.08 enforcing decision is read off
- * this data (see `docs/superpowers/specs/...` runbook / task §"Отложено
- * сознательно").
+ * this data (see `docs/superpowers/specs/...` runbook / task §"Deliberately
+ * postponed").
  */
 @Controller('public/csp-report')
 export class CspReportsController {

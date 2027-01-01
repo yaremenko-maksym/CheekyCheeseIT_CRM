@@ -88,6 +88,12 @@ describe('what is shown', () => {
     expect(container.textContent).not.toMatch(FORBIDDEN)
   })
 
+  it('the sign button is a full touch target below 1024 px', () => {
+    open()
+    // 48 px; only a wide screen with a mouse makes it lower.
+    expect(byId('sign-button')).toHaveClass('h-12', 'lg:pointer-fine:h-10')
+  })
+
   it('speaks English with the approved consent text', async () => {
     await loadCatalog('en')
     const { container } = open()

@@ -12,7 +12,7 @@ import {
   createRootRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { PdfPreviewProps } from '../pdf-preview'
@@ -86,7 +86,7 @@ async function fails(n: number) {
 }
 /** An uploaded file is two requests: its link, then the file behind it. */
 const link = (url = 'https://files.test/a') => ({
-  data: { url, expiresAt: '2999-01-01T00:00:00.000Z' },
+  data: { url, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() },
 })
 const file = () => ({ ok: true, blob: async () => new Blob(['%PDF']) })
 
@@ -144,6 +144,7 @@ beforeEach(async () => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => void rendered.revoked.push(url))
 })
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -251,6 +252,52 @@ it.each([
   await toggle(true)
   expect(pane()).toEqual(LOADING)
   expect(rendered.files.filter((shown) => shown.endsWith('(gone)'))).toEqual([])
+})
+
+it('an uploaded file opened without a network says so, and loads when the network is back', async () => {
+  onlineManager.setOnline(false)
+  await openDetails(upload)
+  expect(pane()).toEqual(FAILED)
+  expect(requests).toHaveLength(0)
+  act(() => onlineManager.setOnline(true))
+  await arrives(0, link())
+  await arrives(1, file())
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+})
+
+it('a contract opened without a network loads when the network is back', async () => {
+  await openDetails()
+  await fails(0)
+  expect(pane()).toEqual(FAILED)
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(pane()).toEqual(LOADING)
+  await arrives(1)
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+  // A loaded contract is left alone.
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(requests).toHaveLength(2)
+})
+
+it('a file whose link was known loads when the network is back', async () => {
+  await openDetails(upload)
+  await arrives(0, link())
+  await fails(1)
+  expect(pane()).toEqual(FAILED)
+  act(() => void window.dispatchEvent(new Event('online')))
+  await arrives(2, file())
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(requests).toHaveLength(3)
+})
+
+it('a network that comes back while the file loads does not start it again', async () => {
+  await openDetails(upload)
+  await arrives(0, link())
+  await waitFor(() => expect(requests).toHaveLength(2))
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(requests).toHaveLength(2)
+  await arrives(1, file())
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
 })
 
 it('without a document there is no error', () => {

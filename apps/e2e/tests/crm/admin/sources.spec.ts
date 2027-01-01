@@ -100,7 +100,7 @@ const serverDown = { statusCode: 500, code: 'GENERIC', message: 'Down' }
 
 const serveList = (page: Page) =>
   page.route(HEALTH_URL, (route) =>
-    jsonValid(route, jobSourceOperationalListSchema, { items: ITEMS, sourcingNotice: null }),
+    jsonValid(route, jobSourceOperationalListSchema, { items: ITEMS }),
   )
 const serveDetail = (page: Page) =>
   page.route(DETAIL_URL, (route) => jsonValid(route, jobSourceDetailSchema, DETAIL))
@@ -189,7 +189,6 @@ for (const bar of SCROLLBARS) {
       await held
       await jsonValid(route, jobSourceOperationalListSchema, {
         items: [aged, ITEMS[1]!],
-        sourcingNotice: null,
       })
     })
     await page.goto('/admin/sources')
@@ -283,7 +282,6 @@ for (const path of ['/admin/sources', '/job-queue'])
     await page.route(HEALTH_URL, (route) =>
       jsonValid(route, jobSourceOperationalListSchema, {
         items: [{ ...PLAIN, enabled: writes.length % 2 === 0 }],
-        sourcingNotice: null,
       }),
     )
     await page.goto(path)
@@ -309,7 +307,7 @@ test('a list that cannot be loaded says so and loads on request', async ({ asAdm
   await page.route(HEALTH_URL, (route) =>
     down
       ? jsonValid(route, apiErrorEnvelopeSchema, serverDown, 500)
-      : jsonValid(route, jobSourceOperationalListSchema, { items: ITEMS, sourcingNotice: null }),
+      : jsonValid(route, jobSourceOperationalListSchema, { items: ITEMS }),
   )
   await page.goto('/admin/sources')
   const failure = page.getByTestId('job-source-admin-error')
@@ -328,7 +326,6 @@ for (const { viewport, hasTouch } of HANDS)
       await page.route(HEALTH_URL, (route) =>
         jsonValid(route, jobSourceOperationalListSchema, {
           items: [{ ...ITEMS[0]!, consecutiveFailures: 3 }],
-          sourcingNotice: null,
         }),
       )
       test.slow()
@@ -387,7 +384,7 @@ for (const { viewport, hasTouch } of HANDS)
         if (r.method() !== 'GET') writes.push(r.method())
       })
       await page.route(HEALTH_URL, (route) =>
-        jsonValid(route, jobSourceOperationalListSchema, { items: MANY, sourcingNotice: null }),
+        jsonValid(route, jobSourceOperationalListSchema, { items: MANY }),
       )
       for (const write of ['admin/sources/*/reset-failures', 'sources/*'])
         await page.route(`${API_GLOB}/job-sourcing/${write}`, (r) => r.fulfill({ status: 204 }))

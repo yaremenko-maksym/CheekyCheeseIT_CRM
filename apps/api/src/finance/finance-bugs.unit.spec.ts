@@ -197,7 +197,8 @@ describe('AC2 — BIZ-03: settleByAdmin ADMIN_PERSONAL currency guard (USD/USDT 
         payerAdminId: ADMIN_ID,
         currency: 'USDT',
         // task-receipts-backend: settle now requires proof (USDT → explorer link).
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
       }),
     ).resolves.toBeDefined()
   })
@@ -229,7 +230,8 @@ describe('AC2 — BIZ-03: settleByAdmin ADMIN_PERSONAL currency guard (USD/USDT 
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         // task-receipts-backend: settle now requires proof (defaults to USDT → explorer link).
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
       }),
     ).resolves.toBeDefined()
   })

@@ -51,7 +51,7 @@ export class OnboardingContractController {
   /**
    * GET /api/onboarding/contract/pdf
    * Renders the caller's READY_TO_SIGN employee_contract as an unsigned PDF
-   * preview (signature block shows "Потрібен підпис учасника").
+   * preview (signature block shows the "participant signature required" line).
    *
    * Cache: no-store — after a revert and a new mark-ready, a cached copy would show the signer
    * a different text than the one being signed.
