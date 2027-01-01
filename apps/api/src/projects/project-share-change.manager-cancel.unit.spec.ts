@@ -5,13 +5,17 @@
  * `projects.manager-writes.rbac.integration.spec.ts`; this file is what the mutation gate can execute.
  */
 import { HttpException } from '@nestjs/common'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { assertNotOwnSeniorShare, assertSeniorShareSettable } from './project-access.service'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 // PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
 vi.mock('../common/lock-order')
+beforeEach(() => {
+  vi.mocked(lockUserRowsFirst).mockResolvedValue([])
+})
 
 const user = (role: SessionUser['role']) =>
   ({

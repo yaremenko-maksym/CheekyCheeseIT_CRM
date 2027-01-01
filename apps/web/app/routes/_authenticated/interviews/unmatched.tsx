@@ -3,7 +3,10 @@ import { useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronLeft, CloudAlert, Mic, MicOff, RefreshCw } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { MeetingRecorderUnmatchedRecordingDto } from '@crm/shared'
+import {
+  MEETING_RECORDER_UNMATCHED_LIMIT,
+  type MeetingRecorderUnmatchedRecordingDto,
+} from '@crm/shared'
 import { SafeHttpLink } from '@/components/SafeHttpLink'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -108,18 +111,28 @@ function UnmatchedInterviewRecordingsPage() {
             </p>
           </StateBlock>
         ) : (
-          <ul aria-label={t`Неприв’язані записи`} className={LIST_CLASS}>
-            {recordingsQuery.data.map((recording) => (
-              <RecordingRow
-                key={recording.id}
-                recording={recording}
-                buttonRef={(node) => {
-                  linkButtonRefs.current.set(recording.id, node)
-                }}
-                onLink={() => setSelectedRecording(recording)}
-              />
-            ))}
-          </ul>
+          <>
+            {recordingsQuery.data.length > MEETING_RECORDER_UNMATCHED_LIMIT && (
+              <p className="text-sm text-muted-foreground">
+                <Trans>
+                  Показано найновіші записи ({MEETING_RECORDER_UNMATCHED_LIMIT}). Старіші з’являться
+                  тут, коли ви прив’яжете частину цих.
+                </Trans>
+              </p>
+            )}
+            <ul aria-label={t`Неприв’язані записи`} className={LIST_CLASS}>
+              {recordingsQuery.data.slice(0, MEETING_RECORDER_UNMATCHED_LIMIT).map((recording) => (
+                <RecordingRow
+                  key={recording.id}
+                  recording={recording}
+                  buttonRef={(node) => {
+                    linkButtonRefs.current.set(recording.id, node)
+                  }}
+                  onLink={() => setSelectedRecording(recording)}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </div>
 
@@ -215,7 +228,7 @@ function RowsSkeleton() {
   return (
     <>
       <p role="status" className="sr-only">
-        <Trans>Завантаження…</Trans>
+        <Trans context="loading data">Завантаження…</Trans>
       </p>
       <div aria-hidden className={LIST_CLASS}>
         {[0, 1, 2].map((item) => (

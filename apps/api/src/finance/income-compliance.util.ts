@@ -12,7 +12,7 @@ import type { DatabaseService } from '../database/database.service'
 import { transactions, users, visibleProjects } from '../database/schema'
 
 /**
- * Income compliance overview — «Контроль приходов» (task-income-compliance).
+ * Income compliance overview — "Income tracking" (task-income-compliance).
  *
  * Company-wide, NOT self-scoped: for EVERY income receiver (SENIOR + ADMIN-as-
  * senior via projects.seniorId, DROP via projects.dropId) it reports how many
@@ -30,11 +30,11 @@ import { transactions, users, visibleProjects } from '../database/schema'
  * it that way: recognising more transaction TYPES as evidence never adds a
  * receiver who does not already own an active project.
  *
- * «Приход внесён по проекту» (owner decision, task-file) = ≥1 income row of the
+ * "Income is recorded for the project" (owner decision, task-file) = ≥1 income row of the
  * receiver's income type for the project with status VALIDATED|PAID and
  * `(txDate ?? createdAt)` inside the target month (by default the current Kyiv
  * month). PENDING does NOT count (but flags the project as `pendingValidation`
- * for the «на валидации» badge); REJECTED is ignored. ADMIN_INCOME is written
+ * for the "awaiting validation" badge); REJECTED is ignored. ADMIN_INCOME is written
  * PAID immediately, so an admin-as-senior's projects count as soon as the income
  * row exists.
  *
@@ -83,7 +83,7 @@ export async function getIncomeComplianceOverview(
   // DROP owner (when dropId is set). The owner's role decides the income type
   // we look for (SENIOR_INCOME vs ADMIN_INCOME vs DROP_INCOME).
   // task-project-draft-status: sourced from `visibleProjects` — a DRAFT or
-  // REJECTED project cannot have declared income yet (Д2 refuses
+  // REJECTED project cannot have declared income yet (decision D2 refuses
   // transaction creation on either), so including it here would only ever
   // show a false "hasn't submitted income" flag. Views are not registered
   // in Drizzle's relational-query schema config (same reason as the
@@ -136,7 +136,7 @@ export async function getIncomeComplianceOverview(
   // task-compliance-overview-pending-types:
   //   - self-declared income (SENIOR_INCOME / ADMIN_INCOME / DROP_INCOME):
   //     VALIDATED|PAID → received; PENDING → pendingValidation (awaiting the
-  //     accountant). PENDING_PAYMENT is ALSO reachable here — see the
+  //     ADMIN). PENDING_PAYMENT is ALSO reachable here — see the
   //     type-aware classification below, NOT a generic one.
   //   - a company-booked OBLIGATION not yet paid (SENIOR_PENDING_PAYOUT /
   //     DROP_PENDING_PAYOUT, status PENDING_PAYMENT) → accrued (awaiting the
@@ -160,7 +160,7 @@ export async function getIncomeComplianceOverview(
       inArray(transactions.status, ['VALIDATED', 'PAID', 'PENDING', 'PENDING_PAYMENT']),
       inArray(transactions.projectId, projectIds),
       // task-soft-delete-and-money-audit (AC4): a deleted (e.g. fraudulent)
-      // income must not count toward a project's «сдал приход в этом месяце»
+      // income must not count toward a project's "submitted income this month"
       // compliance badge.
       isNull(transactions.deletedAt),
     ),
@@ -235,7 +235,7 @@ export async function getIncomeComplianceOverview(
       // PENDING_PAYMENT for the entire payout-request window (until
       // `payPayoutRequest` flips it PAID). That income was already earned
       // and validated — it is `received`, not a company debt the receiver
-      // is waiting on; labelling it "Начислено · ожидает выплаты" would
+      // is waiting on; labelling it "Accrued · awaiting payout" would
       // misattribute the wait to the wrong party (the payout mechanics, not
       // an ADMIN-booked IOU). Only the two TRUE obligation types — booked by
       // `bookAdminObligations`, which never emits a VALIDATED status —

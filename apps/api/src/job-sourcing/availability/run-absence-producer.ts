@@ -27,6 +27,7 @@ import { sql } from 'drizzle-orm'
 import { expiryWindowMsFor, feedDepthMsFor } from '../health/provider-facts'
 import { RECORD_RELISTED_REASON, RUN_ABSENT_REASON_PREFIX } from '../ownership/dirty-work-reasons'
 import type { SqlExecutor } from '../scheduling/host-state'
+import { ownerAfterListing } from '../store/record-owner'
 
 export { RUN_ABSENT_REASON_PREFIX }
 
@@ -38,13 +39,13 @@ export interface RunPresence {
 
 /**
  * Mark the listed-but-not-kept postings present in this run: a `job_run_records` row at the
- * record's latest revision and a fresh `last_observed_at`, for the records of THIS source only.
+ * record's latest revision and a fresh `last_observed_at`.
  * Without it the absence paths would read a held or quarantined posting as gone. Returns how many
  * `held` records it newly marked, the number the run row adds to `received` and `unchanged`.
  *
- * Matched by `source_id`, while `heldIdentityKeys` matches `(source_type, namespace)`: a key held
- * by a sibling source's record is not marked here, and it cannot be closed by this run either,
- * because `enqueueRunAbsentRecords` scans this source's records only. The sibling's own runs judge it.
+ * Sources that share `(source_type, namespace)` share records, so a record created by another one
+ * of them is marked too (`listableBy`): whoever lists a posting keeps it, as in the observation
+ * writer (backlog 346 v, owner decision 2026-12-27).
  */
 export async function markListedPresent(
   tx: SqlExecutor,
@@ -78,7 +79,12 @@ const PRESENCE_CHUNK = 1000
 const keyListOf = (keys: readonly string[]) =>
   sql`(SELECT jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`
 
-/** `namespace NUL identity_key` of this source's records listed under `keys`. */
+/** The records a run of this source can list: its own, and those of a source sharing its board. */
+const listableBy = (sourceId: string) =>
+  sql`(r.source_id = ${sourceId}::uuid OR (r.source_type, r.namespace) =
+        (SELECT s.type, s.namespace FROM job_sources s WHERE s.id = ${sourceId}::uuid))`
+
+/** `namespace NUL identity_key` of the records this source can list under `keys`. */
 async function naturalKeysOf(
   tx: SqlExecutor,
   sourceId: string,
@@ -86,7 +92,7 @@ async function naturalKeysOf(
 ): Promise<string[]> {
   const { rows } = await tx.execute(
     sql`SELECT r.namespace, r.identity_key FROM job_source_records r
-         WHERE r.source_id = ${sourceId}::uuid AND r.identity_key IN ${keyListOf(keys)}`,
+         WHERE ${listableBy(sourceId)} AND r.identity_key IN ${keyListOf(keys)}`,
   )
   return rows.map((r) => `${String(r['namespace'])}\u0000${String(r['identity_key'])}`)
 }
@@ -95,7 +101,7 @@ async function lockChunk(tx: SqlExecutor, sourceId: string, natural: readonly st
   const pairs = JSON.stringify(natural.map((k) => k.split('\u0000')))
   await tx.execute(
     sql`SELECT r.id FROM job_source_records r
-         WHERE r.source_id = ${sourceId}::uuid
+         WHERE ${listableBy(sourceId)}
            AND (r.namespace, r.identity_key) IN
                (SELECT p ->> 0, p ->> 1 FROM jsonb_array_elements(${pairs}::jsonb) p)
          ORDER BY r.namespace COLLATE "C", r.identity_key COLLATE "C"
@@ -113,7 +119,7 @@ async function markChunk(
   const { rows } = await tx.execute(
     sql`WITH listed AS (
             SELECT r.id, r.latest_revision_id FROM job_source_records r
-             WHERE r.source_id = ${input.sourceId}::uuid AND r.latest_revision_id IS NOT NULL
+             WHERE ${listableBy(input.sourceId)} AND r.latest_revision_id IS NOT NULL
                AND r.identity_key IN ${keyList}
           ), marked AS (
             INSERT INTO job_run_records (run_id, source_record_id, revision_id)
@@ -121,7 +127,8 @@ async function markChunk(
             ON CONFLICT (run_id, source_record_id) DO NOTHING
             RETURNING source_record_id
           )
-          UPDATE job_source_records r SET last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+          UPDATE job_source_records r SET last_observed_at = clock_timestamp(), updated_at = clock_timestamp(),
+                 ${ownerAfterListing(input.sourceId)}
             FROM marked WHERE r.id = marked.source_record_id
           RETURNING r.id`,
   )

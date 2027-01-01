@@ -5,23 +5,33 @@
  */
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL, type Table } from 'drizzle-orm'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { projectMembers, projects, teamMembers, teams, users, type User } from '../database/schema'
+import { lockArchiveScope } from './archive-scope-lock.util'
 import { UserArchiveService } from './user-archive.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
-import { lockUserRowFirst } from '../common/lock-order'
+import { apiError } from '../common/api-error'
+import { assertArchiveCascadeInScope, lockWriteActor, type WriteActor } from './manager-user-writes'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+const IMPERSONATING = { ...ADMIN_ACTOR, impersonatorId: 'real-1' }
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // PR #1623 fix round 3: the global lock-order helper is proven in common/lock-order.spec.ts.
 vi.mock('../common/lock-order')
-/** `lockUserRowFirst` ran once, on `tx` for `actorId`, before the first row read/lock of `tx`. */
-const expectActorLockedFirst = (tx: { select: ReturnType<typeof vi.fn> }, actorId: string) => {
-  const lock = vi.mocked(lockUserRowFirst).mock
-  expect(lock.calls).toEqual([[tx, actorId]])
+// What it locks is pinned in `archive-scope-lock.util.spec.ts`; here: when it runs.
+vi.mock('./archive-scope-lock.util')
+vi.mock('./manager-user-writes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./manager-user-writes')>()),
+  assertArchiveCascadeInScope: vi.fn(),
+  lockWriteActor: vi.fn().mockResolvedValue([]),
+}))
+/** The operator's rows and the person's were locked once, on `tx`, before its first other read. */
+const expectUsersLockedFirst = (tx: { select: ReturnType<typeof vi.fn> }, ...rest: unknown[]) => {
+  const lock = vi.mocked(lockWriteActor).mock
+  expect(lock.calls).toEqual([[tx, ...rest]])
   expect(lock.invocationCallOrder[0]!).toBeLessThan(tx.select.mock.invocationCallOrder[0]!)
 }
 
@@ -113,15 +123,31 @@ function makeService(
   const teamsService = {
     archiveDropTeam: opts.archiveDropTeam ?? vi.fn().mockResolvedValue({ archivedProjects: 0 }),
   }
-  const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
+  const cancelShares = vi.fn().mockResolvedValue(undefined)
+  // The unlocked read before the transaction: the row the transaction reads first.
+  const select = () => ({ from: () => ({ where: async () => selects[0] ?? [] }) })
+  const db = { db: { select, transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
   const svc = new UserArchiveService(
     db as never,
     teamAudit as never,
     projectAudit as never,
     audit as never,
     teamsService as never,
+    { cancelShareProposalsInTx: cancelShares } as never,
   )
-  return { svc, tx, updates, reads, forCalls, audit, teamAudit, projectAudit, teamsService }
+  return {
+    svc,
+    db,
+    tx,
+    updates,
+    reads,
+    forCalls,
+    audit,
+    teamAudit,
+    projectAudit,
+    teamsService,
+    cancelShares,
+  }
 }
 
 // Review rounds 2-3 on PR #1559 (SO-2, SO-R2-3/4): the team lookups of `team-lookup.util` (pinned
@@ -150,6 +176,11 @@ const REGULAR_ROWS_READ = (id: string): Read => ({
   join: TEAM_JOIN,
   where: `((${ACTIVE}) and "teams"."type" <> $2)`,
   params: [id, 'DROP'],
+})
+const LIVE_PROJECTS_READ = (id: string): Read => ({
+  fields: ['id'],
+  where: '("projects"."senior_id" = $1 and "projects"."archived_at" is null)',
+  params: [id],
 })
 const CLOSE_WHERE = `((${ACTIVE}) and "team_members"."team_id" in ($2))`
 
@@ -198,20 +229,13 @@ describe('UserArchiveService.archive guards', () => {
 
 // PR #1623 fix round 3: the cascade's audit rows reference the actor, and a DROP's projects can
 // have the actor as their senior (project unarchive locks that senior, then the project). So the
-// actor's users row is taken (KEY SHARE) before the archived user's row and any team/project row.
+// operator's users rows are taken with the archived user's, before any team or project row.
 describe('UserArchiveService.archive lock order', () => {
-  it('locks the actor row before the archived user row', async () => {
-    vi.mocked(lockUserRowFirst).mockClear()
+  it('locks the operator rows with the archived user row, first', async () => {
+    vi.mocked(lockWriteActor).mockClear()
     const { svc, tx } = makeService([[user('HR')], [], [user('HR')]])
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
-    expectActorLockedFirst(tx, 'a1')
-  })
-
-  it('takes no actor lock for a self-archive (the row it locks FOR UPDATE) or a system actor', async () => {
-    vi.mocked(lockUserRowFirst).mockClear()
-    await makeService([[user('ADMIN')], [user('ADMIN')]]).svc.archive('u1', 'u1', ADMIN_ACTOR)
-    await makeService([[user('ADMIN')], [user('ADMIN')]]).svc.archive('u1', null, ADMIN_ACTOR)
-    expect(lockUserRowFirst).not.toHaveBeenCalled()
+    expectUsersLockedFirst(tx, ADMIN_ACTOR, [['u1', 'update']])
   })
 })
 
@@ -240,11 +264,14 @@ describe('UserArchiveService.archive cascade', () => {
       [user('SENIOR')],
       [{ teamId: 't1' }],
       [{ id: 'p1' }, { id: 'p2' }],
+      [{ id: 'p1' }, { id: 'p2' }],
       [user('SENIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     // SO-R2-3: his live regular team only, never a drop team he also sits on.
     expect(reads[1]).toEqual(SENIOR_TEAM_READ('u1', 'is null'))
+    // His live projects: read to lock them, and again once they are locked.
+    expect(reads.slice(2, 4)).toEqual([LIVE_PROJECTS_READ('u1'), LIVE_PROJECTS_READ('u1')])
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.archive')
     // SPEC-R8-L-1: the dirty mark (advisory lock) comes after the team write.
     expect(lastDirtyOrder()).toBeGreaterThan(teamUpdateOrder(tx))
@@ -261,13 +288,13 @@ describe('UserArchiveService.archive cascade', () => {
     expect(updates.some((u) => u.table === teamMembers || u.table === projectMembers)).toBe(false)
     expect(teamAudit.record).toHaveBeenCalledTimes(1)
     const [tp, ttx] = teamAudit.record.mock.calls[0]!
-    expect(tp).toMatchObject({ actorId: 'a1', targetId: 't1', action: 'team_archived' })
+    expect(tp).toMatchObject({ actorId: 'real-1', targetId: 't1', action: 'team_archived' })
     expect(tp.changes.archivedAt.before).toBeNull()
     expect(tp.changes.archivedAt.after).toMatch(ISO)
     expect(ttx).toBe(tx)
     expect(projectAudit.record).toHaveBeenCalledTimes(2)
     const [pp, ptx] = projectAudit.record.mock.calls[0]!
-    expect(pp).toMatchObject({ actorId: 'a1', targetId: 'p1', action: 'project_archived' })
+    expect(pp).toMatchObject({ actorId: 'real-1', targetId: 'p1', action: 'project_archived' })
     expect(pp.changes.archivedAt.before).toBeNull()
     expect(pp.changes.archivedAt.after).toMatch(ISO)
     expect(ptx).toBe(tx)
@@ -279,9 +306,10 @@ describe('UserArchiveService.archive cascade', () => {
       [user('SENIOR')],
       [],
       [{ id: 'p1' }],
+      [{ id: 'p1' }],
       [user('SENIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users, projects])
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
@@ -296,13 +324,13 @@ describe('UserArchiveService.archive cascade', () => {
         ],
         [user(role)],
       ])
-      await svc.archive('u1', 'a1', ADMIN_ACTOR)
+      await svc.archive('u1', 'a1', IMPERSONATING)
       expect(tx.select).toHaveBeenCalledWith({ id: teamMembers.id, teamId: teamMembers.teamId })
       expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
       expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
       expect(teamAudit.record).toHaveBeenCalledTimes(2)
       expect(teamAudit.record.mock.calls[0]![0]).toEqual({
-        actorId: 'a1',
+        actorId: 'real-1',
         targetId: 't1',
         action: 'team_member_removed',
         changes: { userId: { before: 'u1', after: null }, role: { before: role, after: null } },
@@ -314,7 +342,7 @@ describe('UserArchiveService.archive cascade', () => {
   it('HR / MANAGER without memberships: no membership write, no audit', async () => {
     for (const role of ['HR', 'MANAGER']) {
       const { svc, updates, teamAudit } = makeService([[user(role)], [], [user(role)]])
-      await svc.archive('u1', 'a1', ADMIN_ACTOR)
+      await svc.archive('u1', 'a1', IMPERSONATING)
       expect(updates.map((u) => u.table)).toEqual([users])
       expect(teamAudit.record).not.toHaveBeenCalled()
     }
@@ -331,7 +359,7 @@ describe('UserArchiveService.archive cascade', () => {
       ],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(tx.select).toHaveBeenCalledWith({
       id: projectMembers.id,
       projectId: projectMembers.projectId,
@@ -340,7 +368,7 @@ describe('UserArchiveService.archive cascade', () => {
     expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
     expect(projectAudit.record).toHaveBeenCalledTimes(2)
     expect(projectAudit.record.mock.calls[0]![0]).toEqual({
-      actorId: 'a1',
+      actorId: 'real-1',
       targetId: 'p1',
       action: 'project_member_removed',
       changes: { userId: { before: 'u1', after: null } },
@@ -356,7 +384,7 @@ describe('UserArchiveService.archive cascade', () => {
       [],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users])
     expect(projectAudit.record).not.toHaveBeenCalled()
     expect(forCalls).toEqual(['update'])
@@ -371,7 +399,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'pm1', projectId: 'p1' }],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(reads[1]).toMatchObject({ fields: ['projectId'] })
     expect(reads[2]).toEqual({
       fields: ['id'],
@@ -397,7 +425,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'pm1', projectId: 'p1' }],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(projectAudit.record).toHaveBeenCalledTimes(1)
     expect(projectAudit.record.mock.calls[0]![0]).toMatchObject({ targetId: 'p1' })
   })
@@ -407,10 +435,16 @@ describe('UserArchiveService.archive cascade', () => {
       [[user('DROP')], [{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]],
       { returns: [[{ teamId: 't-reg' }]] },
     )
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith(
+      't9',
+      tx,
+      'u1',
+      IMPERSONATING,
+      'real-1',
+    ) // SO-R5-4
     // SPEC-R8-L-1: the drop's dirty mark after the drop-team cascade (team row, then advisory lock).
     expect(lastDirtyOrder()).toBeGreaterThan(
       teamsService.archiveDropTeam.mock.invocationCallOrder[0]!,
@@ -425,7 +459,7 @@ describe('UserArchiveService.archive cascade', () => {
     expect(teamAudit.record).toHaveBeenCalledTimes(2)
     expect(teamAudit.record.mock.calls[0]).toEqual([
       {
-        actorId: 'a1',
+        actorId: 'real-1',
         targetId: 't-reg',
         action: 'team_member_removed',
         changes: { userId: { before: 'u1', after: null }, role: { before: 'DROP', after: null } },
@@ -433,7 +467,7 @@ describe('UserArchiveService.archive cascade', () => {
       tx,
     ])
     const [p, ptx] = teamAudit.record.mock.calls[1]!
-    expect(p).toMatchObject({ actorId: 'a1', targetId: 't9', action: 'team_archived' })
+    expect(p).toMatchObject({ actorId: 'real-1', targetId: 't9', action: 'team_archived' })
     expect(p.changes.archivedAt.before).toBeNull()
     expect(p.changes.archivedAt.after).toMatch(ISO)
     expect(ptx).toBe(tx)
@@ -444,7 +478,7 @@ describe('UserArchiveService.archive cascade', () => {
       [[user('DROP')], [], [{ teamId: 't-reg' }], [user('DROP')]],
       { returns: [[{ teamId: 't-reg' }]] },
     )
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
     expect(updates[1]).toMatchObject({
       table: teamMembers,
@@ -462,10 +496,220 @@ describe('UserArchiveService.archive cascade', () => {
       [],
       [user('DROP')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith(
+      't9',
+      tx,
+      'u1',
+      IMPERSONATING,
+      'real-1',
+    ) // SO-R5-4
   })
+})
+
+// The races are proven in `share-proposal-cancel.realdb.integration.spec.ts`; here: what is locked, when
+// the scope is checked again, and what a changed set of projects does.
+describe('UserArchiveService.archive: the scope is checked again on the locked rows', () => {
+  const MANAGER_ACTOR = { id: 'm1', role: 'MANAGER' } as const
+  const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
+  const gate = vi.mocked(assertArchiveCascadeInScope)
+  const scopeLock = vi.mocked(lockArchiveScope)
+  const SENIOR_ROWS = [
+    [user('SENIOR')],
+    [{ teamId: 't1' }],
+    [{ id: 'p1' }],
+    [{ id: 't1' }],
+    [{ id: 'p1' }],
+    [user('SENIOR')],
+  ]
+  const JUNIOR_ROWS = [
+    [user('JUNIOR')],
+    [{ projectId: 'p1' }],
+    [{ id: 'p1' }],
+    [{ id: 'pm1', projectId: 'p1' }],
+    [user('JUNIOR')],
+  ]
+  beforeEach(() => {
+    gate.mockReset()
+    gate.mockResolvedValue(undefined)
+    scopeLock.mockClear()
+  })
+
+  it('SENIOR by a MANAGER: the locks, the team row, the check, then the writes', async () => {
+    const { svc, db, tx, reads, forCalls, updates, cancelShares } = makeService(SENIOR_ROWS)
+    await svc.archive('u1', 'm1', MANAGER_ACTOR)
+    expect(scopeLock.mock.calls).toEqual([[tx, 'u1', 'SENIOR']])
+    expect(gate.mock.calls).toEqual([
+      [db, 'm1', 'u1'], // before the transaction
+      [{ db: tx }, 'm1', 'u1'],
+      [{ db: tx }, 'm1', 'u1'],
+    ])
+    expect(reads[3]).toEqual({ fields: ['id'], where: '"teams"."id" = $1', params: ['t1'] })
+    expect(forCalls).toEqual(['update', 'no key update'])
+    const second = gate.mock.invocationCallOrder[2]!
+    expect(second).toBeGreaterThan(cancelShares.mock.invocationCallOrder[0]!)
+    expect(second).toBeGreaterThan(tx.select.mock.invocationCallOrder[3]!)
+    expect(second).toBeLessThan(teamUpdateOrder(tx))
+    expect(updates.map((u) => u.table)).toEqual([users, teams, projects])
+  })
+
+  it('SENIOR by a MANAGER, out of scope on the locked rows: refused before the team is written', async () => {
+    gate
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(OUT)
+    const { svc, updates, teamAudit, projectAudit } = makeService(SENIOR_ROWS)
+    await expect(svc.archive('u1', 'm1', MANAGER_ACTOR)).rejects.toBe(OUT)
+    expect(updates.map((u) => u.table)).toEqual([users])
+    expect(teamAudit.record).not.toHaveBeenCalled()
+    expect(projectAudit.record).not.toHaveBeenCalled()
+  })
+
+  it('SENIOR without a team by a MANAGER: no team lock, the check runs again', async () => {
+    const { svc, forCalls } = makeService([[user('SENIOR')], [], [], [], [user('SENIOR')]])
+    await svc.archive('u1', 'm1', MANAGER_ACTOR)
+    expect(forCalls).toEqual(['update'])
+    expect(gate).toHaveBeenCalledTimes(3)
+  })
+
+  it('JUNIOR by a MANAGER: his projects FOR SHARE, the check, then the memberships', async () => {
+    const { svc, tx, forCalls, updates } = makeService(JUNIOR_ROWS)
+    await svc.archive('u1', 'm1', MANAGER_ACTOR)
+    expect(scopeLock.mock.calls).toEqual([[tx, 'u1', 'JUNIOR']])
+    expect(forCalls).toEqual(['update', 'share'])
+    expect(gate.mock.calls[2]).toEqual([{ db: tx }, 'm1', 'u1'])
+    const second = gate.mock.invocationCallOrder[2]!
+    expect(second).toBeGreaterThan(tx.select.mock.invocationCallOrder[2]!)
+    expect(second).toBeLessThan(tx.update.mock.invocationCallOrder[1]!)
+    expect(updates.map((u) => u.table)).toEqual([users, projectMembers])
+  })
+
+  it('JUNIOR by a MANAGER, out of scope on the locked rows: no membership is closed', async () => {
+    gate
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(OUT)
+    const { svc, updates } = makeService(JUNIOR_ROWS)
+    await expect(svc.archive('u1', 'm1', MANAGER_ACTOR)).rejects.toBe(OUT)
+    expect(updates.map((u) => u.table)).toEqual([users])
+  })
+
+  const DROP_ROWS = [[{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]]
+  const LEAVERS = [
+    {
+      name: 'HR',
+      role: 'HR',
+      row: [user('HR')],
+      rest: [[{ id: 'm1', teamId: 't-reg' }], [user('HR')]],
+      fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
+    },
+    {
+      name: 'DROP',
+      role: 'DROP',
+      row: [user('DROP')],
+      rest: DROP_ROWS,
+      fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
+    },
+    {
+      name: 'DROP through archiveDrop',
+      role: 'DROP',
+      row: [user('DROP')],
+      rest: DROP_ROWS,
+      fire: (svc: UserArchiveService, as: WriteActor) => svc.archiveDrop('u1', as as SessionUser),
+    },
+  ]
+
+  it.each(LEAVERS)(
+    '$name by a MANAGER: the scope is locked, then the check, then the writes',
+    async ({ role, row, rest, fire }) => {
+      const { svc, db, tx, forCalls, updates } = makeService([row, ...rest], {
+        returns: [[{ teamId: 't-reg' }]],
+      })
+      await fire(svc, MANAGER_ACTOR)
+      expect(scopeLock.mock.calls).toEqual([[tx, 'u1', role]])
+      expect(forCalls).toEqual(['update'])
+      expect(gate.mock.calls).toEqual([
+        [db, 'm1', 'u1'], // before the transaction
+        [{ db: tx }, 'm1', 'u1'],
+      ])
+      const checked = gate.mock.invocationCallOrder[1]!
+      const locked = scopeLock.mock.invocationCallOrder[0]!
+      expect(locked).toBeGreaterThan(tx.select.mock.invocationCallOrder[0]!)
+      expect(checked).toBeGreaterThan(locked)
+      expect(checked).toBeLessThan(tx.update.mock.invocationCallOrder[0]!)
+      expect(updates.map((u) => u.table)).toContain(teamMembers)
+    },
+  )
+
+  it.each(LEAVERS)(
+    '$name by a MANAGER, out of scope on the locked rows: nothing is written',
+    async ({ row, rest, fire }) => {
+      gate.mockResolvedValueOnce(undefined).mockRejectedValueOnce(OUT)
+      const { svc, updates, teamAudit } = makeService([row, ...rest])
+      await expect(fire(svc, MANAGER_ACTOR)).rejects.toBe(OUT)
+      expect(updates).toEqual([])
+      expect(teamAudit.record).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(LEAVERS)('$name by an ADMIN: no scope lock, no check', async ({ row, rest, fire }) => {
+    const { svc, forCalls } = makeService([row, ...rest], {
+      returns: [[{ teamId: 't-reg' }]],
+    })
+    await fire(svc, ADMIN_ACTOR)
+    expect(forCalls).toEqual(['update'])
+    expect(scopeLock).not.toHaveBeenCalled()
+    expect(gate).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN is not checked and takes the weaker locks', async () => {
+    const senior = makeService([
+      [user('SENIOR')],
+      [{ teamId: 't1' }],
+      [{ id: 'p1' }],
+      [{ id: 'p1' }],
+      [user('SENIOR')],
+    ])
+    await senior.svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(senior.forCalls).toEqual(['update'])
+    const junior = makeService(JUNIOR_ROWS)
+    await junior.svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(junior.forCalls).toEqual(['update', 'key share'])
+    expect(scopeLock).not.toHaveBeenCalled()
+    expect(gate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['joined', ['p1'], ['p1', 'p2']],
+    ['left', ['p1', 'p2'], ['p1']],
+    ['was replaced', ['p1'], ['p2']],
+  ])(
+    'a project %s while it waited: it starts again and locks what is live now',
+    async (_n, was, now) => {
+      const rows = (ids: string[]) => ids.map((id) => ({ id }))
+      const { svc, tx, updates, cancelShares, projectAudit } = makeService([
+        [user('SENIOR')],
+        [{ teamId: 't1' }],
+        rows(was),
+        rows(now),
+        [user('SENIOR')],
+        [{ teamId: 't1' }],
+        rows(now),
+        rows(now),
+        [user('SENIOR')],
+      ])
+      await svc.archive('u1', 'a1', ADMIN_ACTOR)
+      const team = { id: 't1', strength: 'no key update' }
+      expect(cancelShares.mock.calls).toEqual([
+        [tx, 'u1', 'a1', team, was],
+        [tx, 'u1', 'a1', team, now],
+      ])
+      // The first run stops before the team and the projects.
+      expect(updates.map((u) => u.table)).toEqual([users, users, teams, ...now.map(() => projects)])
+      expect(projectAudit.record.mock.calls.map(([entry]) => entry.targetId)).toEqual(now)
+    },
+  )
 })
 
 describe('UserArchiveService.unarchive / unarchivePairTx', () => {
@@ -504,6 +748,18 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
       changes: { archivedAt: { before: archivedAt.toISOString(), after: null } },
     })
     expect(teamAudit.record).not.toHaveBeenCalled()
+  })
+
+  it('under impersonation both unarchive records name the real operator', async () => {
+    const { svc, audit, teamAudit } = makeService([
+      [user('SENIOR', { archivedAt })],
+      [{ teamId: 't1' }],
+      [{ id: 't1', archivedAt }],
+      [user('SENIOR')],
+    ])
+    await svc.unarchive('u1', 'a1', IMPERSONATING)
+    expect(audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1' })
+    expect(teamAudit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1' })
   })
 
   it('SENIOR: also restores an archived team; projects stay archived', async () => {
@@ -714,6 +970,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     )
     return Object.assign(svc, { dbInner, wheres })
   }
@@ -906,11 +1163,12 @@ describe('UserArchiveService.archiveDrop', () => {
       [[user('DROP')], [{ teamId: 't1' }], [{ teamId: 't-reg' }]],
       { archiveDropTeam: vi.fn().mockResolvedValue(result), returns: [[{ teamId: 't-reg' }]] },
     )
-    const out = await svc.archiveDrop('d1', { ...admin, impersonatorId: 'imp1' } as SessionUser)
+    const actor = { ...admin, impersonatorId: 'imp1' } as SessionUser
+    const out = await svc.archiveDrop('d1', actor)
     expect(out).toBe(result)
     expect(reads[1]).toEqual(DROP_TEAM_READ('d1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('d1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1') // SO-R5-4: this drop only
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1', actor, 'imp1') // SO-R5-4
     expect(updates.map((u) => u.table)).toEqual([teamMembers, users])
     expect(updates[0]).toMatchObject({
       where: CLOSE_WHERE,
@@ -938,13 +1196,13 @@ describe('UserArchiveService.archiveDrop', () => {
   })
 
   it.each([
-    ['the real operator under impersonation', { ...admin, impersonatorId: 'imp1' }, 'imp1'],
-    ['the caller without impersonation', admin, 'a1'],
-  ])('locks the audit actor row before the drop row: %s', async (_label, actor, actorId) => {
-    vi.mocked(lockUserRowFirst).mockClear()
+    ['under impersonation', { ...admin, impersonatorId: 'imp1' }],
+    ['without impersonation', admin],
+  ])('locks the operator rows with the drop row, first: %s', async (_label, actor) => {
+    vi.mocked(lockWriteActor).mockClear()
     const { svc, tx } = makeService([[user('DROP')], []])
     await svc.archiveDrop('d1', actor as SessionUser)
-    expectActorLockedFirst(tx, actorId)
+    expectUsersLockedFirst(tx, actor, [['d1', 'update']], 'DROP_ARCHIVE_ADMIN_ONLY')
   })
 
   it('no team: zero result, actor id used when not impersonating', async () => {
@@ -953,5 +1211,93 @@ describe('UserArchiveService.archiveDrop', () => {
     expect(out).toEqual({ archivedProjects: 0 })
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
     expect(audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'a1' })
+  })
+})
+
+// Owner decision 2026-12-26: archiving a person ends their pending share proposals. The cancellation
+// itself is proven in `share-proposal-cancel.realdb.integration.spec.ts`; here: who asks for it, when,
+// with which operator and which team.
+describe('UserArchiveService: pending share proposals', () => {
+  const admin = { id: 'a1', role: 'ADMIN' } as SessionUser
+
+  // The number of membership reads between the locked row and the final re-read.
+  it.each([
+    ['HR', 1],
+    ['MANAGER', 1],
+    ['JUNIOR', 2],
+    ['ADMIN', 0],
+  ])('%s: cancelled once, no team', async (role, reads) => {
+    const none = Array.from({ length: reads }, (): Row[] => [])
+    const { svc, tx, cancelShares } = makeService([[user(role)], ...none, [user(role)]])
+    await svc.archive('u1', role === 'ADMIN' ? null : 'a1', ADMIN_ACTOR)
+    expect(cancelShares.mock.calls).toEqual([[tx, 'u1', role === 'ADMIN' ? null : 'a1']])
+  })
+
+  it('SENIOR: cancelled once, with the regular team, before the team and the projects are written', async () => {
+    const { svc, tx, cancelShares } = makeService([
+      [user('SENIOR')],
+      [{ teamId: 't1' }],
+      [{ id: 'p1' }],
+      [{ id: 'p1' }],
+      [user('SENIOR')],
+    ])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(cancelShares.mock.calls).toEqual([
+      [tx, 'u1', 'a1', { id: 't1', strength: 'no key update' }, ['p1']],
+    ])
+    expect(cancelShares.mock.invocationCallOrder[0]!).toBeLessThan(teamUpdateOrder(tx))
+  })
+
+  it('SENIOR without a team: cancelled once, no team to lock', async () => {
+    const { svc, tx, cancelShares } = makeService([[user('SENIOR')], [], [], [], [user('SENIOR')]])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(cancelShares.mock.calls).toEqual([[tx, 'u1', 'a1', undefined, []]])
+  })
+
+  it('DROP with a drop team: left to `archiveDropTeam`; without one: cancelled here', async () => {
+    const paired = makeService([[user('DROP')], [{ teamId: 't9' }], [], [user('DROP')]])
+    await paired.svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(paired.cancelShares).not.toHaveBeenCalled()
+
+    const alone = makeService([[user('DROP')], [], [], [user('DROP')]])
+    await alone.svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(alone.cancelShares.mock.calls).toEqual([[alone.tx, 'u1', 'a1']])
+  })
+
+  it('archiveDrop with a drop team: left to `archiveDropTeam`; without one: cancelled here', async () => {
+    const paired = makeService([[user('DROP')], [{ teamId: 't9' }], []])
+    await paired.svc.archiveDrop('d1', admin)
+    expect(paired.cancelShares).not.toHaveBeenCalled()
+
+    const alone = makeService([[user('DROP')], [], []])
+    await alone.svc.archiveDrop('d1', { ...admin, impersonatorId: 'imp1' } as SessionUser)
+    expect(alone.cancelShares.mock.calls).toEqual([[alone.tx, 'd1', 'imp1']])
+  })
+
+  it('under impersonation the real operator is the one the cancellation names', async () => {
+    vi.mocked(lockWriteActor).mockClear()
+    const actor = { ...ADMIN_ACTOR, impersonatorId: 'real-1' }
+    const hr = makeService([[user('HR')], [], [user('HR')]])
+    await hr.svc.archive('u1', 'a1', actor)
+    expect(vi.mocked(lockWriteActor).mock.calls).toEqual([[hr.tx, actor, [['u1', 'update']]]])
+    expect(hr.cancelShares.mock.calls).toEqual([[hr.tx, 'u1', 'real-1']])
+    // The audit record names the same operator.
+    expect(hr.audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1' })
+
+    const drop = makeService([[user('DROP')], [{ teamId: 't9' }], [], [user('DROP')]])
+    await drop.svc.archive('u1', 'a1', actor)
+    expect(drop.teamsService.archiveDropTeam).toHaveBeenCalledWith(
+      't9',
+      drop.tx,
+      'u1',
+      actor,
+      'real-1',
+    )
+  })
+
+  it('a refused archive cancels nothing', async () => {
+    const { svc, cancelShares } = makeService([[user('HR', { archivedAt: new Date() })]])
+    await expect(svc.archive('u1', 'a1', ADMIN_ACTOR)).rejects.toMatchObject({ status: 400 })
+    expect(cancelShares).not.toHaveBeenCalled()
   })
 })

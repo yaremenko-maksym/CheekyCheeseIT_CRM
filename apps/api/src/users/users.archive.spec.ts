@@ -81,6 +81,11 @@ import {
 } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -493,8 +498,12 @@ function buildService(store: FakeStore) {
     {} as never,
     // task-pending-share fix-round-1 (CR-H-1): working stub, see the
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
-    { getStatus: async () => 'NONE' as const } as never,
+    {
+      getStatus: async () => 'NONE' as const,
+      getStatusInTx: async () => 'NONE' as const,
+    } as never,
     makeNotificationsStub(),
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
   return {
     service,
@@ -584,8 +593,8 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
   // task-archive-pending-modal (AC9, owner decision 2026-08-19): a SENIOR/DROP
   // cascade archive touches the TEAM and the PROJECTS — never the membership
   // of a third party sitting on them. HR/JUNIOR keep earning off
-  // their own `archivedAt` (see the salary cron), so leaving `leftAt` alone
-  // here is what keeps that true. Renamed from the pre-AC9 title, which
+  // their own `archivedAt` (see the salary cron), whatever their memberships
+  // say. Renamed from the pre-AC9 title, which
   // asserted the opposite.
   it('archives senior + team + projects; HR/Junior membership is left untouched', async () => {
     const store = emptyStore()

@@ -50,6 +50,10 @@
 #                          body's "actual red output" evidence is produced).
 set -u
 
+# A git hook exports these, and they win over `git -C` and `cd`: a suite started from one would act on
+# the caller's repository instead of its own fixture.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
 # Resolved once, here, so every test script gets the same anchors regardless of
 # the CWD it was invoked from.
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -201,9 +205,10 @@ guard_test_workspace() {
 # guard under test is byte-identical to the one CI runs; only the world around it
 # is fabricated.
 guard_test_fake_repo() {
-  local root="$1" guard="$2"
+  local root="$1" file
+  shift
   mkdir -p "$root/scripts/devops" "$root/.github/workflows"
-  cp "$GUARD_DIR/$guard" "$root/scripts/devops/$guard"
+  for file in "$@"; do cp "$GUARD_DIR/$file" "$root/scripts/devops/$file"; done
 }
 
 # ── PATH shims (for guards that shell out to curl / aws) ───────────────────────

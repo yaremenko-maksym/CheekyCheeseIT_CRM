@@ -4,7 +4,8 @@
  *     retired ACCOUNTANT role;
  *   - «Нова транзакція» is offered to ADMIN and SENIOR only on the shared table
  *     (HR and DROP get their own views, JUNIOR has no create action);
- *   - «Перевірити хеш» (issue #1697) is offered to ADMIN only.
+ *   - «Перевірити хеш» (issue #1697) is offered to ADMIN only;
+ *   - «Пропущені зарплати» (backlog 504) is offered to ADMIN only.
  *
  * Mocked at the boundaries only (auth, router, axios), same as
  * `salary-part-prefill.test.tsx`; `useRoleGuard` is the real hook.
@@ -48,6 +49,8 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+import { api } from '@/lib/axios'
+import { MANAGER_DTO } from '../components/__tests__/__fixtures__/manager-mapped-dtos'
 import { Route } from '../index'
 
 function renderPage(role: SessionUser['role'] | null) {
@@ -110,6 +113,27 @@ describe('/finance — «Нова транзакція» visibility', () => {
   })
 })
 
+it('the payout button of a SENIOR is a full touch target below 1024 px', async () => {
+  await loadCatalog('uk')
+  const income = {
+    ...MANAGER_DTO.payableSalary,
+    type: 'SENIOR_INCOME',
+    status: 'VALIDATED',
+    payoutRequestId: null,
+  }
+  vi.mocked(api.get).mockImplementation((url) =>
+    Promise.resolve({ data: url === '/transactions' ? [income] : [] }),
+  )
+  try {
+    renderPage('SENIOR')
+    expect(await screen.findByTestId('finance-initiate-payout-button')).toHaveClass(
+      'max-lg:min-h-11',
+    )
+  } finally {
+    vi.mocked(api.get).mockResolvedValue({ data: [] })
+  }
+})
+
 describe('/finance — «Перевірити хеш» visibility', () => {
   const CHECK_HASH = 'finance-check-hash-button'
 
@@ -159,4 +183,45 @@ describe('/finance — «Перевірити хеш» visibility', () => {
     await waitFor(() => expect(navigateMock).toHaveBeenCalled())
     expect(screen.queryByTestId(CHECK_HASH)).not.toBeInTheDocument()
   })
+})
+
+describe('/finance — «Пропущені зарплати» visibility', () => {
+  const SALARY_GAP = 'finance-salary-gap-button'
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    navigateMock.mockReset()
+  })
+
+  it('ADMIN sees it; it opens and closes the window', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderPage('ADMIN')
+    const button = await screen.findByTestId(SALARY_GAP)
+    expect(button).toHaveAccessibleName('Пропущені зарплати')
+    expect(button).toHaveTextContent('Пропущені зарплати')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await user.click(button)
+    expect(screen.getByRole('dialog', { name: 'Пропущені зарплати' })).toBeInTheDocument()
+    await user.click(screen.getByTestId('salary-gap-close'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it.each<SessionUser['role']>(['SENIOR', 'MANAGER'])(
+    '%s sees the create button and not this one',
+    async (role) => {
+      renderPage(role)
+      expect(await screen.findByTestId(CREATE)).toBeInTheDocument()
+      expect(screen.queryByTestId(SALARY_GAP)).not.toBeInTheDocument()
+    },
+  )
+
+  it.each<SessionUser['role'] | null>(['JUNIOR', 'HR', 'DROP', null])(
+    '%s gets a page without it',
+    async (role) => {
+      renderPage(role)
+      expect(await screen.findAllByTestId(/./)).not.toHaveLength(0)
+      expect(screen.queryByTestId(SALARY_GAP)).not.toBeInTheDocument()
+    },
+  )
 })

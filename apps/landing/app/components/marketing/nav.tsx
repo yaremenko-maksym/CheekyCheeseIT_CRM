@@ -49,8 +49,8 @@ import { careersRoutePath, homeRoutePath } from '@/i18n/routes'
  * root-relative path (e.g. `/`, `/careers`, `/careers/my-slug` — same value
  * every `*-page-content.tsx` already computes for `buildHreflangAlternates`)
  * — passed straight through to `<LanguageSwitcher>` so switching language
- * lands on the SAME document in the new locale (plan §2 "ведёт на тот же
- * документ в другой локали"), not always the home page. Previously
+ * lands on the SAME document in the new locale (plan §2 "leads to the same
+ * document in another locale"), not always the home page. Previously
  * hardcoded to `"/"` on every call — the bug this fixes.
  */
 interface MarketingNavProps {
@@ -106,7 +106,7 @@ export function MarketingNav({
   return (
     <header
       className={cn(
-        // §M v3.3 п.5 — `backdrop-filter` on a `sticky` element sitting over
+        // §M v3.3 point 5 — `backdrop-filter` on a `sticky` element sitting over
         // continuously-scrolling content forces iOS Safari to resample the
         // backdrop on EVERY scroll frame (functionally equivalent to an
         // animated blur even with no `transition`/`animation` on the filter

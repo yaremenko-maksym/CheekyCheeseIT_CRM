@@ -35,7 +35,10 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SHARE_LEFT_PENDING_DURING_SAVE:
     'One of the shares changed status while saving — nothing was saved, refresh the page and try again',
   FINANCE_TX_HASH_INVALID:
+    'Invalid transaction hash — paste the link to the transaction or its full hash',
+  FINANCE_ETHEREUM_TX_HASH_INVALID:
     'Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters',
+  FINANCE_TX_LINK_TWO_TRANSFERS: 'The link names two transfers — paste a link that names only one',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
     'This transaction hash is already recorded for another payment or income — check the hash or use the transfer that belongs to this payment',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:
@@ -96,6 +99,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
   FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: 'The recipient must be a manager.',
   FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: 'A settlement can only be dated from December 2026 onward.',
+  FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE:
+    "You can change the manager only on an unpaid junior salary from December 2026 onward or on an expense shared with a manager. A shared expense can't be left without a manager.",
   FINANCE_MANAGER_RECEIPT_CHANGED:
     "This entry's receipt doesn't allow this action. Refresh the page to see the entry's current state.",
   FINANCE_HANDOVER_NOT_PENDING: 'This handover is not waiting for your confirmation.',
@@ -141,8 +146,6 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SALARY_ROLE_NOT_ELIGIBLE:
     'Salary can only be created for a junior, HR, a senior, or a drop',
   FINANCE_SALARY_RECEIVER_ARCHIVED: "The recipient is archived — a salary can't be created",
-  FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH:
-    "This employee's salary for the selected month already exists",
   FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED: "The recipient is archived — the salary can't be paid",
   FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN:
     'The personal account the payment comes from must belong to an admin',
@@ -198,6 +201,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_INCOME_COMPLIANCE_FORBIDDEN: 'Only an admin can see income tracking',
   FINANCE_SALARY_MONTH_GAP_FORBIDDEN: 'Only an admin can see the missed salary months report',
   FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN: 'Only an admin can fill in missed salary months',
+  FINANCE_SALARY_MONTH_NOT_FINISHED:
+    'Salaries can only be accrued for a month that is already over',
   FINANCE_ADMIN_BALANCE_FORBIDDEN: "Only that admin can see an admin's balance",
   FINANCE_SENIOR_BALANCE_FORBIDDEN: "Only an admin or the senior can see a senior's balance",
   FINANCE_TOTAL_EARNED_FORBIDDEN: 'Only an admin can see the “total earned” figure',

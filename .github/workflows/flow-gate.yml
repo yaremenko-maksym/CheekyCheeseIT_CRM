@@ -64,6 +64,12 @@ permissions:
   pull-requests: read
   issues: read
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # The `Owner Verdict` required check (owner requirement 2026-11-28; .github/CODEOWNERS.md).
   # Independent of `gate` on purpose: a required job SKIPPED because a needed job failed reads as
@@ -78,7 +84,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout main (gate logic + CODEOWNERS + tsconfig aliases — never the PR's code)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
@@ -89,9 +95,10 @@ jobs:
             /tsconfig.base.json
             /apps/*/tsconfig.json
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false
 
       # Pinned to the repo's own version AND its pnpm-lock.yaml integrity; packed outside the
       # checkout, never installed (no lifecycle scripts). The scanner exits 2 (red) if it cannot load it.
@@ -127,7 +134,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout main (gate logic only — never the PR's code)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
@@ -135,9 +142,10 @@ jobs:
             scripts/architect
             scripts/devops
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false
 
       # Which copy of this file is judging: the base branch's commit, never the PR's (a re-run
       # keeps the copy of the run it re-runs, which is still a base commit).

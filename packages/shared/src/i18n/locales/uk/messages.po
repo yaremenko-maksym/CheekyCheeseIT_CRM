@@ -99,6 +99,7 @@ msgid "Редагувати {0}"
 msgstr "Редагувати {0}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
 msgid "Рахунок отримувача"
 msgstr "Рахунок отримувача"
 
@@ -122,6 +123,8 @@ msgstr "Змінна з таким ключем уже існує"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 msgid "Виберіть менеджера"
 msgstr "Виберіть менеджера"
 
@@ -237,6 +240,7 @@ msgstr "Чек замінено"
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Менеджер"
 msgstr "Менеджер"
@@ -429,7 +433,6 @@ msgid "Масштаб"
 msgstr "Масштаб"
 
 #: apps/web/app/hooks/use-archive.ts
-#: apps/web/app/hooks/use-user-profile.ts
 msgid "Користувача заархівовано"
 msgstr "Користувача заархівовано"
 
@@ -633,6 +636,10 @@ msgstr "Замінити"
 msgid "рядки накладаються"
 msgstr "рядки накладаються"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Активних менеджерів немає"
+msgstr "Активних менеджерів немає"
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписуючи цей документ, ви підтверджуєте згоду з його змістом. Після підпису документ не можна скасувати."
 msgstr "Підписуючи цей документ, ви підтверджуєте згоду з його змістом. Після підпису документ не можна скасувати."
@@ -759,6 +766,10 @@ msgstr "Сума всіх оплачених операційних витрат
 msgid "Вибір команди"
 msgstr "Вибір команди"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+msgid "Залишок після часток"
+msgstr "Залишок після часток"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Видалити місце роботи {position}"
 msgstr "Видалити місце роботи {position}"
@@ -801,6 +812,10 @@ msgstr "Дохід за місяць"
 msgid "Не вдалося завантажити ще"
 msgstr "Не вдалося завантажити ще"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку менеджера"
+msgstr "не збережено частку менеджера"
+
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Розмір шрифту"
@@ -814,6 +829,14 @@ msgstr "Відхилення…"
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "дозвіл джерела не підтверджено"
 msgstr "дозвіл джерела не підтверджено"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не списуються."
+msgstr "З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не списуються."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано"
+msgstr "Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано"
 
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Пошук за іменем, email, telegram…"
@@ -981,10 +1004,6 @@ msgstr "{0, plural, one {# активний проєкт} few {# активні 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося оновити реквізити. Спробуйте ще раз"
 msgstr "Не вдалося оновити реквізити. Спробуйте ще раз"
-
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
-msgid "Перемістити на стадію «Найнято»?"
-msgstr "Перемістити на стадію «Найнято»?"
 
 #. placeholder {0}: resume.version
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
@@ -1183,6 +1202,10 @@ msgstr "МОЇ ДОХОДИ"
 msgid "Змініть пошук або фільтри."
 msgstr "Змініть пошук або фільтри."
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Команду створено"
+msgstr "Команду створено"
+
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Не вдалося видалити вакансію. Спробуйте ще раз"
 msgstr "Не вдалося видалити вакансію. Спробуйте ще раз"
@@ -1288,6 +1311,7 @@ msgstr "Увійти як «{0}»?"
 msgid "Фінанси"
 msgstr "Фінанси"
 
+#: apps/web/app/components/layout/notifications-bell.tsx
 #: apps/web/app/components/layout/notifications-bell.tsx
 #: apps/web/app/components/layout/notifications-bell.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
@@ -1448,6 +1472,10 @@ msgstr "Зміна фактів скасує результат цієї пер�
 msgid "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 msgstr "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts
+msgid "Транзакцію створено"
+msgstr "Транзакцію створено"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
 msgstr "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
@@ -1459,6 +1487,10 @@ msgstr "Документ перенесено в архів"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Аналіз недоступний"
 msgstr "Аналіз недоступний"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "Не вдалося завантажити архівні проєкти. Активні проєкти доступні."
+msgstr "Не вдалося завантажити архівні проєкти. Активні проєкти доступні."
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповніть на сторінці «<0>Реквізити компанії</0>»."
@@ -1502,6 +1534,7 @@ msgstr "Учасник / Проєкт"
 msgid "Новий користувач"
 msgstr "Новий користувач"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Доходи в роботі"
 msgstr "Доходи в роботі"
@@ -1660,6 +1693,10 @@ msgstr "Підписано всіма"
 msgid "особистий email"
 msgstr "особистий email"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Зарплати за {monthLabel} нараховано"
+msgstr "Зарплати за {monthLabel} нараховано"
+
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "ПЛАТЕЖІ НА КОМПАНІЮ"
 msgstr "ПЛАТЕЖІ НА КОМПАНІЮ"
@@ -1680,6 +1717,10 @@ msgstr "Кінець не може бути раніше за початок"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
 msgstr "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Завантажуємо платників…"
+msgstr "Завантажуємо платників…"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
@@ -1757,6 +1798,10 @@ msgstr "Перейти"
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є."
 msgstr "Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є."
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Заповніть дані нового проєкту."
+msgstr "Заповніть дані нового проєкту."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Сума всіх виплачених зарплат співробітникам компанії за весь час."
@@ -1883,6 +1928,10 @@ msgstr "Підтверджують: {drop}, {senior}"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Назва, посилання {position}"
 msgstr "Назва, посилання {position}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Не вдалося завантажити пропущені зарплати"
+msgstr "Не вдалося завантажити пропущені зарплати"
 
 #. placeholder {0}: sourceLabel(source.sourceType)
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
@@ -2148,6 +2197,7 @@ msgid "Змінити факти"
 msgstr "Змінити факти"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Підтвердити вручну"
 msgstr "Підтвердити вручну"
 
@@ -2210,6 +2260,7 @@ msgstr "Проєкт «{companyName}» підтверджено"
 msgid "{label}: {used} / {total, plural, one {# виклик моделі} few {# виклики моделі} many {# викликів моделі} other {# виклику моделі}}"
 msgstr "{label}: {used} / {total, plural, one {# виклик моделі} few {# виклики моделі} many {# викликів моделі} other {# виклику моделі}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 msgid "Співробітник"
 msgstr "Співробітник"
@@ -2286,6 +2337,10 @@ msgstr "гіг-контракт"
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "HR"
 msgstr "HR"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Не вдалося завантажити список HR."
+msgstr "Не вдалося завантажити список HR."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Заповнено не все"
@@ -3063,6 +3118,11 @@ msgstr "Редагувати можна лише дохід сеньйора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ETHEREUM_TX_HASH_INVALID"
+msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
 msgstr "Партнер записує лише витрати, оплачені з власного рахунку."
 
@@ -3095,6 +3155,11 @@ msgstr "Отримувачем може бути лише активний ад�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED"
 msgstr "Отримати дохід може лише активний адміністратор або менеджер цього проєкту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE"
+msgstr "Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для витрати, спільної з менеджером. Прибрати менеджера зі спільної витрати не можна."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3373,11 +3438,6 @@ msgstr "Запис змінився, поки ви з ним працювали 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH"
-msgstr "Зарплату для цього співробітника за вибраний місяць уже створено"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_IDEMPOTENCY_CONFLICT"
 msgstr "Зарплату не збережено: для цього співробітника й місяця вже є запис з іншими даними. Наявний запис в обліку залишається без змін."
 
@@ -3390,6 +3450,11 @@ msgstr "Заповнити пропущені місяці зарплати мо
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_MONTH_GAP_FORBIDDEN"
 msgstr "Звіт про пропущені місяці зарплати бачить лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_SALARY_MONTH_NOT_FINISHED"
+msgstr "Нарахувати зарплати можна лише за місяць, який уже завершився"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3589,7 +3654,7 @@ msgstr "Цей хеш закріплено за видаленим записо�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
-msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
+msgstr "Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3615,6 +3680,11 @@ msgstr "Вкажіть хеш транзакції"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT"
 msgstr "Цей хеш транзакції вже використано для іншої виплати"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_LINK_TWO_TRANSFERS"
+msgstr "Посилання вказує на два перекази — вставте посилання лише на один"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3750,6 +3820,11 @@ msgstr "Увійти як інший адміністратор не можна"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_DROP_FORBIDDEN"
 msgstr "Дропам недоступні співбесіди"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.INTERVIEW_HIRE_PROJECT_REQUIRED"
+msgstr "Щоб перемістити картку в «Найнято», заповніть дані проєкту та його ставку. Оновіть сторінку."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3970,11 +4045,6 @@ msgstr "Запис джерела вже прив’язано до ваканс
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_SOURCE_RECORD_NOT_FOUND"
 msgstr "Запис джерела не знайдено"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/job-sourcing.ts
-msgid "api-error.JOB_SOURCING_AI_LIMITS_EXHAUSTED"
-msgstr "Пошук вакансій тимчасово недоступний: ліміти AI-моделей вичерпано. Спробуйте пізніше."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
@@ -4200,6 +4270,11 @@ msgstr "У цього користувача немає партнерськог
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Тип оплати проєкту змінює лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/base.ts
+msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
+msgstr "Ви увійшли як інший співробітник — створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4479,7 +4554,7 @@ msgstr "Не вдалося зібрати PDF за шаблоном резюм�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_RENDER_TIMEOUT"
-msgstr "Не вдалося зібрати PDF: верстка не вклалася в {seconds} с."
+msgstr "PDF не вдалося зібрати за {seconds} с. Спробуйте ще раз або скоротіть резюме."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
@@ -4927,6 +5002,7 @@ msgid "Ви винні менеджеру <0>{amount}</0>"
 msgstr "Ви винні менеджеру <0>{amount}</0>"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявку на виплату створено"
 msgstr "Заявку на виплату створено"
 
@@ -4983,6 +5059,10 @@ msgstr "Редагувати акаунт"
 msgid "Не вдалося зберегти — недостатньо прав"
 msgstr "Не вдалося зберегти — недостатньо прав"
 
+#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+msgid "Не вдалося завантажити транзакції."
+msgstr "Не вдалося завантажити транзакції."
+
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Команду оновлено"
@@ -5004,6 +5084,10 @@ msgstr "Цей хеш вільний"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Рік має бути між 1950 і 2100"
 msgstr "Рік має бути між 1950 і 2100"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Ціле число від 0 до 100"
+msgstr "Ціле число від 0 до 100"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Рідна"
@@ -5054,6 +5138,10 @@ msgstr "Оновити картку"
 #: apps/web/app/components/archive/DetachedSeniors.tsx
 msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
 msgstr "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Після збереження картка перейде на стадію «Найнято»."
+msgstr "Після збереження картка перейде на стадію «Найнято»."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки джерела: {name}"
@@ -5191,7 +5279,6 @@ msgstr "Адмін"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -5258,6 +5345,9 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -5450,7 +5540,6 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
@@ -5462,16 +5551,16 @@ msgstr "Немає нових вакансій"
 msgid "Повторити"
 msgstr "Повторити"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
-msgstr "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
-
 #. placeholder {0}: formatDate(connection.mediaTokenUpdatedAt)
 #. placeholder {0}: formatDate(connection.signingSecretUpdatedAt)
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Оновлено: {0}"
 msgstr "Оновлено: {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Щоб нарахувати зарплату тим, у кого її не вказано, спершу додайте суму в профілі."
+msgstr "Щоб нарахувати зарплату тим, у кого її не вказано, спершу додайте суму в профілі."
 
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
@@ -5485,6 +5574,10 @@ msgstr "Редагувати команду"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Прочитати все"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Показати менше"
+msgstr "Показати менше"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
@@ -5632,7 +5725,7 @@ msgstr "Проєктів не оплачено цього місяця"
 msgid "Введіть {0}"
 msgstr "Введіть {0}"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата в USDT"
 msgstr "Виплата в USDT"
 
@@ -5659,10 +5752,6 @@ msgstr "Вкладку можна закрити — розпізнавання 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Сторона"
 msgstr "Сторона"
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-msgstr "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
 
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -6041,6 +6130,7 @@ msgid "Перевірено"
 msgstr "Перевірено"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "USDT"
 msgstr "USDT"
@@ -6079,6 +6169,10 @@ msgstr "Транзакція знову з’явиться в загально�
 msgid "Ваш персональний контракт ще не готовий до підписання — адміністратор заповнить його найближчим часом"
 msgstr "Ваш персональний контракт ще не готовий до підписання — адміністратор заповнить його найближчим часом"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Без менеджера"
+msgstr "Без менеджера"
+
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "{n, plural, one {Мінімум # символ} few {Мінімум # символи} many {Мінімум # символів} other {Мінімум # символа}}"
 msgstr "{n, plural, one {Мінімум # символ} few {Мінімум # символи} many {Мінімум # символів} other {Мінімум # символа}}"
@@ -6102,11 +6196,7 @@ msgid "Розпізнати текст"
 msgstr "Розпізнати текст"
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
-#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
 msgstr "Завантаження…"
 
@@ -6222,22 +6312,22 @@ msgstr "Сторінка {n}"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT"
-msgstr "Трудовий договір"
+msgstr "Контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_DRAFT"
-msgstr "Трудовий договір (чернетка)"
+msgstr "Контракт співробітника (чернетка)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_SIGNED"
-msgstr "Трудовий договір {contractNumber}"
+msgstr "Контракт співробітника {contractNumber}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
-msgstr "Трудовий договір (очікує підпису)"
+msgstr "Контракт співробітника (очікує підпису)"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -6278,6 +6368,10 @@ msgstr "Ви отримуєте виплати лише в USDT (мережа Et
 #: apps/web/app/components/documents/document-card.tsx
 msgid "Відкрити документ «{displayName}»"
 msgstr "Відкрити документ «{displayName}»"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці."
+msgstr "Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці."
 
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Стислий"
@@ -6340,6 +6434,7 @@ msgid "Медіа"
 msgstr "Медіа"
 
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 msgid "Частка менеджера (%)"
 msgstr "Частка менеджера (%)"
 
@@ -6395,6 +6490,10 @@ msgstr "{0} з 2"
 msgid "використовується {0}"
 msgstr "використовується {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Пропущених зарплат за {monthLabel} не знайдено"
+msgstr "Пропущених зарплат за {monthLabel} не знайдено"
+
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Резюме ще не заповнено."
 msgstr "Резюме ще не заповнено."
@@ -6414,6 +6513,10 @@ msgstr "≈ Баланс розраховано за приблизним кур
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Нові проєкти, частки та контракти з’являться тут."
 msgstr "Нові проєкти, частки та контракти з’являться тут."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Нарахувати"
+msgstr "Нарахувати"
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Ліміт оновиться {when} — до того часу заповніть резюме вручну, форма нижче працює."
@@ -6466,7 +6569,7 @@ msgstr "Активні проєкти"
 msgid "Пишіть лише латиницею — резюме англійською"
 msgstr "Пишіть лише латиницею — резюме англійською"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "Виплата в USDT (підтверджено вручну)"
 
@@ -6763,6 +6866,16 @@ msgstr "Деталі проєкту та його склад — у CRM."
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.PROJECT_MEMBER_ADDED.subject"
 msgstr "Вас додали до проєкту «{projectName}»"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.line"
+msgstr "Після останньої автоматичної спроби частина людей залишилася без зарплати. Місяць і кількість — у CRM. Додайте ці зарплати вручну."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.subject"
+msgstr "Зарплати не нараховано"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
@@ -7237,6 +7350,10 @@ msgstr "Нотатки"
 msgid "ФОП / гіг-контракт / USDT"
 msgstr "ФОП / гіг-контракт / USDT"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку сеньйора або дропа"
+msgstr "не збережено частку сеньйора або дропа"
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Немає сеньйорів"
@@ -7318,6 +7435,10 @@ msgstr "Почалося зі зміни конфігурації на верс�
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Показати"
 msgstr "Показати"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом"
+msgstr "Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Нотатки сеньйора"
@@ -7689,15 +7810,16 @@ msgstr "Створюємо PDF…"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
@@ -7981,6 +8103,10 @@ msgstr "Media token створено"
 msgid "3+ валюти — точна сума у вікні"
 msgstr "3+ валюти — точна сума у вікні"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Нараховуємо…"
+msgstr "Нараховуємо…"
+
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
 msgstr "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
@@ -8004,10 +8130,6 @@ msgstr "Ваша частка: {0}%"
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR."
 msgstr "Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR."
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Партнерам (50 / 50)"
-msgstr "Партнерам (50 / 50)"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
@@ -8099,7 +8221,6 @@ msgid "Усі відповідальні"
 msgstr "Усі відповідальні"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/StageChips.tsx
@@ -8287,6 +8408,7 @@ msgstr "Це тимчасово. Спробуйте ще раз за кільк�
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
@@ -8433,6 +8555,10 @@ msgstr "{n, plural, one {Не вдалося завантажити # файл} 
 msgid "Мій баланс (частка)"
 msgstr "Мій баланс (частка)"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+msgstr "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Додати учасника"
@@ -8484,6 +8610,10 @@ msgstr "Не вдалося завантажити проєкти"
 msgid "Ліміт акаунта на місяць"
 msgstr "Ліміт акаунта на місяць"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» відпущено поза стадіями, її не переміщено."
+msgstr "Картку «{name}» відпущено поза стадіями, її не переміщено."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Дії: {title}"
@@ -8504,10 +8634,6 @@ msgstr "Заповніть, щоб позначити контракт гото�
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Що ви зробили і з яким результатом"
 msgstr "Що ви зробили і з яким результатом"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Ефективний склад<0>(HR — з поточної команди сеньйора)</0>"
-msgstr "Ефективний склад<0>(HR — з поточної команди сеньйора)</0>"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
@@ -8558,6 +8684,7 @@ msgid "Транзакції у виплаті ({0})"
 msgstr "Транзакції у виплаті ({0})"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
 msgid "Показати всі ({count})"
 msgstr "Показати всі ({count})"
 
@@ -8607,6 +8734,10 @@ msgstr "Вийти"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Адреса"
 msgstr "Адреса"
+
+#: apps/web/app/components/layout/notifications-bell.tsx
+msgid "Не вдалося завантажити сповіщення"
+msgstr "Не вдалося завантажити сповіщення"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Оберіть, які листи отримувати. У застосунку сповіщення приходять завжди"
@@ -9046,6 +9177,10 @@ msgstr "Вичерпано, збір зупинено."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Розділи, що не вмістилися на панелі."
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» відпущено на стадії «{stage}»."
+msgstr "Картку «{name}» відпущено на стадії «{stage}»."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 msgid "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
 msgstr "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
@@ -9061,10 +9196,6 @@ msgstr "+{moreKeywords}"
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 msgid "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 msgstr "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Або скористайтеся ручним підтвердженням."
-msgstr "Або скористайтеся ручним підтвердженням."
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Попросіть адміністратора створити шаблон договору для цієї ролі"
@@ -9136,6 +9267,10 @@ msgstr "Не вдалося підтвердити"
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "Клавіші без ⌘ або Ctrl. Ніколи не спрацьовують у текстовому полі. Налаштування зберігається на цьому пристрої."
 msgstr "Клавіші без ⌘ або Ctrl. Ніколи не спрацьовують у текстовому полі. Налаштування зберігається на цьому пристрої."
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картка «{name}» поза стадіями."
+msgstr "Картка «{name}» поза стадіями."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Повернеться в очікування розрахунку"
@@ -9225,8 +9360,10 @@ msgstr "Опублікувати нову версію (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "З’явилися оновлення."
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Вкажіть, чому дата така давня"
 msgstr "Вкажіть, чому дата така давня"
 
@@ -9354,6 +9491,10 @@ msgstr "немає резюме"
 msgid "Перевірте це значення"
 msgstr "Перевірте це значення"
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "Не підтверджено <0>{uncertainText}</0>"
+msgstr "Не підтверджено <0>{uncertainText}</0>"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Підтвердити валідацію?"
 msgstr "Підтвердити валідацію?"
@@ -9448,6 +9589,11 @@ msgstr "Бажані: {nice}"
 #: apps/web/app/components/ui/month-picker.tsx
 msgid "Рік зарплати"
 msgstr "Рік зарплати"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі"
+msgstr "Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
@@ -10230,6 +10376,10 @@ msgstr "Відстають"
 msgid "Сума: {0}"
 msgstr "Сума: {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
+msgid "Щоб замінити чек, виберіть інший файл або вкажіть інше посилання."
+msgstr "Щоб замінити чек, виберіть інший файл або вкажіть інше посилання."
+
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Немає команд, яким можна призначити вакансію."
 msgstr "Немає команд, яким можна призначити вакансію."
@@ -10277,6 +10427,17 @@ msgstr "Мітка гаманця (необов’язково)"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Збої"
 msgstr "Збої"
+
+#: apps/web/app/components/finance/CashPartiesLoadError.tsx
+#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+msgctxt "loading data"
+msgid "Завантаження…"
+msgstr "Завантаження…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -10507,7 +10668,7 @@ msgstr "Загальні"
 msgid "Немає прикріпленого чека"
 msgstr "Немає прикріпленого чека"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Виплата готівкою"
 msgstr "Виплата готівкою"
 
@@ -10582,6 +10743,10 @@ msgstr "Закр. ({0})"
 msgid "JPG, PNG, PDF — до 10 МБ"
 msgstr "JPG, PNG, PDF — до 10 МБ"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "У цих записах бракує частки, тому «Зароблено» і «Баланс» можуть бути неточними."
+msgstr "У цих записах бракує частки, тому «Зароблено» і «Баланс» можуть бути неточними."
+
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Остання спроба: {lastAttempt}"
 msgstr "Остання спроба: {lastAttempt}"
@@ -10595,8 +10760,8 @@ msgid "Очікує підпису"
 msgstr "Очікує підпису"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 msgid "Рахунок компанії"
 msgstr "Рахунок компанії"
 
@@ -10653,6 +10818,10 @@ msgstr "Стандартно"
 msgid "Документ відновлено"
 msgstr "Документ відновлено"
 
+#: apps/web/app/components/documents/document-labels.ts
+msgid "Документ в архіві. Файл можна переглянути після відновлення"
+msgstr "Документ в архіві. Файл можна переглянути після відновлення"
+
 #. placeholder {0}: extra.profitMargin.toFixed(1)
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Маржа: {0}%"
@@ -10704,6 +10873,10 @@ msgstr "Форма співпраці: <0>Трудовий договір</0>"
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0> разом з усіма проєктами ({0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
 msgstr "В архів піде профіль <0>{entityName}</0> разом з усіма проєктами ({0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Нарахувати зарплати ({accruable})"
+msgstr "Нарахувати зарплати ({accruable})"
 
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
@@ -10888,6 +11061,11 @@ msgstr "Відкрити проєкт"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.action.SALARY_ACCRUAL_FAILED"
+msgstr "Відкрити фінанси"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.action.SHARE_CONFIRM_REQUIRED"
 msgstr "Відкрити пропозицію"
 
@@ -11017,6 +11195,16 @@ msgstr "Проєкт {projectName}"
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.PROJECT_MEMBER_ADDED.title"
 msgstr "Вас додали до проєкту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.detail"
+msgstr "Без зарплати за {month} — {count}. Додайте вручну"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.title"
+msgstr "Зарплати не нараховано"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
@@ -11200,7 +11388,7 @@ msgstr "Рахунок кожного менеджера з компанією: 
 msgid "Користувача створено, контракт готовий до підписання"
 msgstr "Користувача створено, контракт готовий до підписання"
 
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться."
 msgstr "Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться."
 
@@ -11292,10 +11480,6 @@ msgstr "Тут будуть вакансії, на які ваша команд�
 msgid "Мінімум на місяць"
 msgstr "Мінімум на місяць"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "USDT партнера"
-msgstr "USDT партнера"
-
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення"
 msgstr "Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення"
@@ -11349,6 +11533,10 @@ msgstr "Змінні шаблону"
 msgid "немає у фактах"
 msgstr "немає у фактах"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Поточного менеджера немає серед активних. Виберіть іншого."
+msgstr "Поточного менеджера немає серед активних. Виберіть іншого."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід дропа з проєкту"
 msgstr "Дохід дропа з проєкту"
@@ -11368,6 +11556,10 @@ msgstr "Потрібно щонайменше 5 навичок разом із �
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Додайте будь-яку сторінку в закладки: меню «⋮» → «☆». Потім відкрийте «⋮» → «Закладки», знайдіть її там і відкрийте для редагування."
 msgstr "Додайте будь-яку сторінку в закладки: меню «⋮» → «☆». Потім відкрийте «⋮» → «Закладки», знайдіть її там і відкрийте для редагування."
+
+#: apps/web/app/components/users/HrChipsField.tsx
+msgid "Пошук за ім’ям…"
+msgstr "Пошук за ім’ям…"
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
@@ -11413,6 +11605,11 @@ msgstr "Резюме в черзі на розпізнавання"
 msgid "Відгук видалено"
 msgstr "Відгук видалено"
 
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
+msgid "На {0} курс НБУ недоступний — застосовано приблизний курс"
+msgstr "На {0} курс НБУ недоступний — застосовано приблизний курс"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Обмеження швидкості"
 msgstr "Обмеження швидкості"
@@ -11436,6 +11633,7 @@ msgid "Пароль скопійовано"
 msgstr "Пароль скопійовано"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Оплату підтверджено"
 msgstr "Оплату підтверджено"
@@ -11590,7 +11788,6 @@ msgstr "(використано {used})"
 msgid "/ місяць"
 msgstr "/ місяць"
 
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Найнято"
 msgstr "Найнято"
@@ -11782,7 +11979,6 @@ msgstr "Цільова посада"
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Очікують валідації або виплати"
 msgstr "Очікують валідації або виплати"
@@ -11885,6 +12081,10 @@ msgstr "Для проєкту з дропом частка сеньйора за
 msgid "Внесено вручну"
 msgstr "Внесено вручну"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Закрити вікно пропущених зарплат"
+msgstr "Закрити вікно пропущених зарплат"
+
 #: apps/web/app/components/ui/tech-autocomplete-input.tsx
 msgid "Почніть вводити технологію…"
 msgstr "Почніть вводити технологію…"
@@ -11939,6 +12139,10 @@ msgstr "Я ({name})"
 msgid "PDF або DOCX, до {MAX_MB} МБ. Файл бачать сеньйор, HR, адміністратори та менеджер сеньйора."
 msgstr "PDF або DOCX, до {MAX_MB} МБ. Файл бачать сеньйор, HR, адміністратори та менеджер сеньйора."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Не вказано місячну зарплату"
+msgstr "Не вказано місячну зарплату"
+
 #. placeholder {0}: item.viewerSharePercent
 #. placeholder {1}: item.seniorName
 #: apps/web/app/components/pending/PendingItemRow.tsx
@@ -11949,10 +12153,6 @@ msgstr "Ваша частка: {0}% · сеньйор: {1}"
 #: apps/web/app/components/ui/month-picker.tsx
 msgid "Місяць зарплати"
 msgstr "Місяць зарплати"
-
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Використано {usedText}, зарезервовано {reservedText}, невизначено {uncertainText} з {totalText}"
-msgstr "Використано {usedText}, зарезервовано {reservedText}, невизначено {uncertainText} з {totalText}"
 
 #: apps/web/app/lib/nav-model.ts
 msgid "Користувачі"
@@ -12201,6 +12401,10 @@ msgstr "Договір"
 msgid "Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%"
 msgstr "Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Переміщення скасовано, картка «{name}» лишилася на місці."
+msgstr "Переміщення скасовано, картка «{name}» лишилася на місці."
+
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Чому збіг"
 msgstr "Чому збіг"
@@ -12242,6 +12446,10 @@ msgstr "збігається"
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "по одному пункту в рядку"
 msgstr "по одному пункту в рядку"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Нарахувати зарплати за {monthLabel}?"
+msgstr "Нарахувати зарплати за {monthLabel}?"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося зберегти аватар"
@@ -12310,6 +12518,10 @@ msgstr "Внутрішня нотатка, видна лише адмініст�
 msgid "Діюча частка не зміниться."
 msgstr "Діюча частка не зміниться."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Не вдалося завантажити менеджерів"
+msgstr "Не вдалося завантажити менеджерів"
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySeoFields.tsx
 msgid "Необхідний досвід (місяців)"
 msgstr "Необхідний досвід (місяців)"
@@ -12363,6 +12575,7 @@ msgid "Технології, місце роботи {position}"
 msgstr "Технології, місце роботи {position}"
 
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"
 msgstr "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"
 
@@ -12476,6 +12689,10 @@ msgstr "Нотатка рекордера"
 msgid "Не вдалося позначити готовим"
 msgstr "Не вдалося позначити готовим"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Джуніори та HR, яким не нараховано зарплату за місяць"
+msgstr "Джуніори та HR, яким не нараховано зарплату за місяць"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
 msgstr "Крок 2 з 2: оплата створеної заявки"
@@ -12484,10 +12701,6 @@ msgstr "Крок 2 з 2: оплата створеної заявки"
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Прибрати роль {0}"
 msgstr "Прибрати роль {0}"
-
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Невизначено <0>{uncertainText}</0>"
-msgstr "Невизначено <0>{uncertainText}</0>"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Пароль *"
@@ -12583,6 +12796,10 @@ msgstr "Особистий email видалено — увійти через н
 msgid "Виплату переведено в статус «Оплачено»."
 msgstr "Виплату переведено в статус «Оплачено»."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Не вдалося нарахувати зарплати"
+msgstr "Не вдалося нарахувати зарплати"
+
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"
 msgstr "Частка в проєкті тепер {percent}%"
@@ -12650,10 +12867,6 @@ msgstr "Поле «{field}» порожнє або перевищує ліміт
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Іваненко Іван Іванович"
 msgstr "Іваненко Іван Іванович"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-msgid "Хто створив"
-msgstr "Хто створив"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Перемістити місце роботи {position} вниз"
@@ -12939,6 +13152,10 @@ msgstr "Контракти"
 msgid "Не вдалося підтвердити вручну"
 msgstr "Не вдалося підтвердити вручну"
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "Використано {usedText}, зарезервовано {reservedText}, не підтверджено {uncertainText} з {totalText}"
+msgstr "Використано {usedText}, зарезервовано {reservedText}, не підтверджено {uncertainText} з {totalText}"
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
@@ -12998,6 +13215,10 @@ msgstr "{n, plural, one {Максимум # символ} few {Максимум 
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Копіювати пароль"
 msgstr "Копіювати пароль"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+msgid "Поточний склад<0>(HR — з поточної команди сеньйора)</0>"
+msgstr "Поточний склад<0>(HR — з поточної команди сеньйора)</0>"
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Для ролі «{roleLabel}» доступні лише виплати в USDT ERC-20."
@@ -13314,9 +13535,17 @@ msgstr "Чек"
 msgid "Немає перевіреного базового резюме"
 msgstr "Немає перевіреного базового резюме"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "(в архіві)"
+msgstr "(в архіві)"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Частка сеньйора:"
 msgstr "Частка сеньйора:"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Тепер цей переказ закріплено за іншим записом: {kind}"
+msgstr "Тепер цей переказ закріплено за іншим записом: {kind}"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"
@@ -13797,6 +14026,10 @@ msgstr "Буде прив’язано до"
 msgid "Перегляд зарплати"
 msgstr "Перегляд зарплати"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» взято зі стадії «{stage}»."
+msgstr "Картку «{name}» взято зі стадії «{stage}»."
+
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шапку резюме оновлено"
 msgstr "Шапку резюме оновлено"
@@ -13831,6 +14064,10 @@ msgstr "Фільтр проєктів за статусом"
 msgid "Зобов’язання"
 msgstr "Зобов’язання"
 
+#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+msgid "Показано найновіші записи ({MEETING_RECORDER_UNMATCHED_LIMIT}). Старіші з’являться тут, коли ви прив’яжете частину цих."
+msgstr "Показано найновіші записи ({MEETING_RECORDER_UNMATCHED_LIMIT}). Старіші з’являться тут, коли ви прив’яжете частину цих."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "На сторінці знайдено накладання або обрізаний текст. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "На сторінці знайдено накладання або обрізаний текст. Скоротіть поля зі списку або оберіть інший шаблон."
@@ -13864,7 +14101,6 @@ msgstr "Транскрипт ще обробляється."
 msgid "назву проєкту"
 msgstr "назву проєкту"
 
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Перемістити"
@@ -14159,6 +14395,10 @@ msgstr "сеньйор"
 msgid "Створено"
 msgstr "Створено"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "Не вдалося завантажити список проєктів."
+msgstr "Не вдалося завантажити список проєктів."
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "У черзі немає нових вакансій"
 msgstr "У черзі немає нових вакансій"
@@ -14205,6 +14445,10 @@ msgstr "{0} — перевірте з’єднання"
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 msgid "Надіслати запрошення знову"
 msgstr "Надіслати запрошення знову"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Не вдалося змінити менеджера"
+msgstr "Не вдалося змінити менеджера"
 
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 #: apps/web/app/components/contracts/VariablesPanel.tsx
@@ -14463,6 +14707,7 @@ msgstr "назву команди"
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-row.tsx
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
@@ -14577,6 +14822,7 @@ msgstr "Максимум не може бути меншим за мінімум
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -14631,6 +14877,7 @@ msgstr "Не вдалося прочитати файл"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -14887,7 +15134,7 @@ msgstr "джерело просило зачекати (429)"
 msgid "Попередній перегляд умов"
 msgstr "Попередній перегляд умов"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/shown-parties.ts
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Виплата"
@@ -14895,6 +15142,10 @@ msgstr "Виплата"
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
 msgstr "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Менеджера транзакції змінено: {subject}"
+msgstr "Менеджера транзакції змінено: {subject}"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "обов’язково"
@@ -14908,6 +15159,10 @@ msgstr "Не вдалося опублікувати шаблон"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Помилка {0}"
 msgstr "Помилка {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Не всі зарплати за {monthLabel} нараховано. Ще без нарахування: {left}"
+msgstr "Не всі зарплати за {monthLabel} нараховано. Ще без нарахування: {left}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Виплата менеджеру з власних коштів"
@@ -14980,9 +15235,9 @@ msgstr "CheekyCheeseIT винна вам {amount}"
 msgid "джерело ще не підключено"
 msgstr "джерело ще не підключено"
 
-#. placeholder {0}: fmtYyyymmdd(rateDateParam)
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
 #. placeholder {1}: fmtYyyymmdd(rates.rateDate)
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
 msgid "На {0} курс НБУ недоступний — застосовано курс за {1}"
 msgstr "На {0} курс НБУ недоступний — застосовано курс за {1}"
 
@@ -15019,7 +15274,9 @@ msgid "Вкажіть повне посилання на транзакцію, �
 msgstr "Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…"
 
 #. placeholder {0}: job.label
+#. placeholder {0}: user.displayName
 #: apps/web/app/components/shell/UploadIndicator.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "Прибрати: {0}"
 msgstr "Прибрати: {0}"
 
@@ -15057,6 +15314,10 @@ msgstr "Дропа створено"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "— оберіть сеньйора —"
 msgstr "— оберіть сеньйора —"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Спільний переказ"
+msgstr "Спільний переказ"
 
 #: apps/web/app/components/job-queue/JobQueueStatusTabs.tsx
 msgid "Подані"
@@ -15268,6 +15529,10 @@ msgstr "Приховано"
 msgid "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
 msgstr "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Підтверджуйте лише виплату, яку ви вже отримали: переказ у мережі не перевіряється. Виплата стане оплаченою вибраною датою, а спосіб, примітка й хеш збережуться."
+msgstr "Підтверджуйте лише виплату, яку ви вже отримали: переказ у мережі не перевіряється. Виплата стане оплаченою вибраною датою, а спосіб, примітка й хеш збережуться."
+
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "До CRM"
@@ -15326,6 +15591,12 @@ msgstr "Нікого не обрано"
 msgid "Кваліфікація"
 msgstr "Кваліфікація"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/ManagerAttributionAction.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/ManagerAttributionAction.tsx
+msgid "Змінити менеджера"
+msgstr "Змінити менеджера"
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Активних фільтрів: {applied}"
 msgstr "Активних фільтрів: {applied}"
@@ -15378,6 +15649,7 @@ msgstr "Сторони"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -15494,6 +15766,10 @@ msgstr "Призначити {0} дропом"
 msgid "Не вдалося завантажити вакансію"
 msgstr "Не вдалося завантажити вакансію"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше"
+msgstr "Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше"
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Переклади (необов’язково)"
 msgstr "Переклади (необов’язково)"
@@ -15581,10 +15857,6 @@ msgstr "Партнерські рахунки"
 msgid "Заповнено автоматично"
 msgstr "Заповнено автоматично"
 
-#: apps/web/app/components/job-sourcing/AiLimitsNotice.tsx
-msgid "Пошук вакансій тимчасово недоступний: ліміти AI-моделей вичерпано. Спробуйте пізніше."
-msgstr "Пошук вакансій тимчасово недоступний: ліміти AI-моделей вичерпано. Спробуйте пізніше."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Виплата зарплати"
@@ -15629,9 +15901,17 @@ msgstr "Запис вкладки"
 msgid "Податок на дивіденди"
 msgstr "Податок на дивіденди"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Щоб перемістити картку, натисніть пробіл, стрілками вліво і вправо виберіть стадію та натисніть пробіл ще раз. Escape скасовує переміщення."
+msgstr "Щоб перемістити картку, натисніть пробіл, стрілками вліво і вправо виберіть стадію та натисніть пробіл ще раз. Escape скасовує переміщення."
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Прив’язування…"
 msgstr "Прив’язування…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Кожен отримає сповіщення."
+msgstr "Кожен отримає сповіщення."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення приймають події Meeting Recorder та створюють записи для співбесід."
@@ -15669,6 +15949,7 @@ msgstr "Не вдалося скинути прив’язку"
 msgid "Підписант"
 msgstr "Підписант"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
@@ -15779,6 +16060,10 @@ msgstr "Не пройшло перевірку"
 msgid "Нові ({newCount})"
 msgstr "Нові ({newCount})"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картка «{name}» над стадією «{stage}»."
+msgstr "Картка «{name}» над стадією «{stage}»."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Разом до сплати"
@@ -15826,7 +16111,6 @@ msgstr "Замінити token"
 msgid "Прибрати {0}"
 msgstr "Прибрати {0}"
 
-#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"
@@ -15848,6 +16132,10 @@ msgstr "Київ, вул. Хрещатик, 1"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту (готівка)"
 msgstr "Дохід з проєкту (готівка)"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
+msgid "{stopped} зупинено"
+msgstr "{stopped} зупинено"
 
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає вільної команди дропа, у якій ви були сеньйором."
@@ -15966,7 +16254,6 @@ msgstr "Ліміт акаунта на добу"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
@@ -16497,7 +16784,7 @@ msgstr "Доступ діє щонайбільше 90 днів — вибері�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_FORMAT"
-msgstr "Хеш транзакції: 0x + 64 hex — або посилання на Etherscan"
+msgstr "Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -16508,6 +16795,11 @@ msgstr "Хеш транзакції: 0x + 64 hex — або посилання �
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_MIN_LENGTH"
 msgstr "Хеш транзакції або посилання — щонайменше 10 символів"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.TX_LINK_TWO_TRANSFERS"
+msgstr "Посилання вказує на два перекази — вставте посилання лише на один"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -16632,6 +16924,12 @@ msgstr "Webhook URL скопійовано"
 #: apps/web/app/components/user-profile/resume/ResumeReadOnlyView.tsx
 msgid "Про себе"
 msgstr "Про себе"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/index.tsx
+#: apps/web/app/routes/_authenticated/finance/index.tsx
+msgid "Пропущені зарплати"
+msgstr "Пропущені зарплати"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 msgid "Згорнути"

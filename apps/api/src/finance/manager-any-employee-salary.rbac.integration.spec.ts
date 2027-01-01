@@ -363,7 +363,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       }
     })
 
-    // Unchanged: a row without his snapshot answers the one scope 403 once it is not payable, so the
+    // Unchanged: a row that is neither payable nor in his reads answers the one scope 403, so the
     // answer never tells him why; a row with his snapshot keeps the pay path's own errors.
     it('an archived receiver: the scope 403, with his own snapshot the archived 400', async () => {
       const foreign = await seedPending(JUNIOR_GONE)
@@ -373,14 +373,20 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       await expectPayRefused(own, { status: 400, code: 'FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED' })
     })
 
-    it('already PAID, by him or by someone else: the scope 403, own snapshot: not pending', async () => {
-      const own = await seedPending(JUNIOR_MINE, { managerId: app.manager.id })
-      expect((await pay(app.manager, own)).status).toBe(200)
-      await expectPayRefused(own, { status: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING' })
-
-      const mine = await seedPending(HR)
-      expect((await pay(app.manager, mine)).status).toBe(200)
-      await expectPayRefused(mine, { status: 403, code: OUT_OF_SCOPE })
+    it('already PAID: not pending when he still reads the row, the scope 403 when he does not', async () => {
+      // His snapshot; no snapshot, from his pocket; no snapshot, from an ADMIN's (the PAY journal).
+      for (const [receiver, managerId, extra] of [
+        [JUNIOR_MINE, app.manager.id, {}],
+        [HR, null, {}],
+        [HR, null, { payerAdminId: app.admin.id }],
+      ] as const) {
+        const his = await seedPending(receiver, { managerId })
+        expect((await pay(app.manager, his, extra)).status).toBe(200)
+        expect(await listed(app.manager, his)).toMatchObject({ status: 'PAID' })
+        await expectPayRefused(his, { status: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING' })
+        // The same row is not in the other manager's reads, unless it carries their snapshot.
+        await expectPayRefused(his, { status: 403, code: OUT_OF_SCOPE }, app.otherManager)
+      }
 
       const theirs = await seedPending(HR)
       expect((await pay(app.admin, theirs)).status).toBe(200)
@@ -503,32 +509,30 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       expect(await journalCount(id)).toBe(journalBefore)
     })
 
-    it.each(CHANGES)('create: %s, nothing is written', async (_label, change) => {
+    /** The backends that wait for the backend `pid`. */
+    const waitingFor = async (pid: number | undefined) =>
+      (
+        await q<{ pid: number }>(
+          'SELECT pid FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))',
+          [pid],
+        )
+      ).map((row) => row.pid)
+    const WAIT = { timeout: 10_000, interval: 50 }
+
+    // The create locks the receiver first, so a change under way is waited for and then read.
+    it.each(CHANGES)('create: %s meanwhile, nothing is written', async (_label, change) => {
       await resetRacer()
-      const month = '2027-01'
       const before = await written(RACER)
       const blocker = await app.pool.connect()
+      let pending: ReturnType<typeof create> | undefined
       try {
-        // An uncommitted marker of the same month holds the create inside its transaction, past the
-        // first gate: its own marker insert waits for this one.
         await blocker.query('BEGIN')
         const pid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]
           ?.pid
-        await blocker.query(
-          `INSERT INTO salary_month_initializations (receiver_id, salary_month, initialized_by)
-           VALUES ($1, $2, $3)`,
-          [RACER, month, app.admin.id],
-        )
-        const pending = create(app.manager, RACER, month)
-        await vi.waitFor(
-          async () =>
-            expect(
-              await countOf('pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]),
-            ).toBe(1),
-          { timeout: 10_000, interval: 50 },
-        )
-        await q(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
-        await blocker.query('ROLLBACK')
+        await blocker.query(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
+        pending = create(app.manager, RACER, '2027-01')
+        await vi.waitFor(async () => expect(await waitingFor(pid)).toHaveLength(1), WAIT)
+        await blocker.query('COMMIT')
         const { res } = await pending
         expect({ status: res.status, code: codeOf(res) }).toEqual({
           status: 403,
@@ -538,6 +542,52 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       } finally {
         await blocker.query('ROLLBACK')
         blocker.release()
+        await Promise.allSettled([pending])
+        await resetRacer()
+      }
+    })
+
+    it.each(CHANGES)('create: %s waits until the salary is written', async (label, change) => {
+      await resetRacer()
+      const month = label === 'archived' ? '2027-02' : '2027-03'
+      const before = await written(RACER)
+      const blocker = await app.pool.connect()
+      let pending: ReturnType<typeof create> | undefined
+      let changed: ReturnType<typeof q> | undefined
+      try {
+        // An uncommitted marker of the same month holds the create inside its transaction, past the
+        // receiver's checks: its own marker insert waits for this one.
+        await blocker.query('BEGIN')
+        const pid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]
+          ?.pid
+        await blocker.query(
+          `INSERT INTO salary_month_initializations (receiver_id, salary_month, initialized_by)
+           VALUES ($1, $2, $3)`,
+          [RACER, month, app.admin.id],
+        )
+        pending = create(app.admin, RACER, month)
+        const creating = await vi.waitFor(async () => {
+          const pids = await waitingFor(pid)
+          expect(pids).toHaveLength(1)
+          return pids[0]
+        }, WAIT)
+        changed = q(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
+        // The change waits for the create's own backend, which lets go only at its commit.
+        await vi.waitFor(async () => expect(await waitingFor(creating)).toHaveLength(1), WAIT)
+        await blocker.query('ROLLBACK')
+        expect((await pending).res.status).toBe(201)
+        await changed
+        expect(await written(RACER)).toEqual({
+          rows: (before.rows ?? 0) + 1,
+          markers: (before.markers ?? 0) + 1,
+        })
+        expect(
+          await countOf(`users WHERE id = $1 AND archived_at IS NULL AND role = 'JUNIOR'`, [RACER]),
+        ).toBe(0)
+      } finally {
+        await blocker.query('ROLLBACK')
+        blocker.release()
+        await Promise.allSettled([pending, changed])
         await resetRacer()
       }
     })

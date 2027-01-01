@@ -25,6 +25,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }
@@ -68,7 +69,9 @@ function make(
     from: () => ({ where: () => ({ limit: async () => opts.partyRows ?? [{ allowed: true }] }) }),
   }))
   // `lockUserRowsFirst`: the only read on the write transaction that takes a row lock.
-  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [])
+  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [
+    { role: 'JUNIOR', archivedAt: null },
+  ])
   const dbtx = {
     insert: () => ({ values: insertChain }),
     query: { projects: { findFirst: projectsFindFirst } },
@@ -133,7 +136,13 @@ beforeEach(() => {
 })
 
 describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
-  const expense = { amount: 50, currency: 'USD', category: 'Hosting', ...RECEIPT }
+  const expense = {
+    idempotencyKey: 'k-1',
+    amount: 50,
+    currency: 'USD',
+    category: 'Hosting',
+    ...RECEIPT,
+  }
   const project = { ...expense, expenseScope: 'PROJECT' as const, projectId: 'p-1' }
 
   it('books a PROJECT expense of his own snapshot on a live project, paid by himself', async () => {
@@ -231,7 +240,13 @@ describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
 })
 
 describe('TransactionEntryService.createExpense — settlement and named payer (D-EXP)', () => {
-  const expense = { amount: 50, currency: 'USD', category: 'Hosting', ...RECEIPT }
+  const expense = {
+    idempotencyKey: 'k-1',
+    amount: 50,
+    currency: 'USD',
+    category: 'Hosting',
+    ...RECEIPT,
+  }
   const project = { ...expense, expenseScope: 'PROJECT' as const, projectId: 'p-1' }
   const settlement = { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const }
 
@@ -294,9 +309,9 @@ describe('TransactionEntryService.createExpense — settlement and named payer (
     ['the MANAGER', MANAGER.id],
   ])('an ADMIN naming %s as payer gets 403 before any read', async (_l, payerAdminId) => {
     const h = make()
-    await expect(
-      h.svc.createExpense({ ...expense, idempotencyKey: 'k-1', payerAdminId }, ADMIN),
-    ).rejects.toMatchObject(PAYER_MUST_BE_SELF)
+    await expect(h.svc.createExpense({ ...expense, payerAdminId }, ADMIN)).rejects.toMatchObject(
+      PAYER_MUST_BE_SELF,
+    )
     expect(h.partySelect).not.toHaveBeenCalled()
     expect(expenseAttributionMock).not.toHaveBeenCalled()
     expect(h.rows()).toHaveLength(0)
@@ -339,7 +354,7 @@ describe('TransactionEntryService.createExpense — settlement and named payer (
   it('a replay never masks the refusal: an ADMIN key with a stored row still gets 403', async () => {
     const h = make({ stored: { id: 'tx-old', createdBy: ADMIN.id, deletedAt: null } })
     await expect(
-      h.svc.createExpense({ ...expense, idempotencyKey: 'k-1', payerAdminId: 'admin-2' }, ADMIN),
+      h.svc.createExpense({ ...expense, payerAdminId: 'admin-2' }, ADMIN),
     ).rejects.toMatchObject(PAYER_MUST_BE_SELF)
   })
 })

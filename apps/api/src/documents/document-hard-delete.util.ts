@@ -8,9 +8,12 @@
 import { HttpStatus, type Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
-import { documents } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
+import { documents, users } from '../database/schema'
 import { apiError } from '../common/api-error'
-import type { S3Service } from './s3.service'
+import { RestartTransaction } from '../database/pg-errors'
+import { clearLogoDocument, isShownAsLogo } from '../projects/project-logo.util'
+import { keyWithoutName, type S3Service } from './s3.service'
 
 type HardDeletableDoc = Pick<typeof documents.$inferSelect, 'id' | 's3Key' | 'thumbnailS3Key'>
 
@@ -27,8 +30,7 @@ const HARD_DELETE_STORAGE_TIMEOUT_MS = 3_000
  *     the file itself is still there and the document can be restored.
  *  2. DB row delete second. A crash between the two leaves a row without its file: the download
  *     is broken, but the row still names the keys and a repeated delete finishes the job. The
- *     other order would leave a file that nothing points at. FK cascades (ON DELETE SET NULL)
- *     happen on the row delete.
+ *     other order would leave a file that nothing points at.
  */
 export async function executeHardDelete(
   db: { db: Pick<DatabaseService['db'], 'delete'> },
@@ -45,6 +47,40 @@ export async function executeHardDelete(
     throw apiError('DOCUMENT_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
   }
   await db.db.delete(documents).where(eq(documents.id, doc.id))
+}
+
+/**
+ * Clears the avatar of the user and the logo of the project that show a file which is about to be
+ * deleted for good: the two columns have no foreign key, so nothing else does it. Runs in the
+ * transaction of the delete, BEFORE the lock of the document, because a save of a project takes the
+ * project first and its logo last. A refused delete rolls it back.
+ *
+ * Until the document is locked, a save that began earlier can still show the file and archive it:
+ * `restartIfShown` finds that.
+ */
+export async function clearShownFile(
+  tx: Pick<DatabaseService['db'], 'update'>,
+  docId: string,
+): Promise<void> {
+  await tx
+    .update(users)
+    .set({ avatarDocumentId: null, updatedAt: new Date() })
+    .where(eq(users.avatarDocumentId, docId))
+  await clearLogoDocument(tx, docId)
+}
+
+/**
+ * The file is shown again although `clearShownFile` ran: runs the whole delete again. Clearing here
+ * would take the project after its document, the wrong order. Call it with the document locked and
+ * before `executeHardDelete`, which removes the stored file first.
+ */
+export async function restartIfShown(tx: Pick<DrizzleTx, 'select'>, docId: string): Promise<void> {
+  const [user] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.avatarDocumentId, docId))
+    .limit(1)
+  if (user || (await isShownAsLogo(tx, docId))) throw new RestartTransaction('the file is shown')
 }
 
 /**
@@ -79,14 +115,16 @@ export async function deleteS3Keys(
   try {
     await s3.delete(mainKey)
   } catch (err) {
-    logger.warn(`deleteS3Keys: failed to delete main key="${mainKey}": ${(err as Error).message}`)
+    logger.warn(
+      `deleteS3Keys: failed to delete main key="${keyWithoutName(mainKey)}": ${(err as Error).message}`,
+    )
   }
   if (thumbKey) {
     try {
       await s3.delete(thumbKey)
     } catch (err) {
       logger.warn(
-        `deleteS3Keys: failed to delete thumb key="${thumbKey}": ${(err as Error).message}`,
+        `deleteS3Keys: failed to delete thumb key="${keyWithoutName(thumbKey)}": ${(err as Error).message}`,
       )
     }
   }

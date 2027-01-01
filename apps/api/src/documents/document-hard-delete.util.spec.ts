@@ -3,7 +3,12 @@ import { HttpException } from '@nestjs/common'
 import type { Logger } from '@nestjs/common'
 import type { DatabaseService } from '../database/database.service'
 import type { S3Service } from './s3.service'
-import { deleteS3Keys, executeHardDelete, hardDeleteById } from './document-hard-delete.util'
+import {
+  deleteS3Keys,
+  executeHardDelete,
+  hardDeleteById,
+  restartIfShown,
+} from './document-hard-delete.util'
 
 function makeHarness(opts: { row?: unknown; s3Reject?: (key: string) => boolean } = {}) {
   const calls: string[] = []
@@ -152,9 +157,32 @@ describe('deleteS3Keys', () => {
     )
   })
 
+  it('names the file and the thumbnail by the id, and deletes both by the full key', async () => {
+    const id = 'documents/SCAN/u-1/0e0b6c1a-1111-4222-8333-444455556666'
+    const h = makeHarness()
+    vi.mocked(h.s3.delete).mockRejectedValue(new Error('R2 unreachable'))
+    await deleteS3Keys(h.s3, h.logger, `${id}-Jane_Doe.png`, `${id}-Jane_Doe.thumb.jpg`)
+    expect(vi.mocked(h.s3.delete).mock.calls).toEqual([
+      [`${id}-Jane_Doe.png`],
+      [`${id}-Jane_Doe.thumb.jpg`],
+    ])
+    expect(vi.mocked(h.logger.warn).mock.calls).toEqual([
+      [`deleteS3Keys: failed to delete main key="${id}": R2 unreachable`],
+      [`deleteS3Keys: failed to delete thumb key="${id}": R2 unreachable`],
+    ])
+  })
+
   it('warns for both when both fail', async () => {
     const h = makeHarness({ s3Reject: () => true })
     await deleteS3Keys(h.s3, h.logger, 'm', 't')
     expect(h.logger.warn).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('restartIfShown', () => {
+  it('names the reason of the restart', async () => {
+    const limit = vi.fn(async () => [{ id: 'u-1' }])
+    const tx = { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) }
+    await expect(restartIfShown(tx as never, 'd1')).rejects.toThrow('the file is shown')
   })
 })

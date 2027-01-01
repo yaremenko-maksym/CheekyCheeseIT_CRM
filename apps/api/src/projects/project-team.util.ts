@@ -28,9 +28,8 @@ export function buildEffectiveTeam(
   teamRows: EffectiveTeamRow[],
 ): EffectiveTeam {
   const viewerRole = viewer.role
-  // task-admin-as-senior: when the project's senior is an ADMIN user,
-  // non-privileged viewers (SENIOR/HR/DROP) must not receive PII (email)
-  // or a navigable profile link. ADMIN see everything as-is.
+  // task-admin-as-senior: when the project's senior is an ADMIN user, only an ADMIN
+  // viewer receives PII (email) and a navigable profile link.
   const isAdminSeniorProject = project.senior?.role === 'ADMIN'
   const isPrivilegedViewerForSenior = viewerRole === 'ADMIN'
   const maskAdminSenior = isAdminSeniorProject && !isPrivilegedViewerForSenior
@@ -94,7 +93,7 @@ export function buildEffectiveTeam(
           }))
 
   // Drop role - phase 2. Surface the drop user (when project.dropId set)
-  // so FE can render «Дроп» row in the effective-team section without an
+  // so FE can render "Drop" row in the effective-team section without an
   // extra fetch. dropSharePercent is duplicated here for the distribution
   // breakdown widget (Phase 2 AC3).
   //
@@ -103,7 +102,7 @@ export function buildEffectiveTeam(
   // name/email/avatar would reveal which of the two personas is the real
   // senior. We return null for the entire effectiveTeam.drop object when the
   // viewer is SENIOR (same treatment as JUNIOR identity redaction above).
-  // UI: SENIOR does not render the «Дроп» row in effective-team (PR #359).
+  // UI: SENIOR does not render the "Drop" row in effective-team (PR #359).
   // Detach dialog is canManage-only (ADMIN/HR) — nothing breaks.
   const drop: EffectiveTeam['drop'] =
     viewerRole === 'SENIOR'

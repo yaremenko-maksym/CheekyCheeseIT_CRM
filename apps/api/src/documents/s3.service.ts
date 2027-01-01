@@ -18,8 +18,7 @@
  * categories, but a `public, immutable, max-age=1y` response header used to
  * override that intent — the BYTES themselves sat in the browser's disk
  * cache (and were legally cacheable by any intermediate proxy) for a full
- * year regardless of how fast the link itself expired. See pm-brief.md
- * "Caching strategy" for the original (pre-hardening) reasoning.
+ * year regardless of how fast the link itself expired.
  *
  * Presigned URL TTL is 24h (86400s, see DEFAULT_PRESIGN_TTL_SEC). Browser
  * cache + immutable Cache-Control means a single real S3 GET per document
@@ -132,6 +131,11 @@ export interface PresignedDownloadResult {
   expiresAt: string
 }
 
+const UUID_LENGTH = 36
+/** A key for the log: up to the id, because the file name after it may hold a person's name. */
+export const keyWithoutName = (key: string): string =>
+  key.slice(0, key.lastIndexOf('/') + 1 + UUID_LENGTH)
+
 @Injectable()
 export class S3Service {
   private readonly logger = new Logger(S3Service.name)
@@ -195,7 +199,7 @@ export class S3Service {
    *
    * `downloadAs` (optional): when provided, the URL embeds a
    * Content-Disposition header that pins the filename in the browser's save
-   * dialog (so a file uploaded as "Договор Иванов.pdf" survives the ASCII-
+   * dialog (so a file uploaded under a Cyrillic name keeps it despite the ASCII-
    * only S3 key tail). The default disposition is **`inline`** — this lets
    * receipt previews (image / PDF) render directly inside `<img>` / `<iframe>`
    * / `<object>` tags instead of triggering an auto-download every time a
@@ -315,7 +319,7 @@ export class S3Service {
     // `transformToByteArray()` for convenience. We then wrap it in a Node
     // Buffer so it's compatible with the rest of the documents pipeline.
     if (!res.Body) {
-      throw new Error(`S3 getObject returned empty body for key="${key}"`)
+      throw new Error(`S3 getObject returned empty body for key="${keyWithoutName(key)}"`)
     }
     const bytes = await res.Body.transformToByteArray()
     return Buffer.from(bytes)
@@ -347,7 +351,9 @@ export class S3Service {
       // here is usually transport-level. Log and swallow — the DB delete
       // still proceeds. ADMIN can re-run hard-delete which will exit early
       // (row already gone) without retrying S3.
-      this.logger.warn(`S3 delete failed for key="${key}": ${(err as Error).message}`)
+      this.logger.warn(
+        `S3 delete failed for key="${keyWithoutName(key)}": ${(err as Error).message}`,
+      )
     }
   }
 

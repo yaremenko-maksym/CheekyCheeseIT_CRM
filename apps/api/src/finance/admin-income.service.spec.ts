@@ -116,8 +116,8 @@ function make(
     /** #1622: the receiver's users row as read under the lock (default: the first `users`). */
     lockedUser?: Record<string, unknown> | undefined
     /**
-     * #1622: the project row as read under the lock (default: the project's `managerId` and
-     * `status`). A given row defaults to `status: 'ACTIVE'`; pass `status` to override.
+     * #1622: the project row as read under the lock (default: the project itself). A given row
+     * overrides the project's fields; it is ACTIVE unless it says otherwise.
      */
     lockedProject?: Record<string, unknown> | undefined
     /** The receipt document was deleted before the write transaction. */
@@ -131,11 +131,8 @@ function make(
     documents: opts.receiptDeleted ? undefined : { id: 'doc' },
     projects:
       'lockedProject' in opts
-        ? opts.lockedProject && { status: 'ACTIVE', ...opts.lockedProject }
-        : {
-            managerId: (projectRowOpt?.managerId as string | undefined) ?? null,
-            status: projectRowOpt?.status,
-          },
+        ? opts.lockedProject && { ...projectRowOpt, status: 'ACTIVE', ...opts.lockedProject }
+        : projectRowOpt,
   }
   const locks: Harness['locks'] = []
   const lockFor = vi.fn()
@@ -147,6 +144,16 @@ function make(
   const auditInserts: Array<Record<string, unknown>> = []
   const userQueue = [...(opts.users ?? [])]
   const dbtx = {
+    // The transaction reads the project and its people again: each person by its id.
+    query: {
+      projects: { findFirst: async () => projectRowOpt },
+      users: {
+        findFirst: async ({ where }: { where: unknown }) => {
+          const [id] = dialect.sqlToQuery(where as never).params
+          return opts.users?.find((user) => user?.['id'] === id)
+        },
+      },
+    },
     select: (fields: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: (where: unknown) => ({
@@ -223,6 +230,7 @@ function make(
 }
 
 const uniqueViolation = Object.assign(new Error('dup'), { code: '23505' })
+const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' })
 
 beforeEach(() => {
   consumeTxHashMock.mockReset()
@@ -285,6 +293,26 @@ describe('AdminIncomeService.createAdminIncome', () => {
         ADMIN,
       ),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_INCOME_OWN_PROJECTS_ONLY' } })
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ paymentType: 'USDT' }, 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+    [{ dropId: 'drop-2' }, 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN'],
+  ])('a project with %j → %s, before any transaction', async (row, code) => {
+    const h = make({ projectRow: project(row) })
+    await expect(
+      h.svc.createAdminIncome(
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'UAH',
+          receiptExternalUrl: 'https://x.io/r',
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
@@ -589,8 +617,23 @@ describe('AdminIncomeService.createAdminIncome', () => {
       expect(consumeTxHashMock).not.toHaveBeenCalled()
     })
 
-    it('a spent transfer whose key a concurrent request just committed answers as the replay', async () => {
+    it('a transfer another income already holds is accepted (owner decision 2026-12-27)', async () => {
+      findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'other-income' })
+      consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
+      const h = make()
+      await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'new-tx-id' })
+      expect(h.consumedRefusal).not.toHaveBeenCalled()
+      expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('a key a concurrent request committed after the first lookup answers as the replay', async () => {
       findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
+      consumeTxHashMock.mockRejectedValue(
+        Object.assign(new Error('dup'), {
+          code: '23505',
+          constraint: 'uq_transactions_admin_income_idempotency_key',
+        }),
+      )
       const h = make({
         committedAfterRace: {
           id: 'winner-id',
@@ -608,7 +651,6 @@ describe('AdminIncomeService.createAdminIncome', () => {
       })
       await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'winner-id' })
       expect(h.txFindFirst).toHaveBeenCalledTimes(2)
-      expect(h.transaction).not.toHaveBeenCalled()
     })
 
     it('a replay found by the first lookup neither pre-checks nor claims', async () => {
@@ -687,6 +729,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
         status: 400,
         response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
       })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
       expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     })
 
@@ -705,6 +748,42 @@ describe('AdminIncomeService.createAdminIncome', () => {
           ADMIN,
         ),
       ).rejects.toBe(boom)
+      // No refusal: the key is not looked up again.
+      expect(h.txFindFirst).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('deadlock with a manager archive', () => {
+    const data = {
+      idempotencyKey: randomUUID(),
+      projectId: PROJECT_ID,
+      amount: 100,
+      currency: 'USDT',
+      receiptExternalUrl: EXPLORER_URL,
+    }
+
+    it('killed after the claim → runs again, one result, nothing kept from the first', async () => {
+      const h = make()
+      consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+      h.transaction.mockImplementationOnce(async (cb) => {
+        await cb(h.dbtx)
+        throw deadlock
+      })
+      await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'new-tx-id' })
+      expect(h.transaction).toHaveBeenCalledTimes(2)
+      expect(h.order).toEqual(['commit'])
+      expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(null)
+      expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+    })
+
+    it('killed on every attempt → 409, never the raw database error', async () => {
+      const h = make({ transactionError: deadlock })
+      await expect(h.svc.createAdminIncome(data, ADMIN)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(3)
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     })
   })
 })
@@ -842,6 +921,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
       response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' },
     })
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   it('named receiver: inserts the exact row, claims the hash, books obligations, returns the id', async () => {
@@ -984,8 +1064,22 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('a spent transfer whose key a concurrent submit just committed answers as the replay', async () => {
+  it('a transfer another income already holds is accepted (owner decision 2026-12-27)', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'other-income' })
+    consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
+    const h = mk({ projectRow: usdtProject })
+    await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({ id: 'new-tx-id' })
+    expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a key a concurrent submit committed after the first lookup answers as the replay', async () => {
     findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
+    consumeTxHashMock.mockRejectedValue(
+      Object.assign(new Error('dup'), {
+        code: '23505',
+        constraint: 'uq_transactions_admin_income_idempotency_key',
+      }),
+    )
     const h = mk({
       projectRow: usdtProject,
       committedAfterRace: { id: 'winner-id', ...storedBase },
@@ -993,7 +1087,6 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({ id: 'winner-id' })
     const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
     expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
-    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   describe('obligation parties', () => {
@@ -1127,6 +1220,118 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
   })
 
+  // The hook writes the CREATE audit row and notifies the receiver. Whom it records under
+  // impersonation: transaction-lifecycle.service.spec.ts.
+  describe('the creation hook', () => {
+    const winner = { id: 'winner-id', ...storedBase }
+
+    it.each([
+      ['an ADMIN', ADMIN],
+      ['an impersonated ADMIN', { ...ADMIN, impersonatorId: 'real-admin' }],
+    ])(
+      'a new income of %s → once, after the commit, with the row and the user',
+      async (_, user) => {
+        const h = mk({ projectRow: usdtProject })
+        h.lifecycle.afterTransactionCreated.mockImplementation(async () => {
+          h.order.push('hook')
+        })
+        await expect(h.svc.declareUsdtProjectIncome(base, user)).resolves.toEqual({
+          id: 'new-tx-id',
+        })
+        expect(h.order).toEqual(['commit', 'hook'])
+        expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledExactlyOnceWith(
+          'new-tx-id',
+          h.inserted[0],
+          user,
+        )
+        expect(h.inserted[0]).toMatchObject({
+          type: 'ADMIN_INCOME',
+          amount: '250',
+          currency: 'USDT',
+        })
+      },
+    )
+
+    it.each<[string, Parameters<typeof make>[0]]>([
+      ['the first lookup', { replay: winner }],
+      [
+        'the lookup after a unique violation',
+        { projectRow: usdtProject, transactionError: uniqueViolation, committedAfterRace: winner },
+      ],
+      [
+        'the lookup after a refusal under the lock',
+        {
+          projectRow: usdtProject,
+          lockedProject: { paymentType: 'FOP' },
+          committedAfterRace: winner,
+        },
+      ],
+    ])('a replay answered by %s → not called', async (_, opts) => {
+      const h = mk(opts)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+        id: 'winner-id',
+      })
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+
+    it('a replay answered after the shares are refused → not called', async () => {
+      seniorSnapshotMock.mockResolvedValueOnce({ value: 101, source: 'PROJECT_OVERRIDE' })
+      const h = mk({
+        projectRow: { ...usdtProject, seniorId: 'sen-1' },
+        users: [{ id: 'sen-1', role: 'SENIOR' }],
+        committedAfterRace: winner,
+      })
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+        id: 'winner-id',
+      })
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+
+    it.each<[string, Parameters<typeof make>[0], unknown]>([
+      [
+        'another submission under the key',
+        { replay: { ...winner, amount: '999' } },
+        intentMismatch('winner-id'),
+      ],
+      [
+        'a spent transfer',
+        { projectRow: usdtProject, transactionError: uniqueViolation },
+        { response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } },
+      ],
+      [
+        'a refusal under the lock',
+        { projectRow: usdtProject, lockedProject: { paymentType: 'FOP' } },
+        { response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' } },
+      ],
+      [
+        'a deadlock on every attempt',
+        { projectRow: usdtProject, transactionError: deadlock },
+        { response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' } },
+      ],
+      [
+        'a database failure',
+        { projectRow: usdtProject, transactionError: new Error('boom') },
+        { message: 'boom' },
+      ],
+    ])('a booking that fails on %s → not called', async (_, opts, refusal) => {
+      const h = mk(opts)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject(
+        refusal as object,
+      )
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+
+    it('obligations that fail after the insert roll the income back → not called', async () => {
+      const h = mk({ projectRow: usdtProject })
+      const boom = new Error('boom')
+      bookObligationsMock.mockRejectedValueOnce(boom)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toBe(boom)
+      expect(h.inserted).toHaveLength(1)
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
+  })
+
   describe('concurrent race on the idempotency key', () => {
     it('unique violation + committed winner → returns the winner id', async () => {
       const h = mk({
@@ -1136,6 +1341,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       })
       const out = await h.svc.declareUsdtProjectIncome(base, ADMIN)
       expect(out).toEqual({ id: 'winner-id' })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
       const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
       expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
     })
@@ -1163,6 +1369,31 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       const boom = new Error('boom')
       const h = mk({ projectRow: usdtProject, transactionError: boom })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toBe(boom)
+    })
+  })
+
+  describe('deadlock with a person archive', () => {
+    it('killed while it books the obligations → runs again, one result, nothing kept from the first', async () => {
+      const h = mk({ projectRow: usdtProject })
+      consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+      bookObligationsMock.mockRejectedValueOnce(deadlock)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+        id: 'new-tx-id',
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(2)
+      expect(bookObligationsMock).toHaveBeenCalledTimes(2)
+      expect(h.order).toEqual(['commit'])
+      expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(null)
+      expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+    })
+
+    it('killed on every attempt → 409, never the raw database error', async () => {
+      const h = mk({ projectRow: usdtProject, transactionError: deadlock })
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(3)
     })
   })
 })
@@ -1236,16 +1467,23 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
     describe('locked re-check (#1622)', () => {
       const activePm = { id: PM, role: 'MANAGER', archivedAt: null }
 
-      it('locks the receiver users row, then the project row, FOR SHARE, before the share snapshot', async () => {
+      it('locks the people, the receiver again, then the project, FOR SHARE, before the share snapshot', async () => {
         const h = make({ projectRow, users: [activePm] })
         await call(h.svc, PM)
         expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
+          ['users', ['role', 'archivedAt'], [ADMIN.id], 'share'],
+          ['users', ['role', 'archivedAt'], [PM], 'share'],
           ['users', ['id', 'role', 'archivedAt', 'adminUntil'], [PM], 'share'],
-          ['projects', ['managerId', 'status'], [PROJECT_ID], 'share'],
+          [
+            'projects',
+            ['managerId', 'status', 'paymentType', 'seniorId', 'dropId'],
+            [PROJECT_ID],
+            'share',
+          ],
         ])
         const lockOrder = h.lockFor.mock.invocationCallOrder
         const snapshotOrder = vi.mocked(resolveManagerShareSnapshot).mock.invocationCallOrder
-        expect(lockOrder[1]).toBeLessThan(snapshotOrder[snapshotOrder.length - 1]!)
+        expect(lockOrder[3]).toBeLessThan(snapshotOrder[snapshotOrder.length - 1]!)
       })
 
       it.each([
@@ -1331,6 +1569,8 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         expect(h.usersFindFirst).toHaveBeenCalled()
         expect(h.locks.map((l) => [l.table, paramsOf(l.where)])).toEqual([
           ['users', [ADMIN.id]],
+          ['users', [PM]],
+          ['users', [ADMIN.id]],
           ['projects', [PROJECT_ID]],
         ])
         expect(h.inserted[0]).toMatchObject({ receiverId: ADMIN.id, fundingSource: null })
@@ -1340,7 +1580,13 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         const admin2 = { id: 'admin-2', role: 'ADMIN', archivedAt: null }
         const h = make({ projectRow, users: [admin2], lockedProject: { managerId: null } })
         await call(h.svc, 'admin-2')
-        expect(h.locks.map((l) => l.table)).toEqual(['users', 'projects'])
+        expect(h.locks.map((l) => [l.table, ...paramsOf(l.where)])).toEqual([
+          ['users', 'admin-2'],
+          ['users', ADMIN.id],
+          ['users', PM],
+          ['users', 'admin-2'],
+          ['projects', PROJECT_ID],
+        ])
         expect(h.inserted[0]).toMatchObject({ receiverId: 'admin-2', fundingSource: null })
       })
     })
@@ -1387,19 +1633,216 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('createAdminIncome without a receiver (legacy default) takes no receiver lock', async () => {
-    const h = make({ projectRow: project({ managerId: PM }) })
-    await h.svc.createAdminIncome(
-      {
-        idempotencyKey: randomUUID(),
-        projectId: PROJECT_ID,
-        amount: 10,
-        currency: 'UAH',
-        receiptExternalUrl: 'https://x.io/r',
+  describe('createAdminIncome without a receiver (legacy default)', () => {
+    const call = (h: Harness) =>
+      h.svc.createAdminIncome(
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'UAH',
+          receiptExternalUrl: 'https://x.io/r',
+        },
+        ADMIN,
+      )
+
+    it('locks the people, then the project status, and runs no receiver rule', async () => {
+      const h = make({ projectRow: project({ managerId: PM }) })
+      await call(h)
+      expect(h.inserted).toHaveLength(1)
+      expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
+        ['users', ['role', 'archivedAt'], [ADMIN.id], 'share'],
+        ['users', ['role', 'archivedAt'], [PM], 'share'],
+        ['projects', ['status', 'paymentType', 'seniorId', 'dropId'], [PROJECT_ID], 'share'],
+      ])
+    })
+
+    it.each([
+      ['PROJECT_NOT_ACTIVE', 400, { status: 'REJECTED' }],
+      ['PROJECT_NOT_FOUND', 404, undefined],
+    ])(
+      'pre-check passes, %s under the lock (%i) → refused, nothing written',
+      async (code, status, lockedProject) => {
+        const h = make({ projectRow: project({ managerId: PM }), lockedProject })
+        await expect(call(h)).rejects.toMatchObject({ status, response: { code } })
+        expect(h.transaction).toHaveBeenCalledTimes(1)
+        expect(h.inserted).toEqual([])
       },
-      ADMIN,
     )
-    expect(h.inserted).toHaveLength(1)
-    expect(h.lockFor).not.toHaveBeenCalled()
+  })
+
+  // The project rules of each route again, on the locked row, with and without a named receiver.
+  describe('the project changes before the lock', () => {
+    const NAMED = { id: 'admin-2', role: 'ADMIN', archivedAt: null, adminUntil: null }
+
+    it.each([
+      ['no receiver', undefined],
+      ['a named receiver', NAMED.id],
+    ])(
+      'createAdminIncome with %s: the refusal made before the transaction',
+      async (_, receiverId) => {
+        const refusals = [
+          [{ paymentType: 'USDT' }, 400, 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+          [{ dropId: 'drop-2' }, 400, 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN'],
+          [{ seniorId: 'senior-2' }, 403, 'FINANCE_INCOME_OWN_PROJECTS_ONLY'],
+        ] as const
+        for (const [lockedProject, status, code] of refusals) {
+          const h = make({ users: [NAMED], lockedProject })
+          await expect(
+            h.svc.createAdminIncome(
+              {
+                idempotencyKey: randomUUID(),
+                projectId: PROJECT_ID,
+                amount: 10,
+                currency: 'UAH',
+                receiverId,
+                receiptExternalUrl: 'https://x.io/r',
+              },
+              ADMIN,
+            ),
+          ).rejects.toMatchObject({ status, response: { code } })
+          expect(h.transaction).toHaveBeenCalledTimes(1)
+          expect(h.inserted).toEqual([])
+        }
+      },
+    )
+
+    // Without a named receiver (a MANAGER receiving himself): admin-income.manager.unit.spec.
+    it('declareUsdtProjectIncome with a named receiver: no longer a USDT project → refused', async () => {
+      const h = make({
+        projectRow: project({ managerId: PM, paymentType: 'USDT' }),
+        users: [NAMED],
+        lockedProject: { paymentType: 'FOP' },
+      })
+      await expect(
+        h.svc.declareUsdtProjectIncome(
+          {
+            projectId: PROJECT_ID,
+            amount: 250,
+            receiverId: NAMED.id,
+            idempotencyKey: KEY,
+            receiptExternalUrl: EXPLORER_URL,
+          },
+          ADMIN,
+        ),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' },
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
+      expect(h.inserted).toEqual([])
+    })
+
+    // The first submit of the key commits after the second looked it up, then the project changes.
+    describe.each([
+      ['createAdminIncome', 'FOP', 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+      ['declareUsdtProjectIncome', 'USDT', 'FOP', 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'],
+    ] as const)('%s refused under the lock', (route, paymentType, changedTo, code) => {
+      const submitRefusedUnderTheLock = (committedAfterRace?: Record<string, unknown>) => {
+        const h = make({
+          projectRow: project({ paymentType }),
+          users: [NAMED],
+          lockedProject: { paymentType: changedTo },
+          committedAfterRace,
+        })
+        const answer = h.svc[route](
+          {
+            idempotencyKey: KEY,
+            projectId: PROJECT_ID,
+            amount: 250,
+            currency: 'USDT',
+            receiverId: NAMED.id,
+            receiptExternalUrl: EXPLORER_URL,
+          },
+          ADMIN,
+        )
+        return { h, answer }
+      }
+
+      it('answers with the income the first submit of the key committed', async () => {
+        const { h, answer } = submitRefusedUnderTheLock({
+          id: 'winner-id',
+          createdBy: ADMIN.id,
+          projectId: PROJECT_ID,
+          receiverId: NAMED.id,
+          fundingSource: null,
+          amount: '250.00000000',
+          currency: 'USDT',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: EXPLORER_URL,
+          deletedAt: null,
+        })
+        await expect(answer).resolves.toEqual({ id: 'winner-id' })
+        const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
+        expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
+        expect(h.inserted).toEqual([])
+      })
+
+      it("another person's income under the key → 403, never its id", async () => {
+        const { answer } = submitRefusedUnderTheLock({ id: 'winner-id', createdBy: 'admin-3' })
+        await expect(answer).rejects.toBeInstanceOf(ForbiddenException)
+      })
+
+      it('keeps the refusal when the key has no income', async () => {
+        const { h, answer } = submitRefusedUnderTheLock()
+        await expect(answer).rejects.toMatchObject({ response: { code } })
+        expect(h.txFindFirst).toHaveBeenCalledTimes(2)
+      })
+    })
+  })
+
+  it.each([
+    ['createAdminIncome', 'FOP'],
+    ['declareUsdtProjectIncome', 'USDT'],
+  ] as const)(
+    '%s: an ADMIN records an income on an archived project',
+    async (route, paymentType) => {
+      const archived = project({ paymentType, archivedAt: new Date() })
+      const h = make({
+        projectRow: archived,
+        users: [{ id: ADMIN.id, role: 'ADMIN', archivedAt: null }],
+      })
+      await h.svc[route](
+        {
+          idempotencyKey: KEY,
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'USDT',
+          receiverId: ADMIN.id,
+          receiptExternalUrl: EXPLORER_URL,
+        },
+        ADMIN,
+      )
+      expect(h.inserted).toHaveLength(1)
+    },
+  )
+
+  it('declareUsdtProjectIncome locks every person the income references in one ascending order, then the project', async () => {
+    const people = { managerId: 'c-manager', seniorId: 'd-senior', dropId: 'b-drop' }
+    const h = make({
+      projectRow: project({ ...people, paymentType: 'USDT' }),
+      users: [{ id: 'e-admin', role: 'ADMIN', archivedAt: null }],
+    })
+    await h.svc.declareUsdtProjectIncome(
+      {
+        projectId: PROJECT_ID,
+        amount: 250,
+        receiverId: 'e-admin',
+        idempotencyKey: KEY,
+        receiptExternalUrl: EXPLORER_URL,
+      },
+      { ...ADMIN, impersonatorId: 'a-operator' },
+    )
+    expect(h.locks.map((l) => [l.table, ...paramsOf(l.where)])).toEqual([
+      ['users', 'a-operator'],
+      ['users', ADMIN.id],
+      ['users', 'b-drop'],
+      ['users', 'c-manager'],
+      ['users', 'd-senior'],
+      ['users', 'e-admin'],
+      ['users', 'e-admin'],
+      ['projects', PROJECT_ID],
+    ])
   })
 })

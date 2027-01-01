@@ -20,7 +20,7 @@ import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray, like } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
@@ -165,6 +165,7 @@ function buildUsersService(db: DatabaseService): UsersService {
     {} as never,
     { getStatus: async () => 'NONE' as const, getStatusInTx: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
   ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
   return usersService
@@ -203,6 +204,9 @@ describe.skipIf(!hasDatabaseUrl())(
     let jwt: JwtService
     let db: DatabaseService['db']
     let usersService: UsersService
+    /** A SENIOR editing the own profile. */
+    const editOwn = (id: string, data: Parameters<UsersService['updateProfile']>[1]) =>
+      usersService.updateProfile(id, data, { id, role: 'SENIOR' })
 
     const tokenFor = (p: Persona) => jwt.sign({ id: p.id, email: p.email, role: p.role })
     const call = async (
@@ -408,8 +412,8 @@ describe.skipIf(!hasDatabaseUrl())(
         ).toBe(200)
       })
 
-      // Review SR2-L-1: an admin demotion landing between the role read and the write.
-      it('a SENIOR demoted after the role read -> 400 TECHNICAL_ROLES_SENIOR_ONLY, roles stay []', async () => {
+      // The concurrent form of this is in users.locked-decisions.realdb.integration.spec.ts.
+      it('a session that still says SENIOR over a demoted row -> 403, roles stay []', async () => {
         const racer = {
           id: '5e700000-0000-4000-aa00-0000000000a1',
           email: 'srr-racer@test.spec',
@@ -417,27 +421,14 @@ describe.skipIf(!hasDatabaseUrl())(
         await db.insert(users).values({
           ...racer,
           displayName: 'SRR racer',
-          role: 'SENIOR',
+          role: 'JUNIOR',
           techStack: STACK,
           technicalRoles: [],
           googleId: `srr-google-${racer.id}`,
         })
-        const read = usersService.findById.bind(usersService)
-        const spy = vi.spyOn(usersService, 'findById').mockImplementationOnce(async (id) => {
-          const row = await read(id)
-          await db.update(users).set({ role: 'JUNIOR' }).where(eq(users.id, racer.id))
-          return row
+        await expect(editOwn(racer.id, { technicalRoles: ['ML_ENGINEER'] })).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FORBIDDEN_INSUFFICIENT_ROLE' }),
         })
-        try {
-          await expect(
-            usersService.updateProfile(racer.id, { technicalRoles: ['ML_ENGINEER'] }),
-          ).rejects.toMatchObject({
-            response: expect.objectContaining({ code: 'TECHNICAL_ROLES_SENIOR_ONLY' }),
-          })
-          expect(spy).toHaveBeenCalledTimes(1)
-        } finally {
-          spy.mockRestore()
-        }
         expect(await rolesOf(racer.id)).toEqual([])
       })
 
@@ -464,47 +455,24 @@ describe.skipIf(!hasDatabaseUrl())(
             .from(jobDirtyWork)
             .where(eq(jobDirtyWork.entityId, id))
         ).map((r) => r.reason)
-      /** `findById` reads the row, then `race` runs before the write (an admin edit landing). */
-      const raceAfterRead = (race: (id: string) => Promise<unknown>) => {
-        const read = usersService.findById.bind(usersService)
-        return vi.spyOn(usersService, 'findById').mockImplementationOnce(async (id) => {
-          const row = await read(id)
-          await race(id)
-          return row
-        })
-      }
-
       // Senior roles PR 4 Task 4.3: a roles-only self-edit is no longer the plain UPDATE.
       it('a roles-only self-edit commits with one senior.roles dirty row; a resubmit adds none', async () => {
         const id = await selfEditor('b1', false)
-        await usersService.updateProfile(id, { technicalRoles: ['DATA_ENGINEER'] })
+        await editOwn(id, { technicalRoles: ['DATA_ENGINEER'] })
         expect(await dirtyReasons(id)).toEqual(['senior.roles'])
-        await usersService.updateProfile(id, { technicalRoles: ['DATA_ENGINEER'] })
+        await editOwn(id, { technicalRoles: ['DATA_ENGINEER'] })
         expect(await dirtyReasons(id)).toEqual(['senior.roles'])
       })
 
-      // Correction 3: roles + name with a VERIFIED resume, demoted between the read and the write.
-      it('roles + name, VERIFIED resume, demoted after the read -> 400, no re-check flag, nothing written', async () => {
+      // Correction 3: roles + name with a VERIFIED resume over a row that is no SENIOR any more.
+      it('roles + name, VERIFIED resume, demoted row -> 403, no re-check flag, nothing written', async () => {
         const id = await selfEditor('b2', true)
-        const spy = raceAfterRead((uid) =>
-          db.update(users).set({ role: 'JUNIOR' }).where(eq(users.id, uid)),
-        )
-        try {
-          await expect(
-            usersService.updateProfile(id, {
-              displayName: 'SRR renamed',
-              technicalRoles: ['ML_ENGINEER'],
-            }),
-          ).rejects.toMatchObject({
-            response: expect.objectContaining({
-              code: 'TECHNICAL_ROLES_SENIOR_ONLY',
-              statusCode: 400,
-            }),
-          })
-          expect(spy).toHaveBeenCalledTimes(1)
-        } finally {
-          spy.mockRestore()
-        }
+        await db.update(users).set({ role: 'JUNIOR' }).where(eq(users.id, id))
+        await expect(
+          editOwn(id, { displayName: 'SRR renamed', technicalRoles: ['ML_ENGINEER'] }),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FORBIDDEN_INSUFFICIENT_ROLE' }),
+        })
         const [resume] = await db
           .select({ recheckNeededAt: seniorResumes.recheckNeededAt })
           .from(seniorResumes)
@@ -516,19 +484,12 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await dirtyReasons(id)).toEqual([])
       })
 
-      // Correction 3: the guarded UPDATE missed because the row is gone, not because of a demotion.
-      it('a roles self-edit on a row deleted after the read -> 404 USER_NOT_FOUND', async () => {
+      it('a roles self-edit on a row deleted meanwhile -> 403, no roster mark', async () => {
         const id = await selfEditor('b3', false)
-        const spy = raceAfterRead((uid) => db.delete(users).where(eq(users.id, uid)))
-        try {
-          await expect(
-            usersService.updateProfile(id, { technicalRoles: ['ML_ENGINEER'] }),
-          ).rejects.toMatchObject({
-            response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
-          })
-        } finally {
-          spy.mockRestore()
-        }
+        await db.delete(users).where(eq(users.id, id))
+        await expect(editOwn(id, { technicalRoles: ['ML_ENGINEER'] })).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FORBIDDEN_INSUFFICIENT_ROLE' }),
+        })
         expect(await dirtyReasons(id)).toEqual([])
       })
 

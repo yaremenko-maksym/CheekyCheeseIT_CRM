@@ -227,9 +227,6 @@ export const transactions = pgTable(
     // written before the columns existed (legacy rows keep their category in `receiverLabel`).
     expenseCategory: expenseCategoryEnum('expense_category'),
     expenseScope: expenseScopeEnum('expense_scope'),
-    // PR 5c (AC 2): true on a junior SALARY row whose active projects carry differing
-    // `juniorSalaryOverride` values; the row was written with `monthlySalary` and needs ADMIN.
-    salaryOverrideConflict: boolean('salary_override_conflict'),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the
     // distribution deterministic (changing users.dropSharePercent later does not
@@ -242,7 +239,7 @@ export const transactions = pgTable(
     /**
      * task-settled-amount-snapshot (Task 1 of the paid-transaction-edit-cascade
      * decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
-     * AC3 "Где хранится «сколько уже выплачено»"). Three columns, written together
+     * AC3 'Where "how much is already paid out" is stored'). Three columns, written together
      * by `PendingSettlementService.settleByAdmin` at the SAME PENDING_PAYMENT →
      * PAID flip that nulls `seniorSharePercent`/`dropSharePercent` above.
      *
@@ -264,7 +261,7 @@ export const transactions = pgTable(
      *   settled_amount        — MONOTONIC accumulator: the sum of every actual
      *                            payout this ROW has ever settled. Increments on
      *                            every settle, NEVER decreases, NEVER gets
-     *                            overwritten. "К доплате" (amount still owed) is
+     *                            overwritten. The balance due (still owed) is
      *                            deliberately NOT stored — it is the derived
      *                            `amount − settled_amount`, computed by a reader.
      *                            Storing the difference instead would go stale
@@ -447,8 +444,9 @@ export const transactions = pgTable(
     //                       its derived balance); always USDT.
     //   'ADMIN_PERSONAL'  — paid from an admin partner's personal account; does
     //                       NOT touch the company balance.
-    // NULL on every non-SALARY row (and on legacy SALARY rows, treated as
-    // admin-personal for balance purposes). varchar (not a pg enum) to keep the
+    // Paid shares (SENIOR_INCOME, PAYOUT_DROP) and expenses carry it too, and a retained share has
+    // a value of its own. New rows of any other type leave it NULL. A legacy SALARY row
+    // with NULL counts as admin-personal for balance purposes. varchar (not a pg enum) to keep the
     // additive migration push-friendly and the nullable semantics simple.
     fundingSource: varchar('funding_source', { length: 16 }),
     /**
@@ -483,7 +481,7 @@ export const transactions = pgTable(
      *     WHERE type = 'DROP_INCOME' AND idempotency_key IS NOT NULL;
      */
     idempotencyKey: uuid('idempotency_key'),
-    // Accountant/admin validation fields (for SENIOR_INCOME)
+    // ADMIN validation fields (for SENIOR_INCOME)
     validatedBy: uuid('validated_by').references(() => users.id, { onDelete: 'set null' }),
     validatedAt: timestamp('validated_at', { withTimezone: true }),
     rejectionReason: varchar('rejection_reason', { length: 500 }),

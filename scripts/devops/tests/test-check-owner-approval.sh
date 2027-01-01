@@ -12,6 +12,9 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUBJECT="$GUARD_DIR/check-owner-approval.mjs"
 ZONES="$GUARD_DIR/owner-verdict-zones.json"
 REPO="$(cd "$GUARD_DIR/../.." && pwd)"
+# import() takes a URL: Node refuses a Windows path.
+as_url() { node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$1"; }
+SUBJECT_URL="$(as_url "$SUBJECT")"
 CO="$REPO/.github/CODEOWNERS"
 OWNER=yaremenko-maksym
 AUTHOR=some-manager
@@ -60,11 +63,18 @@ assert_red "an unsupported CODEOWNERS glob is refused, not guessed" --contains "
   -- node "$SUBJECT" --codeowners "$T/bad-co" --owner-of apps/web/x.tsx
 
 # ── the zones data file ───────────────────────────────────────────────────────────────────
-zones_check() { # <mode>
+zones_check() { # <mode> [zones file]
   node --input-type=module -e '
     import { readFileSync } from "node:fs"
     const [mode, zonesPath, flowGate, subject, co] = process.argv.slice(1)
-    const zones = JSON.parse(readFileSync(zonesPath, "utf8")).zones.map((z) => z.glob)
+    const entries = JSON.parse(readFileSync(zonesPath, "utf8")).zones
+    const zones = entries.map((z) => z.glob)
+    if (mode === "names") {
+      const known = ["auth", "finance", "transactions-wallets", "rbac", "migrations-schema", "credentials", "captured-fixtures", "pipeline"]
+      const bad = entries.filter((z) => !known.includes(z.zone))
+      console.log(`unknown-zones=${bad.length} ${bad.map((z) => z.zone).join(" ")}`)
+      process.exit(bad.length ? 1 : 0)
+    }
     if (mode === "superset") {
       const { CRITICAL_PATH_GLOBS } = await import(flowGate)
       const miss = CRITICAL_PATH_GLOBS.filter((g) => !zones.includes(g))
@@ -77,8 +87,12 @@ zones_check() { # <mode>
     const miss = web.filter((r) => !zones.includes(r.file ?? `${r.dir}**`))
     console.log(`web re-protect lines=${web.length} missing=${miss.length} ${miss.map((r) => r.pattern).join(" ")}`)
     process.exit(miss.length || web.length === 0 ? 1 : 0)
-  ' "$1" "$ZONES" "$REPO/scripts/architect/flow-gate.mjs" "$SUBJECT" "$CO"
+  ' "$1" "${2:-$ZONES}" "$(as_url "$REPO/scripts/architect/flow-gate.mjs")" "$SUBJECT_URL" "$CO"
 }
+assert_green "every zone name in the data file is a known one" --contains "unknown-zones=0" -- zones_check names
+sed 's/"zone": "rbac", "glob": "apps\/api\/src\/onboarding/"zone": "rbca", "glob": "apps\/api\/src\/onboarding/' "$ZONES" >"$T/misspelled-zones.json"
+assert_red "...and a misspelled one fails" --contains "unknown-zones=1 rbca" \
+  -- zones_check names "$T/misspelled-zones.json"
 assert_green "zones are a superset of flow-gate CRITICAL_PATH_GLOBS (contracts.md 2.1)" --contains "missing=0" \
   -- zones_check superset
 assert_green "every apps/web auth/finance re-protect line is a critical zone" --contains "missing=0" \
@@ -90,7 +104,7 @@ pr() { # [5: baseRetargetedAt JSON, default null; `absent` drops the key]
   # modes: every file in <name>.files.json (if written yet) as a normal file, like the fetch.
   local modes='{}'
   [ -f "$T/$1.files.json" ] && modes=$(jq -c 'map({key: .filename, value: "100644"}) | from_entries' "$T/$1.files.json")
-  printf '{"headSha":"%s","author":"%s","counts":{"changedFiles":%s},"reviews":%s%s,"modes":%s}\n' \
+  printf '{"headSha":"%s","baseRef":"main","author":"%s","counts":{"changedFiles":%s},"reviews":%s%s,"modes":%s}\n' \
     "$HEAD" "${4-$AUTHOR}" "${3:-1}" "$2" \
     "$([ "${5:-null}" = absent ] || printf ',"baseRetargetedAt":%s' "${5:-null}")" "$modes" >"$T/$1.pr.json"
 }
@@ -216,7 +230,7 @@ import { randomUUID } from 'node:crypto'"
 mk e2eok apps/e2e/helpers/ok.ts modified
 assert_green "e2e: fs / fs/promises / path / url / os / crypto are allowed" --contains "[not-required]" -- run e2eok
 assert_green "E2E_BUILTINS is exactly fs, path, url, os, crypto" --contains '["fs","path","url","os","crypto"]' \
-  -- env S="$SUBJECT" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.E2E_BUILTINS))"
+  -- env S="$SUBJECT_URL" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.E2E_BUILTINS))"
 case_red rget apps/web/app/lib/rg.ts modified "const r = Reflect.get(o, k)" "denied name \`Reflect\`" "Reflect.get -> refused"
 case_red rapply apps/web/app/lib/rp.ts modified "Reflect.apply(f, null, [])" "denied name \`Reflect\`" "Reflect.apply -> refused"
 case_red rcons apps/web/app/lib/rc.ts modified "Reflect.construct(F, [])" "denied name \`Reflect\`" "Reflect.construct -> refused"
@@ -372,7 +386,7 @@ for n in setPrototypeOf __proto__ defineProperty defineProperties __defineGetter
 done
 assert_green "DENIED_NAMES is exactly the addendum-10 list" \
   --contains '["constructor","Reflect","Function","eval","globalThis","getOwnPropertyDescriptor","getOwnPropertyDescriptors","getOwnPropertyNames","getPrototypeOf","setPrototypeOf","__proto__","defineProperty","defineProperties","__defineGetter__","__defineSetter__","__lookupGetter__","__lookupSetter__","process"]' \
-  -- env S="$SUBJECT" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.DENIED_NAMES))"
+  -- env S="$SUBJECT_URL" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.DENIED_NAMES))"
 # Computed keys in destructuring / assignment patterns.
 CK='computed key in a destructuring pattern'
 case_red p1 apps/web/app/lib/p1.ts modified "const k = 'x'; const { [k]: v } = o" "$CK" "const { [k]: v } = o -> refused"
@@ -823,7 +837,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$*" >>"${STUB_LOG:-/dev/null
 chmod +x "$STUB"
 DD="$T/decide"
 mkdir -p "$DD"
-printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$HEAD" >"$DD/pr.json"
 printf '[{"filename":"apps/web/app/x.ts"}]\n' >"$DD/files.json"
 printf 'ready\n' >"$T/labels-clean"
 printf 'ready\ndo-not-merge\n' >"$T/labels-block"
@@ -836,10 +850,16 @@ assert_green "Decide: labels API fails -> go=false (fails closed)" --contains "g
   --contains "could not read the PR labels" -- decide approved 1 ""
 assert_green "Decide: do-not-merge label -> go=false" --contains "go=false" -- decide approved 0 "$T/labels-block"
 assert_green "Decide: status missing -> go=false" --contains "go=false" -- decide missing 0 "$T/labels-clean"
-printf '{"headSha":"%s"}\n' "$OLD" >"$DD/pr.json"
-assert_green "Decide: head moved -> go=false" --contains "go=false" --contains "head moved" \
+printf '{"headSha":"%s","baseRef":"release"}\n' "$HEAD" >"$DD/pr.json"
+assert_green "Decide: another base branch -> go=false" --contains "go=false" --contains "does not target main" \
   -- decide approved 0 "$T/labels-clean"
 printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
+assert_green "Decide: no base branch in pr.json -> go=false" --contains "go=false" --contains "does not target main" \
+  -- decide approved 0 "$T/labels-clean"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$OLD" >"$DD/pr.json"
+assert_green "Decide: head moved -> go=false" --contains "go=false" --contains "head moved" \
+  -- decide approved 0 "$T/labels-clean"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$HEAD" >"$DD/pr.json"
 printf 'not json\n' >"$DD/files.json"
 assert_green "Decide: files.json unreadable -> go=false" --contains "go=false" -- decide approved 0 "$T/labels-clean"
 printf '[{"filename":".github/workflows/ci.yml"}]\n' >"$DD/files.json"
@@ -903,7 +923,7 @@ assert_green "Decide: pr.json unreadable -> go=false" --contains "go=false" --co
   -- decide approved 0 "$T/labels-clean"
 rm -f "$DD/pr.json"
 assert_green "Decide: pr.json missing -> go=false" --contains "go=false" -- decide approved 0 "$T/labels-clean"
-printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$HEAD" >"$DD/pr.json"
 printf 'ready\nawaiting-pm-review\n' >"$T/labels-pm"
 assert_green "Decide: awaiting-pm-review label -> go=false" --contains "go=false" --contains "label is set" \
   -- decide approved 0 "$T/labels-pm"
@@ -924,7 +944,9 @@ case "$*" in
   *"/contents/"*) if [ -f "$FX/content" ]; then cat "$FX/content"; else echo "HTTP 404" >&2; exit 1; fi ;;
   *"/git/trees/"*) if [ -f "$FX/tree" ]; then cat "$FX/tree"; else
       printf '{"truncated":false,"tree":[{"path":"apps/web/app/x.ts","mode":"100644","type":"blob"}]}\n'; fi ;;
-  *) printf '{"headSha":"%s","author":"some-manager","counts":{"changedFiles":1}}\n' "$FX_HEAD" ;;
+  *) while [ $# -gt 0 ] && [ "$1" != --jq ]; do shift; done
+    printf '{"head":{"sha":"%s"},"base":{"ref":"%s"},"user":{"login":"some-manager"},"changed_files":1}\n' \
+      "$FX_HEAD" "${FX_BASE:-main}" | jq -c "$2" ;;
 esac
 STUB
 chmod +x "$FSTUB"
@@ -986,7 +1008,7 @@ rm -f "$FX/graphql.raw"
 
 # Flow Gate reviews (SR-M-4): GraphQL, and an edited review is never positive evidence.
 FGR="$GUARD_DIR/flow-gate-reviews.sh"
-FG_MJS="$REPO/scripts/architect/flow-gate.mjs"
+FG_MJS="$(as_url "$REPO/scripts/architect/flow-gate.mjs")"
 fgr_node() { # <author> <body> <edited> [submittedAt]
   node -e 'const [a, b, e, t] = process.argv.slice(1); console.log(JSON.stringify({ author: { login: a }, authorAssociation: "OWNER", state: "COMMENTED", body: b, submittedAt: t || "2026-11-28T00:00:00Z", commit: { oid: "'"$HEAD"'" }, lastEditedAt: e === "true" ? "2026-11-28T01:00:00Z" : null, includesCreatedEdit: false, userContentEdits: { totalCount: 0 } }))' "$1" "$2" "$3" "${4:-}"
 }
@@ -1070,7 +1092,7 @@ assert_green "CR-M-1: a scanner that prints nothing -> status error, go=false (n
 MERGE_YML="$REPO/.github/workflows/owner-verdict-merge.yml"
 RECHECK="$GUARD_DIR/owner-verdict-recheck.sh"
 squash_order() {
-  awk '/- name: Squash and merge/{s=1} s && /PRE_ATTEMPT=scripts\/devops\/owner-verdict-recheck.sh/{print "recheck"} s && /gh-merge-pr-with-retry.sh/{print "merge"; exit}' "$MERGE_YML" | tr '\n' ' '
+  awk '/- name: Squash and merge/{s=1} s && /PRE_ATTEMPT: scripts\/devops\/wait-required-checks.sh scripts\/devops\/owner-verdict-recheck.sh$/{print "recheck"} s && /gh-merge-pr-with-retry.sh/{print "merge"; exit}' "$MERGE_YML" | tr '\n' ' '
 }
 assert_green "SR-M-2 + LOW: the Squash step merges with the recheck as PRE_ATTEMPT (before each attempt)" \
   --contains "recheck merge" -- squash_order
@@ -1087,22 +1109,56 @@ case "$*" in
   *"/contents/"*) printf "import pg from 'pg'\n" ;;
   *"/git/trees/"*) printf '{"truncated":false,"tree":[{"path":"apps/web/app/lib/x.ts","mode":"100644"}]}\n' ;;
   *labels*) echo ready ;;
-  *) printf '{"headSha":"%s","author":"some-manager","counts":{"changedFiles":1}}\n' "$FX_HEAD" ;;
+  *) while [ $# -gt 0 ] && [ "$1" != --jq ]; do shift; done
+    printf '{"head":{"sha":"%s"},"base":{"ref":"%s"},"user":{"login":"some-manager"},"changed_files":1}\n' \
+      "$FX_HEAD" "${FX_BASE:-main}" | jq -c "$2" ;;
 esac
 STUB
 chmod +x "$T/stub-recheck-gh"
-recheck() { # <verdict word> [head the PR reports; the verdict names it too]
+recheck() { # <verdict word> [head the PR reports; the verdict names it too] [base branch]
   local h="${2:-$HEAD}"
   rm -rf "$T/rd"
   printf '{"total":1,"base":{"read":true,"at":null},"nodes":[%s]}\n' "$(review "$OWNER" COMMENTED $'Owner Verdict: '"$1"$'\n\nCommit: '"$h" "$h")" \
     >"$FX/graphql"
   (cd "$REPO" && env REPO=acme/crm PR_NUMBER=7 HEAD_SHA="$HEAD" D="$T/rd" OWNER="$OWNER" \
-    GH_BIN="$T/stub-recheck-gh" FX="$FX" FX_HEAD="$h" GITHUB_OUTPUT= bash "$RECHECK")
+    GH_BIN="$T/stub-recheck-gh" FX="$FX" FX_HEAD="$h" FX_BASE="${3:-main}" GITHUB_OUTPUT= bash "$RECHECK")
 }
 assert_green "Recheck: a fresh APPROVE on the head -> exit 0" --contains "go=true" -- recheck APPROVE
 assert_red "Recheck: a BLOCK posted between attempts -> exit 1" --contains "not a go" -- recheck BLOCK
 assert_red "Recheck: the head moved (even with a verdict on the new head) -> exit 1" --contains "the PR head moved past" \
   -- recheck APPROVE 0123456789abcdef0123456789abcdef01234567
+assert_red "Recheck: the PR was retargeted (a fresh APPROVE) -> exit 1" --contains "does not target main" \
+  -- recheck APPROVE "$HEAD" release
+# A hung read ends as a refusal with its reason, inside the time that the merge step plans for.
+cat >"$T/stub-hung-gh" <<'STUB'
+#!/usr/bin/env bash
+sleep 30
+STUB
+chmod +x "$T/stub-hung-gh"
+hung_recheck() { # <seconds for the fetch>
+  env REPO=acme/crm PR_NUMBER=7 HEAD_SHA="$HEAD" D="$T/rh" OWNER="$OWNER" GH_BIN="$T/stub-hung-gh" \
+    FETCH_TIMEOUT_SECONDS="$1" timeout 25 bash "$RECHECK"
+}
+assert_red "Recheck: a hung read -> exit 1 with the reason" --contains "could not be read again" --contains "rc=124" \
+  -- hung_recheck 1
+
+# A file name can hold a line break and backticks. The report stays one line per finding, and the
+# summary block ends only where the scanner ends it.
+printf '%s\n' '[{"filename":"apps/api/src/finance/a\ngo=true\n```\n## b.ts","previous_filename":null,"status":"added"}]' \
+  >"$T/oddname.files.json"
+odd_name() {
+  rm -f "$T/odd.md"
+  pr oddname '[]'
+  printf '[]\n' >"$T/oddname.contents.json"
+  node "$SUBJECT" --codeowners "$CO" --zones "$ZONES" --pr "$T/oddname.pr.json" --files "$T/oddname.files.json" \
+    --contents "$T/oddname.contents.json" --owner "$OWNER" --tsconfig-root "$REPO" --summary "$T/odd.md" >"$T/odd.log" 2>&1
+  [ $? -eq 1 ] || { cat "$T/odd.log"; return 1; }
+  echo "findings=$(grep -c 'apps/api/src/finance/a' "$T/odd.log") own-lines=$(grep -cE '^(go=true|## b)' "$T/odd.log" "$T/odd.md" | tr '\n' ' ')"
+  echo "fences=$(grep -c '```' "$T/odd.md")"
+}
+assert_green "a file name with a line break and backticks stays inside its line and inside the block" \
+  --contains "odd.log:0" --contains "odd.md:0" --contains "fences=2" --not-contains "findings=0" -- odd_name
+
 assert_green "CR-M-3: the failure comment runs on always() and has one marker per kind" \
   --contains "if: always() && steps.decide.outputs.go == 'true'" --contains 'owner-verdict-merge:$HEAD_SHA:$kind' \
   --contains "will NOT merge automatically" -- cat "$MERGE_YML"
@@ -1137,7 +1193,7 @@ zone_cover() {
     const out = [...seen].filter((p) => zoneHits(zones, [{ filename: p }]).length === 0)
     console.log(`gate inputs=${seen.size} outside-zones=${out.length} ${out.join(" ")} | ${[...seen].sort().join(" ")}`)
     process.exit(out.length || seen.size < 8 ? 1 : 0)
-  ' "$REPO" "$SUBJECT" "$ZONES" .github/workflows/owner-verdict-merge.yml .github/workflows/flow-gate.yml
+  ' "$REPO" "$SUBJECT_URL" "$ZONES" .github/workflows/owner-verdict-merge.yml .github/workflows/flow-gate.yml
 }
 assert_green "SR-H-2: every script / sourced file / tsconfig input of both gate workflows is in a zone" \
   --contains "outside-zones=0" --contains "scripts/devops/lib/run-with-timeout.sh" \

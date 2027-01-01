@@ -60,17 +60,16 @@ as a command is a path of tens of bytes and the content travelled by scp, where 
 argument limit applies. That is the escape hatch this guard pushes people toward,
 and it is the ONLY one.
 
-Deliberately NOT a full YAML parse (no PyYAML dependency — same pragmatic,
-indentation-tracking approach as the sibling guards, see check-prod-ddl-wiring.py's
-header for why): this repo's workflow YAML is consistently 2-space-indented with no
-tabs. The extractor was cross-checked against PyYAML on the real deploy.yml and
-agreed to the byte (133905) on the pre-fix payload.
+The steps come from a YAML parser (workflow_yaml.py), so the text measured is the one the
+runner reads. A secret or a variable in it is replaced before the step runs, and its length is
+not known here: STORED_VALUE_BYTES are added for each and shown apart from the script's own
+bytes. Both inputs in one step are added up: they are joined into one string.
 
 Tests: scripts/devops/tests/test-check-ssh-action-script-size.sh — positive AND
 negative cases, including the oversized inline script that caused the incident, a
 comment claiming the script "is small now", a `script:` belonging to a LATER
 non-ssh-action step (which must not be charged to an earlier ssh-action step), and
-the `script_path:` case which must stay green however large the referenced file is.
+a big file behind `script_path:`, which is red like a big `script:`.
 
 Run: python3 scripts/devops/check-ssh-action-script-size.py
 """
@@ -79,9 +78,10 @@ import os
 import re
 import sys
 
+from workflow_yaml import read_all, refuse_unreadable
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
-WORKFLOWS_DIR = os.path.join(REPO_ROOT, ".github", "workflows")
 
 # Linux MAX_ARG_STRLEN — the hard ceiling on any single argv/envp string:
 # 32 * PAGE_SIZE, and PAGE_SIZE is 4096 on every x86_64/arm64 GitHub runner.
@@ -100,71 +100,15 @@ ENV_NAME_OVERHEAD = len("INPUT_SCRIPT=")
 # against a dead deploy pipeline.
 MAX_INLINE_BYTES = 100000
 
-USES_RE = re.compile(r"^([ \t]*)uses:\s*appleboy/ssh-action@v?([0-9][0-9.]*)\s*(?:#.*)?$")
-# `script_path:` — the value is NOT `\S+`: `${{ github.workspace }}` has spaces
-# inside the expression.
-SCRIPT_PATH_RE = re.compile(r"^(\s*)script_path:\s*(.+?)\s*$")
 WORKSPACE_PREFIX = "${{ github.workspace }}/"
-# `script:` with a block scalar (`|`, `|-`, `>+`, …) or a plain inline value.
-SCRIPT_BLOCK_RE = re.compile(r"^(\s*)script:\s*([|>])([+-]?)\s*(?:#.*)?$")
-SCRIPT_INLINE_RE = re.compile(r"^(\s*)script:[ \t]+(\S.*)$")
-# An explicit block indentation indicator (`|2`) would make the dedent below
-# wrong. We have never used one; if one ever appears we fail loud rather than
-# quietly under-measure, which is the failure mode this file is about.
-SCRIPT_INDICATOR_RE = re.compile(r"^(\s*)script:\s*[|>][+-]?[0-9]")
 
+# An expression in `script:` is replaced before the step runs, so its own length says nothing.
+# A `github.x` is short, a secret or a variable is counted with the most GitHub stores in one;
+# any other (a step output) has no limit. `secrets.*` and `vars.*` become the word "Array".
+BOUNDED_EXPRESSION_RE = re.compile(r"\$\{\{\s*(secrets|vars|github)\.([\w-]+|\*)\s*\}\}")
+STORED_VALUE_BYTES = 48 * 1024
 
-def list_workflow_files(workflows_dir):
-    if not os.path.isdir(workflows_dir):
-        return []
-    return [
-        os.path.join(workflows_dir, name)
-        for name in sorted(os.listdir(workflows_dir))
-        if name.endswith((".yml", ".yaml"))
-    ]
-
-
-def indent_of(line):
-    return len(line) - len(line.lstrip(" "))
-
-
-def measure_block(lines, first_body_idx, key_indent):
-    """Bytes of a block scalar's value as the runner would pass it.
-
-    Body lines are those indented deeper than the `script:` key itself; blank
-    lines belong to the block regardless of their width. The value is the bodies
-    dedented by the block's own common indent, rejoined with "\\n". Folded
-    scalars (`>`) replace newlines with single spaces — same byte count, so one
-    measurement serves both.
-    """
-    body = []
-    i = first_body_idx
-    while i < len(lines):
-        line = lines[i]
-        if line.strip() == "":
-            body.append("")
-            i += 1
-            continue
-        if indent_of(line) <= key_indent:
-            break
-        body.append(line)
-        i += 1
-
-    # Trailing blank lines are not part of the value.
-    while body and body[-1] == "":
-        body.pop()
-    if not body:
-        return 0, 0
-
-    block_indent = min(indent_of(line) for line in body if line.strip())
-    dedented = [line[block_indent:] if line.strip() else "" for line in body]
-    # Clip chomping (the default, and `|-`/`|+` differ by at most one byte —
-    # irrelevant at this scale, and erring upward is the safe direction here).
-    value = "\n".join(dedented) + "\n"
-    return len(value.encode("utf-8")), len(dedented)
-
-
-def measure_script_path(path, line_no, ref):
+def measure_script_path(rel_path, line_no, ref):
     """Bytes of the FILE a `script_path:` names — that file is read and shipped
     as the command string, so its size is the thing under the limit."""
     if not ref.startswith(WORKSPACE_PREFIX):
@@ -173,7 +117,7 @@ def measure_script_path(path, line_no, ref):
             "Only `{}<repo-relative path>` is understood. An unmeasured script_path is\n"
             "how this guard went green through the very failure it exists to catch, so\n"
             "this is a hard failure rather than a skip.".format(
-                os.path.relpath(path, REPO_ROOT), line_no, ref, WORKSPACE_PREFIX
+                rel_path, line_no, ref, WORKSPACE_PREFIX
             )
         )
     rel = ref[len(WORKSPACE_PREFIX) :]
@@ -182,7 +126,7 @@ def measure_script_path(path, line_no, ref):
         raise SystemExit(
             "ERROR: {}:{} points `script_path:` at {}, which does not exist.\n"
             "That is a broken deploy, not a guard problem.".format(
-                os.path.relpath(path, REPO_ROOT), line_no, rel
+                rel_path, line_no, rel
             )
         )
     with open(target, "rb") as f:
@@ -190,89 +134,65 @@ def measure_script_path(path, line_no, ref):
     return len(data), data.count(b"\n")
 
 
-def find_command_payloads(path):
-    """[(line_no, step_line_no, bytes, lines, kind)] — one per ssh-action step,
-    measuring what that step ships to the remote as a command string: an inline
-    `script:`, or the FILE named by `script_path:`."""
-    with open(path, "r") as f:
-        lines = f.read().split("\n")
-
-    found = []
-    for i, line in enumerate(lines):
-        m = USES_RE.match(line)
-        if not m:
+def measure_step(rel_path, step):
+    """(line_no, own bytes, bytes added for stored values, lines, kind) of what the step ships as
+    a command string: `script:`, the FILE named by `script_path:`, or both joined."""
+    line_no, n_bytes, n_added, n_lines, kinds = step.line, 0, 0, 0, []
+    for name in ("script", "script_path"):
+        value, line = step.inputs.get(name, ("", 0))
+        if not value:
             continue
-        # The step's `- ` marker sits two columns left of its own keys; any
-        # non-blank, non-comment line at or below that column means we have left
-        # this step (same step-boundary logic as
-        # check-ssh-action-capture-stdout-version.py).
-        step_marker_indent = max(len(m.group(1)) - 2, 0)
-
-        for j in range(i + 1, len(lines)):
-            nxt = lines[j]
-            stripped = nxt.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            if indent_of(nxt) <= step_marker_indent:
-                break  # next step / dedent out of `steps:`
-
-            if SCRIPT_INDICATOR_RE.match(nxt):
+        if name == "script":
+            if "${{" in BOUNDED_EXPRESSION_RE.sub("", value):
                 raise SystemExit(
-                    "ERROR: {}:{} uses a block scalar indentation indicator on `script:`.\n"
-                    "This guard measures by dedenting to the block's common indent and cannot\n"
-                    "do that safely with an explicit indicator. Either drop the indicator or\n"
-                    "teach measure_block() about it — do NOT leave it unmeasured.".format(
-                        os.path.relpath(path, REPO_ROOT), j + 1
-                    )
+                    "ERROR: {}:{} has an expression in `script:` whose length is known only when it runs.\n"
+                    "Pass the value through `env:` and `envs:`, or ship the script as a file.".format(rel_path, line)
                 )
+            stored = sum(context != "github" and key != "*" for context, key in BOUNDED_EXPRESSION_RE.findall(value))
+            n_added = stored * STORED_VALUE_BYTES
+            size = len(value.encode("utf-8")), len(value.splitlines())
+        else:
+            size = measure_script_path(rel_path, line, value)
+        line_no, n_bytes, n_lines = line, n_bytes + size[0], n_lines + size[1]
+        kinds.append(name)
+    return line_no, n_bytes, n_added, n_lines, " + ".join(kinds)
 
-            mp = SCRIPT_PATH_RE.match(nxt)
-            if mp:
-                n_bytes, n_lines = measure_script_path(path, j + 1, mp.group(2))
-                found.append((j + 1, i + 1, n_bytes, n_lines, "script_path"))
-                break
 
-            mb = SCRIPT_BLOCK_RE.match(nxt)
-            if mb:
-                n_bytes, n_lines = measure_block(lines, j + 1, indent_of(nxt))
-                found.append((j + 1, i + 1, n_bytes, n_lines, "script"))
-                break
-
-            mi = SCRIPT_INLINE_RE.match(nxt)
-            if mi:
-                found.append((j + 1, i + 1, len(mi.group(2).encode("utf-8")), 1, "script"))
-                break
-
-    return found
+def shown(n_bytes, n_added):
+    return "{}B".format(n_bytes) + (" + {}B for stored values".format(n_added) if n_added else "")
 
 
 def main():
-    workflow_files = list_workflow_files(WORKFLOWS_DIR)
-    if not workflow_files:
-        print("ERROR: no workflow files found under {}".format(WORKFLOWS_DIR))
+    n_files, steps, unreadable = read_all(REPO_ROOT)
+    refuse_unreadable(unreadable)
+
+    ssh_steps = [(rel, s) for rel, s in steps if s.action == "appleboy/ssh-action"]
+    if not ssh_steps:
+        print("ERROR: read 0 appleboy/ssh-action steps in {} files: a scan that finds nothing is not a pass".format(n_files))
         return 1
-
     measured = []
-    for path in workflow_files:
-        rel = os.path.relpath(path, REPO_ROOT)
-        for line_no, step_line, n_bytes, n_lines, kind in find_command_payloads(path):
-            measured.append((rel, line_no, step_line, n_bytes, n_lines, kind))
+    for rel, step in ssh_steps:
+        line_no, n_bytes, n_added, n_lines, kind = measure_step(rel, step)
+        if kind:
+            measured.append((rel, line_no, step.line, n_bytes, n_added, n_lines, kind))
 
-    violations = [m for m in measured if m[3] + ENV_NAME_OVERHEAD > MAX_INLINE_BYTES]
-    largest = max((m[3] for m in measured), default=0)
+    measured.sort(key=lambda m: -(m[3] + m[4]))
+    violations = [m for m in measured if m[3] + m[4] + ENV_NAME_OVERHEAD > MAX_INLINE_BYTES]
+    largest = shown(*measured[0][3:5]) if measured else "0B"
 
     print("ssh-action Remote Command Size Guard")
-    print("  Workflow files scanned:        {}".format(len(workflow_files)))
+    print("  Workflow and action files:     {}".format(n_files))
+    print("  ssh-action steps read:         {}".format(len(ssh_steps)))
     print("  ssh-action command payloads:   {}".format(len(measured)))
     print("  Budget per payload:            {} bytes (OS limit MAX_ARG_STRLEN = {})".format(MAX_INLINE_BYTES, MAX_ARG_STRLEN))
-    print("  Largest payload:               {} bytes".format(largest))
+    print("  Largest payload:               {}".format(largest))
     print("  Violations found:              {}".format(len(violations)))
 
     if measured:
         print()
         print("  Inventory (bytes shipped as the remote command string, largest first):")
-        for rel, line_no, _step, n_bytes, n_lines, kind in sorted(measured, key=lambda m: -m[3]):
-            print("    {:7d}B / {:5d} lines  {}:{} ({}:)".format(n_bytes, n_lines, rel, line_no, kind))
+        for rel, line_no, _step, n_bytes, n_added, n_lines, kind in measured:
+            print("    {:>8} / {:5d} lines  {}:{} ({}:)".format(shown(n_bytes, n_added), n_lines, rel, line_no, kind))
 
     if violations:
         print()
@@ -286,13 +206,18 @@ def main():
         print("  \"An error occurred trying to start process '/usr/bin/bash' ...")
         print("   Argument list too long\"           (runner, inline script:)")
         print("  \"/bin/bash: Argument list too long\"  (VPS, script_path: — PR #1035)")
-        for rel, line_no, step_line, n_bytes, n_lines, kind in violations:
+        for rel, line_no, step_line, n_bytes, n_added, n_lines, kind in violations:
             print(
-                "  {}:{} — {} bytes / {} lines via {}: (step at line {}), over budget by {} bytes".format(
-                    rel, line_no, n_bytes, n_lines, kind, step_line,
-                    n_bytes + ENV_NAME_OVERHEAD - MAX_INLINE_BYTES,
+                "  {}:{} — {} / {} lines via {}: (step at line {}), over budget by {} bytes".format(
+                    rel, line_no, shown(n_bytes, n_added), n_lines, kind, step_line,
+                    n_bytes + n_added + ENV_NAME_OVERHEAD - MAX_INLINE_BYTES,
                 )
             )
+        if any(m[4] for m in violations):
+            print()
+            print("\"for stored values\": each `secrets.X` or `vars.X` in a `script:` counts as {} bytes, the".format(STORED_VALUE_BYTES))
+            print("most GitHub stores in one, because its length is not known here. Pass the value")
+            print("through `env:` and `envs:` instead, and it no longer counts.")
         print()
         print("Fix: `script_path:` is NOT the fix — it is measured here for exactly that")
         print("reason. Ship the body as a FILE and keep the command short:")

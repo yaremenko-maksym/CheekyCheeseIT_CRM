@@ -1,6 +1,6 @@
 /**
  * fetchVacancies graceful-degradation — task-landing-seo-prerender.md AC1
- * ("API недоступен → ... билд НЕ падает; живая SPA догружает"). Pins the
+ * ("API unreachable → ... the build does NOT fail; the live SPA loads the rest"). Pins the
  * behaviour change made in `lib/api.ts`: previously any failure THREW
  * (crashing the route's loader — TanStack Router's default error boundary
  * has no footer, which is exactly what made `scripts/prerender.mjs` hang
@@ -74,7 +74,7 @@ describe('fetchVacancies', () => {
 })
 
 /**
- * task-landing-i18n.md round-4 "дорезка" — the public API only ever reports
+ * task-landing-i18n.md round-4 "final trim" — the public API only ever reports
  * `isFallback` for the ONE `?locale=` a request asked about (server-side
  * resolution), so this fetches the PUBLISHED list once per non-`en` locale
  * and reads each one's own `isFallback` flag for the target slug — see

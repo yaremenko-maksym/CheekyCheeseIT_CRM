@@ -258,6 +258,8 @@ function buildService(
     usersServiceUnarchive?: (tx: unknown, id: string, actorId: string) => Promise<unknown>
   } = {},
 ) {
+  // The caller of these cases: his row is locked and decides.
+  store.users.push({ id: adminUser.id, role: 'ADMIN', archivedAt: null })
   const projectAuditLogService = {
     record: vi.fn(async (_entry: unknown) => undefined),
     list: vi.fn(async () => ({ entries: [], total: 0 })),
@@ -282,6 +284,8 @@ function buildService(
     // task-pending-share: defensive — `findOne` is stubbed below for this
     // harness's own tests, but kept for parity with the constructor shape.
     getStatus: vi.fn(async () => 'NONE' as const),
+    cancelPendingInTx: vi.fn(async () => []),
+    getPendingApproverIds: vi.fn(async () => new Map()),
   }
   const service = buildProjectsService(db as never, {
     projectAuditLogService: projectAuditLogService as never,

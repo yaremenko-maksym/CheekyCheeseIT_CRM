@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 import { useLingui, Trans } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { HiredProjectDto, InterviewDto, ItDomain } from '@crm/shared'
-import { IT_DOMAINS } from '@crm/shared'
+import { IT_DOMAINS, kyivToday } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
@@ -39,6 +39,7 @@ type UserOption = {
 }
 
 function UserChip({ user, onRemove }: { user: UserOption; onRemove: () => void }) {
+  const { t } = useLingui()
   return (
     <div className="flex items-center gap-1.5 rounded-full border border-border bg-muted/40 pl-1 pr-1.5 py-0.5">
       <Avatar className="h-5 w-5 shrink-0">
@@ -48,7 +49,11 @@ function UserChip({ user, onRemove }: { user: UserOption; onRemove: () => void }
         </AvatarFallback>
       </Avatar>
       <span className="text-xs font-medium">{user.displayName}</span>
-      <button onClick={onRemove} className="text-muted-foreground hover:text-foreground ml-0.5">
+      <button
+        onClick={onRemove}
+        aria-label={t`Прибрати: ${user.displayName}`}
+        className="ml-0.5 inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+      >
         <X className="h-3 w-3" />
       </button>
     </div>
@@ -87,7 +92,7 @@ function MemberPicker({
       {available.length > 0 && (
         <select
           id={selectId}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+          className="w-full rounded-md border border-input-border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
           value=""
           onChange={(e) => {
             const u = allUsers.find((u) => u.id === e.target.value)
@@ -116,12 +121,18 @@ export function CreateProjectFromHiredDialog({
   onClose,
   seniorName,
   companyName,
+  domain,
+  canAddMembers,
   onHire,
 }: {
   open: boolean
   onClose: () => void
   seniorName: string
   companyName: string
+  /** The domain noted on the card, the form's starting value. */
+  domain: ItDomain | null
+  /** false for a SENIOR: he may neither list users nor add project members. */
+  canAddMembers: boolean
   /** Sends the move with `project`; resolves null when it failed (the caller has told the user). */
   onHire: (project: HiredProjectDto) => Promise<InterviewDto | null>
 }) {
@@ -134,7 +145,7 @@ export function CreateProjectFromHiredDialog({
   const { data: allUsers = [] } = useQuery<UserOption[]>({
     queryKey: ['users'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
-    enabled: open,
+    enabled: open && canAddMembers,
     staleTime: 5 * 60_000,
   })
 
@@ -145,12 +156,12 @@ export function CreateProjectFromHiredDialog({
     defaultValues: {
       name: companyName,
       companyName,
-      domain: 'Other' as ItDomain,
+      domain: domain ?? ('Other' as ItDomain),
       logoDocumentId: null as string | null,
       logoExternalUrl: null as string | null,
       rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
-      startDate: new Date().toISOString().slice(0, 10),
+      startDate: kyivToday(),
     },
     // Every save validates again: a message of the last save must not block this one.
     canSubmitWhenInvalid: true,
@@ -220,13 +231,29 @@ export function CreateProjectFromHiredDialog({
         if (!v && !isPending) onClose()
       }}
     >
-      <CrmDialogContent data-testid="create-project-from-hired-dialog" busy={isPending}>
-        <CrmDialogHeader>
+      <CrmDialogContent
+        data-testid="create-project-from-hired-dialog"
+        busy={isPending}
+        // 44 px targets on touch widths, the shared close button included
+        className="max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11"
+      >
+        <CrmDialogHeader className="max-lg:pr-14">
           <DialogTitle>
             <Trans>Створити проєкт — {seniorName}</Trans>
           </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>Заповніть дані нового проєкту та доберіть склад.</Trans>
+          <DialogDescription>
+            <span className="sr-only">
+              {canAddMembers ? (
+                <Trans>Заповніть дані нового проєкту та доберіть склад.</Trans>
+              ) : (
+                <Trans>Заповніть дані нового проєкту.</Trans>
+              )}{' '}
+            </span>
+            <Trans>Після збереження картка перейде на стадію «Найнято».</Trans>{' '}
+            <Trans>
+              Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути
+              на стадію «Оффер», але створений проєкт залишиться.
+            </Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="pb-2">
@@ -340,7 +367,7 @@ export function CreateProjectFromHiredDialog({
                   </Label>
                   <select
                     id="hired-create-project-domain"
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full rounded-md border border-input-border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                     value={field.state.value}
                     onChange={(e) => field.handleChange(e.target.value as ItDomain)}
                   >
@@ -412,29 +439,31 @@ export function CreateProjectFromHiredDialog({
               }}
             </form.Field>
 
-            <div className="border-t border-border pt-3 space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                <Trans>Склад</Trans>
-              </p>
+            {canAddMembers && (
+              <div className="border-t border-border pt-3 space-y-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  <Trans>Склад</Trans>
+                </p>
 
-              <MemberPicker
-                label="HR"
-                roles={['HR']}
-                allUsers={allUsers}
-                selected={hrMembers}
-                onAdd={(u) => setHrMembers((prev) => [...prev, u])}
-                onRemove={(id) => setHrMembers((prev) => prev.filter((u) => u.id !== id))}
-              />
+                <MemberPicker
+                  label="HR"
+                  roles={['HR']}
+                  allUsers={allUsers}
+                  selected={hrMembers}
+                  onAdd={(u) => setHrMembers((prev) => [...prev, u])}
+                  onRemove={(id) => setHrMembers((prev) => prev.filter((u) => u.id !== id))}
+                />
 
-              <MemberPicker
-                label={t`Джуніор`}
-                roles={['JUNIOR']}
-                allUsers={allUsers}
-                selected={juniors}
-                onAdd={(u) => setJuniors((prev) => [...prev, u])}
-                onRemove={(id) => setJuniors((prev) => prev.filter((u) => u.id !== id))}
-              />
-            </div>
+                <MemberPicker
+                  label={t`Джуніор`}
+                  roles={['JUNIOR']}
+                  allUsers={allUsers}
+                  selected={juniors}
+                  onAdd={(u) => setJuniors((prev) => [...prev, u])}
+                  onRemove={(id) => setJuniors((prev) => prev.filter((u) => u.id !== id))}
+                />
+              </div>
+            )}
 
             <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
               <span className="text-xs text-muted-foreground">{t`Сеньйор:`}</span>

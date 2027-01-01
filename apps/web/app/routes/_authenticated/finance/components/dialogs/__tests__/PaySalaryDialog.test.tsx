@@ -29,7 +29,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { kyivToday } from '@crm/shared'
+import { kyivDayOf, kyivToday } from '@crm/shared'
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -87,6 +87,7 @@ vi.mock('@/components/ui/date-picker', () => ({
     value,
     onChange,
     minDate,
+    maxDate,
     id,
     'aria-describedby': ariaDescribedBy,
     'data-testid': dataTestId,
@@ -94,6 +95,7 @@ vi.mock('@/components/ui/date-picker', () => ({
     value: string
     onChange: (value: string) => void
     minDate?: string
+    maxDate?: string
     id?: string
     'aria-describedby'?: string
     'data-testid'?: string
@@ -103,6 +105,7 @@ vi.mock('@/components/ui/date-picker', () => ({
       type="date"
       value={value}
       min={minDate}
+      max={maxDate}
       aria-describedby={ariaDescribedBy}
       data-testid={dataTestId}
       onChange={(event) => onChange(event.target.value)}
@@ -165,6 +168,12 @@ function renderDialog(tx: SalaryTx = TX) {
 describe('PaySalaryDialog — account + currency selectors', () => {
   beforeEach(() => {
     paySalaryMock.mockClear()
+  })
+
+  it('shows the salary month as a month name, not as the raw key', () => {
+    renderDialog()
+    expect(screen.getByText(/^травень 2026/)).toBeInTheDocument()
+    expect(screen.queryByText('2026-05')).not.toBeInTheDocument()
   })
 
   it('renders every ADMIN partner as an account option, and no company account', async () => {
@@ -256,6 +265,21 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(paySalaryMock).toHaveBeenCalledTimes(1)
   })
 
+  it('a salary still being paid cannot be sent again after closing and reopening its row', async () => {
+    paySalaryMock.mockReturnValueOnce(new Promise(() => {}))
+    const view = renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'63'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    view.rerenderDialog(null)
+    view.rerenderDialog(TX)
+    expect(screen.getByTestId('pay-salary-submit')).toBeDisabled()
+  })
+
   it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {
     const view = renderDialog()
     await pickPayer('kostya-id')
@@ -328,17 +352,39 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     })
   })
 
-  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+  it.each([
+    [
+      'a malformed transaction link',
+      'https://etherscan.io/tx/0xabc',
+      /Вкажіть повне посилання на транзакцію/,
+    ],
+    ['a bare hash', `0x${'ab'.repeat(32)}`, /Вкажіть повне посилання на транзакцію/],
+    ['a link to another site', 'https://example.com/tx/0xabc', /Посилання має вести на etherscan/],
+  ])('%s is refused under the field and nothing is sent', async (_case, value, text) => {
     renderDialog()
     await pickPayer()
     const field = screen.getByTestId('receipt-input-url-field')
-    fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    fireEvent.change(field, { target: { value } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('pay-salary-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
-      /Вкажіть повне посилання на транзакцію/,
-    )
-    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(text)
+    expect(field).toHaveAccessibleDescription(text)
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog()
+    await pickPayer()
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(/etherscan\.io/)
+    fireEvent.click(
+      within(screen.getByTestId('pay-salary-amount-field')).getByTestId('currency-option-UAH'),
+    )
+    expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
   })
 
   describe('bringing the receipt error into view', () => {
@@ -457,6 +503,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       )
       // item (d): max(Kyiv today, floor) as an exact literal.
       expect(picker).toHaveValue('2026-10-22')
+      expect(picker).toHaveAttribute('max', '2026-10-22')
     })
 
     it('created 21:30Z (already the next day in Kyiv): every surface names 21 Oct', async () => {
@@ -477,6 +524,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       renderNull('2026-10-20T21:30:00.000Z') // Kyiv 00:30 on 21 Oct
       await screen.findByTestId('pay-salary-account-admin-kostya-id')
       expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2026-10-21')
+      expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('max', '2026-10-21')
     })
 
     it('paying with the picker minimum submits exactly that day', async () => {
@@ -508,19 +556,23 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       expect(screen.getByTestId('pay-salary-txdate')).not.toHaveAttribute('min')
       expect(screen.queryByText(/Найраніша доступна дата/)).toBeNull()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2026-10-22')
+      expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('max', '2026-10-22')
     })
   })
 
-  it('prefers txDate over createdAt and clamps a future salary payment date', async () => {
+  // Owner decision 2026-12-27: paid early, a planned salary gets the real payment day.
+  it('offers an ADMIN today for a salary planned for later, back to the day it was created', async () => {
+    const createdAt = new Date(Date.now() - 3 * 86_400_000).toISOString()
     renderDialog({
       ...(TX as object),
       id: 'future-salary',
       txDate: '2099-04-05T00:00:00.000Z',
-      createdAt: '2098-01-01T00:00:00.000Z',
+      createdAt,
     } as typeof TX)
     const date = await screen.findByTestId('pay-salary-txdate')
-    await waitFor(() => expect(date).toHaveValue('2099-04-05'))
-    expect(date).toHaveAttribute('min', '2099-04-05')
+    await waitFor(() => expect(date).toHaveValue(kyivToday()))
+    expect(date).toHaveAttribute('min', kyivDayOf(new Date(createdAt)))
+    expect(date).toHaveAttribute('max', kyivToday())
   })
 
   it('recomputes the payment date when the salary transaction changes without remounting', async () => {
@@ -535,9 +587,11 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       txDate: '2099-05-06T00:00:00.000Z',
     } as typeof TX
     const view = renderDialog(first)
-    await waitFor(() => expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2099-04-05'))
+    const date = await screen.findByTestId('pay-salary-txdate')
+    fireEvent.change(date, { target: { value: '2026-05-02' } })
+    expect(date).toHaveValue('2026-05-02')
     view.rerenderDialog(second)
-    await waitFor(() => expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2099-05-06'))
+    await waitFor(() => expect(screen.getByTestId('pay-salary-txdate')).toHaveValue(kyivToday()))
   })
 
   it('renders nothing when no salary transaction is selected', () => {

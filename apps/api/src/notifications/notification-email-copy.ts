@@ -143,7 +143,7 @@ const BODIES: {
     // The status is neither an amount nor a percentage, and it is the one thing the email is
     // read for. Hiding it would mean sending an email that says "something happened".
     //
-    // The actor is NOT named (COPY-H-2): income validation is done by the accountant OR the admin
+    // The actor is NOT named (COPY-H-2): income validation is done by any ADMIN
     // (`@Roles('ADMIN')` on `PATCH :id/validate`), and the `data`
     // of this type has no actor at all.
     subject:
@@ -290,6 +290,11 @@ const BODIES: {
       }),
     ],
   }),
+
+  SALARY_ACCRUAL_FAILED: (_d, i18n) => ({
+    subject: renderMessage(i18n, M.salaryAccrualFailedSubject),
+    lines: [renderMessage(i18n, M.salaryAccrualFailedLine)],
+  }),
 }
 
 type ApprovalSubjectKind = 'PROJECT' | 'PROJECT_SHARE' | 'BASE_SHARE'
@@ -398,7 +403,7 @@ function emailActionLabelFor(
 /**
  * The email button — the route via `notificationHref` (a pure function, the locale does not
  * know), the label via `emailActionLabelFor`. The structure is exactly as before: NOT
- * the registry's `notificationActions()` — that one prefers `link` for legacy types over the
+ * the registry's `notificationActions()` — that one prefers a stored `link` over the
  * `subjectType/subjectId` pair, and would change addresses (pinned by the structural
  * `buttonHref` pins in the spec).
  */

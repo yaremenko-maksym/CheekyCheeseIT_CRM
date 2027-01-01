@@ -82,7 +82,7 @@ export class UsersAccessService {
     // Drop role - phase 1: DROP also has a share (drop_share_percent default 5).
     const targetIsShareRole =
       target.role === 'SENIOR' || target.role === 'ADMIN' || target.role === 'DROP'
-    // HR has soft-skill tech stacks ("Рекрутинг", "Account Support", "1С") —
+    // HR has soft-skill tech stacks ("Recruiting", "Account Support", "1C") —
     // visible like dev stacks.
     const targetHasTechStack = true
 
@@ -114,18 +114,17 @@ export class UsersAccessService {
           'change-personal-email',
         )
       }
-      // ADMIN viewing self: hide own salary/share/payment-method/registration-date KPIs (own
-      // share is 50/50 with partner — not surfaced as user data). Otherwise full visibility.
+      // ADMIN viewing self: hide own salary/share/payment-method/registration-date KPIs (an
+      // ADMIN's own share is not surfaced as user data). Otherwise full visibility.
       fields.salary = !isSelf && targetIsSalaryRole
       fields.share = !isSelf && targetIsShareRole
       // task-648-fix-round-1 (QA-HIGH-1/QA-MED-2). A PENDING (unconfirmed)
       // share change is a narrower surface than the ACTIVE share itself —
-      // task file: "ожидающее значение — только ADMIN и сам синьор". ADMIN
+      // task file: "the pending value — only ADMIN and the senior themselves". ADMIN
       // proposed it (or is about to act on it), so ADMIN sees it for any
-      // non-self target; HR see the ACTIVE `share` value (payroll
-      // need-to-know) but must NOT learn a change is even proposed — see
-      // `fields.sharePending` staying unset (false) in their own branches
-      // below, and `buildProfileView`'s use of this flag instead of `share`.
+      // non-self target. HR gets neither flag: `fields.share` and
+      // `fields.sharePending` stay unset (false) in its branch below. See
+      // `buildProfileView`'s use of this flag instead of `share`.
       fields.sharePending = !isSelf && targetIsShareRole
       // task-manager-share-slider AC 3: a MANAGER's share of net profit, ADMIN only (#1578 SR-H-1).
       fields.managerShare = target.role === 'MANAGER'
@@ -168,15 +167,15 @@ export class UsersAccessService {
         tabs.push('overview', 'requisites')
       } else if (isDrop) {
         // task-drop-profile-rbac-r2 (Finding A): DROP self-view is trimmed to an
-        // EXPLICIT allow-list — overview + requisites ONLY (UT decision: «карточка»).
+        // EXPLICIT allow-list — overview + requisites ONLY (UT decision: "a card").
         // Removed from the profile tab surface:
-        //   - 'finance'  → DROP финансы видит на /crm/routing (роутинг-хаб), не во вкладке.
-        //   - 'team'     → reachable via /crm/team/$teamId, not as a profile tab.
-        //   - 'contract' → DROP смотрит контракт через /crm/documents (page-not-tab model),
-        //                  не во вкладке профиля (раньше включался в UT finding 3a — теперь
-        //                  перенесён на documents-страницу).
-        //   - 'documents'→ already a dedicated /crm/documents page (like JUNIOR page-not-tab).
-        //   - 'projects' → routing hub (/crm/routing) is the canonical surface.
+        //   - 'finance'  → a DROP sees the finances on /routing (the routing hub), not in a tab.
+        //   - 'team'     → reachable via /team/$teamId, not as a profile tab.
+        //   - 'contract' → a DROP reads the contract on /documents (page-not-tab model), not
+        //                  in a profile tab (UT finding 3a once added the tab; the contract
+        //                  has since moved to the documents page).
+        //   - 'documents'→ already a dedicated /documents page (like JUNIOR page-not-tab).
+        //   - 'projects' → routing hub (/routing) is the canonical surface.
         tabs.push('overview', 'requisites')
       } else if (isSenior || isHr) {
         tabs.push('overview', 'projects', 'team', 'requisites', 'documents')
@@ -453,7 +452,7 @@ export class UsersAccessService {
   /**
    * JUNIOR viewing a SENIOR or DROP: true if the JUNIOR is an active project_member
    * on a non-archived project where projects.seniorId = targetId OR projects.dropId = targetId.
-   * Mirrors LegendsService.juniorCanViewLegend.
+   * Same active-membership rule as LegendsService.juniorCanAccess.
    */
   private async isJuniorUnderLegendSubject(juniorId: string, targetId: string): Promise<boolean> {
     // Step 1: collect active project IDs for this JUNIOR. task-project-draft-

@@ -142,10 +142,10 @@ const PERSONA_FULL_NAME = 'Олексій Маринченко'
 const PERSONA_PRESENTED_ROLE = 'Tech Lead'
 
 /** Personas that must NOT appear in JUNIOR responses */
-const ADMIN_REAL_EMAIL = 'yaremenkomaksym99@gmail.com'
-// NOTE: Do NOT hardcode displayName — the seed value is queried in beforeAll
+// NOTE: Do NOT hardcode displayName or email — the row's values are queried in beforeAll
 // to stay in sync with the canonical seed row (H1b: stale constant regressions).
 let ADMIN_REAL_DISPLAY_NAME = ''
+let ADMIN_REAL_EMAIL = ''
 
 const TEST_USER_IDS_TO_CLEANUP = [JUNIOR1.id, SENIOR1.id, HR1.id]
 
@@ -420,10 +420,12 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
       ])
       .onConflictDoNothing()
 
-    // H1b fix: resolve real ADMIN displayName from DB — never rely on a stale hardcoded constant.
+    // H1b fix: resolve real ADMIN displayName and email from DB — never rely on a stale hardcoded constant.
     // The seed may diverge from what the test expects; pulling from the actual row keeps them in sync.
     const adminRow = await db.query.users.findFirst({ where: (u, { eq }) => eq(u.id, ADMIN.id) })
-    ADMIN_REAL_DISPLAY_NAME = adminRow?.displayName ?? 'Maksym Yaremenko'
+    if (!adminRow) throw new Error('[admin-as-senior integration] FAILED — no ADMIN row')
+    ADMIN_REAL_DISPLAY_NAME = adminRow.displayName
+    ADMIN_REAL_EMAIL = adminRow.email
   }, 30_000)
 
   afterAll(async () => {
@@ -630,22 +632,28 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
     expect(result, 'ADMIN (as subject) must be able to access own project legend').toBe(true)
   })
 
-  // ── ADMIN-SR-7: SENIOR-subject still excluded (regression guard) ────────────
+  // ── ADMIN-SR-7: subject still excluded (regression guard) ──────────────────
 
-  it('ADMIN-SR-7. Legend canAccess: SENIOR as subject (seniorId=SENIOR1) + viewer=SENIOR1 → false (subject-exclusion still works)', async () => {
+  it('ADMIN-SR-7. Legend canAccess: the manager of a live project who is also its subject → false (subject-exclusion still works)', async () => {
     const db = dbSvc.db
     const legendsSvc = new LegendsService(db as never, new HrAccessService(dbSvc))
 
-    // SENIOR1 is viewer AND seniorId. Subject-exclusion MUST still return false.
-    const result = await legendsSvc.canAccess(SENIOR1, {
-      id: ADMIN_PROJ_ID, // doesn't matter for this check
-      seniorId: SENIOR1.id,
+    // A SENIOR gets no legend anyway, so the viewer is the project's manager: only the
+    // subject-exclusion can refuse him.
+    const manager: SessionUser = { ...SENIOR1, role: 'MANAGER' }
+    const project = {
+      id: ADMIN_PROJ_ID,
+      seniorId: ADMIN.id,
       dropId: null,
-      status: 'ACTIVE',
-      managerId: null,
+      status: 'ACTIVE' as const,
+      managerId: manager.id,
       archivedAt: null,
-    })
-    expect(result, 'SENIOR as subject of own project must still be excluded (false)').toBe(false)
+    }
+    expect(await legendsSvc.canAccess(manager, project), 'the manager of the project').toBe(true)
+    expect(
+      await legendsSvc.canAccess(manager, { ...project, seniorId: manager.id }),
+      'the subject of the project must still be excluded',
+    ).toBe(false)
   })
 
   // ── ADMIN-SR-8: Finance regression — POST /api/transactions/senior-income by ADMIN → 403 ──

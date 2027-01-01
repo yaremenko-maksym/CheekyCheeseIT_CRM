@@ -8,6 +8,7 @@
  * парной строки раздела не должен узнать сумму другой стороны.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { NotificationsService } from '../notifications/notifications.service'
@@ -18,8 +19,11 @@ const ADMIN: SessionUser = {
   id: 'admin-1',
   email: 'admin@example.com',
   role: 'ADMIN',
-  name: 'Админ',
-} as SessionUser
+  displayName: 'Admin',
+  avatarUrl: null,
+  locale: 'uk',
+  seniorSharePercent: 0,
+}
 
 type TxRow = {
   id: string
@@ -532,10 +536,10 @@ describe('«транзакция добавлена» — системное с�
     opts: { insertReturns: { id: string }[]; juniors?: boolean },
   ) {
     const internals = (h.svc as unknown as { salaryService: object }).salaryService as unknown as {
-      resolveHrAccountantSalaryReceivers: () => Promise<unknown[]>
+      resolveHrSalaryReceivers: () => Promise<unknown[]>
       resolveJuniorSalaryPopulation: () => Promise<{ receivers: unknown[]; withoutSalary: [] }>
     }
-    vi.spyOn(internals, 'resolveHrAccountantSalaryReceivers').mockResolvedValue([
+    vi.spyOn(internals, 'resolveHrSalaryReceivers').mockResolvedValue([
       { id: 'hr-1', email: 'hr@example.com', monthlySalary: '1000.00' },
     ])
     vi.spyOn(internals, 'resolveJuniorSalaryPopulation').mockResolvedValue({
@@ -610,5 +614,24 @@ describe('«транзакция добавлена» — системное с�
 
     expect(h.created).toHaveLength(0)
     expect(errors).toHaveLength(0)
+  })
+
+  it('a failed check for missed notifications does not fail the cron run', async () => {
+    const h = makeHarness(makeTxRow({ type: 'SALARY', receiverId: 'hr-1' }), null)
+    const errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    wireCron(h, { insertReturns: [] })
+    const { db } = h.svc as unknown as { db: { db: Record<string, unknown> } }
+    db.db['select'] = () => {
+      throw new Error('boom')
+    }
+
+    await expect(
+      h.svc.createMonthlySalaries('2026-09', undefined, new Date('2026-09-01T00:00:00Z')),
+    ).resolves.toBeUndefined()
+
+    expect(errors.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining('the check for missed notifications failed for month=2026-09'),
+    ])
+    errors.mockRestore()
   })
 })

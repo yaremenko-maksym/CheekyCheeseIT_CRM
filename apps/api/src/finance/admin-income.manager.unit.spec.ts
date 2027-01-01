@@ -7,10 +7,12 @@
  * mutation gate sees. The ADMIN paths are pinned in `admin-income.service.spec.ts`.
  */
 import { ForbiddenException } from '@nestjs/common'
-import { getTableName } from 'drizzle-orm'
+import { eq, getTableName } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { projects } from '../database/schema'
 import { AdminIncomeService } from './admin-income.service'
 import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
@@ -38,6 +40,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }
@@ -67,8 +70,10 @@ function make(
     users?: unknown[]
     project?: Record<string, unknown> | null
     // Rows returned, in order, by `dbtx.select(...).from().where().for('share')` (the locked
-    // named-receiver re-check: the receiver's users row, then the project row).
+    // named-receiver re-check: the receiver's users row, then what the project row overrides).
     locked?: unknown[][]
+    // What changed on the project as read under the lock when no receiver is named.
+    lockedProject?: Record<string, unknown>
     replay?: Record<string, unknown>
     // Answers, in order, of the idempotency-key lookups; overrides `replay` when given.
     replays?: Array<Record<string, unknown> | undefined>
@@ -86,12 +91,36 @@ function make(
     archivedAt: null,
     ...opts.project,
   }
-  const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : { archivedAt: null }))
+  const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : project))
   const lockedQueue = [...(opts.locked ?? [])]
-  const lockedFor = vi.fn(async () => lockedQueue.shift() ?? [])
+  const lockedFor = vi.fn(async (_strength: unknown) => lockedQueue.shift() ?? [])
+  const locks: unknown[] = []
   const dbtx = {
-    query: { projects: { findFirst: liveFindFirst } },
-    select: () => ({ from: () => ({ where: () => ({ for: lockedFor }) }) }),
+    query: {
+      projects: { findFirst: liveFindFirst },
+      // The transaction reads the project's people again: each by its id.
+      users: {
+        findFirst: async ({ where }: { where: unknown }) => {
+          const [id] = new PgDialect().sqlToQuery(where as never).params
+          return opts.users?.find((user) => (user as { id?: string } | undefined)?.id === id)
+        },
+      },
+    },
+    select: (fields: Record<string, unknown>) => ({
+      from: (table: unknown) => ({
+        where: (where: unknown) => ({
+          for: async (strength: unknown) => {
+            if ('id' in fields) return lockedFor(strength)
+            if ('managerId' in fields) {
+              return (await lockedFor(strength)).map((row) => ({ ...project, ...(row as object) }))
+            }
+            const { params } = new PgDialect().sqlToQuery(where as never)
+            locks.push([getTableName(table as never), params, strength])
+            return [{ role: 'MANAGER', ...project, ...opts.lockedProject }]
+          },
+        }),
+      }),
+    }),
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
         if (getTableName(table as never) === 'transactions') inserted.push(row)
@@ -116,7 +145,15 @@ function make(
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new AdminIncomeService(db as never, lifecycle as never)
-  return { svc, inserted, liveFindFirst, usersFindFirst, lockedFor, transaction: db.db.transaction }
+  return {
+    svc,
+    inserted,
+    liveFindFirst,
+    usersFindFirst,
+    lockedFor,
+    locks,
+    transaction: db.db.transaction,
+  }
 }
 
 const snapshot = (managerId: string | null) => ({
@@ -132,6 +169,7 @@ beforeEach(() => {
 
 describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
   const income = {
+    idempotencyKey: 'k-1',
     projectId: 'p-1',
     amount: 100,
     currency: 'UAH',
@@ -148,7 +186,8 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     await expect(h.svc.createAdminIncome({ ...income, ...extra }, MANAGER)).resolves.toEqual({
       id: 'tx-1',
     })
-    expect(h.liveFindFirst).toHaveBeenCalledTimes(1)
+    // His scope, then the company name.
+    expect(h.liveFindFirst).toHaveBeenCalledTimes(2)
     expect(h.usersFindFirst).not.toHaveBeenCalled()
     expect(h.inserted).toHaveLength(1)
     expect(h.inserted[0]).toMatchObject({
@@ -157,6 +196,19 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
       fundingSource: null,
       managerId: MANAGER.id,
     })
+  })
+
+  it.each([
+    ['another senior', { seniorId: 'senior-2' }, 'FINANCE_INCOME_OWN_PROJECTS_ONLY'],
+    ['the USDT payment type', { paymentType: 'USDT' }, 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+    ['a drop', { dropId: 'drop-1' }, 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN'],
+  ])('refuses a project that got %s after the checks', async (_label, lockedProject, code) => {
+    const h = make({ lockedProject })
+    const keyed = { ...income, idempotencyKey: 'a1a2a3a4-0000-4000-8000-000000000012' }
+    await expect(h.svc.createAdminIncome(keyed, MANAGER)).rejects.toMatchObject({
+      response: { code },
+    })
+    expect(h.inserted).toHaveLength(0)
   })
 
   // Company-account removal S2: the pool sentinel is no receiver any more (the schema takes a uuid
@@ -248,12 +300,13 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     expect(h.inserted).toHaveLength(0)
   })
 
-  it('never reads the project liveness for ADMIN', async () => {
+  it('reads the project once for ADMIN: its company name, not the liveness', async () => {
     managerShareMock.mockResolvedValue(snapshot('manager-2'))
     const h = make({ live: undefined })
     // The ADMIN owns this project here.
     await h.svc.createAdminIncome(income, { ...ADMIN, id: MANAGER.id })
-    expect(h.liveFindFirst).not.toHaveBeenCalled()
+    expect(h.liveFindFirst).toHaveBeenCalledTimes(1)
+    expect(h.liveFindFirst).toHaveBeenCalledWith({ where: eq(projects.id, 'p-1') })
     expect(h.inserted).toHaveLength(1)
   })
 })
@@ -500,6 +553,81 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     ).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.inserted).toHaveLength(0)
   })
+})
+
+// Nobody is named, so the insert's transaction locks the people itself, then the project.
+describe('AdminIncomeService — a MANAGER who receives the money himself, under the locks', () => {
+  const routes = [
+    [
+      'createAdminIncome',
+      'FOP',
+      (svc: AdminIncomeService) =>
+        svc.createAdminIncome(
+          {
+            idempotencyKey: 'a1a2a3a4-0000-4000-8000-000000000010',
+            projectId: 'p-1',
+            amount: 100,
+            currency: 'UAH',
+            receiptExternalUrl: 'https://drive.google.com/file/x',
+          },
+          MANAGER,
+        ),
+    ],
+    [
+      'declareUsdtProjectIncome',
+      'USDT',
+      (svc: AdminIncomeService) =>
+        svc.declareUsdtProjectIncome(
+          {
+            idempotencyKey: 'a1a2a3a4-0000-4000-8000-000000000011',
+            projectId: 'p-1',
+            amount: 100,
+            receiverId: MANAGER.id,
+            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
+          },
+          MANAGER,
+        ),
+    ],
+  ] as const
+
+  it.each(routes)(
+    '%s locks him, then the project, FOR SHARE',
+    async (_route, paymentType, call) => {
+      const h = make({ paymentType })
+      await call(h.svc)
+      expect(h.locks).toEqual([
+        ['users', [MANAGER.id], 'share'],
+        ['projects', ['p-1'], 'share'],
+      ])
+      expect(h.inserted).toHaveLength(1)
+    },
+  )
+
+  it.each(routes)(
+    '%s: a project no longer ACTIVE under the lock → PROJECT_NOT_ACTIVE, nothing written',
+    async (_route, paymentType, call) => {
+      const h = make({ paymentType, lockedProject: { status: 'REJECTED' } })
+      await expect(call(h.svc)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'PROJECT_NOT_ACTIVE' },
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
+      expect(h.inserted).toEqual([])
+    },
+  )
+
+  it.each([
+    [...routes[0], 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+    [...routes[1], 'FOP', 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'],
+  ] as const)(
+    '%s: no longer a %s project under the lock → the refusal made before it, nothing written',
+    async (_route, paymentType, call, changed, code) => {
+      const h = make({ paymentType, lockedProject: { paymentType: changed } })
+      await expect(call(h.svc)).rejects.toMatchObject({ status: 400, response: { code } })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
+      expect(h.inserted).toEqual([])
+    },
+  )
 })
 
 // SO-2 (PR 7b): a MANAGER hears one scope 403 for an unknown, archived or other manager's project,

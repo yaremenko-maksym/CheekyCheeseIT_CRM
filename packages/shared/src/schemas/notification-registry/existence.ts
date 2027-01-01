@@ -31,6 +31,7 @@ export const NOTIFICATION_EXISTENCE_RULES: NotificationExistenceRules = {
   INVOICE_SIGNED: 'ROW_EXISTS',
   SOURCE_HEALTH_ALERT: 'ROW_EXISTS',
   SOURCE_HEALTH_WEEKLY_REPORT: 'ROW_EXISTS',
+  SALARY_ACCRUAL_FAILED: 'ROW_EXISTS',
 }
 
 /** A type this build does not know (a stored legacy row) has no special rule. */

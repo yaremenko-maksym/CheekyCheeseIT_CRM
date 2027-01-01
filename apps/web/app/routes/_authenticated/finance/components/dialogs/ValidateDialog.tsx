@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { useLingui, Plural } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { formatTxOrCreated } from '../../utils/tx-date'
@@ -29,12 +31,15 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
+import { lateNote } from '../../utils/late-answer'
+import { SharedTransferNote } from '../transaction-row/SharedTransfer'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
   fmtRate,
   fmtUsd,
   TYPE_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 
@@ -84,7 +89,7 @@ export function ValidateDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx && needsRate,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   /** Індекс поточної tx у черзі (або -1, якщо немає). */
@@ -109,13 +114,17 @@ export function ValidateDialog({
     }
   }
 
-  const mutation = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: ({ action }: { action: 'validate' | 'reject' }) =>
       financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      handleActionSuccess()
+      if (row === 'open') handleActionSuccess()
+    },
+    onError: (err, row) => {
+      // The dialog shows the refusal of its own row; without it somebody still has to say it.
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
     },
   })
 
@@ -226,12 +235,18 @@ export function ValidateDialog({
               )}
             </div>
 
+            {tx.isTransferShared && <SharedTransferNote />}
+
             {/* AC6: inline receipt preview — shown when a receipt is attached */}
             {(tx.receiptDocumentId || tx.receiptExternalUrl) && <ReceiptPanel tx={tx} compact />}
 
             <div className="space-y-1">
-              <Label className="text-xs">{t`Причина відмови (у разі відмови)`}</Label>
+              <Label
+                htmlFor="validate-rejection-reason"
+                className="text-xs"
+              >{t`Причина відмови (у разі відмови)`}</Label>
               <Textarea
+                id="validate-rejection-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`Вкажіть причину у разі відмови…`}
@@ -240,7 +255,11 @@ export function ValidateDialog({
               />
             </div>
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
           </CrmDialogBody>
 
           <CrmDialogFooter>

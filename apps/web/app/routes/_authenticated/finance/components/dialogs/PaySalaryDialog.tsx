@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import {
+  earliestSalaryPaymentDay,
   kyivToday,
   latestSettleBusinessDay,
   oldestUnexplainedDay,
@@ -13,12 +15,17 @@ import {
   transactionAmountError,
   transactionBusinessDay,
   formatDate,
+  formatMonthLabel,
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
-import { translateZodMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
+import {
+  focusFirstInvalidInDialog,
+  keepFieldFocus,
+  scrollToReceiptError,
+} from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -36,7 +43,8 @@ import { api } from '@/lib/axios'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { formatTxOrCreated } from '../../utils/tx-date'
-import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
+import { convertAmount, dayRateStaleTime, fmtAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
   useDefaultPayerId,
@@ -46,6 +54,7 @@ import {
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 import { BackdateReasonField } from './BackdateReasonField'
+import { useRateDateNote } from './use-rate-date-note'
 
 export function PaySalaryDialog({
   tx,
@@ -91,33 +100,43 @@ export function PaySalaryDialog({
   // receipt already on it; then there is no receipt input, no receipt rule and none is sent.
   const keepsReceipt = tx?.payKeepsReceipt === true
 
-  // Same query key `AmountCurrencyInput` uses internally (calendar-day scoped,
-  // so a tab left open past midnight refetches): an identical key means ONE
-  // cache entry and ONE request shared with the input rendered below, not a
-  // second fetch of the same rates. `kyivToday()`, not the browser's local/UTC
-  // day (security-review PR #578 review, MED-1) — must match the day the
-  // SERVER prices by (backlog 148), or this pre-fills the amount from a rate
-  // a stale-by-up-to-3-hours cache thinks is still "today's".
+  // `kyivToday()`, not the browser's local/UTC day (security-review PR #578 review, MED-1): the
+  // day the SERVER counts by (backlog 148).
   const todayKey = kyivToday()
-  // The picker bound, hint, default and the "Date" cell all name the day the
-  // SERVER floors on (`SalaryPaymentService`): the row's business day — its
-  // `txDate` day, or the KYIV day of `createdAt` for a NULL-`txDate` row
-  // (backlog 338, QA-LOW-1). One shared helper, so the picker can never offer
-  // a date the API refuses (FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION; QA-MED-1).
+  // The picker bound, hint and default all name the day the SERVER floors on
+  // (`SalaryPaymentService`), through the same shared helpers, so the picker can
+  // never offer a date the API refuses (FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION;
+  // QA-MED-1). An ADMIN may pay a planned salary early, on the real day; a
+  // MANAGER (`selfPayer`) cannot submit before the salary's own day (`tooEarly`):
+  // the server refuses a future day from them.
   // `null` for an unparseable row: no bound, and no RangeError (item e).
-  const sourceDateKey = tx ? transactionBusinessDay(tx.txDate, tx.createdAt) : todayKey
+  const earliestDay = selfPayer ? transactionBusinessDay : earliestSalaryPaymentDay
+  const sourceDateKey = tx ? earliestDay(tx.txDate, tx.createdAt) : todayKey
+  const tooEarly = selfPayer && todayKey < (sourceDateKey ?? todayKey)
+  const earliestDayHint = sourceDateKey && (
+    <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
+      <Trans>
+        Найраніша доступна дата — {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
+      </Trans>
+    </p>
+  )
 
   useEffect(() => {
     // item (b): max(Kyiv today, Kyiv source day) — the one shared definition.
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [tx?.id, sourceDateKey])
 
+  // The rate of the PAYOUT day, as in the settle dialog: a backdated payment was made at that
+  // day's rate, not at today's (backlog 283).
+  const rateDateParam = payoutDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
-    queryKey: ['exchange-rate', todayKey],
-    queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60 * 24,
-    enabled: !!tx,
+    queryKey: ['exchange-rate', rateDateParam],
+    queryFn: () =>
+      api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
+    staleTime: dayRateStaleTime,
+    enabled: !!tx && !!payoutDate,
   })
+  const rateNote = useRateDateNote(rates, rateDateParam)
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or if they are unusable) — the field then stays empty
@@ -175,11 +194,9 @@ export function PaySalaryDialog({
     setPayoutDate(kyivToday())
     setBackdateReason('')
     setBackdateReasonError(null)
-    // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
-    mutation.reset()
   }
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -199,14 +216,22 @@ export function PaySalaryDialog({
         notes: notes || null,
       })
     },
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      // The open form answers by closing; a late success has no form left to say it.
+      if (row !== 'open') {
+        toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
+        return
+      }
       onClose()
       resetState()
     },
+    // The form that sent it shows its refusal itself, under the fields.
+    onError: (err, row) => {
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
+    },
   })
-  const mutation = useOneAtATime(request)
 
   function handleClose() {
     onClose()
@@ -234,8 +259,8 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (txLinkError(receiptExternalUrl, currency === 'USDT') ??
+        receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency))
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -262,7 +287,10 @@ export function PaySalaryDialog({
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (lacksReason) {
+      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+      focusFirstInvalidInDialog()
+    }
     if (!account || !hasAmountInput || liveAmountError || lacksReason) return
     if (receiptErr) {
       scrollToReceiptError()
@@ -276,8 +304,8 @@ export function PaySalaryDialog({
   if (!tx) return null
 
   // Whether a conversion is actually in play — drives the "calculated at the rate" row
-  // (AC1: the amount due in the chosen currency; the rate itself is rendered by
-  // AmountCurrencyInput's own hint below). Compared on the FIGURE, not on the
+  // (AC1: the amount due in the chosen currency; the rate itself, of the same day, is
+  // rendered by AmountCurrencyInput's own hint below). Compared on the FIGURE, not on the
   // currency code: paying a USD obligation in USDT is a 1:1 relabel, and a row
   // announcing «500 USD = 500 USDT» is noise, not information.
   const isConverted =
@@ -331,7 +359,9 @@ export function PaySalaryDialog({
                 <span className="text-muted-foreground shrink-0">
                   <Trans>Місяць</Trans>
                 </span>
-                <span className="font-medium text-right">{tx.salaryMonth}</span>
+                <span className="font-medium text-right">
+                  {formatMonthLabel(tx.salaryMonth, locale)}
+                </span>
               </div>
             )}
             <div className="flex justify-between gap-3">
@@ -354,17 +384,22 @@ export function PaySalaryDialog({
               onChange={(day) => {
                 setPayoutDate(day)
                 setBackdateReasonError(null)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
               }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
+              maxDate={sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : todayKey}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
               className="w-full h-9 text-sm max-sm:min-h-11"
               data-testid="pay-salary-txdate"
             />
-            {sourceDateKey && (
-              <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
-                <Trans>
-                  Найраніша доступна дата — {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
-                </Trans>
+            {!tooEarly && earliestDayHint}
+            {isConverted && rateNote && (
+              <p
+                className="text-[11px] text-muted-foreground"
+                data-testid="pay-salary-rate-date-note"
+              >
+                {rateNote}
               </p>
             )}
           </div>
@@ -418,11 +453,15 @@ export function PaySalaryDialog({
                 setAmountSubmitError(null)
                 setAmountInput(v)
               }}
-              onCurrencyChange={setCurrency}
+              onCurrencyChange={(v) => {
+                setCurrency(v)
+                setReceiptError(null)
+              }}
               // Stryker disable next-line StringLiteral: label passed to `AmountCurrencyInput`, not independently asserted by this file's tests (they target the input by testid `pay-salary-amount-field`).
               label={t`Сума виплати`}
               error={amountError ?? undefined}
               errorTestId="pay-salary-amount-error"
+              rateDay={payoutDate}
             />
           </div>
 
@@ -527,13 +566,17 @@ export function PaySalaryDialog({
           </p>
         )}
 
-        <CrmDialogFooter>
+        {/* Beside the button it blocks, not in the scrolling body. */}
+        {tooEarly && <div className="shrink-0 px-6 pt-3">{earliestDayHint}</div>}
+
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || tooEarly}
+            {...(tooEarly ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
             data-testid="pay-salary-submit"
           >
             {

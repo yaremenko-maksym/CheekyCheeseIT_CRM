@@ -8,6 +8,7 @@ import type { SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { teamMembers, users } from '../database/schema'
 import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
 import {
@@ -17,6 +18,7 @@ import {
   type TeamArchiveDeps,
 } from './team-archive.util'
 
+vi.mock('../common/lock-order')
 vi.mock('../users/manager-user-writes', () => ({ assertArchiveCascadeInScope: vi.fn() }))
 vi.mock('drizzle-orm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('drizzle-orm')>()
@@ -60,6 +62,11 @@ const outOfScope = { status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' 
 beforeEach(() => {
   cascadeGate.mockReset()
   cascadeGate.mockResolvedValue(undefined)
+  vi.mocked(lockUserRowsFirst).mockReset()
+  vi.mocked(lockUserRowsFirst).mockResolvedValue([
+    { id: 'm-1', role: 'MANAGER', archivedAt: null },
+    { id: 'admin-1', role: 'ADMIN', archivedAt: null },
+  ])
 })
 
 describe('archiveTeam — MANAGER', () => {
@@ -116,6 +123,7 @@ describe('archiveTeam — MANAGER', () => {
     ])
     await expect(archiveTeam(h.deps, 't1', mgr)).rejects.toMatchObject({ status: 403 })
     expect(h.archiveDropTeam).not.toHaveBeenCalled()
+    expect(lockUserRowsFirst).not.toHaveBeenCalled() // refused before any lock
   })
 
   it('a drop team with no active drop skips the cascade check', async () => {

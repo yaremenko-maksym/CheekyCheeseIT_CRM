@@ -24,7 +24,12 @@
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
-import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import {
+  ENTERED_AMOUNTS,
+  enterAmount,
+  expectAmountSent,
+  expectHalfTypedAmountRefused,
+} from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
@@ -59,6 +64,26 @@ vi.mock('../../../api', () => ({
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
     getCashParties: () => Promise.resolve([{ id: 'maksym-id', displayName: 'Максим' }]),
   },
+}))
+
+// The calendar as a plain field: the tests below only need to choose a day.
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: ({
+    value,
+    onChange,
+    'data-testid': dataTestId,
+  }: {
+    value: string
+    onChange: (value: string) => void
+    'data-testid'?: string
+  }) => (
+    <input
+      type="date"
+      value={value}
+      data-testid={dataTestId}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
 }))
 
 import { api } from '@/lib/axios'
@@ -123,6 +148,12 @@ function amountInput(): HTMLInputElement {
   if (!input) throw new Error('amount input not found inside pay-salary-amount-field')
   return input as HTMLInputElement
 }
+
+const rateRequests = () =>
+  vi
+    .mocked(api.get)
+    .mock.calls.map(([url]) => url)
+    .filter((url) => url.startsWith('/finance/exchange-rate'))
 
 /** Picks the ADMIN payer and fills the receipt — the two fields every submit needs. */
 async function fillPayment() {
@@ -232,6 +263,102 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     }
   })
 
+  it.each([
+    [
+      { rateDate: '20260731' },
+      'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+    ],
+    [{ stale: true }, 'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс'],
+    [{ rateDate: '20260805' }, null],
+  ])('the payout day has the rate %j: the note is %s', async (extra, note) => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate')
+        ? Promise.resolve({ data: { ...RATES, usdUah: '40.00', usdtUah: '40.00', ...extra } })
+        : served(url),
+    )
+    try {
+      renderDialog()
+      fireEvent.change(screen.getByTestId('pay-salary-txdate'), {
+        target: { value: '2026-08-05' },
+      })
+      await waitFor(() => expect(amountInput().value).toBe('750.00'))
+      expect(screen.queryByTestId('pay-salary-rate-date-note')?.textContent ?? null).toBe(note)
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
+  it('the hint under the amount uses the rate of the payout day too, with no request for today', async () => {
+    const get = vi.mocked(api.get)
+    renderDialog()
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: '2026-08-05' } })
+    get.mockClear()
+    fireEvent.click(screen.getAllByRole('combobox').find((el) => el.textContent === 'USDT')!)
+    fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
+    expect(await screen.findByText(/≈/)).toBeInTheDocument()
+    // The dialog has already asked for that day, so the hint reads the same answer.
+    expect(rateRequests()).toEqual([])
+  })
+
+  it('without a salary no rate is asked for', () => {
+    vi.mocked(api.get).mockClear()
+    renderDialog(null)
+    expect(rateRequests()).toEqual([])
+  })
+
+  it('an emptied payout day asks for no rate', () => {
+    renderDialog()
+    vi.mocked(api.get).mockClear()
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: '' } })
+    expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('')
+    expect(rateRequests()).toEqual([])
+  })
+
+  it('an amount that is not converted has no note about the rate', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate')
+        ? Promise.resolve({ data: { ...RATES, stale: true } })
+        : served(url),
+    )
+    try {
+      renderDialog(TX_USD)
+      fireEvent.click(screen.getAllByRole('combobox').find((el) => el.textContent === 'USDT')!)
+      fireEvent.click(await screen.findByRole('option', { name: 'USD' }))
+      expect(await screen.findByText('1 USD = 1 USD')).toBeInTheDocument()
+      expect(screen.queryByTestId('pay-salary-rate-date-note')).not.toBeInTheDocument()
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
+  it('a backdated payment is calculated at the rate of its own day (backlog 283)', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.endsWith('/finance/exchange-rate?date=20260805')
+        ? Promise.resolve({ data: { ...RATES, usdUah: '40.00', usdtUah: '40.00' } })
+        : served(url),
+    )
+    try {
+      renderDialog()
+      await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+      expect(get).toHaveBeenCalledWith(
+        `/finance/exchange-rate?date=${kyivToday().replace(/-/g, '')}`,
+      )
+      fireEvent.change(screen.getByTestId('pay-salary-txdate'), {
+        target: { value: '2026-08-05' },
+      })
+      // 30 000 UAH ÷ 40.00
+      await waitFor(() => expect(amountInput().value).toBe('750.00'))
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
   it('omits the conversion row when paying a USD obligation in USDT (1:1 relabel)', async () => {
     renderDialog(TX_USD)
     await waitFor(() => expect(amountInput().value).toBe('500.00'))
@@ -280,6 +407,17 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await expectAmountSent(paySalaryMock, 'paidAmount', sent)
+  })
+
+  it('one mouse click names a half-typed amount', async () => {
+    renderDialog()
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    await fillPayment()
+    await expectHalfTypedAmountRefused(
+      amountInput(),
+      screen.getByTestId('pay-salary-submit'),
+      paySalaryMock,
+    )
   })
 
   it('accepts a comma as the decimal separator (read by the shared parser)', async () => {

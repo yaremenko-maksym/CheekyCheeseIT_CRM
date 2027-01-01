@@ -7,9 +7,9 @@ import {
   forwardRef,
 } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import type { ArchiveImpact, SessionUser } from '@crm/shared'
+import type { ArchiveImpact, Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
@@ -19,6 +19,7 @@ import { UsersService } from '../users/users.service'
 import { isManagersProject } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
+import { ProjectShareChangeService } from './project-share-change.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 
 /**
@@ -34,6 +35,7 @@ export class ProjectArchiveService {
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     private readonly read: ProjectReadService,
+    private readonly shareChange: ProjectShareChangeService,
   ) {}
 
   /**
@@ -42,12 +44,20 @@ export class ProjectArchiveService {
    */
   async archive(id: string, currentUser: SessionUser) {
     assertArchiveRole(currentUser)
-    return withDeadlockRetry(() =>
+    await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 3 (SR-M-4): the audit actor can be this project's senior (an ADMIN
         // senior), and project unarchive locks the senior before the project. Global lock order:
-        // the actor's users row first.
-        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
+        // the actor's users row first. A refusal of the locked caller comes before any answer about
+        // the project.
+        await lockSessionActor(tx, currentUser, [], ARCHIVE_ROLES)
+        // Unlocked: a MANAGER of another project is refused before any approval or project lock.
+        const [seen] = await tx.select().from(projects).where(eq(projects.id, id))
+        if (!seen) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        assertManagerArchiveScope(seen, currentUser)
+        const operatorId = currentUser.impersonatorId ?? currentUser.id
+        // Before the project row: approvals come first. A refusal below rolls it back.
+        await this.shareChange.cancelPendingOfProjectsInTx(tx, [id], operatorId)
         // #1626 lock order: project row before its project_members rows. JUNIOR user archive
         // (`UserArchiveService.archive`) takes KEY SHARE on the projects first, so it waits here.
         const project = await tx
@@ -108,10 +118,10 @@ export class ProjectArchiveService {
           },
           tx,
         )
-
-        return this.read.findOne(id, currentUser)
       }),
     )
+    // After the commit: the read is on the pool, inside the transaction it answered the old row.
+    return this.read.findOne(id, currentUser)
   }
 
   /**
@@ -123,26 +133,28 @@ export class ProjectArchiveService {
    */
   async unarchive(id: string, currentUser: SessionUser, cascade = false) {
     assertArchiveRole(currentUser)
-    return withDeadlockRetry(() =>
+    await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 2 (CD-2): users rows before project rows, the order of
         // `UserArchiveService.archive` (senior, then his projects), so the two never deadlock (40P01).
-        // An unlocked pre-read names the senior to lock; a foreign MANAGER is refused before any lock.
-        const seen = await tx
-          .select()
-          .from(projects)
-          .where(eq(projects.id, id))
-          .then((rows) => rows[0])
-        if (!seen) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-        assertManagerArchiveScope(seen, currentUser)
-
+        // The unlocked pre-read names the senior to lock. No project in the caller's scope: only the
+        // caller is locked, and a refusal of the locked caller still comes before the answer about it.
+        const [seen] = await tx.select().from(projects).where(eq(projects.id, id))
+        const inScope = seen !== undefined && isInArchiveScope(seen, currentUser)
         // #1615 g3 (SR-H-2): the senior row locked before its archived state and memberships are
         // read, so the cascade check below holds; then the project row, re-read under the lock.
+        await lockSessionActor(
+          tx,
+          currentUser,
+          inScope ? [[seen.seniorId, 'update']] : [],
+          ARCHIVE_ROLES,
+        )
+        if (!seen) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        assertManagerArchiveScope(seen, currentUser)
         const senior = await tx
           .select()
           .from(users)
           .where(eq(users.id, seen.seniorId))
-          .for('update')
           .then((rows) => rows[0])
         const project = await tx
           .select()
@@ -218,9 +230,10 @@ export class ProjectArchiveService {
         }
 
         // project_members.leftAt intentionally NOT restored.
-        return this.read.findOne(id, currentUser)
       }),
     )
+    // After the commit: the read is on the pool, inside the transaction it answered the old row.
+    return this.read.findOne(id, currentUser)
   }
 
   async getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
@@ -248,8 +261,14 @@ export class ProjectArchiveService {
 }
 
 /** #1615 g3 (owner 2026-12-10): the ADMIN, and a MANAGER on his own project; nobody else. */
+const ARCHIVE_ROLES: readonly Role[] = ['ADMIN', 'MANAGER']
+
 function assertArchiveRole(user: SessionUser): void {
-  if (user.role !== 'ADMIN' && user.role !== 'MANAGER') throw new ForbiddenException()
+  if (!ARCHIVE_ROLES.includes(user.role)) throw new ForbiddenException()
+}
+
+function isInArchiveScope(project: { managerId: string | null }, user: SessionUser): boolean {
+  return user.role !== 'MANAGER' || isManagersProject(project, user)
 }
 
 /**
@@ -258,7 +277,7 @@ function assertArchiveRole(user: SessionUser): void {
  * archive cascade ends the juniors of this project only, so it stays in his scope by construction.
  */
 function assertManagerArchiveScope(project: { managerId: string | null }, user: SessionUser): void {
-  if (user.role === 'MANAGER' && !isManagersProject(project, user)) {
+  if (!isInArchiveScope(project, user)) {
     throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
   }
 }

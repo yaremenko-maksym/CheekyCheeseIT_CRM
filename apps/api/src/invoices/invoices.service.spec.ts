@@ -44,6 +44,7 @@ const u = (id: string, role: SessionUser['role'], name = id): SessionUser => ({
   displayName: name,
   email: `${id}@x.com`,
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 26,
 })
 
@@ -492,13 +493,15 @@ function buildHarness(state: HarnessState) {
       // `dbtx` inside the callback behaves identically to `db.db` itself,
       // which is accurate here: this harness does not model transactional
       // isolation, only the call SHAPE `signInvoice` depends on.
-      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) =>
-        cb({
+      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) => {
+        const dbtx = {
           select: (fields?: unknown) => buildSelectBuilder(fields),
           insert: insertHandler,
           update: (table: never) => db.db.update(table),
-        }),
-      ),
+          transaction: (run: (savepoint: unknown) => Promise<unknown>) => run(dbtx),
+        }
+        return cb(dbtx)
+      }),
     },
   } as unknown as ConstructorParameters<typeof InvoicesService>[0]
 
@@ -1066,7 +1069,7 @@ describe('InvoicesService', () => {
 
       h.ctrl.findTxId = 'tx-1'
       h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY']
-      h.findByIdInternal.mockResolvedValueOnce(undefined)
+      h.findByIdInternal.mockResolvedValueOnce(undefined as never)
 
       await expect(h.svc.signInvoice(SENIOR, 'tx-1', mkReq())).rejects.toMatchObject({
         response: { code: 'INVOICE_DOCUMENT_NOT_FOUND', statusCode: 409 },

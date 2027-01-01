@@ -41,7 +41,7 @@ const THUMBNAIL_URL = 'https://s3.example.com/bucket/documents/SCAN/owner-1/doc-
 vi.mock('@/hooks/use-documents', () => ({
   useDocumentThumbnailUrl: () => queryState.thumb,
   useDocumentDownloadUrl: () => ({
-    data: { url: THUMBNAIL_URL, expiresAt: '2099-01-01T00:00:00.000Z' },
+    data: { url: THUMBNAIL_URL, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() },
     isLoading: false,
     isError: false,
   }),

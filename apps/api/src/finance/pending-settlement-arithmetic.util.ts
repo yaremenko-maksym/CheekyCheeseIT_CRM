@@ -53,8 +53,8 @@ export function resolveSettleCurrency(args: {
 }): SettleCurrency {
   const { funding, isDropObligation } = args
   // task-remove-settle-currency: default is the OBLIGATION's own currency
-  // (always USDT for a senior/drop IOU — see transactions.service.ts
-  // createIous). The settle dialog no longer sends a currency at all; this
+  // (always USDT for a senior/drop obligation — see admin-obligations.util.ts
+  // bookAdminObligations). The settle dialog no longer sends a currency at all; this
   // is the value that ends up on the flipped row unless a caller explicitly
   // overrides it below (defensive/legacy path). Company-account removal S2:
   // every settle is ADMIN_PERSONAL, so there is no forced-USDT company arm.
@@ -130,7 +130,7 @@ export function assertDropCurrencyInvariants(
   // made in one currency; mix two and the column records an AVERAGE that
   // no single transfer was ever made at, and nothing downstream would ever
   // notice (nothing computes money from the triplet — that is a decision,
-  // recorded in addendum 3b, Ответ 0, not an accident).
+  // recorded in addendum 3b, Answer 0, not an accident).
   //
   // Why this is NOT a duplicate of the five refusals that already make the
   // mixed case unreachable — `obligationCurrency !== 'USDT'` just above,
@@ -244,7 +244,7 @@ export function finalizeDropPayout(args: {
   // in exchange-rate.util.ts), and `transactionAmountError` rejects
   // `value <= 0` unconditionally. Reusing it here (round 1's original
   // fix) permanently stranded every zero-amount drop obligation in
-  // "Ожидает выплаты" — negative/NaN/Infinity/over-ceiling still
+  // "Awaiting payout" — negative/NaN/Infinity/over-ceiling still
   // rejected, only the floor moved from "> 0" to ">= 0".
   const paidAmountError = settledAmountError(paidAmount, MAX_TRANSACTION_AMOUNT)
   if (paidAmountError) throwSettledAmountError(paidAmountError)
@@ -279,7 +279,7 @@ export function finalizeDropPayout(args: {
   // the sum of the payments that closed it, and `exchange_rate` is their
   // ratio — which keeps `amount = original_amount × exchange_rate` true on
   // a row closed twice. Using this payment alone would record 30/130 for a
-  // USDT→USDT top-up that converted nothing (Л2 of the addendum).
+  // USDT→USDT top-up that converted nothing (L2 of the addendum).
   //
   // On a first settle `priorSettledAmount` is 0, so this IS `paidAmount`
   // and the formula is the pre-existing one, unchanged.

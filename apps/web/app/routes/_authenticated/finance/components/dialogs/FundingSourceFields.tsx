@@ -9,7 +9,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -99,6 +101,7 @@ export function FundingSourceFields({
   const { user } = useAuth()
   // `/finance/cash-parties` for every viewer: active ADMINs only, so no card the server refuses.
   const payersQuery = useCashParties(enabled)
+  const payersError = useLoadError(payersQuery, enabled)
   // Same query key (one request), with the MANAGER himself put first.
   const managerParties = useManagerPartyOptions(enabled)
   const payers = selfPayer
@@ -140,14 +143,23 @@ export function FundingSourceFields({
               {account === u.id && <div className="h-2 w-2 rounded-full bg-primary shrink-0" />}
             </button>
           ))}
+          {payersQuery.isLoading && !payersError && (
+            <div role="status">
+              <span className="sr-only">
+                <Trans>Завантажуємо платників…</Trans>
+              </span>
+              <Skeleton className="h-13 w-full rounded-lg" />
+            </div>
+          )}
         </div>
 
         {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an
             empty list) — say so and offer a retry. */}
-        {payersQuery.isError && (
+        {payersError && (
           <CashPartiesLoadError
             testId={`${testIdPrefix}-payers-error`}
             message={<Trans>Не вдалося завантажити список платників.</Trans>}
+            retrying={payersQuery.isFetching}
             onRetry={() => void payersQuery.refetch()}
           />
         )}

@@ -6,7 +6,15 @@ const QUOTA_FAILURE = 'type.googleapis.com/google.rpc.QuotaFailure'
 const RETRY_INFO = 'type.googleapis.com/google.rpc.RetryInfo'
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** The Google API error envelope (AIP-193); detail values per 5.4c-0 §7 (secondary sources). */
+/**
+ * The Google API error envelope (AIP-193). Its parts come from real answers posted on Google's own
+ * developer forum (read 2026-12-27):
+ * - per-day 429, all of its details: https://discuss.ai.google.dev/t/429-errors-despite-waiting-after-retrydelay/96899
+ * - a 429 of the OpenAI-compatible endpoint, wrapped in a list: https://discuss.ai.google.dev/t/gemini-api-returns-429-issue-when-using-openai-compatible-api/52253
+ * - a 404 of the OpenAI-compatible endpoint: https://discuss.ai.google.dev/t/docs-say-gemini-2-5-flash-image-supports-openai-endpoint-but-curl-returns-404/133504
+ * Two fixtures join parts seen in separate answers, and no thread shows the joined form: the 404 and
+ * the per-day 429 that are wrapped in a list.
+ */
 const envelope = (code: number, status: string, details?: unknown[]) => ({
   error: { code, message: BODY_MARKER, status, ...(details !== undefined && { details }) },
 })
@@ -18,6 +26,7 @@ const quota = (quotaId: string) => ({
       quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests',
       quotaId,
       quotaDimensions: { location: 'global', model: '<model-id>' },
+      quotaValue: '250',
     },
   ],
 })
@@ -28,6 +37,14 @@ const PER_MINUTE = 'GenerateContentInputTokensPerModelPerMinute-FreeTier'
 
 const tooManyRequests = (details?: unknown[]) =>
   JSON.stringify(envelope(429, 'RESOURCE_EXHAUSTED', details))
+
+const notFound = (model: string) => ({
+  error: {
+    code: 404,
+    message: `models/${model} is not found for API version v1main, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.`,
+    status: 'NOT_FOUND',
+  },
+})
 
 export const GEMINI_FIXTURES: ProviderFixture[] = [
   {
@@ -43,7 +60,8 @@ export const GEMINI_FIXTURES: ProviderFixture[] = [
     expected: { ok: false, code: 'SPENT_DAY' },
   },
   {
-    name: '429 per-day, envelope wrapped in a list (compat shape UNVERIFIED)',
+    // Joined from separate answers; no thread shows this form (see `envelope`).
+    name: '429 per-day, envelope wrapped in a list',
     status: 429,
     body: JSON.stringify([envelope(429, 'RESOURCE_EXHAUSTED', [quota(PER_DAY)])]),
     expected: { ok: false, code: 'SPENT_DAY' },
@@ -189,31 +207,20 @@ export const GEMINI_FIXTURES: ProviderFixture[] = [
   {
     name: '404 naming a longer id that starts with the requested one retires nothing',
     status: 404,
-    body: JSON.stringify({
-      error: {
-        code: 404,
-        message: `models/${GEMINI_MODEL}-lite is not found`,
-        status: 'NOT_FOUND',
-      },
-    }),
+    body: JSON.stringify(notFound(`${GEMINI_MODEL}-lite`)),
     expected: { ok: false, code: 'TRANSPORT', responded: true },
   },
   {
-    name: '404 envelope naming the requested model (reconstruction, UNVERIFIED shape)',
+    name: '404 envelope naming the requested model',
     status: 404,
-    body: JSON.stringify({
-      error: { code: 404, message: `models/${GEMINI_MODEL} is not found`, status: 'NOT_FOUND' },
-    }),
+    body: JSON.stringify(notFound(GEMINI_MODEL)),
     expected: { ok: false, code: 'RETIRED' },
   },
   {
-    name: '404 envelope naming the requested model, wrapped in a list (reconstruction, UNVERIFIED shape)',
+    // Joined from separate answers; no thread shows this form (see `envelope`).
+    name: '404 envelope naming the requested model, wrapped in a list',
     status: 404,
-    body: JSON.stringify([
-      {
-        error: { code: 404, message: `models/${GEMINI_MODEL} is not found`, status: 'NOT_FOUND' },
-      },
-    ]),
+    body: JSON.stringify([notFound(GEMINI_MODEL)]),
     expected: { ok: false, code: 'RETIRED' },
   },
   {

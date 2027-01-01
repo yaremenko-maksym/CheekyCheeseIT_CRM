@@ -16,6 +16,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { UsersService } from './users.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
+
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 
 const adminUser: SessionUser = {
   id: 'admin-1',
@@ -46,6 +52,7 @@ function makeService(opts: { existingEmail?: boolean } = {}) {
     returning: vi.fn().mockResolvedValue([createdUser]),
   })
   const txHandle = {
+    select: makeJoinLock().select,
     insert: vi.fn().mockReturnValue({
       values: insertValuesSpy,
     }),
@@ -87,6 +94,7 @@ function makeService(opts: { existingEmail?: boolean } = {}) {
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
   return { service, createDropTeam, insertMock: txHandle.insert, insertValuesSpy }
 }
@@ -106,7 +114,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: ['hr-1'],
-          ...{ accountantId: 'acc-1' },
         },
         hrActor,
       ),
@@ -125,7 +132,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: ['hr-1'],
-          ...{ accountantId: 'acc-1' },
         },
         seniorActor,
       ),
@@ -144,7 +150,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: [],
-          ...{ accountantId: 'acc-1' },
         },
         adminUser,
       ),
@@ -163,7 +168,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: ['hr-1'],
-          ...{ accountantId: 'acc-1' },
         },
         adminUser,
       ),
@@ -183,7 +187,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        ...{ accountantId: 'acc-1' },
       },
       adminUser,
     )
@@ -203,7 +206,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        ...{ accountantId: 'acc-1' },
       },
       adminUser,
     )
@@ -226,7 +228,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        ...{ accountantId: 'acc-1' },
         legalFullName: 'Дропенко Дроп Дропович',
         registrationAddress: 'м. Київ, вул. Хрещатик, 1',
       },
@@ -250,7 +251,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        ...{ accountantId: 'acc-1' },
         legalFullName: '  Дропенко Дроп Дропович  ',
         registrationAddress: '  м. Київ, вул. Хрещатик, 1  ',
       },
@@ -273,7 +273,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        ...{ accountantId: 'acc-1' },
         legalFullName: 'Дропенко Дроп Дропович',
         // registrationAddress omitted — a workspace may not have it.
       },
@@ -296,7 +295,6 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        ...{ accountantId: 'acc-1' },
       },
       adminUser,
     )
@@ -330,13 +328,12 @@ describe('UsersService.archiveDrop — RBAC', () => {
   })
 
   // Manager-role plan PR 3: a MANAGER passes the role guard (his scope is the controller's
-  // cascade gate). This fake's tx has no `select`, so getting past the guard shows up as the
-  // transaction body failing on its first read, not as the 403.
+  // cascade gate). The fake finds a row that is no drop, the answer after the guard.
   it('lets a MANAGER past the role guard', async () => {
     const { service } = makeService()
     await expect(
       service.archiveDrop('drop-1', { ...seniorActor, role: 'MANAGER' }),
-    ).rejects.toThrow('tx.select is not a function')
+    ).rejects.toMatchObject({ response: { code: 'METHOD_DROP_ONLY' } })
   })
 })
 
@@ -351,6 +348,7 @@ describe('UsersService.createUser — teamMode handling', () => {
       service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: 'hr@cc.com',
         displayName: 'HR Bob',
         role: 'HR',
@@ -369,6 +367,7 @@ describe('UsersService.createUser — teamMode handling', () => {
       service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: 'senior@cc.com',
         displayName: 'Senior Bob',
         role: 'SENIOR',
@@ -385,6 +384,7 @@ describe('UsersService.createUser — teamMode handling', () => {
       service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: 'drop@cc.com',
         displayName: 'New Drop',
         role: 'DROP',

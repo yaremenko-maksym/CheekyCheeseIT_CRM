@@ -1112,15 +1112,24 @@ function main() {
   })
   if (process.argv.includes('--json'))
     console.log(JSON.stringify({ ok: res.ok, status: res.status, reason: res.reason }))
+  // File names come from the PR: a line break in one must not start a line of its own.
+  const oneLine = (s) =>
+    s.replace(
+      /[\p{Cc}\p{Zl}\p{Zp}]/gu,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    )
   const lines = [
     `owner-verdict: ${res.ok ? 'PASS' : 'FAIL'} [${res.status}] — ${res.reason}`,
     `owner-verdict: files=${Array.isArray(files) ? files.length : 0} unowned-scanned=${res.scanned ?? 0} triggers=${res.findings.length}`,
     ...res.findings.map((f) => `  ${f.kind}: ${f.file} — ${f.detail}`),
-  ]
+  ].map(oneLine)
   for (const l of lines) console.error(l)
   const summary = arg('--summary')
-  if (summary)
-    appendFileSync(summary, `\n### Owner Verdict\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`)
+  // No backtick inside the block: it could end the block.
+  if (summary) {
+    const block = lines.join('\n').replaceAll('`', "'")
+    appendFileSync(summary, `\n### Owner Verdict\n\n\`\`\`\n${block}\n\`\`\`\n`)
+  }
   process.exit(res.ok ? 0 : 1)
 }
 

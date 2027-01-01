@@ -332,7 +332,6 @@ describe('response shapes round-trip', () => {
       nextCursor: null,
       counts: { NEW: 3, SUBMITTED: 1, HIDDEN: 0 },
       generation: generationFacts,
-      sourcingNotice: null,
     }
     expect(jobQueueListResponseSchema.parse(page)).toEqual(page)
     expect(jobQueueListResponseSchema.parse({ ...page, generation: null }).generation).toBeNull()
@@ -370,7 +369,6 @@ describe('response shapes round-trip', () => {
       nextCursor: null,
       counts: { NEW: n, SUBMITTED: 0, HIDDEN: 0 },
       generation: null,
-      sourcingNotice: null,
     })
     expect(jobQueueListResponseSchema.safeParse(page(50)).success).toBe(true)
     expect(jobQueueListResponseSchema.safeParse(page(51)).success).toBe(false)
@@ -416,7 +414,7 @@ describe('request shapes', () => {
         ...body,
         teamId: U1,
         expectedVersion: 2,
-        expectedSubmissionId: U3,
+        expectedSubmissionId: U3.toUpperCase(),
         confirmPossibleDuplicate: true,
       }),
     ).toEqual({
@@ -430,12 +428,22 @@ describe('request shapes', () => {
       { ...body, idempotencyKey: 'retry-1' },
       { ...body, expectedOpportunityRevision: 0 },
       { ...body, expectedVersion: 0 },
-      { ...body, expectedSubmissionId: 'row-1' },
+      { ...body, expectedVersion: 2, expectedSubmissionId: 'row-1' },
       { ...body, seniorId: undefined },
       { ...body, confirmPossibleDuplicate: 'yes' },
     ]) {
       expect(jobQueueSubmitRequestSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
     }
+    // The id only says whose version it is: alone it would be ignored without a word.
+    expect(
+      jobQueueSubmitRequestSchema.safeParse({ ...body, expectedSubmissionId: U3 }).error?.issues,
+    ).toEqual([
+      {
+        code: 'custom',
+        path: ['expectedVersion'],
+        message: 'expectedSubmissionId needs expectedVersion',
+      },
+    ])
   })
 
   it('cancel: needs the expected version and a key', () => {
@@ -861,7 +869,6 @@ describe('field bounds, both sides of each limit (CR-M-2)', () => {
       items: [],
       counts: { NEW: 0, SUBMITTED: 0, HIDDEN: 0 },
       generation: null,
-      sourcingNotice: null,
     }
     const facts = (over: Record<string, unknown>) => ({
       ...page,
@@ -1211,7 +1218,6 @@ describe('AC4: no response shape carries foreign identity', () => {
     nextCursor: null,
     counts: { NEW: 1, SUBMITTED: 0, HIDDEN: 0 },
     generation: generationFacts,
-    sourcingNotice: null,
   }
   const conflict = {
     code: 'JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED',

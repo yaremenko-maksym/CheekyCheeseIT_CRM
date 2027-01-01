@@ -9,7 +9,7 @@ import type { DatabaseService } from '../../database/database.service'
  * payout must never free its on-chain hash for re-use. That makes it hostile to
  * integration suites, which re-use a handful of fixed test hashes
  * (`0x1111…`, `0xaaaa…`) across files and runs — the second run would get a
- * perfectly legitimate «хеш уже использован» rejection.
+ * perfectly legitimate "this hash has already been used" rejection.
  *
  * Deleting by `consumed_by_user_id` does NOT work: that FK is
  * `ON DELETE SET NULL`, so as soon as a suite drops its seeded users in

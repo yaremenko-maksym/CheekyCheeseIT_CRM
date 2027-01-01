@@ -88,6 +88,10 @@ node_modules/.bin/prettier --check <changed files>
 A merge breaks things that did not conflict textually: a signature renamed on one
 side, and a new call added on the other. Types catch this, diffs do not.
 
+Also run the full integration suite on a scratch database (`DATABASE_URL=<scratch> pnpm --filter @crm/api
+exec vitest run integration.spec`): `pnpm test` always excludes these specs, and a new constructor
+dependency from the other side fails only there.
+
 ## 5. Complete the operation
 
 ```bash

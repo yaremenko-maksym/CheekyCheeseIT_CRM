@@ -48,7 +48,7 @@ function makeService(
   const db = {
     db: {
       query: { users: { findFirst: () => Promise.resolve(target) } },
-      select: () => ({ from: () => Promise.resolve(rows) }),
+      select: () => ({ from: () => ({ where: async () => rows }) }),
     },
   }
   const nbu = {

@@ -13,7 +13,7 @@
  * rate is applied to every row regardless of the historical txDate.
  *
  * Removed in the refactor (AC3): the `getTOVBalance` aggregate + matching
- * `/api/balances/tov` endpoint. The corporate ТОВ flow has been removed
+ * `/api/balances/tov` endpoint. The corporate TOV flow has been removed
  * end-to-end, so there is no longer a balance to aggregate.
  *
  * Parallel to legacy `TransactionsService.getSummary`. Both services read
@@ -22,7 +22,7 @@
  * BalanceService reads only the Phase 4 personal-credit types.
  */
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 // C-4 (mega-audit wave 2, AC9/AC10): scaled-integer accumulation — the SAME
 // technique `getSummary`/`computeDropAggregate` use (transactions.service.ts)
@@ -149,6 +149,21 @@ export class BalanceService {
   ) {}
 
   /**
+   * Every ledger row this user is a party of (backlog 368). A superset of what each reader below
+   * counts: the money rules stay in the readers, the rest of the ledger stays in the database.
+   *
+   * security-review PR #456 round 2: read from the `nonDeletedTransactions` VIEW, so a deleted row
+   * cannot appear here (see the doc of the view in the schema).
+   */
+  private partyRows(userId: string): Promise<LedgerRow[]> {
+    const { senderId, receiverId, recipientId } = nonDeletedTransactions
+    return this.db.db
+      .select()
+      .from(nonDeletedTransactions)
+      .where(or(eq(senderId, userId), eq(receiverId, userId), eq(recipientId, userId)))
+  }
+
+  /**
    * Personal admin balance — sum of ADMIN_INCOME attributed to that admin via
    * `recipientId` (falling back to `receiverId` for compatibility with rows
    * authored before the recipient pointer was added), plus DIVIDEND_TO_ADMIN
@@ -206,11 +221,7 @@ export class BalanceService {
     currency: BalanceCurrency = 'USD',
   ): Promise<BalanceResult> {
     const rates = await this.nbu.getRates()
-    // security-review PR #456 round 2: sourced from the `nonDeletedTransactions`
-    // VIEW — a deleted row structurally cannot appear in this ledger scan (see
-    // schema.ts's doc on the view for why this replaced the hand-written
-    // `isNull(transactions.deletedAt)` filter).
-    const allTxs = await this.db.db.select().from(nonDeletedTransactions)
+    const allTxs = await this.partyRows(adminId)
 
     // Which figure a row feeds for this admin; `null` = the row is not read.
     const bucket = (tx: LedgerRow): 'income' | 'dividends' | 'expenses' | null => {
@@ -276,11 +287,7 @@ export class BalanceService {
     currency: BalanceCurrency = 'USD',
   ): Promise<BalanceResult> {
     const rates = await this.nbu.getRates()
-    // security-review PR #456 round 2: sourced from the `nonDeletedTransactions`
-    // VIEW — a deleted row structurally cannot appear in this ledger scan (see
-    // schema.ts's doc on the view for why this replaced the hand-written
-    // `isNull(transactions.deletedAt)` filter).
-    const allTxs = await this.db.db.select().from(nonDeletedTransactions)
+    const allTxs = await this.partyRows(seniorId)
 
     // Which figure a row feeds for this senior; `null` = the row is not read.
     const bucket = (tx: LedgerRow): 'crypto' | 'paid' | 'platform' | 'expenses' | null => {
@@ -362,9 +369,9 @@ export class BalanceService {
   }
 
   /**
-   * Lifetime «всего заработано с нами» — the cumulative amount the COMPANY has
+   * Lifetime "total earned with us" — the cumulative amount the COMPANY has
    * actually PAID this user across the whole history, surfaced on the employee
-   * profile «Финансы» tab for ADMIN viewers.
+   * profile "Finance" tab for ADMIN viewers.
    *
    * Definition (task-profile-earned-balance, USER-confirmed): the accumulated
    * money that the company *actually paid out* to this user. We therefore sum
@@ -418,11 +425,7 @@ export class BalanceService {
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
 
     const rates = await this.nbu.getRates()
-    // security-review PR #456 round 2: sourced from the `nonDeletedTransactions`
-    // VIEW — a deleted row structurally cannot appear in this ledger scan (see
-    // schema.ts's doc on the view for why this replaced the hand-written
-    // `isNull(transactions.deletedAt)` filter).
-    const allTxs = await this.db.db.select().from(nonDeletedTransactions)
+    const allTxs = await this.partyRows(targetUserId)
 
     // Only money that has actually moved counts — PAID is the single gate.
     const paidTxs = allTxs.filter((tx) => tx.status === 'PAID')
@@ -499,7 +502,7 @@ export class BalanceService {
           // drop's REAL slice is the linked PAYOUT_DROP — so counting BOTH the
           // gross AND the slice double-counts the drop's income. Count gross
           // DROP_INCOME ONLY when it is a DIRECT payment to the drop (senderId set
-          // — e.g. Сергей's GamingTec admin→drop comp), where there is no linked
+          // — e.g. Sergey's GamingTec admin→drop comp), where there is no linked
           // PAYOUT_DROP slice and the income would otherwise be lost.
           tx.senderId != null
         ) {
@@ -575,7 +578,7 @@ export class BalanceService {
    */
   async getPendingObligations(filter: PendingObligationsFilter = {}) {
     // Filter conjuncts. drizzle's `and()` accepts an array; we build it
-    // dynamically so unfiltered callers (admin/accountant pages) get every
+    // dynamically so unfiltered callers (the ADMIN pages) get every
     // row in one query.
     const conjuncts: Array<ReturnType<typeof eq>> = []
     if (filter.creditorUserId) {
@@ -637,7 +640,7 @@ export class BalanceService {
   }
 
   /**
-   * /api/balances/total-earned/:id — the lifetime «всего заработано» metric is
+   * /api/balances/total-earned/:id — the lifetime "total earned" metric is
    * a privileged financial figure: only ADMIN may read it, for
    * ANY target user. Every other role (incl. the target viewing their own
    * profile, and SENIOR/JUNIOR/HR/DROP) is forbidden — the figure is never

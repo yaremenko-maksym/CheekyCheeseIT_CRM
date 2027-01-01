@@ -19,6 +19,7 @@ import {
   PARTNER_ACCOUNT_TARGET_COLUMNS,
   readPartnerAccount,
 } from './partner-account'
+import { readUncountedProfitRows } from './profit-layer-sql'
 
 /**
  * Manager-role plan PR 9a (AC 3): partner accounts. RBAC lives here, not only in `@Roles`
@@ -37,7 +38,7 @@ export class PartnerAccountsService {
   }
 
   /** ADMIN: every MANAGER's account (archived included: a balance outlives the archive), plus
-   * each owner's HOLDING after the cutoff. The owner has no account (design §4.6). */
+   * each owner's HOLDING after the cutoff, and the profit rows no figure counts. The owner has no account (design §4.6). */
   async list(viewer: SessionUser): Promise<PartnerAccountsListDto> {
     if (viewer.role !== 'ADMIN') {
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
@@ -69,7 +70,8 @@ export class PartnerAccountsService {
         stale: holding.stale,
       })
     }
-    return partnerAccountsListSchema.parse({ accounts, owners })
+    const uncountedRows = await readUncountedProfitRows(db)
+    return partnerAccountsListSchema.parse({ accounts, owners, uncountedRows })
   }
 
   /** ADMIN: any account, with the late legacy rows. MANAGER: his own only — a foreign id is

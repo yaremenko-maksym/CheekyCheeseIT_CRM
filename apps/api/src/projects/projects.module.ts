@@ -19,9 +19,9 @@ import { ProjectsService } from './projects.service'
   imports: [
     DatabaseModule,
     ApprovalsModule,
-    // task-notification-types-producers (позиция 6) — производитель «вас
-    // добавили в проект», «ждёт решения: новый проект» и «ждёт решения: новая
-    // доля» (проектная половина).
+    // task-notification-types-producers (position 6): the producer of "you were
+    // added to a project", "awaiting decision: a new project" and "awaiting
+    // decision: a new share" (the project half).
     NotificationsModule,
     forwardRef(() => UsersModule),
   ],
@@ -38,6 +38,6 @@ import { ProjectsService } from './projects.service'
     ProjectShareChangeService,
     ProjectScopedReadService,
   ],
-  exports: [ProjectsService, ProjectAuditLogService],
+  exports: [ProjectsService, ProjectAuditLogService, ProjectShareChangeService],
 })
 export class ProjectsModule {}

@@ -100,7 +100,8 @@ while IFS= read -r pid; do
   reason=""
   # Rule (a): orphan — the worktree/scratchpad file it runs is gone.
   ref=$(echo "$cmdline" | tr ' ' '\n' | grep -E "$MARKER" | head -1)
-  if [ -n "$ref" ] && [ ! -e "$ref" ]; then
+  # `node …/dist/main` runs main.js: node adds the extension, argv does not carry it.
+  if [ -n "$ref" ] && [ ! -e "$ref" ] && [ ! -e "$ref.js" ]; then
     reason="orphan (path gone: $ref)"
   else
     # Rule (b): age.

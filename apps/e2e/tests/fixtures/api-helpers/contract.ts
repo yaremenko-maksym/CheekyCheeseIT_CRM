@@ -22,12 +22,17 @@ async function readContractToSign(page: Page) {
   return { userId, textHash: res.headers()['x-contract-text-hash'] }
 }
 
-/** Accepts the ToS for the signed-in user: `POST /tos/accept` wants the id of the account it is for. */
+/** Accepts the active ToS for the signed-in user: `POST /tos/accept` wants the account and the version. */
 export async function acceptTosViaAPI(page: Page): Promise<APIResponse> {
   const me = await page.request.get(`${REAL_API_BASE}/api/auth/me`)
   if (!me.ok()) return me
   const { id } = (await me.json()) as { id: string }
-  return page.request.post(`${REAL_API_BASE}/api/tos/accept`, { data: { userId: id } })
+  const tos = await page.request.get(`${REAL_API_BASE}/api/tos/current`)
+  if (!tos.ok()) return tos
+  const { id: tosVersionId } = (await tos.json()) as { id: string }
+  return page.request.post(`${REAL_API_BASE}/api/tos/accept`, {
+    data: { userId: id, tosVersionId },
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -148,18 +153,25 @@ export async function onboardDropViaAPI(
 export async function signContractAndAcceptTosViaAPI(page: Page, email: string): Promise<void> {
   await loginViaApi(page, email)
 
-  const toSign = await readContractToSign(page)
-  const signRes = await withThrottleRetry(
-    () =>
-      page.request.post(`${REAL_API_BASE}/api/contracts/sign`, {
-        data: { typedName: 'E2E Contract Sign', ...toSign },
-      }),
-    `signContractAndAcceptTosViaAPI(${email}): sign`,
-  )
-  if (signRes.status() !== 200 && signRes.status() !== 201) {
-    throw new Error(
-      `signContractAndAcceptTosViaAPI: POST /contracts/sign failed for ${email}: HTTP ${signRes.status()} — ${await signRes.text()}`,
+  const statusRes = await page.request.get(`${REAL_API_BASE}/api/onboarding/status`)
+  if (!statusRes.ok()) {
+    throw new Error(`GET /onboarding/status failed for ${email}: HTTP ${statusRes.status()}`)
+  }
+  // An earlier run on the same database has already signed: signing again answers 409.
+  if (((await statusRes.json()) as { requiresContract: boolean }).requiresContract) {
+    const toSign = await readContractToSign(page)
+    const signRes = await withThrottleRetry(
+      () =>
+        page.request.post(`${REAL_API_BASE}/api/contracts/sign`, {
+          data: { typedName: 'E2E Contract Sign', ...toSign },
+        }),
+      `signContractAndAcceptTosViaAPI(${email}): sign`,
     )
+    if (signRes.status() !== 200 && signRes.status() !== 201) {
+      throw new Error(
+        `signContractAndAcceptTosViaAPI: POST /contracts/sign failed for ${email}: HTTP ${signRes.status()} — ${await signRes.text()}`,
+      )
+    }
   }
 
   const tosRes = await withThrottleRetry(

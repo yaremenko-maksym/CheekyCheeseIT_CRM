@@ -44,6 +44,7 @@ const ADMIN: SessionUser = {
   email: 'fs-admin@test.spec',
   displayName: 'FS Admin',
   avatarUrl: null,
+  locale: 'uk',
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,

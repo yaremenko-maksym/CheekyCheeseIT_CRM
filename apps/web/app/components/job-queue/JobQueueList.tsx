@@ -267,7 +267,14 @@ function ListBody({
         ))}
       </ul>
       {!props.refreshRequired && (
-        <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+        <div
+          data-testid="job-queue-foot"
+          // After a failed append: the height with the alert, kept while the retry shows one line
+          // instead, so the scroll position does not jump.
+          className={`flex flex-col items-center gap-2 text-sm text-muted-foreground ${
+            props.isFetchNextPageError ? 'min-h-36 justify-between @min-[560px]:min-h-31' : ''
+          }`}
+        >
           {armed && <div ref={setSentinel} data-testid="job-queue-sentinel" aria-hidden="true" />}
           {/* remounted per tab: an in-place text change on a tab switch would be read out */}
           <p

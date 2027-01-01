@@ -303,6 +303,14 @@ describe('the run-row-only ending (finish / recoverExpired of a LEGACY run)', ()
     expect(params[i]?.slice(0, 2)).toEqual([ending.outcome, ending.errorCode])
   })
 
+  it('"a page was saved" compares the run with its own source, configuration and earlier runs', async () => {
+    const { ledger, seen } = ledgerOver(endAnswers('REMOTIVE_API'))
+    await ledger.finish(handle, { outcome: 'FAILED', errorCode: 'UPSTREAM' })
+    const paged = seen.find((s) => s.startsWith('SELECT r.received'))
+    expect(paged).toContain('l.config_version = r.config_version AND')
+    expect(paged).toContain('l.source_id = r.source_id AND l.fencing_epoch < r.fencing_epoch')
+  })
+
   it('recoverExpired of a LEGACY run ends it FAILED / LEASE_EXPIRED on the run row only', async () => {
     const { ledger, seen, params } = ledgerOver(endAnswers('DOU_RSS'))
     expect(await ledger.recoverExpired()).toBe(1)

@@ -50,7 +50,6 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { JobQueueStatusTabs } from '@/components/job-queue/JobQueueStatusTabs'
-import { AiLimitsNotice } from '@/components/job-sourcing/AiLimitsNotice'
 import { JobQueueList, StateBlock } from '@/components/job-queue/JobQueueList'
 import { SourceBudgetPanel } from '@/components/job-sourcing/SourceBudgetPanel'
 import { BookmarkletInstallDialog } from '@/components/job-queue/BookmarkletInstallDialog'
@@ -312,8 +311,8 @@ function QueueBody({
     setDraftSearch(search.search ?? '')
   }
 
-  const go = (next: Partial<QueueSearch>) =>
-    void navigate({ to: '/job-queue', search: compact(next) })
+  const go = (next: Partial<QueueSearch>, options?: { replace: boolean }) =>
+    void navigate({ to: '/job-queue', search: compact(next), ...options })
 
   // the bookmarklet's payload, stashed at boot (client.tsx); taken once, so a reload does not reopen
   // it. StrictMode calls this initializer twice and keeps the first result (the second take is null).
@@ -535,8 +534,6 @@ function QueueBody({
         counts={page?.counts ?? null}
         onChange={(tab: JobQueueTab) => go({ ...search, tab, card: undefined })}
       >
-        {/* H.8: global state, shown beside (not instead of) the refresh / partial notice */}
-        <AiLimitsNotice notice={page?.sourcingNotice} testId="job-queue-ai-limits" />
         {notice}
 
         {queue.accessLost ? (
@@ -595,7 +592,7 @@ function QueueBody({
           key={search.card}
           scope={scope}
           opportunityId={search.card}
-          onClose={() => go({ ...search, card: undefined })}
+          onClose={(options) => go({ ...search, card: undefined }, options)}
           focusFallback={focusPark}
         />
       )}

@@ -50,7 +50,11 @@ export {
   selfPayError,
   ON_CHAIN_TX_HASH_RE,
   extractOnChainTxHash,
+  TRON_TX_HASH_RE,
+  extractTransferHash,
+  extractTypedTxHash,
   looksLikeMalformedTxHash,
+  namesTwoTransfers,
   SALARY_PAID_AMOUNT_WARN_THRESHOLD,
   salaryPaidAmountDeviation,
   BACKDATE_LIMIT_DAYS,
@@ -227,6 +231,7 @@ export {
   legacyBreakdownSchema,
   partnerAccountSchema,
   ownerHoldingSchema,
+  uncountedProfitRowSchema,
   partnerAccountsListSchema,
   managerFinanceSummarySchema,
 } from './finance/partner-accounts'
@@ -236,6 +241,7 @@ export type {
   LegacyBreakdown,
   PartnerAccountDto,
   OwnerHoldingDto,
+  UncountedProfitRow,
   PartnerAccountsListDto,
   ManagerFinanceSummaryDto,
 } from './finance/partner-accounts'

@@ -1,7 +1,7 @@
 import { HttpStatus, type Logger } from '@nestjs/common'
-import { and, eq, type SQL } from 'drizzle-orm'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
 import type { CurrencyEnum } from '@crm/shared'
-import { closesReopenedShare } from '@crm/shared'
+import { closesReopenedShare, settledCurrencyMismatch } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import {
   pendingObligations,
@@ -184,6 +184,22 @@ export async function syncOpenObligation(
 }
 
 /**
+ * A paid amount in another currency says nothing about what is left of this row, so a changed
+ * amount or currency has no answer. Asked by the save and by its preview.
+ */
+export function assertPaidInRowCurrency(
+  row: { settledAmount: number | string | null; settledCurrency: CurrencyEnum | null },
+  rowCurrency: CurrencyEnum,
+): void {
+  if (settledCurrencyMismatch(Number(row.settledAmount), row.settledCurrency, rowCurrency)) {
+    throw apiError('FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE', HttpStatus.BAD_REQUEST, {
+      settledCurrency: row.settledCurrency ?? 'UNKNOWN',
+      currency: rowCurrency,
+    })
+  }
+}
+
+/**
  * An amount means nothing without its currency, so an edit that writes either is bound to both
  * as it READ them: an amount or a currency committed since the read refuses the edit. That covers
  * an edit that closes a share, which always changes the amount. An edit that changes neither
@@ -196,6 +212,22 @@ export function amountSnapshotPredicates(
   return amountChanged || currencyChanged
     ? [eq(transactions.amount, tx.amount), eq(transactions.currency, tx.currency)]
     : []
+}
+
+/**
+ * The same bond for the note and the category: an edit that writes one is refused when somebody else
+ * changed it since the read, so no edit is lost and the journal names the value that was replaced.
+ */
+export function textSnapshotPredicates(
+  tx: Pick<Transaction, 'notes' | 'receiverLabel'>,
+  { notesChanged, receiverLabelChanged }: { notesChanged: boolean; receiverLabelChanged: boolean },
+): SQL[] {
+  return [
+    ...(notesChanged ? [sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`] : []),
+    ...(receiverLabelChanged
+      ? [sql`${transactions.receiverLabel} IS NOT DISTINCT FROM ${tx.receiverLabel}`]
+      : []),
+  ]
 }
 
 /** What the direct edit's own UPDATE returns, so the close is decided on the stored row. */

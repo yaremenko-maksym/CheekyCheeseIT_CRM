@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
-import type { ArchiveImpact, SessionUser } from '@crm/shared'
+import type { ArchiveImpact, Locale, SessionUser, TechnicalRole } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -21,12 +21,14 @@ import { assertAvatarDocument } from './user-avatar.util'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
+import { ProjectShareChangeService } from '../projects/project-share-change.service'
 import { TosService } from '../tos/tos.service'
 import { ApprovalsService } from '../approvals/approvals.service'
-import type { Locale, TechnicalRole } from '@crm/shared'
 import { NotificationsService } from '../notifications/notifications.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
+import { withDeadlockRetry } from '../database/pg-errors'
+import { readUserRow, recordUserEdit } from './user-edit-audit.util'
 import { AuditLogService } from './audit-log.service'
 import { assertSeniorOnlyRoles, assertSeniorRoleFloor, rolesChanged } from './role-guards.util'
 import { UsersAccessService } from './users-access.service'
@@ -43,7 +45,7 @@ import {
   type RequisitesInput,
 } from './admin-user-update.service'
 import { SalaryService } from './salary.service'
-import { type WriteActor } from './manager-user-writes'
+import { lockWriteActor, type WriteActor } from './manager-user-writes'
 import { RejoinTeamService } from './rejoin-team.service'
 import { PersonalEmailInviteService } from './personal-email-invite.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -142,16 +144,18 @@ export class UsersService {
     // решения: новая доля» для БАЗОВОЙ доли — половина, симметричная
     // `ProjectsService`.
     private readonly notifications: NotificationsService,
+    @Inject(forwardRef(() => ProjectShareChangeService))
+    private readonly projectShare: ProjectShareChangeService,
   ) {}
 
-  // Built lazily from the deps this service already holds, so it works for every construction
-  // style (Nest DI, positional `new`, and prototype-based spec factories that skip the constructor).
+  // This and every collaborator below: built lazily from the deps this service already holds, so it
+  // works for every construction style (Nest DI, positional `new`, and prototype-based spec factories
+  // that skip the constructor).
   private _invites?: PersonalEmailInviteService
   private get invites(): PersonalEmailInviteService {
     return (this._invites ??= new PersonalEmailInviteService(this.db, this.auditLogService))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _profile?: UserProfileService
   private get profile(): UserProfileService {
     return (this._profile ??= new UserProfileService(
@@ -163,7 +167,6 @@ export class UsersService {
     ))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _seniorShare?: SeniorShareChangeService
   private get seniorShare(): SeniorShareChangeService {
     return (this._seniorShare ??= new SeniorShareChangeService(
@@ -171,10 +174,10 @@ export class UsersService {
       this.approvals,
       this.profile,
       this.notifications,
+      this.projectShare,
     ))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _archiveSvc?: UserArchiveService
   private get archiveSvc(): UserArchiveService {
     return (this._archiveSvc ??= new UserArchiveService(
@@ -183,10 +186,10 @@ export class UsersService {
       this.projectAuditLogService,
       this.auditLogService,
       this.teamsService,
+      this.seniorShare,
     ))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _teamReconcile?: TeamReconcileService
   private get teamReconcile(): TeamReconcileService {
     return (this._teamReconcile ??= new TeamReconcileService(this.teamAuditLogService))
@@ -236,9 +239,10 @@ export class UsersService {
       findByEmail: (...a) => this.findByEmail(...a),
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
-      cancelPendingSeniorShareChangeInTx: (...a) =>
-        this.seniorShare.cancelPendingSeniorShareChangeInTx(...a),
+      cancelShareProposalsInTx: (...a) => this.seniorShare.cancelShareProposalsInTx(...a),
       reconcileSeniorTeamTx: (...a) => this.teamReconcile.reconcileSeniorTeamTx(...a),
+      diff: (...a) => this.auditLogService.diff(...a),
+      recordAudit: (...a) => this.auditLogService.record(...a),
     }))
   }
 
@@ -249,6 +253,8 @@ export class UsersService {
     return (this._salary ??= new SalaryService(this.db, {
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
+      diff: (...a) => this.auditLogService.diff(...a),
+      recordAudit: (...a) => this.auditLogService.record(...a),
     }))
   }
 
@@ -261,7 +267,6 @@ export class UsersService {
     }))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _teamMembersPreview?: TeamMembersPreviewService
   private get teamMembersPreview(): TeamMembersPreviewService {
     return (this._teamMembersPreview ??= new TeamMembersPreviewService(this.db))
@@ -519,29 +524,14 @@ export class UsersService {
       /** task-i18n-stage2 (Task 3) — self-service interface language change. */
       locale?: Locale
     },
+    actor: WriteActor,
   ): Promise<User> {
     const set: Record<string, unknown> = { updatedAt: new Date() }
     if (data.displayName !== undefined) set.displayName = data.displayName
     if ('telegram' in data) set.telegram = data.telegram ?? null
     if ('phone' in data) set.phone = data.phone ?? null
-    let rolesWritten = false
-    const self =
-      'techStack' in data || data.technicalRoles !== undefined ? await this.findById(id) : null
-    if (data.technicalRoles !== undefined) {
-      // Senior roles PR 2: a self-edit sets the caller's own roles only, and only as a SENIOR.
-      if (!self) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      assertSeniorOnlyRoles(self.role, data.technicalRoles)
-      rolesWritten = rolesChanged(data.technicalRoles, self.technicalRoles)
-      // SPEC-L-1: the floor fires on an ACTUAL roles change, exactly as on the admin path
-      // (`adminUpdateUser`). A self-edit cannot change the caller's own role, so a legacy SENIOR
-      // whose stored list is already empty resubmits it unchanged and is not refused.
-      if (rolesWritten) assertSeniorRoleFloor(self.role, data.technicalRoles)
-      set.technicalRoles = data.technicalRoles
-    }
-    if ('techStack' in data) {
-      if (!self) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      set.techStack = data.techStack ?? null
-    }
+    if (data.technicalRoles !== undefined) set.technicalRoles = data.technicalRoles
+    if ('techStack' in data) set.techStack = data.techStack ?? null
     if ('avatarDocumentId' in data) {
       // Self-update: document must be owned by `id`.
       await assertAvatarDocument(this.db.db, data.avatarDocumentId ?? null, id)
@@ -552,37 +542,30 @@ export class UsersService {
     // r5 4.6 S5 / senior roles PR 4: a REAL roles change commits with its roster dirty row
     // (CR-M-1); the stack no longer feeds matching. Backlog 442: a name or Telegram write commits
     // with the resume re-check flag (locked read before the UPDATE).
-    const identity = 'displayName' in set || 'telegram' in set
-    // Roles review SR2-L-1: the role was read without a lock, so a non-empty roles write re-checks
-    // it in the UPDATE itself; a demotion that landed after the read writes nothing.
-    const rolesGuarded = (data.technicalRoles?.length ?? 0) > 0
-    const where = rolesGuarded ? and(eq(users.id, id), eq(users.role, 'SENIOR')) : eq(users.id, id)
-    if (!rolesWritten && !identity && !rolesGuarded) {
-      const [updated] = await this.db.db.update(users).set(set).where(where).returning()
-      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      return updated
-    }
-    return this.db.db.transaction(async (tx) => {
-      await markResumeRecheckNeeded(tx, id, set)
-      const [written] = await tx.update(users).set(set).where(where).returning()
-      if (!written) {
-        // Throwing rolls back the re-check flag written above. A guarded write that missed is a
-        // demotion only while the row still exists; a deleted row is a 404 either way.
-        const [row] = rolesGuarded
-          ? // Stryker disable next-line ObjectLiteral: the unit double ignores the projection; the 400-vs-404 split is covered on a real DB by senior-roles.realdb.integration.spec.ts
-            await tx.select({ id: users.id }).from(users).where(eq(users.id, id))
-          : []
-        throw row
-          ? apiError('TECHNICAL_ROLES_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
-          : apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      }
-      if (rolesWritten) await markSeniorDirty(tx, id, 'senior.roles') // a non-SENIOR user: no-op
-      return written
-    })
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // PATCH users/me decides on the locked acting user like the other user writes.
+        await lockWriteActor(tx, actor, [[id, 'no key update']])
+        const before = await readUserRow(tx, id)
+        // Senior roles PR 2: a self-edit sets the caller's own roles only, and only as a SENIOR.
+        assertSeniorOnlyRoles(before.role, data.technicalRoles)
+        const rolesWritten = rolesChanged(data.technicalRoles, before.technicalRoles)
+        // SPEC-L-1: the floor fires on an ACTUAL roles change, exactly as on the admin path
+        // (`adminUpdateUser`). A self-edit cannot change the caller's own role, so a legacy SENIOR
+        // whose stored list is already empty resubmits it unchanged and is not refused.
+        if (rolesWritten) assertSeniorRoleFloor(before.role, data.technicalRoles ?? null)
+        await markResumeRecheckNeeded(tx, id, set)
+        const [written] = await tx.update(users).set(set).where(eq(users.id, id)).returning()
+        if (!written) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        if (rolesWritten) await markSeniorDirty(tx, id, 'senior.roles') // a non-SENIOR user: no-op
+        await recordUserEdit(tx, this.auditLogService, 'profile_edit', actor, before, written)
+        return written
+      }),
+    )
   }
 
-  updateRequisites(id: string, data: RequisitesInput): Promise<User> {
-    return this.adminUserUpdate.updateRequisites(id, data)
+  updateRequisites(id: string, data: RequisitesInput, actor: WriteActor): Promise<User> {
+    return this.adminUserUpdate.updateRequisites(id, data, actor)
   }
 
   changeRole(id: string, role: User['role'], actorId: string, actor: WriteActor): Promise<User> {
@@ -630,6 +613,13 @@ export class UsersService {
     return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor, expectedTeamId)
   }
 
+  /** The drop-team archive ends the drop's proposals too. Delegates to {@link SeniorShareChangeService}. */
+  cancelShareProposalsInTx(
+    ...args: Parameters<SeniorShareChangeService['cancelShareProposalsInTx']>
+  ): Promise<void> {
+    return this.seniorShare.cancelShareProposalsInTx(...args)
+  }
+
   getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
     return this.archiveSvc.getArchiveImpact(id, currentUser)
   }
@@ -674,17 +664,17 @@ export class UsersService {
   // ──────────────────────────────────────────────────────────────────────────
   async resendPersonalEmailInvite(
     userId: string,
-    actorId: string,
+    actor: WriteActor,
   ): Promise<{ rawToken: string; email: string; displayName: string; locale: Locale }> {
-    return this.invites.resendPersonalEmailInvite(userId, actorId)
+    return this.invites.resendPersonalEmailInvite(userId, actor)
   }
 
   async changePersonalEmail(
     userId: string,
     newEmail: string | null,
-    actorId: string,
+    actor: WriteActor,
   ): Promise<{ rawToken: string; email: string; displayName: string; locale: Locale } | null> {
-    return this.invites.changePersonalEmail(userId, newEmail, actorId)
+    return this.invites.changePersonalEmail(userId, newEmail, actor)
   }
 
   async acceptPersonalEmailInvite(
@@ -694,14 +684,6 @@ export class UsersService {
   ): Promise<void> {
     return this.invites.acceptPersonalEmailInvite(rawToken, googleEmail, googleId)
   }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Drop role - phase 1: createDrop + archiveDrop
-  //
-  // These methods are aditional to the existing `createUser`/`archive`
-  // contract. Existing senior/HR/junior/accountant/admin flows are
-  // unchanged — only new entry points are added.
-  // ──────────────────────────────────────────────────────────────────────────
 
   /**
    * Create a DROP user atomically with its mandatory drop-team.

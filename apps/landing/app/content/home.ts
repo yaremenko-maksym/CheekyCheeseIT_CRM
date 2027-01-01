@@ -32,8 +32,8 @@ export const techStack: string[] = [
   'Kafka',
 ]
 
-/** Единственный контактный имейл на всём лендинге (task-landing-redesign.md AC3). */
+/** The only contact email on the whole landing (task-landing-redesign.md AC3). */
 export const CONTACT_EMAIL = 'hr@cheekycheese.tech'
 
-/** Careers-тизер на "/" показывает максимум 3 живые вакансии (AC2). */
+/** The careers teaser on "/" shows at most 3 live vacancies (AC2). */
 export const HOME_CAREERS_TEASER_LIMIT = 3

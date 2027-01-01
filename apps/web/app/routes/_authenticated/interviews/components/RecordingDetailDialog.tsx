@@ -3,6 +3,7 @@ import type { MeetingRecorderMediaArtifactDto } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import { useAuth } from '@/context/auth'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -247,7 +248,11 @@ function RecordingMediaArtifactPlayer({
           onClick={() => void requestSource(false)}
           disabled={loading}
         >
-          {loading ? <Trans>Завантаження…</Trans> : <Trans>Відкрити програвач</Trans>}
+          {loading ? (
+            <Trans context="loading data">Завантаження…</Trans>
+          ) : (
+            <Trans>Відкрити програвач</Trans>
+          )}
         </Button>
       ) : artifact.mimeType.startsWith('video/') ? (
         <video
@@ -313,7 +318,7 @@ export function RecordingDetailDialog({
   const { t, i18n } = useLingui()
   const { user } = useAuth()
   const detailQuery = useInterviewRecording(recordingId, open)
-  const unlinkMutation = useLinkInterviewRecording()
+  const unlinkMutation = useOneAtATime(useLinkInterviewRecording())
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [unlinkOpen, setUnlinkOpen] = useState(false)
 
@@ -398,7 +403,7 @@ export function RecordingDetailDialog({
       >
         <CrmDialogContent maxWidth="max-w-[calc(100vw-1rem)] sm:max-w-3xl">
           <CrmDialogHeader>
-            <DialogTitle className="pr-6 break-words">
+            <DialogTitle className="break-words">
               {detail?.title ?? t`Запис співбесіди`}
             </DialogTitle>
             <DialogDescription>

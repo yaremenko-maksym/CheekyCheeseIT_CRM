@@ -55,7 +55,12 @@ function makeDb(opts: {
   const insert = vi.fn().mockReturnValue({ values })
   const obligationFindFirst = vi.fn().mockResolvedValue(null)
   const txFindFirst = vi.fn().mockResolvedValue(opts.txRow)
+  // The restore's locked read of the row it undoes.
+  const rowLock = vi.fn(async () => [{ deletionReason: 'the reason under the lock' }])
+  const lockedWhere = vi.fn(() => ({ for: rowLock }))
+  const select = vi.fn(() => ({ from: () => ({ where: lockedWhere }) }))
   const dbtx = {
+    select,
     update,
     insert,
     query: { pendingObligations: { findFirst: obligationFindFirst } },
@@ -74,6 +79,9 @@ function makeDb(opts: {
     where,
     returning,
     values,
+    select,
+    lockedWhere,
+    rowLock,
   }
 }
 
@@ -145,6 +153,24 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
       receiptExternalUrl: transactions.receiptExternalUrl,
       receiptDocumentId: transactions.receiptDocumentId,
       invoiceDocumentId: transactions.invoiceDocumentId,
+    })
+  })
+
+  it('locks the row before the update and journals the deletion reason read under that lock', async () => {
+    const m = makeDb({ txRow: DELETED_ROW })
+    await new TransactionTrashService(m.db).restoreTransactionRow(TX_ID, 'reason', ADMIN)
+
+    expect(m.select).toHaveBeenCalledExactlyOnceWith({
+      deletionReason: transactions.deletionReason,
+    })
+    expect(m.lockedWhere).toHaveBeenCalledExactlyOnceWith(eq(transactions.id, TX_ID))
+    expect(m.rowLock).toHaveBeenCalledExactlyOnceWith('no key update')
+    expect(m.rowLock).toHaveBeenCalledBefore(m.update)
+    expect(m.values).toHaveBeenCalledExactlyOnceWith({
+      actorId: 'admin-1',
+      targetId: TX_ID,
+      action: 'RESTORE',
+      metadata: { reason: 'reason', previousDeletionReason: 'the reason under the lock' },
     })
   })
 
@@ -256,6 +282,7 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
   it.each([
     ['an income', 'ADMIN_INCOME', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit', 'COMPANY_DEPOSIT', { txHash: null, receiptExternalUrl: LINK }],
+    ['a salary', 'SALARY', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit with a recorded hash', 'COMPANY_DEPOSIT', {}],
     // The recorded hash wins over a link that names another transfer.
     [
@@ -273,19 +300,13 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     })
   })
 
-  const LINK_SALARY = { type: 'SALARY', txHash: null, receiptExternalUrl: LINK }
-  it('checks the transfer of a link-only salary and claims nothing', async () => {
-    const m = harness(LINK_SALARY)
-    await restore(m)
-    expect(findConsumedMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, HASH)
-    expect(consumeTxHashMock).not.toHaveBeenCalled()
-    expect(journalled(m)).toEqual(['RESTORE'])
-  })
-
   it.each([
     ['an income whose hash is only in the link', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit', { type: 'COMPANY_DEPOSIT' }],
-    ['a salary whose hash is only in the link', LINK_SALARY],
+    [
+      'a salary whose hash is only in the link',
+      { type: 'SALARY', txHash: null, receiptExternalUrl: LINK },
+    ],
   ])('refuses %s when another record holds the transfer', async (_case, over) => {
     findConsumedMock.mockResolvedValueOnce({ purpose: 'PAYOUT', referenceId: 'request-9' })
     const m = harness(over)
@@ -352,16 +373,33 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     expect(journalled(m)).toEqual(['RESTORE'])
   })
 
-  it('refuses with 400 when another record spent the transfer: no claim, no journal', async () => {
-    findConsumedMock.mockResolvedValueOnce({ purpose: 'PAYOUT', referenceId: 'request-9' })
+  it('an income comes back when another income holds its transfer (owner decision 2026-12-27)', async () => {
+    findConsumedMock.mockResolvedValueOnce({ purpose: 'ADMIN_INCOME', referenceId: 'income-9' })
+    consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
     const m = harness()
-    await expect(restore(m)).rejects.toMatchObject({
-      status: 400,
-      response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
-    })
-    expect(consumeTxHashMock).not.toHaveBeenCalled()
-    expect(m.values).not.toHaveBeenCalled()
+    await expect(restore(m)).resolves.toBeUndefined()
+    expect(journalled(m)).toEqual(['RESTORE'])
   })
+
+  it.each([
+    ['income', 'ADMIN_INCOME', 'payout', 'PAYOUT'],
+    ['income', 'ADMIN_INCOME', 'salary', 'SALARY'],
+    ['income', 'ADMIN_INCOME', 'deposit', 'COMPANY_DEPOSIT'],
+    ['salary', 'SALARY', 'income', 'ADMIN_INCOME'],
+    ['deposit', 'COMPANY_DEPOSIT', 'income', 'ADMIN_INCOME'],
+  ])(
+    'refuses the %s (%s) with 400 when a %s (%s) spent its transfer',
+    async (_r, type, _h, purpose) => {
+      findConsumedMock.mockResolvedValueOnce({ purpose, referenceId: 'request-9' })
+      const m = harness({ type })
+      await expect(restore(m)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
+      })
+      expect(consumeTxHashMock).not.toHaveBeenCalled()
+      expect(m.values).not.toHaveBeenCalled()
+    },
+  )
 
   it('answers the same 400 when the claim loses the race on the unique index', async () => {
     consumeTxHashMock.mockRejectedValueOnce(

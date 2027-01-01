@@ -264,7 +264,7 @@ export class JobQueueController {
     return jobQueueSeniorsContinuationSchema.parse(await this.queue.seniors(user, id, parsed))
   }
 
-  /** «Записати подачу»: records one senior as submitted. It sends nothing to anyone. */
+  /** "Log submission": records one senior as submitted. It sends nothing to anyone. */
   @Post(':id/submissions')
   @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.SUBMIT)

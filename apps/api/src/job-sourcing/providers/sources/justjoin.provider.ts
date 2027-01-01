@@ -33,7 +33,7 @@ import {
  * `applyUrl: null`. SALARY (sources-17) is the JSON-LD `baseSalary` (the capture: PLN, HOUR,
  * 120-140), read by the shared JSON-LD parser.
  *
- * COVERAGE: ~11 000 unseen postings against ~20 a run, so the backlog never drains; a run takes the
+ * COVERAGE: ~11 000 unseen postings against 50 a run (200 a day, ~160 of them new); a run takes the
  * most recently refreshed unseen ones.
  *
  * Terms PROHIBITED: collected under the owner's ACCEPT_PROHIBITED_RISK decision of 2026-11-20.
@@ -61,8 +61,8 @@ export const justJoinSitemapRequestUrl = (listed: string): string =>
 export const JUSTJOIN_NAMESPACE = 'justjoin'
 export const JUSTJOIN_ENDPOINT_VARIANT = 'jobs-sitemap'
 
-/** The index, at most two parts, and 20 detail pages (~650 KB each) per run. */
-export const JUSTJOIN_BOUNDS: SitemapJsonLdBounds = { maxDetails: 20, minGapMs: MIN_HOST_GAP_MS }
+/** The index, at most two parts, and 50 detail pages (~650 KB each) per run (owner decision of 2026-12-27). */
+export const JUSTJOIN_BOUNDS: SitemapJsonLdBounds = { maxDetails: 50, minGapMs: MIN_HOST_GAP_MS }
 
 /**
  * The employer's application link in the page payload (escaped once inside a script string), tied

@@ -25,10 +25,11 @@ import {
  * запроса, и запрет обязан читаться одинаково сервером и клиентом (7b).
  */
 describe('operational types are not user-configurable', () => {
-  it('the source-health types are not in the configurable set, and the PUT refuses them', () => {
+  it('the operational types are not in the configurable set, and the PUT refuses them', () => {
     expect([...OPERATIONS_NOTIFICATION_TYPES]).toEqual([
       'SOURCE_HEALTH_ALERT',
       'SOURCE_HEALTH_WEEKLY_REPORT',
+      'SALARY_ACCRUAL_FAILED',
     ])
     for (const type of OPERATIONS_NOTIFICATION_TYPES) {
       expect((CONFIGURABLE_NOTIFICATION_TYPES as readonly string[]).includes(type)).toBe(false)

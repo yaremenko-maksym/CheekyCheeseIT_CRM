@@ -2,10 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm/shared'
+import {
+  kyivToday,
+  oldestUnexplainedDay,
+  transactionBusinessDay,
+  type ManualPayoutMethod,
+} from '@crm/shared'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
+import { payoutName } from '../utils/late-answer'
+import { refreshPayoutQueries } from '../utils/refresh-payout'
 
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
@@ -60,6 +69,10 @@ export function usePayoutPaymentForm(
   const [manualNote, setManualNote] = useState('')
   const [manualTxHash, setManualTxHash] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
+  // Only the manual confirmation (ADMIN) sends it.
+  const needsBackdateReason = payoutDate < oldestUnexplainedDay(kyivToday())
   const payHash = useCheckedError(txHash, txHashError)
   const manualHash = useCheckedError(manualTxHash, txHashError)
 
@@ -98,6 +111,8 @@ export function usePayoutPaymentForm(
       setManualNote('')
       setManualTxHash('')
       setPayoutDate(kyivToday())
+      setBackdateReason('')
+      setBackdateReasonError(null)
     }
   }, [active, payoutId])
 
@@ -113,15 +128,19 @@ export function usePayoutPaymentForm(
     }
   }, [])
 
-  function invalidatePayoutQueries() {
-    void qc.invalidateQueries({ queryKey: ['transactions'] })
-    void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-    void qc.invalidateQueries({ queryKey: ['payout-request', payoutId] })
-    void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-    void qc.invalidateQueries({ queryKey: ['notifications'] })
+  /** What the press sent: at the answer the hook can already show another payout. */
+  const sentNow = () => ({ opening: openingRef.current, payoutId, payout })
+  type Sent = ReturnType<typeof sentNow>
+
+  /** Names the payout when the form on the screen is not the one that sent it. */
+  const lateName = (sent: Sent) =>
+    sent.payout && sent.opening !== openingRef.current ? payoutName(sent.payout) : undefined
+
+  function errorDescription(err: Error, sent: Sent) {
+    return [lateName(sent), getApiErrorMessage(err)].filter(Boolean).join(': ')
   }
 
-  const payMutation = useMutation({
+  const payRequest = useMutation({
     mutationFn: () => {
       const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
       const trimmedHash = txHash.trim()
@@ -139,28 +158,32 @@ export function usePayoutPaymentForm(
     },
     onMutate: () => {
       setOnChainStatus('validating')
-      return openingRef.current
+      return sentNow()
     },
-    onSuccess: (_payout, _variables, opening) => {
-      invalidatePayoutQueries()
+    onSuccess: (_payout, _variables, sent) => {
+      refreshPayoutQueries(qc)
       toast.success(t`Оплату підтверджено`, {
-        description: t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
+        description:
+          lateName(sent) ?? t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
       })
-      if (opening !== openingRef.current) return
+      if (sent.opening !== openingRef.current) return
       setOnChainStatus('confirmed')
       autoCloseRef.current = setTimeout(() => {
         onAutoCloseRef.current?.()
       }, CONFIRMED_AUTOCLOSE_MS)
     },
-    onError: (err, _variables, opening) => {
-      if (opening === openingRef.current) setOnChainStatus('rejected')
+    // `sent!`: it is missing only when `onMutate` throws, which it cannot.
+    onError: (err, _variables, sent) => {
+      refreshPayoutQueries(qc)
+      if (sent!.opening === openingRef.current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
-        description: getApiErrorMessage(err),
+        description: errorDescription(err, sent!),
       })
     },
   })
+  const payMutation = useOneAtATime(payRequest)
 
-  const manualMutation = useMutation({
+  const manualRequest = useMutation({
     mutationFn: () => {
       const trimmedNote = manualNote.trim()
       const trimmedHash = manualTxHash.trim()
@@ -169,22 +192,25 @@ export function usePayoutPaymentForm(
         ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
         ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
         txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
       })
     },
-    onMutate: () => openingRef.current,
-    onSuccess: (_payout, _variables, opening) => {
-      invalidatePayoutQueries()
+    onMutate: sentNow,
+    onSuccess: (_payout, _variables, sent) => {
+      refreshPayoutQueries(qc)
       toast.success(t`Виплату підтверджено вручну`, {
-        description: t`Виплату переведено в статус «Оплачено».`,
+        description: lateName(sent) ?? t`Виплату переведено в статус «Оплачено».`,
       })
-      if (opening === openingRef.current) onAutoCloseRef.current?.()
+      if (sent.opening === openingRef.current) onAutoCloseRef.current?.()
     },
-    onError: (err) => {
+    onError: (err, _variables, sent) => {
+      refreshPayoutQueries(qc)
       toast.error(t`Не вдалося підтвердити вручну`, {
-        description: getApiErrorMessage(err),
+        description: errorDescription(err, sent!),
       })
     },
   })
+  const manualMutation = useOneAtATime(manualRequest)
 
   // The refusal of one payout must not greet the person in the dialog of the next one.
   const resetPayMutation = payMutation.reset
@@ -228,12 +254,18 @@ export function usePayoutPaymentForm(
     payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payHash.check()) payMutation.mutate()
+    if (payHash.check()) focusFirstInvalidInDialog('#payout-tx-hash-input')
+    else payMutation.mutate()
   }
 
   function submitManual() {
     // A cash confirmation sends no hash.
-    if (manualMethod === 'CASH' || !manualHash.check()) manualMutation.mutate()
+    const hashRefused = manualMethod !== 'CASH' && manualHash.check()
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (hashRefused || lacksReason) {
+      focusFirstInvalidInDialog('#payout-payment-backdate-reason, #payout-manual-tx-hash')
+    } else manualMutation.mutate()
   }
 
   return {
@@ -257,8 +289,18 @@ export function usePayoutPaymentForm(
     manualTxHashError: manualHash.error,
     checkManualTxHash: manualHash.check,
     payoutDate,
-    setPayoutDate,
+    setPayoutDate: (day: string) => {
+      setPayoutDate(day)
+      setBackdateReasonError(null)
+    },
     payoutMinDate,
+    needsBackdateReason,
+    backdateReason,
+    setBackdateReason: (reason: string) => {
+      setBackdateReason(reason)
+      setBackdateReasonError(null)
+    },
+    backdateReasonError,
     payMutation,
     payError,
     manualMutation,

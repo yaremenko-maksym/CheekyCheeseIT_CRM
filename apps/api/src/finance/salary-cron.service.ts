@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
 import { SalaryService } from './salary.service'
+import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { TransactionsService } from './transactions.service'
 import { previousSalaryMonthKey } from './salary-month.util'
 
@@ -17,6 +18,7 @@ export class SalaryCronService {
   constructor(
     private readonly txService: TransactionsService,
     private readonly salaryService: SalaryService,
+    private readonly lifecycle: TransactionLifecycleService,
   ) {}
 
   /**
@@ -61,8 +63,8 @@ export class SalaryCronService {
   }
 
   /**
-   * The last attempt. Whoever still has no salary after it needs an ADMIN, so it logs them once,
-   * ids only. An error log because no notification type fits a failed accrual.
+   * The last attempt. Whoever still has no salary after it needs an ADMIN: it logs their ids once
+   * and sends every active ADMIN one notification with their number.
    */
   @Cron('0 3 1 * *')
   async handleLastAttempt(): Promise<void> {
@@ -74,6 +76,7 @@ export class SalaryCronService {
       this.logger.error(
         `${failed.length} monthly salary(ies) for ${month} still missing after the last attempt; run POST /api/finance/salary-month-backfill. Receiver ids: ${failed.join(', ')}`,
       )
+      await this.lifecycle.notifySalaryAccrualFailed(month, failed.length)
     } catch (err: unknown) {
       this.logger.error(
         `Cannot check the monthly salaries for ${month} after the last attempt${dbErrorLogSuffix(err)}`,

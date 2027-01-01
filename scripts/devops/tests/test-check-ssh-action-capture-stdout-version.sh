@@ -18,6 +18,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-ssh-action-capture-stdout-version.py"
+# The module the guard reads the workflows with.
+READER="workflow_yaml.py"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
@@ -26,7 +28,7 @@ trap 'rm -rf "$WS"' EXIT
 make_case() {
   local name="$1" workflow="$2"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   printf '%s' "$workflow" >"$root/.github/workflows/deploy.yml"
   printf '%s' "$root"
 }
@@ -161,5 +163,98 @@ assert_red "CHEAT: comment claims the pin was bumped, uses: still v1.2.0 -> red"
 assert_red "capture_stdout on an ancient pin (v1.1.0) -> red" \
   --contains "pinned @v1.1.0" \
   -- run_guard "$(make_case ancient-pin "$ANCIENT_PIN_YML")"
+
+OLD_SHA='7eaf76671a0d7eec5d98ee897acda4f968735a17'
+NEW_SHA='91f3272fc5907f4699dcf59761eb622a07342f5a'
+
+assert_red "capture_stdout on a commit SHA of v1.2.0 -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case sha-old "${BROKEN_PIN_YML/@v1.2.0/@$OLD_SHA # v1.2.0}")"
+
+assert_green "capture_stdout on a commit SHA of v1.2.3 passes" \
+  --contains "Violations found:        0" \
+  -- run_guard "$(make_case sha-new "${SUPPORTED_YML/@v1.2.3/@$NEW_SHA # v1.2.3}")"
+
+assert_red "a commit SHA without its version -> red, not silently unchecked" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case sha-bare "${SUPPORTED_YML/@v1.2.3/@$NEW_SHA}")"
+
+assert_red "a quoted uses key is read -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case quoted-key "${BROKEN_PIN_YML/uses: appleboy\/ssh/\"uses\": appleboy/ssh}")"
+
+assert_red "a quoted capture_stdout value counts as set -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case quoted-true "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: 'true'}")"
+
+assert_red "an expression can turn out true, so it counts as set -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case expression "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: \$\{\{ inputs.capture \}\}}")"
+
+assert_green "capture_stdout: false is not a use of it" \
+  --contains "Violations found:        0" \
+  -- run_guard "$(make_case set-false "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: false}")"
+
+# ── S9: every way to write the step is read ────────────────────────────────────
+STEPS='name: Deploy
+on: [push]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+'
+assert_red "with: above uses: is read -> red" \
+  --contains "ssh-action steps read:   1" --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case with-above "$STEPS      - name: a
+        with:
+          capture_stdout: true
+          script: ls
+        uses: appleboy/ssh-action@v1.2.0
+")"
+
+assert_red "a step that starts with uses: is read -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case dash-old "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with: { capture_stdout: true, script: ls }
+")"
+
+assert_green "a step that starts with uses: on a supported pin passes" \
+  --contains "ssh-action steps read:   1" --contains "Violations found:        0" \
+  -- run_guard "$(make_case dash-new "$STEPS      - uses: appleboy/ssh-action@v1.2.3
+        with: { capture_stdout: true, script: ls }
+")"
+
+action_root="$(make_case local-action "$SUPPORTED_YML")"
+mkdir -p "$action_root/.github/actions/read"
+printf '%s' "name: read
+runs:
+  using: composite
+  steps:
+    - uses: appleboy/ssh-action@v1.2.0
+      with: { capture_stdout: true, script: ls }
+" >"$action_root/.github/actions/read/action.yml"
+assert_red "a step in .github/actions is read -> red" \
+  --contains "read/action.yml:5" --contains "pinned @v1.2.0" \
+  -- run_guard "$action_root"
+
+assert_green "a name and a script comment that only mention the action are not a step" \
+  --contains "ssh-action steps read:   1" \
+  -- run_guard "$(make_case mention "$SUPPORTED_YML
+      - name: Restart (was appleboy/ssh-action)
+        run: |
+          # see appleboy/ssh-action@v1.2.0
+          ls
+")"
+
+assert_red "no ssh-action step at all -> red, not a pass on nothing" \
+  --contains "read 0 appleboy/ssh-action steps in 1 files" \
+  -- run_guard "$(make_case no-steps "$STEPS      - run: ls
+")"
+
+assert_red "the image instead of the action -> red, not silently unread" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case docker-run "$SUPPORTED_YML
+      - run: docker run --rm appleboy/drone-ssh:1.8.1
+")"
 
 guard_test_summary "test-check-ssh-action-capture-stdout-version.sh"

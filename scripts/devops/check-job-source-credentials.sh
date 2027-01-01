@@ -6,6 +6,8 @@
 # canary (apps/api/src/test/provider-canary, docs/runbooks/provider-canary.md). This
 # script stays as the LOCAL fixture-capture tool (CAPTURE_DIR, read by
 # apps/api/src/job-sourcing/providers/sources/__fixtures__/trim-keyed-captures.mjs).
+# Careerjet is the exception to both: the canary does not call it, and the
+# `careerjet` branch below calls the old affid endpoint, not the adapter's API.
 #
 # WHY (task-verify-job-source-credentials, 2026-08-11): the owner created five
 # repo secrets (JOOBLE_API_KEY, ADZUNA_APP_ID, ADZUNA_APP_KEY, CAREERJET_AFFID,

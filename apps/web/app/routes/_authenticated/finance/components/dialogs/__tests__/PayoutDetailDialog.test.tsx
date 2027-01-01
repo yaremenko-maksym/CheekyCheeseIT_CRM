@@ -153,7 +153,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.getByTestId('payout-detail-payable')).toBeInTheDocument()
     // Backlog 329: the block dates a verified transfer, so the payer is not asked for a day.
     expect(screen.queryByTestId('payout-detail-txdate')).not.toBeInTheDocument()
-    expect(screen.getByTestId('payout-detail-tx-hash-input')).toBeInTheDocument()
+    expect(screen.getByTestId('payout-detail-tx-hash-input')).toHaveClass('h-11', 'lg:h-9')
     // Instruction line interpolates the payable amount into a fixed sentence.
     const instruction = screen.getByText(
       /на адресу гаманця адміністратора \(ERC-20\), потім вставте хеш транзакції/,
@@ -269,6 +269,15 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.queryByText('Скасувати')).not.toBeInTheDocument()
     // The submit button (guarded by `!state.isPaid`) must be gone entirely.
     expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-dev-simulate')).not.toBeInTheDocument()
+  })
+
+  it('the copy button puts the wallet address on the clipboard', () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-copy-address'))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(PAYOUT.contractAddress)
+    writeText.mockRestore()
   })
 })
 
@@ -299,13 +308,50 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
   })
 
-  it('shows no company-account hint and lays the two methods out in two columns', () => {
+  it('is one radio group: an arrow key picks the other method and moves focus to it', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    expect(screen.queryByText(/рахунку компанії/i)).not.toBeInTheDocument()
-    const group = screen.getByRole('radiogroup', { name: 'Метод ручного підтвердження' })
-    expect(group).toHaveClass('grid', 'gap-2', 'grid-cols-2', 'max-sm:grid-cols-1')
-    expect(group).not.toHaveClass('grid-cols-3')
+    const cash = screen.getByRole('radio', { name: 'Готівка' })
+    const usdt = screen.getByRole('radio', { name: 'USDT' })
+    expect(usdt).toBeChecked()
+    expect(cash).toHaveAttribute('tabindex', '-1')
+    usdt.focus()
+    fireEvent.keyDown(usdt, { key: 'ArrowRight' })
+    expect(cash).toBeChecked()
+    expect(cash).toHaveFocus()
+  })
+
+  it('tells an ADMIN what is confirmed instead of how to pay', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-manual-hint')).toHaveTextContent(
+      'Підтверджуйте лише виплату, яку ви вже отримали',
+    )
+    expect(screen.queryByTestId('payout-detail-contract-address-label')).not.toBeInTheDocument()
+    expect(screen.queryByText(/потім вставте хеш транзакції/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('payout-detail-payable')).toBeInTheDocument()
+  })
+
+  it.each(UNPRIVILEGED)(
+    'gives a %s the payment instruction and not the text for an ADMIN',
+    (role) => {
+      currentRole = role
+      renderDialog()
+      expect(screen.queryByTestId('payout-detail-manual-hint')).not.toBeInTheDocument()
+      expect(screen.getByTestId('payout-detail-contract-address-label')).toBeInTheDocument()
+    },
+  )
+
+  it('has targets of 44 px below 1024 px', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    for (const el of [
+      screen.getByRole('radio', { name: 'Готівка' }),
+      screen.getByTestId('payout-detail-manual-submit'),
+      screen.getByRole('button', { name: 'Скасувати' }),
+    ])
+      expect(el).toHaveClass('min-h-11')
+    expect(screen.getByTestId('payout-detail-manual-tx-hash')).toHaveClass('h-11')
   })
 
   it('the method radiogroup carries its aria-label; each button shows its own short label and toggles aria-checked on click', () => {
@@ -317,9 +363,9 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
 
     const cashBtn = screen.getByTestId('payout-detail-manual-method-cash')
     const usdtBtn = screen.getByTestId('payout-detail-manual-method-admin_usdt')
-    expect(screen.getAllByRole('radio', { name: /Готівка|USDT партнера/ })).toHaveLength(2)
+    expect(screen.getAllByRole('radio', { name: /^(Готівка|USDT)$/ })).toHaveLength(2)
     expect(cashBtn).toHaveTextContent('Готівка')
-    expect(usdtBtn).toHaveTextContent('USDT партнера')
+    expect(usdtBtn).toHaveTextContent(/^USDT$/)
     // task-i18n-3d-pr4-fixround-cont (mutation gate): `MANUAL_METHOD_ICONS`
     // is a separate object literal from the label map above — mutating it to
     // `{}` leaves every label assertion untouched (icons carry no text), so
@@ -350,12 +396,19 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
   })
 
   it('the dev-simulate radiogroup (vitest runs as a DEV build) carries its exact aria-label', () => {
-    currentRole = 'ADMIN'
+    currentRole = 'SENIOR'
     renderDialog()
     expect(screen.getByTestId('payout-detail-dev-simulate')).toHaveAttribute(
       'aria-label',
       'Dev-режим: результат валідації',
     )
+  })
+
+  it('an ADMIN has no dev-simulate: it belongs to the payment of the payer', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-dev-simulate')).not.toBeInTheDocument()
   })
 })
 
@@ -411,6 +464,52 @@ function makePayoutLedgerTx(overrides: Partial<TransactionDto> = {}): Transactio
     ...overrides,
   }
 }
+
+describe('PayoutDetailDialog — the reason for an old payout date', () => {
+  const reason = () => screen.queryByTestId('payout-payment-backdate-reason')
+  const typeDate = (day: string) => {
+    fireEvent.change(screen.getByTestId('payout-detail-txdate'), { target: { value: day } })
+  }
+
+  it('the oldest day that needs no reason shows no field, the day before it does', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
+    try {
+      currentRole = 'ADMIN'
+      renderDialog()
+      typeDate('2026-11-19')
+      expect(reason()).not.toBeInTheDocument()
+      typeDate('2026-11-18')
+      expect(reason()).toHaveValue('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a payer who simulates a payment on an old day is not asked: only the confirmation by hand sends it', () => {
+    currentRole = 'SENIOR'
+    renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
+    typeDate('2026-06-21')
+    expect(screen.getByTestId('payout-detail-txdate')).toHaveValue('2026-06-21')
+    expect(reason()).not.toBeInTheDocument()
+  })
+
+  it('the field goes away when the payout turns out to be paid', () => {
+    currentRole = 'ADMIN'
+    const { rerender } = renderDialog()
+    typeDate('2026-06-21')
+    expect(reason()).toBeInTheDocument()
+
+    vi.mocked(useQuery).mockReturnValue({
+      data: { ...PAYOUT, status: 'PAID' },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useQuery>)
+    rerender(<PayoutDetailDialog open onClose={() => {}} payoutId={PAYOUT.id} />)
+    expect(screen.queryByTestId('payout-detail-txdate')).not.toBeInTheDocument()
+    expect(reason()).not.toBeInTheDocument()
+  })
+})
 
 describe('PayoutDetailDialog — «Транзакции в выплате» list, DROP payouts (fidelity-review re-audit)', () => {
   // PayoutPaymentForm's income-list filter was SENIOR_INCOME-only (PR #56

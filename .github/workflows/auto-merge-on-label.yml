@@ -6,35 +6,68 @@ name: Auto-Merge on Label
 #      .github/required-checks.json in the checkout of `main` (never from the PR). While the branch
 #      protection API answers, its list must equal the file; a difference stops the merge.
 #   2. scripts/devops/wait-required-checks.sh waits until every listed check has a GitHub Actions
-#      run on the labeled head SHA that completed with success, skipped or neutral (the newest run
-#      of a name decides). A failure, or a check still missing at the timeout, stops the merge and
-#      an `::error::` plus a PR comment name the reason (task-guards-that-do-not-guard, 2026-08-17;
-#      PR #503; task-audit-hardening §M2).
+#      run on the labeled head SHA that completed with success, skipped or neutral. It decides per
+#      check: the check's newest run must have passed, and so must the check in the newest run of the
+#      workflow that reports it. The label itself starts Flow Gate again, so until that new run has
+#      reported a check, the check is pending, also when an older run of it is green. Runs of
+#      workflows that report no required check are not waited for. A failure, or a check still missing
+#      at the timeout, stops the merge, and an `::error::` plus a PR comment name the reason
+#      (task-guards-that-do-not-guard, 2026-08-17; PR #503; task-audit-hardening §M2).
 #   3. `gh pr merge --squash --match-head-commit <that SHA>` merges, so a push during the wait
-#      cannot be merged unchecked; then `deploy.yml` is dispatched on main.
+#      cannot be merged unchecked. Before every attempt the same check runs again, for a run that
+#      started after step 2, and then merge-approval-recheck.sh reads the PR again: when it is
+#      closed, no longer targets `main`, has a new commit or no longer asks for the merge by its
+#      labels, the run stops without a merge and says so on the PR. It ends green, unless that
+#      comment cannot be posted on a PR that is not merged.
+#   4. After the merge it starts, on main: `deploy.yml` (not for a docs-only PR), `ci.yml`, and
+#      `labels-sync.yml` when the PR changed the label list. A run cancelled during step 3 reads the
+#      PR for about a minute and starts them when it reads as merged, with one try each and without
+#      looking up the CI run.
 #
 # The main CI (.github/workflows/ci.yml) runs on push/synchronize. This workflow runs ONLY on the
 # label, so typecheck/lint/e2e do not run again.
 #
-# Why the explicit deploy dispatch: GITHUB_TOKEN pushes from the squash merge do NOT create push
+# Why the explicit dispatches: GITHUB_TOKEN pushes from the squash merge do NOT create push
 # events for other workflows (GitHub anti-recursion). workflow_dispatch is the documented
-# exception, so the dispatch works without a PAT.
+# exception, so the dispatches work without a PAT.
 
 on:
   pull_request:
     types: [labeled]
     branches: [main]
 
-# Один merge attempt на PR — повторный label add дискардит предыдущий.
+# One merge attempt per PR: setting `merge-approved` again cancels the previous attempt. The event
+# comes for every label, so a run that will not merge (another label, or `merge-approved` while a label
+# forbids the merge) gets a group of its own: its job is skipped (see the job's `if`), and a cancelled
+# merge would end without a PR comment. A label that forbids the merge, or the removal of
+# `merge-approved`, stops a merge in progress through merge-approval-recheck.sh, which says so on the PR.
 concurrency:
-  group: auto-merge-${{ github.event.pull_request.number }}
+  group: auto-merge-${{ github.event.pull_request.number }}${{ (github.event.label.name != 'merge-approved' || contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') || contains(github.event.pull_request.labels.*.name, 'do-not-merge')) && format('-other-{0}', github.run_id) || '' }}
   cancel-in-progress: true
+
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   merge:
     name: Squash merge if CI green
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    # When the job limit ends the run, no PR comment names the reason, so every step has its own limit
+    # and the job limit covers their sum. Worst cases, with 65 s for a hung API call:
+    #   the wait: 1800 s + a 15 s pause + a last poll of 2 calls = 1945 s (limit 33 min);
+    #   the merge: 4 attempts of (checks 300 + 15 + 130 s, label 135 s, merge call 65 s), plus 40 s of
+    #   pauses and one read of 25 s = 2645 s (limit 45 min);
+    #   the read of a cancelled merge: 6 x (10 + 15 s) = 150 s (limit 3 min);
+    #   the runs after the merge: 90 s of reads, 3 workflows x (3 tries of 25 s + 40 s of pauses) and
+    #   6 polls of 10 + 25 s = 645 s (limit 12 min).
+    # A cancel leaves the job 5 minutes, whatever the step limits say. A cancelled merge step then
+    # needs 150 s of reads and 100 s of file read and dispatches = 250 s. A cancel that arrives while
+    # the runs after a merge are already starting gets the same 5 minutes: the deploy goes first.
+    # All limits together: 113 min. test-check-required-checks-file.sh recomputes this.
+    timeout-minutes: 115
     if: |
       github.event.label.name == 'merge-approved' &&
       !contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') &&
@@ -73,6 +106,7 @@ jobs:
       # detect this case up front and skip straight to an honest, clearly
       # worded explanation, before spending up to 30 min waiting on checks.
       - name: Detect pipeline-file changes
+        timeout-minutes: 2
         id: pipeline_files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,9 +128,10 @@ jobs:
       # gates the merge is always the reviewed, canonical one — a PR cannot
       # widen its own path to auto-merge by editing the script that checks it.
       - name: Checkout main (for the required-checks guard script)
+        timeout-minutes: 5
         id: checkout_main
         if: steps.pipeline_files.outputs.touches_workflows == 'false'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
@@ -108,6 +143,7 @@ jobs:
       # permission, which GITHUB_TOKEN cannot be granted, so this one read uses ADMIN_PAT; the
       # merge itself runs on GITHUB_TOKEN. Tests: scripts/devops/tests/test-resolve-required-checks.sh.
       - name: Read required status check contexts
+        timeout-minutes: 3
         id: required_contexts
         if: steps.pipeline_files.outputs.touches_workflows == 'false'
         env:
@@ -126,6 +162,7 @@ jobs:
       # log while the red check read like a code problem. Refuse here, before waiting or merging,
       # and say "draft" in the check summary and on the PR.
       - name: Refuse a draft PR
+        timeout-minutes: 2
         id: draft_check
         if: steps.pipeline_files.outputs.touches_workflows == 'false'
         env:
@@ -146,6 +183,7 @@ jobs:
           echo "draft=false" >> "$GITHUB_OUTPUT"
 
       - name: Wait for required checks
+        timeout-minutes: 33
         id: wait_checks
         if: steps.pipeline_files.outputs.touches_workflows == 'false'
         env:
@@ -166,12 +204,11 @@ jobs:
       # race worth retrying automatically. It must NOT retry the unrelated
       # "the base branch policy prohibits the merge" case (backlog #40 / PR
       # #503's failure mode) — see the script's header for exactly how it
-      # tells the two apart (by error TEXT, never by exit code) and why the
-      # "Explain why auto-merge did not complete" step below still works
-      # unchanged after this: it only ever looked at `steps.squash.outcome`,
-      # which this script still sets the same way (failure() iff it exits
-      # non-zero after exhausting its own retry budget).
+      # tells the two apart (by error TEXT, never by exit code). When it stops,
+      # it writes the reason to REPORT_FILE, and the "Explain why auto-merge
+      # did not complete" step below puts that reason into the PR comment.
       - name: Squash and merge
+        timeout-minutes: 45
         id: squash
         # No status function here: the implicit success() keeps the squash off after any failed step.
         if: steps.pipeline_files.outputs.touches_workflows == 'false' && steps.wait_checks.outcome == 'success'
@@ -180,7 +217,43 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           MATCH_HEAD: ${{ github.event.pull_request.head.sha }}
+          # Before each attempt: another label or a body edit after the wait above starts Flow Gate again,
+          # and GitHub refuses the merge until that run ends. A refusal here stops the merge. The label
+          # comes last, closest to the merge call: when it is gone the step ends green, without a merge
+          # and without the `merged` output.
+          PRE_ATTEMPT: scripts/devops/wait-required-checks.sh scripts/devops/merge-approval-recheck.sh
+          # Not the report of the wait step: that one holds the "pass" lines of the first wait.
+          REPORT_FILE: ${{ runner.temp }}/merge-report.txt
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REQUIRED_CONTEXTS: ${{ steps.required_contexts.outputs.list }}
+          TIMEOUT_SECONDS: '300'
         run: bash scripts/devops/gh-merge-pr-with-retry.sh
+
+      - name: Say that the merge was called off
+        timeout-minutes: 2
+        if: steps.squash.outcome == 'success' && steps.squash.outputs.merged != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          MERGE_REPORT_FILE: ${{ runner.temp }}/merge-report.txt
+        run: |
+          # shellcheck disable=SC2016  # backticks below are markdown
+          BODY=$(
+            printf 'ℹ️ **Auto-merge stopped before merging: this PR no longer asks for it.**\n\n'
+            printf '```\n%s\n```\n\n' "$(cat "$MERGE_REPORT_FILE")"
+            printf 'Nothing failed. To start again, set `merge-approved` on the open PR (remove it first if it\n'
+            printf 'is still there).\n'
+          )
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY" && exit 0
+          # A stop that nobody can see on the PR must not end green; a merged PR has no stop to see.
+          if grep -qF 'is already merged' "$MERGE_REPORT_FILE"; then
+            echo "::warning::could not comment on PR #$PR_NUMBER, which is already merged"
+            exit 0
+          fi
+          cat "$MERGE_REPORT_FILE"
+          echo "::error::the merge of PR #$PR_NUMBER was called off and the comment on the PR failed"
+          exit 1
 
       # Deliberately exits 0 — this is an expected boundary of the
       # automation, not a failure. A red "Squash merge if CI green" check
@@ -189,6 +262,7 @@ jobs:
       # comment + `::notice::` communicates the same "needs action" signal
       # without a spurious red X.
       - name: Explain why auto-merge cannot proceed (pipeline files)
+        timeout-minutes: 3
         if: steps.pipeline_files.outputs.touches_workflows == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,17 +280,16 @@ jobs:
           # shellcheck disable=SC2016  # backticks below are markdown, not
           #                            # command substitution.
           BODY=$(
-            printf '⚠️ **Автомерж недоступен: PR трогает файлы конвейера (`.github/workflows/**`).**\n\n'
-            printf '`GITHUB_TOKEN`, которым работает эта автоматика, принципиально не может\n'
-            printf 'создавать/обновлять файлы в `.github/workflows/**` — это ограничение GitHub\n'
-            printf '(нужен PAT с scope `workflow`, который `permissions:`-блок выдать не может).\n'
-            printf 'Выдавать такой PAT авто-мерджу мы намеренно не стали: это встроенная защита\n'
-            printf 'GitHub от бесконтрольного изменения CI/CD пайплайна автоматикой — обходить\n'
-            printf 'её ради удобства было бы понижением безопасности, а не багфиксом.\n\n'
-            printf '**Это НЕ сбой проверок** — required checks зелёные, это ожидаемая граница\n'
-            printf 'автоматики именно на файлах конвейера.\n\n'
-            printf 'Смерджите этот PR вручную (owner UI-мерж или `gh pr merge --squash`), когда\n'
-            printf 'будете готовы. Лейбл `merge-approved` можно оставить как есть.\n'
+            printf '⚠️ **Auto-merge is not available: this PR changes pipeline files (`.github/workflows/**`).**\n\n'
+            printf 'The `GITHUB_TOKEN` this automation runs with can never create or update files in\n'
+            printf '`.github/workflows/**`. That is a GitHub limit: it needs a PAT with the `workflow`\n'
+            printf 'scope, which a `permissions:` block cannot grant. We deliberately did not give\n'
+            printf 'auto-merge such a PAT: the limit keeps automation from changing the CI/CD\n'
+            printf 'pipeline unattended.\n\n'
+            printf '**This is NOT a failed check.** This is the expected boundary of the automation\n'
+            printf 'for pipeline files.\n\n'
+            printf 'Once the required checks are green, merge this PR by hand (the owner, in the UI or\n'
+            printf 'with `gh pr merge --squash`). The `merge-approved` label can stay as it is.\n'
           )
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
           echo "::notice::PR #$PR_NUMBER touches .github/workflows/** — GITHUB_TOKEN cannot merge these (no 'workflows' permission, not grantable via permissions:). Manual merge required by the repo owner. This is NOT a CI failure."
@@ -227,9 +300,9 @@ jobs:
       # "Squash merge if CI green" step next to an otherwise-green PR reads
       # exactly like a random CI hiccup, with `merge-approved` still sitting
       # on the PR. Nobody noticed for two days. This step is the loud signal
-      # that was missing: whenever "Read required status check contexts",
-      # "Wait for required checks", "Checkout main" or "Squash and merge"
-      # genuinely fails (as opposed to the pipeline-files boundary case
+      # that was missing: whenever "Detect pipeline-file changes", "Read
+      # required status check contexts", "Wait for required checks",
+      # "Checkout main" or "Squash and merge" genuinely fails (as opposed to the pipeline-files boundary case
       # above, which has its own explanation and is NOT a failure), post a
       # PR comment naming what actually happened and emit an `::error::`
       # annotation — so the red check has a stated cause next to it instead
@@ -247,13 +320,16 @@ jobs:
       # last — the exact class of misdirection a preflight-check comment
       # already got flagged for in an earlier round.
       - name: Explain why auto-merge did not complete (checks/merge failed)
-        if: failure() && steps.pipeline_files.outputs.touches_workflows == 'false'
+        timeout-minutes: 3
+        if: failure() && steps.pipeline_files.outputs.touches_workflows != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           REPORT_FILE: ${{ runner.temp }}/required-checks-report.txt
+          MERGE_REPORT_FILE: ${{ runner.temp }}/merge-report.txt
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PIPELINE_FILES_OUTCOME: ${{ steps.pipeline_files.outcome }}
           CHECKOUT_OUTCOME: ${{ steps.checkout_main.outcome }}
           REQUIRED_CONTEXTS_OUTCOME: ${{ steps.required_contexts.outcome }}
           WAIT_CHECKS_OUTCOME: ${{ steps.wait_checks.outcome }}
@@ -265,20 +341,28 @@ jobs:
             echo "Draft PR — cause already reported by 'Refuse a draft PR'."
             exit 0
           fi
-          if [ "$CHECKOUT_OUTCOME" = "failure" ]; then
-            REPORT="Шаг 'Checkout main' не смог получить исходники для guard-скрипта — вероятно, транзиентный сбой GitHub (сеть/rate limit), не связанный с этим PR. Смотри лог запуска ниже."
+          # shellcheck disable=SC2016  # backticks are markdown
+          HEADLINE='🔴 **Auto-merge did NOT complete, although the `merge-approved` label is set.**'
+          if [ "$SQUASH_OUTCOME" = "success" ]; then
+            # Only "Say that the merge was called off" can have failed: nothing was merged by this run.
+            HEADLINE='ℹ️ **Auto-merge stopped before merging: this PR no longer asks for it.**'
+            REPORT="$(cat "$MERGE_REPORT_FILE")"
+          elif [ "$PIPELINE_FILES_OUTCOME" = "failure" ]; then
+            REPORT="Step 'Detect pipeline-file changes' could not read the file list of the PR: probably a transient GitHub failure that has nothing to do with this PR. See the run log below."
+          elif [ "$CHECKOUT_OUTCOME" = "failure" ]; then
+            REPORT="Step 'Checkout main' could not fetch the sources of the guard script: probably a transient GitHub failure (network or rate limit) that has nothing to do with this PR. See the run log below."
           elif [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             REPORT="Step 'Read required status check contexts' stopped the merge. This is NOT a problem in the PR's code. Its log names the cause: the branch protection list and .github/required-checks.json differ (make them equal), branch protection could not be read with ADMIN_PAT (check the secret), or .github/required-checks.json on main is unreadable."
-          # The squash outcome is tested before the report file: after a passed wait the file
-          # still holds the "pass" lines, which would hide the squash cause.
+          elif [ "$SQUASH_OUTCOME" = "failure" ] && [ -s "$MERGE_REPORT_FILE" ]; then
+            REPORT="Step 'Squash and merge' stopped: $(cat "$MERGE_REPORT_FILE")"
           elif [ "$SQUASH_OUTCOME" = "failure" ]; then
-            REPORT="(Step 'Squash and merge' itself failed after the checks passed: for example the PR head moved after the label was set (the merge is pinned to the labeled commit; re-apply the label), or the base branch policy changed between the check and the merge. See the run log below.)"
+            REPORT="(Step 'Squash and merge' failed and left no reason. See the log of that step in the run below.)"
           elif [ "$WAIT_CHECKS_OUTCOME" = "failure" ] && [ -s "$REPORT_FILE" ]; then
             REPORT="$(cat "$REPORT_FILE")"
           elif [ "$WAIT_CHECKS_OUTCOME" = "failure" ]; then
-            REPORT="(Шаг 'Wait for required checks' упал, но не оставил отчёта — смотри лог этого шага в запуске ниже.)"
+            REPORT="(Step 'Wait for required checks' failed and left no report. See the log of that step in the run below.)"
           else
-            REPORT="(Причину не удалось определить автоматически по outcome известных шагов — смотри лог запуска ниже.)"
+            REPORT="(The cause could not be told from the outcomes of the known steps. See the run log below.)"
           fi
 
           # printf-built body — see "pipeline files" step above for why not a
@@ -287,31 +371,73 @@ jobs:
           # shellcheck disable=SC2016  # backticks below are markdown, not
           #                            # command substitution.
           BODY=$(
-            printf '🔴 **Автомерж НЕ выполнился, хотя лейбл `merge-approved` стоит.**\n\n'
-            printf 'Это не рутинный красный чек — конкретная, названная причина:\n\n'
+            printf '%s\n\n' "$HEADLINE"
+            [ "$SQUASH_OUTCOME" = "success" ] || printf 'This is not a routine red check. The cause:\n\n'
             printf '```\n%s\n```\n\n' "$REPORT"
-            printf 'Лог запуска: %s\n\n' "$RUN_URL"
-            printf 'Лейбл `merge-approved` можно оставить, но повторный запуск требует\n'
-            printf 'снять и снова поставить его (этот workflow триггерится только на\n'
-            printf '`labeled`, не на push) — либо смерджить вручную, когда причина устранена.\n'
+            printf 'Run log: %s\n\n' "$RUN_URL"
+            if [ "$SQUASH_OUTCOME" = "success" ]; then
+              printf 'To start again, set `merge-approved` on the open PR (remove it first if it is\n'
+              printf 'still there).\n'
+            else
+              printf 'The `merge-approved` label can stay, but to run this again remove it and add it\n'
+              printf 'back (this workflow starts only on `labeled`, not on a push), or merge by hand\n'
+              printf 'once the cause is fixed.\n'
+            fi
           )
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
+          if [ "$SQUASH_OUTCOME" = "success" ]; then
+            echo "::notice::PR #$PR_NUMBER was not merged: the merge was called off, and the first comment about it could not be posted."
+            exit 0
+          fi
           echo "::error::Auto-merge did not complete for PR #$PR_NUMBER while merge-approved is set — see the PR comment for the named cause. This is a genuine auto-merge failure, not the pipeline-files boundary case."
+
+      # A run that is cancelled during the merge call can have merged without the `merged` output, so
+      # a cancelled merge step asks the PR before the dispatches below. GitHub ends a cancelled job
+      # 5 minutes after the cancel: 6 x (10 s + a read of 15 s) = 150 s here leaves them the rest.
+      - name: See whether a cancelled merge landed
+        timeout-minutes: 3
+        id: landed
+        if: always() && steps.squash.outcome == 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          LAND_SECONDS: '10'
+        run: |
+          # The merge call gets 60 s, so one that was on its way is read for about that long.
+          for _ in 1 2 3 4 5 6; do
+            sleep "$LAND_SECONDS"
+            STATE=$(timeout -k 5 10 gh pr view "$PR_NUMBER" --repo "$REPO" --json state -q .state) || STATE=unknown
+            case "$STATE" in MERGED | CLOSED) break ;; esac
+          done
+          AFTER='If it shows as merged, run: gh workflow run deploy.yml --ref main, then: gh workflow run ci.yml --ref main'
+          case "$STATE" in
+            MERGED) echo "merged=true" >>"$GITHUB_OUTPUT" ;;
+            CLOSED) echo "PR #$PR_NUMBER was closed without a merge; nothing to dispatch" ;;
+            OPEN) echo "::warning title=Cancelled during the merge::PR #$PR_NUMBER does not read as merged; nothing to dispatch. GitHub may still finish a merge call. $AFTER" ;;
+            *) echo "::error title=Cancelled during the merge::PR #$PR_NUMBER could not be read. $AFTER" && exit 1 ;;
+          esac
 
       # One step for every post-merge dispatch (backlog 262). Its name says the merge already
       # succeeded, so a red run here is never read as "the merge failed". GITHUB_TOKEN squash
-      # merges raise no push event (GitHub anti-recursion), so deploy.yml, ci.yml and
-      # deploy-signal-plus.yml must be dispatched explicitly (workflow_dispatch is the documented
-      # exception). On #1063 the ci.yml dispatch got HTTP 500 once; each call now retries
-      # 3 times (sleep 10 s, then 30 s). The dispatches stay independent: one failing does not
-      # skip the others (review PR #441, HIGH), and the step fails only after all were tried.
+      # merges raise no push event (GitHub anti-recursion), so three workflows are dispatched
+      # explicitly (workflow_dispatch is the documented exception): deploy.yml unless the PR is
+      # docs-only, ci.yml always, and labels-sync.yml when the PR changed .github/labels.yml or its
+      # file list could not be read. On #1063 the ci.yml dispatch got HTTP 500 once; each dispatch
+      # now gets 3 tries (sleep 10 s, then 30 s). The dispatches stay independent: one failing does
+      # not skip the others (review PR #441, HIGH), and the step fails only after all were tried.
       # For ci.yml a successful API call is not enough: the step polls (bounded, 6 x 10 s) until
-      # a workflow_dispatch run on main created at or after the dispatch time exists.
-      # Gated on the squash outcome explicitly, not on success() of every earlier step.
+      # a workflow_dispatch run on the merge commit exists. That look-up is the last part of the step:
+      # it only checks, so a cancel during it drops no dispatch.
+      # Every call has its own limit (`timeout`, KILL 5 s after TERM), so one that hangs costs one
+      # try and not the whole step.
+      # Gated on the squash step explicitly, not on success() of every earlier step; `merged` is set
+      # only after a merge, because a called-off merge ends green too.
       # DISPATCH_RETRY_SLEEPS / RUN_POLL_SLEEP exist so the script can be run locally with a
       # stubbed `gh` and no real waits.
       - name: Dispatch post-merge runs (merge already succeeded)
-        if: always() && steps.squash.outcome == 'success'
+        timeout-minutes: 12
+        if: always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -319,14 +445,21 @@ jobs:
           DISPATCH_RETRY_SLEEPS: '10 30'
           RUN_POLL_SLEEP: '10'
           DOCS_ONLY_RE: '(\.md$|^\.claude/|^docs/)'
+          SQUASH_OUTCOME: ${{ steps.squash.outcome }}
         run: |
           set -uo pipefail
+          FILES_SECONDS=60
+          # `landed` used up to 150 of the 300 s that a cancel leaves: one try per dispatch, a shorter
+          # file read and no look-up of the CI run.
+          if [ "$SQUASH_OUTCOME" = cancelled ]; then
+            DISPATCH_RETRY_SLEEPS='' FILES_SECONDS=20
+          fi
           # $1 = label, rest = the dispatch command. One attempt per sleep, plus a final one.
           dispatch() {
             local label="$1" attempt=1 delay
             shift
             for delay in $DISPATCH_RETRY_SLEEPS last; do
-              if "$@"; then
+              if timeout -k 5 20 "$@"; then
                 echo "$label: dispatched (attempt $attempt)"
                 return 0
               fi
@@ -339,13 +472,16 @@ jobs:
             return 1
           }
 
-          MERGE_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid) || MERGE_SHA=unknown
+          MERGE_SHA=unknown
+          if [ "$SQUASH_OUTCOME" != cancelled ]; then
+            MERGE_SHA=$(timeout -k 5 20 gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid) || MERGE_SHA=unknown
+          fi
           [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || MERGE_SHA=unknown
           FAILED=""
-          # Read once; reused by the deploy and signal-plus decisions below. Empty on a read error.
+          # Feeds the docs-only decision below. Empty on a read error.
           # The pulls/files API, not `gh pr diff --name-only`: the latter lists only the new name
           # of a renamed file, so `apps/x.ts -> docs/x.md` read as docs-only. Old names count too.
-          FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+          FILES=$(timeout -k 5 "$FILES_SECONDS" gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
             --jq '.[] | .filename, (.previous_filename // empty)') || FILES=""
 
           # Backlog 144: skip the prod deploy only when the file list was read AND every file is
@@ -363,7 +499,24 @@ jobs:
             dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
           fi
 
-          if dispatch ci.yml gh workflow run ci.yml --repo "$REPO" --ref main; then
+          CI_SENT=true
+          if ! dispatch ci.yml gh workflow run ci.yml --repo "$REPO" --ref main; then
+            CI_SENT=false
+            FAILED="$FAILED ci.yml"
+            echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
+          fi
+
+          # A bot merge raises no push event, so labels-sync.yml does not see a changed label list. It
+          # deletes nothing, so an unreadable file list dispatches it too.
+          if [ -z "$FILES" ] || grep -qxF '.github/labels.yml' <<<"$FILES"; then
+            dispatch labels-sync.yml gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false || FAILED="$FAILED labels-sync.yml"
+          fi
+
+          if [ "$CI_SENT" = false ]; then
+            : # nothing to look up
+          elif [ "$SQUASH_OUTCOME" = cancelled ]; then
+            echo "::notice::PR #$PR_NUMBER: post-merge CI dispatched; the run is not looked up after a cancel"
+          else
             # CR-L-1: the run is identified by the merge commit (headSha == MERGE_SHA), never by a
             # timestamp: someone else's run cannot satisfy it and clock skew cannot miss it. No
             # run on that SHA within the bounded wait (or MERGE_SHA unknown) = not validated, red.
@@ -371,7 +524,7 @@ jobs:
             if [ "$MERGE_SHA" != unknown ]; then
               for poll in 1 2 3 4 5 6; do
                 sleep "$RUN_POLL_SLEEP"
-                RUN_ID=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$MERGE_SHA" --event workflow_dispatch --limit 5 \
+                RUN_ID=$(timeout -k 5 20 gh run list --repo "$REPO" --workflow ci.yml --commit "$MERGE_SHA" --event workflow_dispatch --limit 5 \
                   --json headSha,databaseId --jq "[.[] | select(.headSha == \"$MERGE_SHA\")][0].databaseId // empty") || RUN_ID=""
                 [ -n "$RUN_ID" ] && break
                 echo "ci.yml run on $MERGE_SHA not visible yet (poll $poll/6)"
@@ -383,32 +536,14 @@ jobs:
               FAILED="$FAILED ci.yml"
               echo "::error title=Merged, post-merge CI not validated::PR #$PR_NUMBER merged as $MERGE_SHA; no ci.yml run confirmed on that commit (a later merge may have moved main first) — check, or run: gh workflow run ci.yml --ref main"
             fi
-          else
-            FAILED="$FAILED ci.yml"
-            echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
-          fi
-
-          # task-signal-plus-deploy-gap (2026-11-23, incident PR #1231): mirrors deploy-signal-plus.yml
-          # `push.paths` (both entries) and the drift PATHS in deploy-freshness.yml.
-          if [ -n "$FILES" ]; then
-            # rc 0 = match, 1 = none; a grep error (rc 2) dispatches too (fail toward deploying).
-            rc=0
-            grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)' <<<"$FILES" || rc=$?
-            if [ "$rc" -ne 1 ]; then
-              dispatch deploy-signal-plus.yml gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main ||
-                FAILED="$FAILED deploy-signal-plus.yml"
-            else
-              echo "PR #$PR_NUMBER does not touch signal-plus deploy paths — no signal-plus deploy dispatched"
-            fi
-          else
-            FAILED="$FAILED deploy-signal-plus.yml(diff)"
           fi
 
           if [ -n "$FAILED" ]; then
             for wf in $FAILED; do
               case "$wf" in
+                labels-sync.yml) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; the label list was not applied — run: gh workflow run labels-sync.yml --ref main -f dry-run=false" ;;
                 ci.yml) ;; # already reported above with its own fix command
-                *) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; $wf was not dispatched — run: gh workflow run ${wf%(diff)} --ref main" ;;
+                *) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; $wf was not dispatched — run: gh workflow run $wf --ref main" ;;
               esac
             done
             exit 1

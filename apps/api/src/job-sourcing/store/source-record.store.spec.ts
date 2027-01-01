@@ -64,6 +64,10 @@ const owned = (q: Query) => {
 
 const ids = (chunk: PageChunk) => chunk.observations.map((o) => o.identity.nativeId)
 
+/** The owner keeps its record while it is collected, else the listing source takes it. */
+const HANDOVER =
+  /source_id = CASE WHEN EXISTS \(SELECT 1 FROM job_sources\s+WHERE job_sources\.id = source_id AND \("job_sources"\."enabled" = \$\d+ and [^;]*'ACCESS_POLICY'\)\)\)\s+THEN source_id ELSE \$\d+::uuid END/
+
 describe('chunkPage (Task 4.6 S1, AC 6)', () => {
   const cp = specCheckpoint(4)
 
@@ -262,6 +266,35 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
     expect(enqueues(seen.statements)).toEqual([])
   })
 
+  it.each([
+    ['not older than the head moves the link', true, true],
+    ['older than the head leaves the link', false, false],
+  ])('unchanged content %s', async (_label, notOlder, moves) => {
+    const { db, seen } = recordingDb((q) => {
+      if (/^\s*SELECT latest_revision_id/.test(q.sql))
+        return {
+          rows: [
+            { latest_revision_id: '00000000-0000-4000-8000-0000000000b1', not_older: notOlder },
+          ],
+        }
+      if (/^\s*UPDATE job_source_record_heads/.test(q.sql))
+        return { rows: [{ observation_seq: 3 }] }
+      return firstObservation(CYCLE)(q)
+    })
+    await saveObservationPage(db, H, page)
+    const update = seen.statements.find((s) => /^\s*UPDATE job_source_records/.test(s.sql))
+    // The whole head of the SET list: nothing but the link may stand before `last_observed_at`.
+    expect(update?.sql).toMatch(
+      moves
+        ? /SET\s+source_url = \$\d+, last_observed_at = clock_timestamp\(\)/
+        : /SET\s+last_observed_at = clock_timestamp\(\)/,
+    )
+    expect(update?.sql).toMatch(HANDOVER)
+    expect(update?.params).toContain('s')
+    expect(update?.sql).not.toContain('application_url')
+    expect(update?.params.includes('https://fixture.test/jobs/a')).toBe(moves)
+  })
+
   describe('intake skips a posting published over 60 days ago (owner 2026-11-25)', () => {
     const NOW = new Date('2026-11-25T12:00:00.000Z')
     const DAY = 24 * 60 * 60 * 1000
@@ -291,6 +324,79 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
         expect(written.some((p) => p.includes('fixture.test/jobs/undated'))).toBe(true)
       } finally {
         vi.useRealTimers()
+      }
+    })
+
+    /** Saves one page; `unproven` is the answer about the source. */
+    const save = async (unproven: boolean, ...days: number[]) => {
+      vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      try {
+        const first = firstObservation(CYCLE)
+        const { db, seen } = recordingDb((q) =>
+          / AS unproven/.test(q.sql) ? { rows: [{ unproven }] } : first(q),
+        )
+        const onHeldBack = vi.fn()
+        await saveObservationPage(
+          db,
+          H,
+          {
+            observations: days.map((d) =>
+              published(`aged-${d}`, new Date(NOW.getTime() - d * DAY)),
+            ),
+            checkpoint: specCheckpoint(1),
+          },
+          { onHeldBack },
+        )
+        return {
+          written: recordInserts(seen.statements).length,
+          heldBack: onHeldBack.mock.calls.length,
+          questions: seen.statements.filter((q) => / AS unproven/.test(q.sql)),
+        }
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+
+    it.each([
+      ['a source without closure proof stops at 30 days', true, [31], 0, 1],
+      ['one old posting on a page is enough to ask about the source', true, [31, 29], 1, 1],
+      ['any other source takes it up to 60 days', false, [31], 1, 0],
+      ['a posting over 60 days old is dropped, not held back', true, [61], 0, 0],
+    ])('%s (owner 2026-12-27)', async (_name, unproven, days, written, heldBack) => {
+      const page = await save(unproven, ...days)
+      expect(page).toMatchObject({ written, heldBack })
+      expect(page.questions).toHaveLength(1)
+      // The question is about the source of this run.
+      expect(page.questions[0]?.sql).toMatch(/\$\d+::uuid/)
+      expect(page.questions[0]?.params).toContain('s')
+    })
+
+    it('a page saved without a counter may hold a posting back too', async () => {
+      vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      try {
+        const { db, seen } = recordingDb((q) =>
+          / AS unproven/.test(q.sql) ? { rows: [{ unproven: true }] } : firstObservation(CYCLE)(q),
+        )
+        await saveObservationPage(db, H, {
+          observations: [published('aged', new Date(NOW.getTime() - 31 * DAY))],
+          checkpoint: specCheckpoint(1),
+        })
+        expect(recordInserts(seen.statements)).toHaveLength(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('does not read the source when no posting is old enough', async () => {
+      expect(await save(true, 29)).toEqual({ written: 1, heldBack: 0, questions: [] })
+    })
+
+    it('does not read the source when the retention switch is off', async () => {
+      vi.stubEnv('VACANCY_RETENTION_ENABLED', 'false')
+      try {
+        expect(await save(true, 31)).toEqual({ written: 1, heldBack: 0, questions: [] })
+      } finally {
+        vi.unstubAllEnvs()
       }
     })
 
@@ -512,6 +618,7 @@ describe('expireRecordByWindow (Task 4.6 S8e, CR-M-3)', () => {
 })
 
 describe('reopenRecord (Task 4.6 S8f)', () => {
+  const LISTED_BY = '00000000-0000-4000-8000-000000000009'
   const base = {
     runId: '00000000-0000-4000-8000-000000000001',
     board: 'b',
@@ -525,15 +632,15 @@ describe('reopenRecord (Task 4.6 S8f)', () => {
     ['DETAIL_GONE', { ...base, kind: 'DETAIL_GONE', httpStatus: 404, adapterVersion: 'v1' }],
   ])('rejects %s evidence and writes nothing', async (_k, evidence) => {
     const execute = vi.fn()
-    await expect(reopenRecord({ execute } as never, base.runId, evidence as never)).rejects.toThrow(
-      /only OBSERVED_OPEN/,
-    )
+    await expect(
+      reopenRecord({ execute } as never, base.runId, evidence as never, LISTED_BY),
+    ).rejects.toThrow(/only OBSERVED_OPEN/)
     expect(execute).not.toHaveBeenCalled()
   })
 
   it('writes OPEN with the evidence, guarded to CLOSED and EXPIRED only, touching one table', async () => {
     const execute = vi.fn(async (_q: unknown) => ({ rows: [{ id: 'r' }] }))
-    expect(await reopenRecord({ execute } as never, base.runId, open)).toBe(true)
+    expect(await reopenRecord({ execute } as never, base.runId, open, LISTED_BY)).toBe(true)
     expect(execute).toHaveBeenCalledTimes(1)
     const { sql: text, params } = new PgDialect().sqlToQuery(execute.mock.calls[0]![0] as SQL)
     expect(text).toContain(`SET availability = 'OPEN'::job_availability`)
@@ -543,10 +650,14 @@ describe('reopenRecord (Task 4.6 S8f)', () => {
     expect(text).toContain('UPDATE job_source_records')
     expect(text).not.toMatch(/job_opportunity_matches|job_suggestions/)
     expect(params[0]).toContain('"kind":"OBSERVED_OPEN"')
+    // Backlog 346: in the same statement, a record nobody collects for passes to its lister.
+    expect(text).toMatch(HANDOVER)
+    const lister = Number(/ELSE \$(\d+)::uuid/.exec(text)?.[1])
+    expect(params[lister - 1]).toBe(LISTED_BY)
   })
 
   it('returns false when the guard matched no row (already open)', async () => {
     const execute = vi.fn(async (_q: unknown) => ({ rows: [] }))
-    expect(await reopenRecord({ execute } as never, base.runId, open)).toBe(false)
+    expect(await reopenRecord({ execute } as never, base.runId, open, LISTED_BY)).toBe(false)
   })
 })

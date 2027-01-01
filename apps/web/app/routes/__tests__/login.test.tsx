@@ -84,11 +84,9 @@ describe('login page: the sign-in contract', () => {
     },
   )
 
-  it('an unknown code is not accepted: no sign-in page, no note', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('an unknown code is dropped: the sign-in page without a note', async () => {
     await openLogin('?error=no_such_code')
-    expect(screen.queryByTestId('login-google-button')).toBeNull()
+    expect(googleLink()).toBeInTheDocument()
     expect(screen.queryByTestId('login-error-message')).toBeNull()
   })
 

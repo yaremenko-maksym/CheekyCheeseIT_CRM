@@ -10,7 +10,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 /**
- * 7 days (task §1 — "Это моё допущение, а не решение владельца"). A
+ * 7 days (task §1 — "This is my assumption, not the owner's decision"). A
  * personal address is entered once by ADMIN and the invite email lands in
  * a mailbox this app does not control — long enough that a person back
  * from a few days off still finds a live link, short enough that a stale,

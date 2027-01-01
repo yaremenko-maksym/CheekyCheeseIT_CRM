@@ -380,43 +380,43 @@ export class ApprovalsService {
   }
 
   /**
-   * task-648-fix-round-1 (SR-H-1). Same logic as `cancel()`, running inside
-   * a transaction the caller already opened — this is the PRIMARY entry
-   * point in practice, and since round 2 the ONLY one: the two cancel
-   * endpoints (`ProjectsService.cancelSeniorShareChange` /
-   * `UsersService.cancelSeniorShareChange`) need the cancel to be atomic
-   * with their own writes — clearing the pending column and inserting the
-   * audit row that names who withdrew it.
-   *
-   * task-648-fix-round-2 (SR-M-7): this doc used to also name a
-   * "revert-the-slider no-op branch" as a caller. That branch was removed in
-   * round 2 (SR-H-2) — cancelling is explicit only. Corrected here rather
-   * than left to describe a caller that no longer exists.
+   * task-648-fix-round-1 (SR-H-1). Same logic as `cancel()`, inside a transaction the caller already
+   * opened: the cancel endpoints need it atomic with their own writes — clearing the pending column
+   * and inserting the audit row that names who withdrew it.
    */
   async cancelInTx(tx: DrizzleTx, subjectType: string, subjectId: string): Promise<void> {
-    const now = new Date()
-    const liveRows = await this.lockLiveRows(tx, subjectType, subjectId)
-    const pendingRows = liveRows.filter((r) => r.status === 'PENDING')
-    if (pendingRows.length === 0) {
-      // task-648-fix-round-1 (COPY-H-4): "подтверждение" is the ONE
-      // user-facing name for this concept across the whole feature — never
-      // "согласование" (internal/comment vocabulary only) or "погашено"
-      // (jargon a caller cannot act on). Same wording as `assertRespondable`
-      // below, for the same reason.
+    // task-648-fix-round-1 (COPY-H-4): "подтверждение" is the ONE
+    // user-facing name for this concept across the whole feature — never
+    // "согласование" (internal/comment vocabulary only) or "погашено"
+    // (jargon a caller cannot act on). Same wording as `assertRespondable`
+    // below, for the same reason.
+    const cancelled = await this.cancelPendingInTx(tx, subjectType, [subjectId])
+    if (cancelled.length === 0) {
       throw apiError('APPROVAL_NOT_FOUND_OR_CLOSED', HttpStatus.NOT_FOUND)
     }
+  }
 
+  /** `cancelInTx` for many subjects, locked in ascending order. Returns those that had an open ask. */
+  async cancelPendingInTx(
+    tx: DrizzleTx,
+    subjectType: string,
+    subjectIds: string[],
+  ): Promise<string[]> {
+    const live = and(eq(approvals.subjectType, subjectType), isNull(approvals.supersededAt))
+    const rows = await tx
+      .select()
+      .from(approvals)
+      .where(and(live, inArray(approvals.subjectId, subjectIds)))
+      .orderBy(asc(approvals.subjectId), asc(approvals.id))
+      .for('update')
+    const open = rows.filter((r) => r.status === 'PENDING').map((r) => r.subjectId)
+    if (open.length === 0) return []
+    const now = new Date()
     await tx
       .update(approvals)
       .set({ status: 'CANCELLED', decidedAt: now, supersededAt: now })
-      .where(
-        and(
-          eq(approvals.subjectType, subjectType),
-          eq(approvals.subjectId, subjectId),
-          eq(approvals.status, 'PENDING'),
-          isNull(approvals.supersededAt),
-        ),
-      )
+      .where(and(live, inArray(approvals.subjectId, open), eq(approvals.status, 'PENDING')))
+    return [...new Set(open)]
   }
 
   /**

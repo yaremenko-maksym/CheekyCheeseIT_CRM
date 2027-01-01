@@ -69,7 +69,7 @@ function makeProjectRow(overrides: Record<string, unknown> = {}) {
     companyName: 'Test Co',
     paymentType: 'FOP',
     // task-project-draft-status: required by `assertProjectActive`'s fused
-    // fetch+status guard (Д2) — this suite tests receiver resolution, not
+    // fetch+status guard (decision D2) — this suite tests receiver resolution, not
     // project confirmation, so every row here is already confirmed.
     status: 'ACTIVE',
     ...overrides,
@@ -115,7 +115,7 @@ function makeService(initial: Partial<MockState> = {}) {
     values: (row: Record<string, unknown>) => {
       const insertedRow = { id: 'generated-tx-id', ...row }
       state.inserts.push({ table: classify(insertedRow), row: insertedRow })
-      // Supports BOTH call shapes createAdminIncome/recordUnclaimedCredit use:
+      // Supports BOTH call shapes createAdminIncome uses:
       //   await dbtx.insert(transactions).values({...}).returning()
       //   await dbtx.insert(transactionAuditLog).values({...})            (no .returning())
       return { returning: async () => [insertedRow] }
@@ -126,16 +126,12 @@ function makeService(initial: Partial<MockState> = {}) {
   // returns the same rows the pre-check saw (the lock itself is pinned in admin-income.service.spec).
   let lastUser: Record<string, unknown> | undefined
   const lockedRow = (table: unknown) =>
-    getTableName(table as never) === 'users'
-      ? lastUser
-      : {
-          managerId: (state.projectRow as { managerId?: unknown } | undefined)?.managerId ?? null,
-          status: state.projectRow?.status,
-        }
+    getTableName(table as never) === 'users' ? lastUser : state.projectRow
   const drizzleClient = {
     insert: () => makeInsertBuilder(),
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
       const dbtx = {
+        query: { projects: { findFirst: async () => state.projectRow } },
         insert: () => makeInsertBuilder(),
         select: () => ({
           from: (table: unknown) => ({

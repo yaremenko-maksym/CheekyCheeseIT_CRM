@@ -31,6 +31,12 @@ describe('ShareSlider — company/role percentage labels (MUT-1)', () => {
     expect(screen.getByText('50% сеньйора')).toBeInTheDocument()
   })
 
+  it('the number field has the visible field border (backlog 230)', async () => {
+    await loadCatalog('uk')
+    renderSlider()
+    expect(screen.getByRole('spinbutton')).toHaveClass('border-input-border')
+  })
+
   it('shows a bare percentage for the SENIOR side when it drops below 12%', async () => {
     await loadCatalog('uk')
     renderSlider({ value: 5 })

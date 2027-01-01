@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
   bootManagerDenyApp,
   deniedReason,
@@ -56,6 +57,16 @@ const USERS = [
 const TEAMS = [TEAM_A, TEAM_B]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER]
 const CREATED_NAME = 'Manager scope spec — created'
+
+/** A real 1x1 image: the upload checks and compresses the content. */
+const PNG = {
+  name: 'logo.png',
+  mimeType: 'image/png',
+  content: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+}
 
 const createBody = (seniorId: string) => ({
   name: CREATED_NAME,
@@ -267,6 +278,70 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     expect(row.rows).toEqual([{ manager_id: mgrA.id }])
     await q(`DELETE FROM approvals WHERE subject_id = $1`, [id])
     await q(`DELETE FROM projects WHERE id = $1`, [id])
+  })
+
+  it('logo: the MANAGER who uploads a file puts it on a new project and on an edited one; another MANAGER cannot', async () => {
+    // Only the object storage is replaced: the routes, the rules and the rows are real.
+    const { S3Service } = requireCompiled<{
+      S3Service: abstract new (...a: never[]) => { upload: (...a: unknown[]) => Promise<void> }
+    }>('documents/s3.service')
+    const s3 = vi.spyOn(app.get(S3Service), 'upload').mockResolvedValue(undefined)
+    const upload = async (who: ManagerDenyApp['manager'], fields: Record<string, string> = {}) => {
+      const res = await app.upload(who, '/api/documents', { category: 'LOGO', ...fields }, PNG)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      return (res.body as { id: string }).id
+    }
+    const projectOf = async (documentId: string) =>
+      (await q(`SELECT project_id FROM documents WHERE id = $1`, [documentId])).rows[0].project_id
+    const logoOf = async (projectId: string) =>
+      (await q(`SELECT logo_document_id FROM projects WHERE id = $1`, [projectId])).rows[0]
+        .logo_document_id
+    try {
+      const foreign = await upload(mgrB)
+      const refused = await app.call(mgrA, 'POST', '/api/projects', {
+        ...createBody(SENIOR_A),
+        logoDocumentId: foreign,
+      })
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(refused.body)).toContain('LOGO_DOCUMENT_NOT_FOUND')
+      expect(await createdIds()).toEqual([])
+
+      const first = await upload(mgrA)
+      const created = await app.call(mgrA, 'POST', '/api/projects', {
+        ...createBody(SENIOR_A),
+        logoDocumentId: first,
+      })
+      expect(created.status, JSON.stringify(created.body)).toBe(201)
+      const id = (created.body as { id: string }).id
+      expect(await logoOf(id)).toBe(first)
+      expect(await projectOf(first)).toBe(id)
+
+      for (const fields of [{}, { projectId: PROJ_A }]) {
+        const next = await upload(mgrA, fields)
+        const edited = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, {
+          logoDocumentId: next,
+        })
+        expect(edited.status, JSON.stringify(edited.body)).toBe(200)
+        expect(await logoOf(PROJ_A)).toBe(next)
+        expect(await projectOf(next)).toBe(PROJ_A)
+      }
+
+      const edit = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, {
+        logoDocumentId: foreign,
+      })
+      expect(edit.status).toBe(400)
+      expect(JSON.stringify(edit.body)).toContain('LOGO_DOCUMENT_NOT_FOUND')
+      expect(await projectOf(foreign)).toBeNull()
+    } finally {
+      s3.mockRestore()
+      const ids = await createdIds()
+      await q(`UPDATE projects SET logo_document_id = NULL WHERE id = $1`, [PROJ_A])
+      await q(`DELETE FROM documents WHERE category = 'LOGO' AND uploaded_by = ANY($1::uuid[])`, [
+        [mgrA.id, mgrB.id],
+      ])
+      await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [ids])
+      await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [ids])
+    }
   })
 
   it('create: with a senior who is not exclusively mine → 403, no project', async () => {

@@ -31,7 +31,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../database/database.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import * as schema from '../database/schema'
@@ -49,6 +49,7 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { DocumentsService } from '../documents/documents.service'
 import { ProjectFinanceSettingsService } from '../finance/project-finance-settings.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
@@ -189,7 +190,7 @@ const service = (client: Client) => {
   const notify = new NotificationsService(client.svc, { record: () => undefined } as never)
   return buildProjectsService(client.svc, {
     notifications: notify,
-    approvals: new ApprovalsService(client.svc, notify),
+    approvals: buildApprovalsService(client.svc, { notifications: notify }),
     projectAuditLogService: new ProjectAuditLogService(client.svc),
   })
 }
@@ -772,14 +773,13 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       seniorSharePercentOverride: 35,
     }
     const create = () => service(second).create(NEW_PROJECT, ADMIN)
-    /** The new project, the only one of its senior: its share, the copy of it, the other setting. */
+    /** The new project, the only one of its senior: its share and the copy of it. */
     const stored = () =>
       first.svc.db
         .select({
           id: projects.id,
           share: projects.seniorSharePercentOverride,
           mirror: projectFinanceSettings.seniorSharePercentOverride,
-          salary: projectFinanceSettings.juniorSalaryOverride,
         })
         .from(projects)
         .leftJoin(projectFinanceSettings, eq(projectFinanceSettings.projectId, projects.id))
@@ -787,10 +787,10 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
     const save = async () =>
       new ProjectFinanceSettingsService(first.svc).upsertProjectFinanceSettings(
         (await stored())[0]!.id,
-        { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 },
+        { seniorSharePercentOverride: 25 },
         ADMIN,
       )
-    const SAVED = [expect.objectContaining({ share: 25, mirror: 25, salary: '500.00' })]
+    const SAVED = [expect.objectContaining({ share: 25, mirror: 25 })]
 
     it('a save right after the COMMIT stays: the settings are committed with the project', async () => {
       let committed: unknown
@@ -800,7 +800,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       }
       await create()
       expect(await stored()).toEqual(SAVED)
-      expect(committed).toEqual([expect.objectContaining({ share: 35, mirror: 35, salary: null })])
+      expect(committed).toEqual([expect.objectContaining({ share: 35, mirror: 35 })])
     })
 
     it('a save that inserts the settings row first: the create still answers', async () => {
@@ -819,7 +819,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
     })
   })
 
-  describe('two creates with one uploaded logo (backlog 570)', () => {
+  describe('two projects with one uploaded logo (backlog 570, 585)', () => {
     const LOGO_ID = '17162000-0000-4000-dd00-000000000001'
     const create = (client: Client, name: string) =>
       service(client).create(
@@ -885,6 +885,171 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       const rows = await made()
       expect(rows.map((r) => r.name)).toEqual(['I17162 logo one'])
       expect(await logoProject()).toBe(rows[0]!.id)
+    })
+
+    it('an edit binds a file uploaded without a project; a create then cannot take it', async () => {
+      await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
+      expect(await logoProject()).toBe(PROJECT_ID)
+      await expect(create(second, 'I17162 logo two')).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'LOGO_DOCUMENT_WRONG_PROJECT' },
+      })
+      // Cleared and picked again: the file is the project's own.
+      await edit(first, { logoDocumentId: null }, ADMIN)
+      await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
+      expect(await logoProject()).toBe(PROJECT_ID)
+    })
+
+    it('a free file is for the person who uploaded it and for an ADMIN', async () => {
+      const taken = {
+        status: 400,
+        response: { code: 'LOGO_DOCUMENT_NOT_FOUND' },
+      }
+      await expect(edit(first, { logoDocumentId: LOGO_ID }, MANAGER)).rejects.toMatchObject(taken)
+      expect(await logoProject()).toBeNull()
+      const uploadedBy = (id: string) =>
+        first.svc.db.update(documents).set({ uploadedBy: id }).where(eq(documents.id, LOGO_ID))
+      await uploadedBy(MANAGER_ID)
+      await edit(first, { logoDocumentId: LOGO_ID }, MANAGER)
+      expect(await logoProject()).toBe(PROJECT_ID)
+      // Bound, it is the project's: whoever may edit the project may pick it, also in upper case.
+      await uploadedBy(ADMIN_ID)
+      await edit(first, { logoDocumentId: null }, MANAGER)
+      await edit(first, { logoDocumentId: LOGO_ID.toUpperCase() }, MANAGER)
+      expect(await logoProject()).toBe(PROJECT_ID)
+    })
+
+    it('a re-sent old logo of someone else is no change, in any case of its id', async () => {
+      await editProject({ logoDocumentId: LOGO_ID })()
+      for (const logoDocumentId of [LOGO_ID, LOGO_ID.toUpperCase()]) {
+        await edit(first, { name: 'I17162 renamed', logoDocumentId }, MANAGER)
+      }
+      expect(await logoProject()).toBeNull()
+    })
+
+    it('an edit that waited for a delete of the file is refused', async () => {
+      const outcome = await race(
+        concurrently((tx) =>
+          tx.update(documents).set({ deletedAt: new Date() }).where(eq(documents.id, LOGO_ID)),
+        ),
+        () => edit(second, { logoDocumentId: LOGO_ID }, ADMIN),
+      )
+      expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_DELETED'))
+      expect(await logoProject()).toBeNull()
+    })
+
+    describe('the file is deleted for good', () => {
+      const remove = (client: Client) =>
+        new DocumentsService(
+          client.svc,
+          { deleteOrThrow: async () => undefined } as never,
+          {} as never,
+          {} as never,
+        ).hardDelete(ADMIN, LOGO_ID)
+      const archive = (deletedAt: Date | null) =>
+        first.svc.db.update(documents).set({ deletedAt }).where(eq(documents.id, LOGO_ID))
+      const shown = async () => {
+        const db = first.svc.db
+        const [project] = await db.select().from(projects).where(eq(projects.id, PROJECT_ID))
+        const [user] = await db.select().from(users).where(eq(users.id, MANAGER_ID))
+        const files = await db.select().from(documents).where(eq(documents.id, LOGO_ID))
+        return {
+          name: project!.name,
+          logo: project!.logoDocumentId,
+          avatar: user!.avatarDocumentId,
+          files: files.length,
+        }
+      }
+      const keepLogo = (client: Client) =>
+        edit(client, { name: 'I17162 renamed', logoDocumentId: LOGO_ID }, ADMIN)
+
+      beforeEach(async () => {
+        await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
+        // One file in both columns is enough here: the delete does not look at the category.
+        await first.svc.db
+          .update(users)
+          .set({ avatarDocumentId: LOGO_ID })
+          .where(eq(users.id, MANAGER_ID))
+        await archive(new Date())
+      })
+
+      it('the project and the user that show it are cleared', async () => {
+        await remove(second)
+        expect(await shown()).toMatchObject({ logo: null, avatar: null, files: 0 })
+      })
+
+      it('a refused delete of a live file leaves both', async () => {
+        await archive(null)
+        await expect(remove(second)).rejects.toMatchObject({
+          response: { code: 'DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE' },
+        })
+        expect(await shown()).toMatchObject({ logo: LOGO_ID, avatar: LOGO_ID, files: 1 })
+      })
+
+      it('a save that keeps the logo is first: the delete waits, then clears the project', async () => {
+        const outcome = await race(
+          () => keepLogo(first),
+          () => remove(second),
+        )
+        expect(outcome).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+        expect(await shown()).toMatchObject({ name: 'I17162 renamed', logo: null, files: 0 })
+      })
+
+      it('the delete is first: a save that keeps the logo waits and is refused', async () => {
+        const { name } = await shown()
+        const outcome = await race(
+          () => remove(first),
+          () => keepLogo(second),
+        )
+        expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_NOT_FOUND'))
+        expect(await shown()).toMatchObject({ name, logo: null, files: 0 })
+      })
+
+      // A save that shows the file and an archive of it, both committed after the delete cleared the two
+      // columns and before it had the lock of the file. One transaction stands for the two here.
+      it.each<[string, (tx: DrizzleTx) => Promise<unknown>]>([
+        [
+          'logo',
+          (tx) =>
+            tx.update(projects).set({ logoDocumentId: LOGO_ID }).where(eq(projects.id, PROJECT_ID)),
+        ],
+        [
+          'avatar',
+          (tx) =>
+            tx.update(users).set({ avatarDocumentId: LOGO_ID }).where(eq(users.id, MANAGER_ID)),
+        ],
+      ])(
+        'shown again as the %s while the delete waits: it is cleared as well',
+        async (_as, show) => {
+          await archive(null)
+          await edit(first, { logoDocumentId: null }, ADMIN)
+          const db = first.svc.db
+          await db.update(users).set({ avatarDocumentId: null }).where(eq(users.id, MANAGER_ID))
+          const outcome = await race(
+            concurrently(async (tx) => {
+              await tx
+                .update(documents)
+                .set({ deletedAt: new Date() })
+                .where(eq(documents.id, LOGO_ID))
+              await show(tx)
+            }),
+            () => remove(second),
+          )
+          expect(outcome).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+          expect(await shown()).toMatchObject({ logo: null, avatar: null, files: 0 })
+        },
+      )
+    })
+
+    it('an edit while a create takes the file: the edit is refused and changes nothing', async () => {
+      const outcome = await race(
+        () => create(first, 'I17162 logo one'),
+        () => edit(second, { name: 'I17162 renamed', logoDocumentId: LOGO_ID }, ADMIN),
+      )
+      expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_WRONG_PROJECT'))
+      const [row] = await first.svc.db.select().from(projects).where(eq(projects.id, PROJECT_ID))
+      expect(row!.logoDocumentId).toBeNull()
+      expect(row!.name).not.toBe('I17162 renamed')
     })
   })
 

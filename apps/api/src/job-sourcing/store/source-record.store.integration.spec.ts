@@ -217,6 +217,40 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
   })
 
+  it('a changed link alone: one revision, same observation_seq, no new dirty rows, source_url moves; an older observation leaves it', async () => {
+    const namespace = ns()
+    const older = await run() // claimed first: its observations are older
+    const first = await run()
+    const again = await run()
+    const save = (h: typeof first, link: string) =>
+      saveObservationPage(db, h, {
+        observations: [{ ...obs(namespace, 'link'), sourcePostingUrl: link }],
+        checkpoint: specCheckpoint(1),
+      })
+    const stored = async () =>
+      (
+        await session.admin.query(
+          `SELECT r.source_url, h.observation_seq::int AS seq FROM job_source_records r
+             JOIN job_source_record_heads h ON h.source_record_id = r.id
+            WHERE r.namespace = $1`,
+          [namespace],
+        )
+      ).rows[0]
+    await save(first, 'https://fixture.test/jobs/link-1')
+    const before = await storeCounts(session.admin, namespace)
+
+    const [moved] = await save(again, 'https://fixture.test/jobs/link-2')
+    expect(moved?.advanced).toBe(false)
+    expect(await stored()).toEqual({ source_url: 'https://fixture.test/jobs/link-2', seq: 1 })
+    expect(await storeCounts(session.admin, namespace)).toMatchObject({
+      revisions: 1,
+      dirty: before.dirty,
+    })
+
+    await save(older, 'https://fixture.test/jobs/link-0')
+    expect(await stored()).toEqual({ source_url: 'https://fixture.test/jobs/link-2', seq: 1 })
+  })
+
   it('S-P2 invariant: every head advance leaves a PENDING row in BOTH partitions at its version; a replay adds none', async () => {
     const namespace = ns()
     const h = await run()
@@ -273,6 +307,18 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
     const r = (await fx.runs(await sourceOf(h.runId)))[0]
     expect(r).toMatchObject({ received: 3, created: 1, unchanged: 0, duplicates: 2 })
+  })
+
+  it('two postings with one id on one page: the later one in page order is current', async () => {
+    const namespace = ns()
+    const h = await run()
+    const saved = await saveObservationPage(db, h, {
+      observations: [obs(namespace, 'd2', 'listed first'), obs(namespace, 'd2', 'listed second')],
+      checkpoint: specCheckpoint(1),
+    })
+    expect(saved.map((s) => s.superseded)).toEqual([true, false])
+    expect(await latestOf(namespace)).toBe(saved[1]?.revisionId)
+    expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
   })
 
   /**
@@ -646,6 +692,62 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect((await storeCounts(session.admin, namespace)).records).toBe(0)
   })
 
+  it('CR-H-1: intake takes a 40-day-old posting unless the source read lists that prove nothing', async () => {
+    const DAY = 24 * HOUR
+    /** What a run left behind: its coverage, how long ago, and how many items its list gave. */
+    const save = async (
+      past: [coverage: string, daysAgo: number, received: number][],
+      ageDays = 40,
+    ) => {
+      const sourceId = await kit.reporting()
+      for (const [coverage, daysAgo, received] of past) {
+        await session.admin.query(
+          `INSERT INTO job_collection_runs
+             (source_id, cycle_id, attempt_id, config_version, adapter_version, trigger, coverage,
+              outcome, received, created, started_at, ended_at, account_key)
+           VALUES ($1, $2, $3, 1, 'v1', 'SCHEDULED', $4::job_collection_coverage, 'SUCCEEDED',
+                   $5, $5, now() - make_interval(days => $6), now() - make_interval(days => $6), $7)`,
+          [
+            sourceId,
+            await kit.scheduledCycle(),
+            `past-${randomUUID()}`,
+            coverage,
+            received,
+            daysAgo,
+            `past-${TAG}`,
+          ],
+        )
+      }
+      const h = handleOf(await kit.claimOne(sourceId))
+      const o = obs(ns(), 'aged')
+      const aged = {
+        ...o,
+        normalized: { ...o.normalized, publishedAt: new Date(Date.now() - ageDays * DAY) },
+      }
+      let heldBack = 0
+      const saved = await saveObservationPage(
+        db,
+        h,
+        { observations: [aged], checkpoint: specCheckpoint(1) },
+        { onHeldBack: () => (heldBack += 1) },
+      )
+      return { saved: saved.length, heldBack }
+    }
+    // Only answers "not modified" since the last whole list: nothing says it cannot prove a closure.
+    expect(
+      await save([
+        ['FULL_INVENTORY', 40, 5],
+        ['PARTIAL', 20, 0],
+        ['PARTIAL', 1, 0],
+      ]),
+    ).toEqual({ saved: 1, heldBack: 0 })
+    expect(await save([['PARTIAL', 1, 0]])).toEqual({ saved: 1, heldBack: 0 })
+    // It reads lists, and none was ever whole. A whole one would let the posting in, so it is reported.
+    expect(await save([['PARTIAL', 1, 5]])).toEqual({ saved: 0, heldBack: 1 })
+    // Too old for every source: a proof would change nothing.
+    expect(await save([['PARTIAL', 1, 5]], 70)).toEqual({ saved: 0, heldBack: 0 })
+  })
+
   it('CR-M-7: a lock held past every attempt ends in a typed LockContentionError (55P03)', async () => {
     const namespace = ns()
     const h = await run()
@@ -700,6 +802,48 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
       [saved!.recordId],
     )
     expect(String(rows[0].source_id)).toBe(expectedSource)
+  })
+
+  it('backlog 346 iv: a record whose source was deleted belongs to the next source that lists it', async () => {
+    const namespace = ns()
+    const first = await run()
+    const save = async (h: Awaited<ReturnType<typeof run>>) =>
+      (
+        await saveObservationPage(db, h, {
+          observations: [obs(namespace, 'orphan')],
+          checkpoint: specCheckpoint(1),
+        })
+      )[0]!.recordId
+    const recordId = await save(first)
+    const ownerOf = async () => {
+      const { rows } = await session.admin.query(
+        `SELECT source_id FROM job_source_records WHERE id = $1`,
+        [recordId],
+      )
+      return rows[0].source_id as string | null
+    }
+    // A second source that lists an owned record does not take it over.
+    const second = await run()
+    expect(await save(second)).toBe(recordId)
+    expect(await ownerOf()).toBe(await sourceOf(first.runId))
+
+    await session.admin.query(`UPDATE job_source_records SET source_id = NULL WHERE id = $1`, [
+      recordId,
+    ])
+    const third = await run()
+    expect(await save(third)).toBe(recordId)
+    expect(await ownerOf()).toBe(await sourceOf(third.runId))
+
+    // An owner that is no longer collected gives the record up in the same way.
+    for (const off of [`enabled = false`, `admin_state = 'PAUSED'`, `admin_state = 'RETIRED'`]) {
+      const owner = await ownerOf()
+      const next = await run()
+      expect(await save(next)).toBe(recordId)
+      expect(await ownerOf()).toBe(owner)
+      await session.admin.query(`UPDATE job_sources SET ${off} WHERE id = $1`, [owner])
+      expect(await save(await run())).toBe(recordId)
+      expect(await ownerOf()).not.toBe(owner)
+    }
   })
 
   it('AC 10: created no legacy suggestion or posting', async () => {

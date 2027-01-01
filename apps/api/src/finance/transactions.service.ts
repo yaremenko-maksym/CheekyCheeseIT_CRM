@@ -78,10 +78,6 @@ export { DEFAULT_DROP_SHARE_PERCENT }
 // here for existing importers.
 export { DEFAULT_SENIOR_SHARE_PERCENT }
 
-// Single source of truth lives in `salary-roles.const.ts` (T-L8); re-exported
-// here for existing importers.
-export { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
-
 @Injectable()
 export class TransactionsService {
   private readonly trash: TransactionTrashService
@@ -126,8 +122,8 @@ export class TransactionsService {
     // amount == payable exactly).
     private readonly nbuCurrency: NbuCurrencyService,
     private readonly etherscan: EtherscanService,
-    // WC-L5a: notification plumbing (task-notification-types-producers, позиция 6:
-    // «транзакция добавлена» / «статус транзакции изменился»). Replaces the former
+    // WC-L5a: notification plumbing (task-notification-types-producers, position 6:
+    // "transaction added" / "transaction status changed"). Replaces the former
     // `notifications` ctor arg in the SAME position; the collaborator never
     // depends on this class.
     private readonly lifecycle: TransactionLifecycleService,
@@ -232,9 +228,9 @@ export class TransactionsService {
 
   /**
    * Public wrapper around the senior-share resolver — pre-fetches the active
-   * teams for the senior, then calls the pure resolver. Exposed so callers
-   * outside this service (e.g. PaymentChannelService for drop-projects) can
-   * snapshot a `{ value, source }` pair with the same hierarchy semantics.
+   * teams for the senior, then calls the pure resolver. Returns a
+   * `{ value, source }` pair; the finance services call the util of the same
+   * name directly.
    *
    * Drop-project route: the senior in question is the project's *assigned
    * senior* (project.seniorId), and the team membership lookup is keyed on
@@ -528,7 +524,7 @@ export class TransactionsService {
     requestId: string,
     method: ManualPayoutMethod,
     currentUser: SessionUser,
-    options: { note?: string | null; txHash?: string | null; txDate?: string | null } = {},
+    options: Parameters<PayoutSettlementService['manualConfirmPayout']>[3] = {},
   ) {
     return this.payoutSettle.manualConfirmPayout(requestId, method, currentUser, options)
   }

@@ -165,6 +165,7 @@ const sessionOf = (row: {
   displayName: row.displayName,
   email: `${row.id}@x.test`,
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 26,
   legalFullName: null,
 })
@@ -516,10 +517,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Execute the REAL migration file end-to-end (idempotent DDL +
       // backfill) against this real Postgres connection.
       const migrationSql = readFileSync(
-        join(
-          import.meta.dirname,
-          '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql',
-        ),
+        join(__dirname, '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql'),
         'utf-8',
       )
       await pool.query(migrationSql)
@@ -655,10 +653,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // not actually assert anything useful beyond that. A plain `await`
       // makes an unexpected rejection fail this test loudly instead.
       const migrationSql = readFileSync(
-        join(
-          import.meta.dirname,
-          '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql',
-        ),
+        join(__dirname, '../../drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql'),
         'utf-8',
       )
       await pool.query(migrationSql)
@@ -1233,6 +1228,51 @@ describe.skipIf(!hasDatabaseUrl())(
       },
       30_000,
     )
+
+    it('the COMPANY signature fails after the link: neither is kept, and the next try makes the invoice (backlog 555)', async () => {
+      const txId = randomUUID()
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '500',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
+      let failed = 0
+      const transaction = db.transaction.bind(db)
+      const spy = vi.spyOn(db, 'transaction').mockImplementation((work) =>
+        transaction((dbtx) =>
+          work(
+            new Proxy(dbtx, {
+              get: (target, key) => {
+                if (key !== 'insert') return Reflect.get(target, key, target)
+                return (table: Parameters<typeof target.insert>[0]) => {
+                  if (table !== invoiceSignatures) return target.insert(table)
+                  failed++
+                  throw new Error('connection lost')
+                }
+              },
+            }),
+          ),
+        ),
+      )
+      try {
+        await expect(invoices.autoCreateForSalary(txId)).rejects.toThrow('connection lost')
+      } finally {
+        spy.mockRestore()
+      }
+      expect(failed).toBe(1)
+      expect([await linkOf(txId), await activeSignatures(txId)]).toEqual([null, []])
+
+      await invoices.autoCreateForSalary(txId)
+      expect(await linkOf(txId)).not.toBeNull()
+      expect((await activeSignatures(txId)).map((s) => s.signerRole)).toEqual(['COMPANY'])
+    }, 30_000)
 
     it('signature, link and archive are one step: nobody sees half of it', async () => {
       const { txId, oldDocId } = await signableSalary()

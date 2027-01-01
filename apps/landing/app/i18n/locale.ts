@@ -8,8 +8,8 @@
  * `routes/index.tsx` vs `routes/ru.tsx` vs `routes/uk.tsx` etc.) — every
  * consumer of `Locale` in this app receives it as a plain prop/argument
  * hardcoded at the route-file level, never derived from `navigator.language`,
- * `Accept-Language`, or any other client-side signal (plan §2 "без
- * моргания" — the hard requirement that locale is decided ONLY at render
+ * `Accept-Language`, or any other client-side signal (plan §2 "no
+ * flicker" — the hard requirement that locale is decided ONLY at render
  * time from the URL, never after hydration).
  */
 // Owner scope-change 2026-07-25 (mid-task): 5 locales, not 3 — `es`/`pt`
@@ -40,7 +40,7 @@ export const LOCALE_LABEL: Record<Locale, string> = {
 /** `document.cookie` name the switcher writes (plan §2, read by nginx edge-detection, Block B). */
 export const LOCALE_COOKIE_NAME = 'pref_locale'
 
-/** One year, in seconds — matches plan §2 "cookie `pref_locale` (`en|ru|uk`, 1 год)". */
+/** One year, in seconds — matches plan §2 "cookie `pref_locale` (`en|ru|uk`, 1 year)". */
 export const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
 
 /** URL path prefix for a locale — `''` for `en` (unprefixed), `/ru` / `/uk` otherwise. */

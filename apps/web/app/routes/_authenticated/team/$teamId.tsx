@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { m } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { TeamDto, TeamWriteResponseDto } from '@crm/shared'
 import { compareNames } from '@crm/shared'
 import { useLingui } from '@lingui/react/macro'
@@ -58,7 +58,8 @@ function TeamDetailPage() {
 
   const removeMemberMutation = useMutation({
     mutationFn: (userId: string) => api.delete(`/teams/${teamId}/members/${userId}`),
-    onSuccess: () => {
+    // After a refusal too: a member who is already gone must leave the page.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
       // Список команд в sidebar/карточках тоже показывает состав
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
@@ -188,10 +189,15 @@ function TeamDetailPage() {
 
   // Add member logic
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set())
+  // A new object after every close, so a finished request does not close a dialog that was opened again.
+  const addDialogOpening = useRef({})
+  // Not `useOneAtATime`: one press adds several people, and two runs would also report twice.
+  const adding = useRef(false)
 
   const addMemberMutation = useMutation({
     mutationFn: (userId: string) => api.post(`/teams/${teamId}/members`, { userId }),
-    onSuccess: () => {
+    // After a refusal too: the page may show a list that is no longer true.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
     },
@@ -278,6 +284,11 @@ function TeamDetailPage() {
       return compareNames(locale)(a.displayName, b.displayName)
     })
 
+  // A chosen person can become unavailable while the dialog is open (added by somebody else).
+  const userIdsToAdd = new Set(
+    candidateUsers.filter((u) => !u.disabledReason && selectedUserIds.has(u.id)).map((u) => u.id),
+  )
+
   function toggleSelectedUser(userId: string) {
     setSelectedUserIds((prev) => {
       const next = new Set(prev)
@@ -291,11 +302,17 @@ function TeamDetailPage() {
   }
 
   async function handleAddMembers() {
-    for (const userId of selectedUserIds) {
-      await addMemberMutation.mutateAsync(userId)
+    const opening = addDialogOpening.current
+    for (const userId of userIdsToAdd) {
+      try {
+        await addMemberMutation.mutateAsync(userId)
+      } catch {
+        // onError has shown the reason; whoever is not added yet stays selected.
+        return
+      }
+      setSelectedUserIds((prev) => new Set([...prev].filter((id) => id !== userId)))
     }
-    setSelectedUserIds(new Set())
-    setShowAddMember(false)
+    if (opening === addDialogOpening.current) setShowAddMember(false)
     toast.success(t`Учасників додано`)
   }
 
@@ -370,14 +387,22 @@ function TeamDetailPage() {
         {/* Add Member Dialog */}
         <AddMemberDialog
           open={showAddMember}
-          onOpenChange={(open) => {
-            setShowAddMember(open)
-            if (!open) setSelectedUserIds(new Set())
+          // The page opens the dialog, so the dialog itself only ever reports a close.
+          onOpenChange={() => {
+            setShowAddMember(false)
+            addDialogOpening.current = {}
+            setSelectedUserIds(new Set())
           }}
           candidateUsers={candidateUsers}
-          selectedUserIds={selectedUserIds}
+          selectedUserIds={userIdsToAdd}
           onToggle={toggleSelectedUser}
-          onSubmit={() => void handleAddMembers()}
+          onSubmit={() => {
+            if (adding.current) return
+            adding.current = true
+            void handleAddMembers().finally(() => {
+              adding.current = false
+            })
+          }}
           isPending={addMemberMutation.isPending}
         />
 

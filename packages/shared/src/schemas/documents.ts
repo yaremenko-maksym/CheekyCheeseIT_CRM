@@ -144,7 +144,7 @@ export const documentSchema = z.object({
   /**
    * Display name of the user who uploaded the document. Embedded by the API
    * via a LEFT JOIN on `users` so the UI does not need a second `/api/users`
-   * round-trip (and works for JUNIOR / SENIOR / ACCOUNTANT roles which do
+   * round-trip (and works for JUNIOR / SENIOR roles which do
    * not have access to that endpoint). Nullable for safety:
    *   - legacy rows where the uploader was hard-deleted from `users`
    *   - the field is computed at SELECT time; a missing user row leaves it
@@ -180,6 +180,11 @@ export const documentSchema = z.object({
    * continue to work. New code should read `statusBadge` instead.
    */
   invoicePendingSignature: z.boolean().optional(),
+  /**
+   * `true` for a deleted document that a transaction still names: the API refuses its permanent
+   * delete, so the client does not offer it. Set by the list only.
+   */
+  heldByTransaction: z.boolean().optional(),
   /**
    * Semantic status badge from the backend (PR-2 — unified list + badges).
    * Null for RESUME / SCAN / plain CONTRACT uploads (no badge shown).

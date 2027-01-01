@@ -23,6 +23,7 @@ import {
 } from '../constants'
 import { compareTxByAmount, compareTxByDate } from '../sort'
 import { usePaginatedFilter } from '../hooks/usePaginatedFilter'
+import { useShownPartyNames } from './transaction-row/shown-parties'
 import { TransactionRow } from './TransactionRow'
 import { Pagination } from './Pagination'
 
@@ -53,7 +54,7 @@ function FilterBar({
         <Input
           type="search"
           enterKeyHint="search"
-          className="pl-8 h-8 text-sm"
+          className="pl-8 h-8 max-lg:min-h-11 text-sm"
           placeholder={t`Пошук…`}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
@@ -65,7 +66,7 @@ function FilterBar({
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 gap-1 text-muted-foreground"
+          className="h-8 max-lg:min-h-11 gap-1 text-muted-foreground"
           onClick={onClear}
         >
           <X className="h-3.5 w-3.5" /> {t`Скинути`}
@@ -91,7 +92,7 @@ function SortButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
+        'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8 max-lg:min-h-11',
         active
           ? 'border-primary/40 bg-primary/10 text-primary'
           : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
@@ -121,7 +122,7 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+      <SelectTrigger className="h-8 max-lg:min-h-11 text-xs w-auto min-w-32 max-w-44">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -182,6 +183,7 @@ export function TransactionsTable({
   onAttachReceipt,
   onDetail,
   onRestore,
+  onEditManagerAttribution,
   showDeleted,
   onToggleShowDeleted,
 }: {
@@ -239,6 +241,8 @@ export function TransactionsTable({
    * ADMIN + an already-deleted row).
    */
   onRestore?: (tx: TransactionDto) => void
+  /** ADMIN-only, passed straight to TransactionRow. */
+  onEditManagerAttribution?: (tx: TransactionDto) => void
   /**
    * task-soft-delete-and-money-audit (AC3). «Показать удалённые» toggle —
    * only rendered when the caller passes `onToggleShowDeleted` (i.e. the
@@ -249,6 +253,7 @@ export function TransactionsTable({
   onToggleShowDeleted?: () => void
 }) {
   const { t } = useLingui()
+  const shownPartyNames = useShownPartyNames(role)
   // task-i18n-stage3d-pr1 (Task 1, Step 4, template G-fin). Moved off the
   // module level — a module-level `i18n._()` call would freeze every label at
   // whatever locale was active on first import (`constants.ts`'s own
@@ -304,20 +309,14 @@ export function TransactionsTable({
       // `haystack.includes('')` is true for every row, so an empty query keeps
       // all rows exactly as skipping the text filter did.
       const q = search.toLowerCase()
-      const haystack = [
-        tx.senderName,
-        tx.receiverName,
-        tx.senderLabel,
-        tx.receiverLabel,
-        tx.projectName,
-      ]
+      const haystack = [...shownPartyNames(tx), tx.projectName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
       if (!haystack.includes(q)) return false
       return true
     },
-    [search, typeFilter, statusFilter],
+    [search, typeFilter, statusFilter, shownPartyNames],
   )
 
   const sort = useCallback(
@@ -380,7 +379,7 @@ export function TransactionsTable({
                   trackFeatureClick('finance-filter-change')
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
+                  'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8 max-lg:min-h-11',
                   showDeleted
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
@@ -488,6 +487,7 @@ export function TransactionsTable({
                     onConfirmPayout={onConfirmPayout}
                     {...(onAttachReceipt ? { onAttachReceipt } : {})}
                     {...(onRestore ? { onRestore } : {})}
+                    {...(onEditManagerAttribution ? { onEditManagerAttribution } : {})}
                     onClick={onDetail}
                   />
                 ))}

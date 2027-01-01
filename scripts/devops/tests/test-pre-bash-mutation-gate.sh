@@ -2,7 +2,7 @@
 # test-pre-bash-mutation-gate.sh — proves the pre-push hook
 # .claude/hooks/pre-bash-mutation-gate.sh (task-mutation-gate-mechanical AC1)
 # makes the right BLOCK / SKIP / PASS decision, by EXECUTION against a fake git
-# repo, not by reading the script (AC6: "проверить исполнением, а не вычиткой").
+# repo, not by reading the script (AC6: "check by running it, not by reading it").
 #
 # The hook is not itself a `check-*` script, so scripts/devops/
 # check-guard-tests-exist.sh does not require this file to exist — it is added

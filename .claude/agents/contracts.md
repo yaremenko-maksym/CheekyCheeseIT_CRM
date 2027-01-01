@@ -178,17 +178,16 @@ section.
 ## Concurrency design
 - Lock order: <e.g. user rows senior-before-drop → team rows → advisory locks>
 - Guaranteed under lock: <invariant> — <rows locked and re-read>
-- Accepted best-effort: CD-<N> <invariant> — <why: e.g. needs a concurrent ADMIN write, loses no data> — backlog <ref> [— owner decision <ref>]
+- Accepted best-effort: CD-<N> <invariant> — <why> — owner decision <ref>
 - Helper: <the one function that takes the locks in order and re-checks on the locked rows>
 ```
 
 **Done when** every check-then-write path the task touches is listed under the helper and every
 invariant sits in exactly one of the two lists.
 
-**Accepted best-effort entries** are not a free pass. Each carries an id (`CD-<N>`) and a backlog
-reference, and meets the stop-rule eligibility (§4.2 device 3) or cites an explicit owner decision. Master writes
-them; Coder proposes none. A Coder-added entry, or an entry that meets neither condition, is a
-reviewer finding, and so is a race on it.
+**Accepted best-effort entries** are not a free pass. Each carries an id (`CD-<N>`) and cites an
+explicit owner decision for that invariant. Master writes them; Coder proposes none. A Coder-added
+entry, or an entry without an owner decision, is a reviewer finding, and so is a race on it.
 
 **Changes.** Coder routes every write path of this class through that one helper. Master alone
 edits the section (task file and PR body), and only between review sets: the section is frozen
@@ -273,7 +272,7 @@ instead of piling findings onto an old monolithic `coder` via `t3_thread_send`.
    only, Master pushes/merges", in which case report `Stage commit: <sha> (branch: <branch>)`. Never write
    `Skip-<Step>:` lines for review/QA/design steps in the PR body: Master owns the review set and any skips.
 7. **Forbidden for a stage planner:** never spawn another `stage-planner` (max depth = 2), never run
-   `second-opinion` / `council`, never dispatch project reviewers, never write `Skip-*` lines for review
+   `review` / `tournament` skills, never dispatch project reviewers, never write `Skip-*` lines for review
    steps, and never merge PRs or set `merge-approved`.
 8. **Final report:** `Worktree: <path> (verified)`, routing line per leaf, each leaf's acceptance
    result, outside-file changes workers reported, open questions, `Pushed: <branch> @ <sha>` (or
@@ -293,7 +292,7 @@ Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devop
   command, and make one clean local commit on the leaf branch (`git add <owned files and any reported
   in-zone outside-file edit>` — explicit paths, never `git add .`).
 - **Skip:** `wip-push` / `git push` to `origin`, creating or editing a PR, adding labels, running full-repo
-  E2E (unless the leaf acceptance command explicitly runs E2E), running `second-opinion` / `council`, and
+  E2E (unless the leaf acceptance command explicitly runs E2E), running `review` / `tournament` skills, and
   spawning any sub-agents (including ECC sub-agents).
 - **Report:** `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`,
   `Pushed: nothing — swarm leaf (planner integrates)`, acceptance command + exact pass output,
@@ -304,10 +303,10 @@ Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devop
 The review unit is the integrated PR (whole swarm tree or integrated stage PR), **never** an individual
 leaf. Master runs the complete project review set (§3–§4, including mandatory `security-reviewer` on §2.1
 PRs and mandatory `copy-reviewer` whenever Lingui `uk`/`en` catalogs change per §4.1) and one
-`second-opinion` per integrated PR. For a multi-file fix round executed by a `stage-planner` or depth-1
+run of the `review` skill per integrated PR. For a multi-file fix round executed by a `stage-planner` or depth-1
 swarm, the stage planner (or Master in depth-1 swarm) owns the current `### Round <R>` block (§4.2 device
 1), pushes the integrated fix commit(s) to the PR branch, and Master closes each finding row with
-`@ <sha>` of the pushed PR-branch commit (and remains sole owner of the §4.2 stop rule and ledger).
+`@ <sha>` of the pushed PR-branch commit (and remains sole owner of the §4.2 LOW-race check and ledger).
 
 ---
 
@@ -457,9 +456,9 @@ See `spec-reviewer.md` for the full workflow.
 
 | Event API         | Body first line                 | Semantics                             | Master action                                                           |
 | ----------------- | ------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
-| `APPROVE`         | (any)                           | OK, the PR can be merged              | counts toward the complete review set; label `awaiting-pm-review`, then User Testing, per the label and User Testing gate below; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
-| `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
-| `COMMENT`         | `Verdict: APPROVE` / `Spec Review: PASS` | OK from an AI reviewer (AI reviewers post `COMMENT`, never `APPROVE`) | as the `APPROVE` row: counts toward the complete review set; label `awaiting-pm-review`, then User Testing, per the label and User Testing gate below; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
+| `APPROVE`         | (any)                           | OK, the PR can be merged              | counts toward the complete review set; label `awaiting-pm-review`, then User Testing, per the label and User Testing gate below; plus a fix-task for every finding the review lists, LOW included |
+| `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task; plus a fix-task for every finding the review lists, LOW included |
+| `COMMENT`         | `Verdict: APPROVE` / `Spec Review: PASS` | OK from an AI reviewer (AI reviewers post `COMMENT`, never `APPROVE`) | as the `APPROVE` row: counts toward the complete review set; label `awaiting-pm-review`, then User Testing, per the label and User Testing gate below; plus a fix-task for every finding the review lists, LOW included |
 | `COMMENT`         | (other)                         | An informational comment              | Optional read, no state change                                          |
 | `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | a fix-task (no AI reviewer uses it, so it never moves `review_rounds`)  |
 | `COMMENT`         | `Spec Review: BLOCK` / `ISSUES` | The diff diverged from the task       | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task with `SPEC-` findings |
@@ -473,8 +472,11 @@ start (device 1) only starts the fix round. In the same step Master removes `ai-
 if present, `do-not-merge`. Every approving row above, the §1 label table, the §1.1
 diagram and §3.2 follow this gate.
 
-**Order on an approving verdict with a stop-rule-failing `[CONC]` finding.** The fix-task comes
+**Order on an approving verdict with findings.** The fix-task comes
 first; the review set then re-runs on the new head, and the gate above applies to that head.
+**Breaker for approving rounds:** reviewers file every real finding in every set. When a third set in a
+row approves and still lists findings, Master starts no further round: one brief to the owner (A3) lists
+them, and the owner decides fix or accept.
 
 **`review_rounds` — the one breaker counter.** It counts the distinct heads of the PR that received at
 least one blocking verdict: code-reviewer `Verdict: BLOCK`, security-reviewer `Verdict: BLOCK`, or
@@ -504,8 +506,9 @@ when author == reviewer (one owner account `yaremenko-maksym`) — `APPROVE` ret
 `"Can not approve your own pull request"`. `COMMENT` + `Verdict:` on the first line
 of the body is used, Master parses the first line. Verified on PR #536 (2026-08-17).
 
-**Before merge, all H/M/L findings are resolved.** "Resolved" = fixed, answered with a reason
-(`review-findings-transfer.md` §3), or `Accepted (stop rule)` + a backlog item (§4.2 device 3).
+**Before merge, all H/M/L findings are resolved.** "Resolved" = fixed on this PR, refuted with
+evidence, or decided by the owner (`review-findings-transfer.md` §3). A backlog item, a follow-up task
+or "out of scope" resolves nothing (owner decision 2026-12-27).
 
 ### 4.1. Flow Gate — the flow as a required check
 
@@ -667,18 +670,18 @@ reviewer's `impact`: `none` → L; `data` / `rbac` / `money` → H. When unsure,
 `impact=none` finding whose effect still rates above L (e.g. a user-visible 500) carries that higher
 severity. A reviewer posts every `[CONC]` finding whatever its confidence (the Pre-Report Gate in
 `code-reviewer.md` / `security-reviewer.md` does not apply) and records that confidence in the tag as
-`conf=`. A stop-rule-eligible `[CONC]` finding (severity L, `writer=ADMIN`, `impact=none`; device 3)
+`conf=`. A LOW-race `[CONC]` finding (severity L, `writer=ADMIN`, `impact=none`; device 3)
 never counts toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`: a review
 whose only blocking candidates are eligible `[CONC]` findings is `Verdict: APPROVE`, and the
-`### Accepted (stop rule)` PR-body line is the record. Confidence decides one thing only, for a `[CONC]` finding that
-fails the stop-rule check: it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Severity and confidence are separate fields: wherever a rule names a security-reviewer
+findings still go into the fix task. Confidence decides one thing only, for a `[CONC]` finding that
+fails the LOW-race check: it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Severity and confidence are separate fields: wherever a rule names a security-reviewer
 HIGH / MED finding, HIGH / MED is its **severity** (`SR-H-` / `SR-M-`), never its `conf=`. Tag
 format: `review-findings-transfer.md` §1.
 
 1. **One fix round per complete review set.** The set for a head is every review the PR actually
    requires: code; security (its §4.1 Security-Review trigger, workflows / hooks / settings included,
    not only §2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when dispatched; Master's
-   second opinion. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
+   `review` skill run. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
    the set. A reviewer that dies or is rate-limited is re-dispatched (same role, model per routing),
    never waited on. Only a posted security-reviewer finding of severity HIGH / MED (a `[CONC]` one included, whatever its
    `conf=`) starts the round before the set is complete; an early-started round is still a review round on that
@@ -702,23 +705,23 @@ format: `review-findings-transfer.md` §1.
    - review: security — <GitHub review id> — design checked
    - review: spec — <GitHub review id>
    - review: copy — <GitHub review id>
-   - review: second opinion — <jev verdict line>
+   - review: `review` skill — <jev verdict line>
    - review: manual-qa — <report path>
    - review: design — <report path>
    - finding: CR-M-1 — class: lock-order — fix item 2 @ <sha>
-   - finding: SR-L-2 [CONC writer=ADMIN impact=none conf=HIGH] — class: archived-at-recheck — Accepted (stop rule), backlog <ref>
+   - finding: SR-L-2 [CONC writer=ADMIN impact=none conf=HIGH] — class: archived-at-recheck — fix item 3 @ <sha>
    - finding: SPEC-3 — class: design-missing — Master: section written
    - Owner decision: <date> <scope>
    - waiver: <ref> — confirmed
    ```
 
    A review row names its artifact: the GitHub review id (code / security / spec / copy), the
-   `jev verdict` line (second opinion), or the report path (manual-qa / ui-ux-designer). On a PR with a
+   `jev verdict` line (`review` skill), or the report path (manual-qa / ui-ux-designer). On a PR with a
    Concurrency design, the code and security rows name the review whose body carries the device 2
    scope line, and say `design checked`. A finding row carries a stable class id (a short kebab-case
    name of the invariant or row family, e.g. `class: lock-order`), reused unchanged in later rounds for
    the same class. The ledger row copies a `[CONC ...]` tag verbatim from the originating reviewer's
-   review; on any mismatch the review body wins (device 3). A second-opinion finding has no
+   review; on any mismatch the review body wins (device 3). A `review`-skill finding has no
    reviewer tag: Master writes its tag (device 3). **Done when** every review row names its
    artifact and every finding row names its class and its resolution. A Coder item's resolution is the
    commit that fixed it: Master appends `@ <sha>` to the row on accepting the push
@@ -740,33 +743,30 @@ format: `review-findings-transfer.md` §1.
    security-reviewer review the whole PR against it on every round, not only the round's delta, and
    write `Scope: whole PR vs Concurrency design @ <sha>` in the review body (any line but the first).
    A race on an accepted best-effort entry is "accepted by design", not a finding, only when the entry
-   is valid under §2.3 and the race itself is eligible under the stop rule (device 3). A finding of
+   is valid under §2.3 and the race itself is eligible under the LOW-race rule (device 3). A finding of
    severity M or H (a security-reviewer one included), data loss, RBAC bypass or money is never
    accepted by design. A §2.1 PR with a check-then-write path and no section
    is a finding addressed to Master (§2.3).
-3. **Stop rule** (standing owner decision 2026-12-01, recorded in PR #1562). **Eligibility is one tag
+3. **LOW-race rule** (owner decision 2026-12-27; it repeals the 2026-12-01 stop rule that sent these
+   findings to the backlog). Every confirmed finding is fixed on this PR, a LOW race included. The rule
+   decides only what a LOW race does to the verdict. **Eligibility is one tag
    check:** severity L (the identifier's `<SEV>`) **and** the originating reviewer's tag reads
    `[CONC writer=ADMIN impact=none conf=<level>]`. ADMIN means the ADMIN role only, never SENIOR,
-   MANAGER or another privileged role. A finding of severity M or H is never eligible: a
-   security-reviewer HIGH / MED finding, or an `impact=none` finding rated above L (the user-visible
-   500 above) — the owner's "security HIGH/MED" exclusion is a severity exclusion, and severity L
-   already excludes it. A second-opinion `[CONC]`
-   finding carries no reviewer tag: Master verifies it and tags it (writer / impact / conf) before
-   the check; that is the only tag Master writes. The ledger finding row (device 1) carries the full
-   tag, a verbatim copy of the originating reviewer's tag (for a second-opinion finding, the tag
-   Master wrote); on any mismatch the review body wins. The
-   eligibility check reads that row. Master applies the tag as written; a missing or unclear tag fails
-   the check. For an eligible finding, Master opens a backlog item and writes `<ID> — backlog <ref>`
-   under the PR-body section `### Accepted (stop rule)`, plus the finding's report line
-   (`review-findings-transfer.md` §3). A `[CONC]` finding that fails the check is an ordinary finding
-   and goes into the fix task whatever its confidence and whatever the review's verdict, `APPROVE`
-   included; its confidence decides only whether it counts toward `Verdict: BLOCK`.
+   MANAGER or another privileged role. A finding of severity M or H is never eligible. A `review`-skill
+   `[CONC]` finding carries no reviewer tag: Master verifies it and tags it (writer / impact / conf)
+   before the check; that is the only tag Master writes. The ledger finding row (device 1) carries the
+   full tag, a verbatim copy of the originating reviewer's tag (for a `review`-skill finding, the tag
+   Master wrote); on any mismatch the review body wins. The eligibility check reads that row. A missing
+   or unclear tag fails the check. An eligible finding never counts toward `Verdict: BLOCK` or
+   `review_rounds`. Eligible or not, every `[CONC]` finding goes into the fix task whatever its
+   confidence and whatever the review's verdict, `APPROVE` included; for one that fails the check,
+   confidence decides only whether it counts toward `Verdict: BLOCK`.
 4. **Same-class escalation.** Two findings are the same class when they break the same invariant or
    lock the same row family; the ledger's class id (device 1) records it. When the third or any later
    review round on the PR again reports a class id that an earlier round's ledger block carries, Master
    starts no fix round: the PR goes to the owner as A3 (`autonomy-levels.md`), with a root-cause round
    (the §2.3 helper or a design update, applied to every path of the class) as the recommendation.
-   Findings accepted under the stop rule do not count toward a class. This device and the
+   LOW-race findings count toward a class like any other. This device and the
    `review_rounds >= 3` breaker (§4 counter; §1.1 diagram, §6 table) are one escalation: when either
    trigger fires on the third or a later review round, Master sends one brief naming the triggers that
    fired, and no fix round starts until the owner answers. Master records the answer as an
@@ -821,9 +821,10 @@ done
 
 - **Post-merge CI or deploy red** → the session that merged the named commit owns it, the same day: a revert or a
   hotfix PR.
-- **Any other signal older than 2 days** → it becomes a task: a file in `.claude/tasks/` or a backlog item with one
-  named owner (a session or a role), and a comment on the issue that links it. The signal then has an answer,
-  and the next session does not triage it again.
+- **Any other signal older than 2 days** → Master (the session that meets it; an agent reports it to Master)
+  dispatches or makes the fix in that session and comments the fixing PR on the issue; a fix that needs
+  the owner's decision is asked at once. The signal
+  then has an answer, and the next session does not triage it again.
 - **A false alarm** → the fix is in the signal, not in closing the issue: an alert that is often wrong stops
   being read.
 

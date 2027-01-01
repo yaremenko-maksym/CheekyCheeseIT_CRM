@@ -1,3 +1,4 @@
+import { defaultFilter } from 'cmdk'
 import { Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
@@ -109,8 +110,11 @@ export function HrChipsField({
                       <span
                         className={cn(
                           'group inline-flex items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-0.5 pr-2 text-sm',
-                          locked && 'cursor-default',
+                          locked &&
+                            'cursor-default focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
                         )}
+                        // Not a tab stop: `RetryButton` puts the focus here, the field has no button then.
+                        tabIndex={locked ? -1 : undefined}
                         data-testid={`user-dialog-hr-chip-${u.id}`}
                       >
                         <Avatar className="h-6 w-6">
@@ -161,8 +165,18 @@ export function HrChipsField({
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-72 p-0" align="start">
-              <Command>
-                <CommandInput placeholder={t`Пошук за ім’ям або email…`} />
+              {/* The item value is the uuid: match the keywords only, or hex letters find the wrong person. */}
+              <Command
+                // Stryker disable next-line ArrayDeclaration: every item below passes its keywords, so the default never runs.
+                filter={(_id, search, keywords = []) => defaultFilter(keywords.join(' '), search)}
+              >
+                <CommandInput
+                  placeholder={
+                    available.some((u) => u.email)
+                      ? t`Пошук за ім’ям або email…`
+                      : t`Пошук за ім’ям…`
+                  }
+                />
                 <CommandList>
                   <CommandEmpty>
                     <Trans>Нічого не знайдено</Trans>
@@ -171,7 +185,8 @@ export function HrChipsField({
                     {available.map((u) => (
                       <CommandItem
                         key={u.id}
-                        value={`${u.displayName} ${u.email ?? u.id}`}
+                        value={u.id}
+                        keywords={u.email ? [u.displayName, u.email] : [u.displayName]}
                         onSelect={() => {
                           onChange([...selectedIds, u.id])
                           setOpen(false)

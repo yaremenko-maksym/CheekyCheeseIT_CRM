@@ -1,7 +1,13 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SalaryMonthGapReportDto, SessionUser } from '@crm/shared'
-import { receiptMandatoryError, selfPayError, transactionAmountError } from '@crm/shared'
+import {
+  earliestSalaryPaymentDay,
+  extractOnChainTxHash,
+  receiptMandatoryError,
+  selfPayError,
+  transactionAmountError,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -22,9 +28,10 @@ import {
   resolveCashWriteTxDate,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { managerPayableSalaryScope } from './manager-money-scope.util'
+import { managerPayableSalaryScope, managerReadScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
+import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse, txHashRefusal } from './onchain-tx'
+import { kyivPeriodMonth } from './period-month.util'
 import {
   assertReceiptDocumentBindable,
   assertReceiptDocumentLive,
@@ -34,6 +41,7 @@ import {
 } from './receipt.util'
 import { SalaryAccrualService } from './salary-accrual.service'
 import { SalaryService } from './salary.service'
+import { assertActiveAdminPayer, lockActiveAdminPayer } from './sole-admin'
 import { recordBackdate } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
@@ -110,10 +118,26 @@ export class SalaryPaymentService {
               payableSalaryInScope: sql<boolean>`(${managerPayableSalaryScope(currentUser.id)})`.as(
                 'payable_salary_in_scope',
               ),
+              inManagerReads: sql<boolean>`(${managerReadScope(currentUser.id, false)})`.as(
+                'in_manager_reads',
+              ),
             },
           }
         : {}),
     })
+    // A salary he paid leaves the pay scope but stays in his list with its status, so "not pending"
+    // tells him nothing new. One paid by someone else and without the manager's snapshot is in
+    // neither, and keeps the 403 below.
+    if (
+      tx &&
+      'inManagerReads' in tx &&
+      tx.inManagerReads === true &&
+      tx.type === 'SALARY' &&
+      tx.status !== 'PENDING' &&
+      tx.deletedAt === null
+    ) {
+      throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
+    }
     // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
     assertManagerRowInScope(currentUser, tx)
     if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -128,9 +152,9 @@ export class SalaryPaymentService {
 
     // Issue #1697: an optional hash, but one that is given must be real, because it is claimed
     // below. After the status check, so a retry of a paid salary keeps its own answer.
-    const typedHash = normalizeOnChainTxHash(data.txHash)
+    const typedHash = extractOnChainTxHash(data.txHash)
     if (data.txHash && !typedHash) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(data.txHash, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
 
     // A salary payment can be entered later than it happened, but it cannot
@@ -139,16 +163,12 @@ export class SalaryPaymentService {
     // SR-809-M-1 (PR #868): resolve an omitted/null date to now and validate
     // that effective day too, so omitting the field cannot bypass the bound.
     // Backlog 338: a NULL-txDate row floors on the KYIV day of createdAt.
-    const sourceDate = sourceBusinessDay(tx)
-    // Owner decision D-2, for both roles. An ADMIN may pay a planned salary ahead on the salary's
-    // own day, the latest date the pay dialog offers (`latestSettleBusinessDay`).
-    const paymentDate = resolveCashWriteTxDate(currentUser, data, {
-      flow:
-        currentUser.role === 'ADMIN' && data.txDate === sourceDate
-          ? // Stryker disable next-line StringLiteral: the date policy only asks whether the flow is EXECUTED
-            'PLANNED'
-          : 'EXECUTED',
-    })
+    // Owner decision 2026-12-27: a planned salary an ADMIN pays early gets the real payment day, so
+    // its floor is the day the row was created. A MANAGER still waits for the salary's own day (D-2).
+    const sourceDate =
+      (currentUser.role === 'ADMIN' && earliestSalaryPaymentDay(tx.txDate, tx.createdAt)) ||
+      sourceBusinessDay(tx)
+    const paymentDate = resolveCashWriteTxDate(currentUser, data)
     const paymentTxDate = paymentDate.txDate
     if (formatTransactionBusinessDate(paymentTxDate) < sourceDate) {
       throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
@@ -221,14 +241,11 @@ export class SalaryPaymentService {
       where: eq(users.id, payerAdminId),
     })
     // A MANAGER's payer was proved self-or-active-ADMIN above; an ADMIN actor's must be an ADMIN.
-    if (!payer || (!isManager && payer.role !== 'ADMIN')) {
-      throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-    }
+    if (!payer) throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     // QA-LOW-2, same rule as `settleByAdmin` (F5): an archived ADMIN can no longer pay. Only an
     // ADMIN actor's explicit `payerAdminId` can name one; a MANAGER's payer is limited above.
-    if (!isManager && payer.archivedAt) {
-      throw apiError('FINANCE_PAYER_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
-    }
+    // `flip` asks again under lock.
+    if (!isManager) assertActiveAdminPayer(payer)
     const senderId = payer.id
     const senderLabel = payer.displayName
     // Currency audit (LOW): SALARY has no fixed-currency obligation — unlike
@@ -443,6 +460,7 @@ export class SalaryPaymentService {
     // a delete racing this pay must not leave a PAID+deleted row.
     let reclaimed: ReclaimRecord | null = null
     const flip = async (conn: DrizzleTx) => {
+      if (!isManager) await lockActiveAdminPayer(conn, senderId)
       replaced = replacedReceipt(await lockStoredReceipt(conn, id), writtenReceipt)
       const rows = await conn
         .update(transactions)
@@ -458,15 +476,14 @@ export class SalaryPaymentService {
           ),
         )
         .returning({ id: transactions.id })
-      // Owner decision 2026-12-08: a kept receipt's PAY entry commits with the flip; a lost
-      // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
-      // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
-      // his read scope of the row hangs on that entry's `payingManagerId`.
+      // The PAY entry commits with the flip: no payment without its record. A lost entry would let
+      // a kept receipt read as the payer's (`isManagerOwnReceipt`), and D-AUDIT: a MANAGER's read
+      // scope of the row hangs on its `payingManagerId`.
       if (rows.length === 1) {
         await assertReceiptDocumentLive(conn, data.receiptDocumentId)
         await recordBackdate(conn, id, currentUser, paymentDate)
       }
-      if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit(), false)
+      if (rows.length === 1) await conn.insert(transactionAuditLog).values(payAudit())
       // Issue #1697: the claim commits with the flip, after winning the row, so a payment that
       // lost or rolled back claims nothing.
       if (txHash && rows.length === 1) {
@@ -487,7 +504,8 @@ export class SalaryPaymentService {
       }
       return rows
     }
-    // The claim locks the payer's `users` row after the salary row, as the payout paths do.
+    // An ADMIN's payer is locked before the salary row. A MANAGER's claim reads his payer after it, as
+    // the payout paths do.
     const flipped = await withDeadlockRetry(() => this.db.db.transaction(flip)).catch(
       async (err: unknown) => {
         if (isRegistryConflict(err)) {
@@ -517,31 +535,7 @@ export class SalaryPaymentService {
     // (the guard above throws on a lost race).
     await this.lifecycle.safeAutoCreateInvoice('SALARY', id)
 
-    // The PAY entry, best-effort after the commit (`insertPayAudit`); a MANAGER's is in the flip.
-    if (!isManager) await this.insertPayAudit(this.db.db, payAudit(), true)
-
     return { id }
-  }
-
-  /**
-   * The PAY journal entry. Best-effort after the commit, like the invoice trigger: run outside the
-   * flip, so a logging hiccup never turns a successful payment into a 500. Inside
-   * the flip's transaction (`bestEffort` false) it fails the pay.
-   */
-  private async insertPayAudit(
-    conn: DatabaseService['db'] | DrizzleTx,
-    values: typeof transactionAuditLog.$inferInsert,
-    bestEffort: boolean,
-  ): Promise<void> {
-    try {
-      await conn.insert(transactionAuditLog).values(values)
-    } catch (auditErr) {
-      if (!bestEffort) throw auditErr
-      this.logger.error(
-        `paySalary: failed to persist audit record for transaction=${values.targetId}: ${(auditErr as Error).message}`,
-        (auditErr as Error).stack,
-      )
-    }
   }
 
   /**
@@ -612,9 +606,10 @@ export class SalaryPaymentService {
    * guarantee (initialization marker + ON CONFLICT DO NOTHING) is inherited verbatim,
    * not re-implemented. Returns the POST-backfill gap so the caller sees
    * immediately whether anything is still missing (e.g. a per-employee DB
-   * error the cron's own try/catch already logged). A junior with reason
+   * error the cron's own try/catch already logged). A person with reason
    * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
    * never accrues a row without an amount (PR 5c owner decision).
+   * Finished months only, by the Kyiv calendar.
    */
   async backfillSalaryMonth(
     currentUser: SessionUser,
@@ -622,6 +617,9 @@ export class SalaryPaymentService {
   ): Promise<SalaryMonthGapReportDto> {
     if (currentUser.role !== 'ADMIN') {
       throw apiError('FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+    if (month >= kyivPeriodMonth(new Date())) {
+      throw apiError('FINANCE_SALARY_MONTH_NOT_FINISHED', HttpStatus.BAD_REQUEST)
     }
     // security-review HIGH-1: pass the REAL actor — see createMonthlySalaries's
     // docblock for why this differs from the cron's unaudited "any admin" call.

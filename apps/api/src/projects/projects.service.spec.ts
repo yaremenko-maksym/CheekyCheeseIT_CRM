@@ -22,7 +22,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalGroupStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
-import { projectFinanceSettings, projects } from '../database/schema'
+import { projectFinanceSettings, projects, users } from '../database/schema'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import type { ProjectsService } from './projects.service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -32,6 +32,11 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock(
+  '../common/lock-session-actor',
+  () => import('../common/__test-helpers__/lock-session-actor-stub'),
+)
 vi.mock('../job-sourcing/dirty-producers')
 
 const adminUser: SessionUser = {
@@ -121,7 +126,6 @@ interface FinanceSettingsRow {
   id: string
   projectId: string
   seniorSharePercentOverride: number | null
-  juniorSalaryOverride: string | null
   updatedBy: string | null
   updatedAt: Date
 }
@@ -229,7 +233,6 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
               projectId: values['projectId'] as string,
               seniorSharePercentOverride:
                 (values['seniorSharePercentOverride'] as number | null) ?? null,
-              juniorSalaryOverride: null,
               updatedBy: (values['updatedBy'] as string | null) ?? null,
               updatedAt: new Date(),
             })
@@ -246,7 +249,17 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
           ...db.db,
           select: (fields?: unknown) =>
             fields
-              ? db.db.select(fields)
+              ? {
+                  from: (table: unknown) =>
+                    table === users
+                      ? // The approver of a new share proposal.
+                        {
+                          where: () => ({
+                            for: async () => [{ role: 'SENIOR', archivedAt: null }],
+                          }),
+                        }
+                      : db.db.select(fields).from(),
+                }
               : { from: () => ({ where: () => ({ for: async () => [{ ...projectRow }] }) }) },
         }),
     },
@@ -835,7 +848,7 @@ function buildHrScopingHarness({
                         if (!fields) return [{ ...projectRow }]
                         const row: Record<string, unknown> = {
                           ...projectRow,
-                          role: lastUserLookupId === 'junior-1' ? 'JUNIOR' : 'DROP',
+                          role: (await usersQueryFindFirst({ where: undefined })).role,
                           archivedAt: null,
                         }
                         return [Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]))]

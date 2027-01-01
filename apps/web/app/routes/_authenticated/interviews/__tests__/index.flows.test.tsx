@@ -6,7 +6,7 @@
  * Same harness as `index.test.tsx`: the REAL page via `Route.options.component`, the router mocked, the
  * children stubbed to record their props. The move hook is the REAL one, wrapped to record each request.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -103,7 +103,6 @@ const seen = vi.hoisted(() => ({
         onPick: (stage: string) => void
         onOpenChange: (open: boolean) => void
       },
-  confirm: undefined as undefined | { onConfirm: () => void },
   hire: undefined as
     | undefined
     | { companyName: string; onHire: (project: Record<string, unknown>) => Promise<unknown> },
@@ -197,22 +196,15 @@ vi.mock('../components/CreateProjectFromHiredDialog', () => ({
   },
 }))
 
-vi.mock('../components/HireConfirmDialog', () => ({
-  HireConfirmDialog: (p: NonNullable<typeof seen.confirm>) => {
-    seen.confirm = p
-    return <div data-testid="hire-confirm-dialog-stub" />
-  },
-}))
-
 vi.mock('@/components/users/RejoinTeamDialog', () => ({
   RejoinTeamDialog: ({ open }: { open: boolean }) =>
     open ? <div data-testid="rejoin-team-dialog-stub" /> : null,
 }))
 
-import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { Route } from '../index'
+import { interviewCardId } from '../focus-moved-card'
 
 const InterviewsPage = Route.options.component as React.ComponentType
 
@@ -292,12 +284,6 @@ const refreshesOf = (spy: { mock: { calls: unknown[][] } }, key: unknown[]) =>
   ).length
 
 const PROJECT = { name: 'Proj', companyName: 'Acme', rate: 1500, currency: 'USD' }
-const PROJECT_EXISTS = {
-  response: {
-    status: 409,
-    data: { statusCode: 409, code: 'INTERVIEW_PROJECT_ALREADY_EXISTS', message: 'x' },
-  },
-}
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -306,7 +292,6 @@ beforeEach(async () => {
   seen.detail = undefined
   seen.create = undefined
   seen.picker = undefined
-  seen.confirm = undefined
   seen.hire = undefined
   requests.move = []
   requests.hire = []
@@ -358,6 +343,46 @@ describe('/interviews — the stage picker and the detail', () => {
         position: 0,
       }),
     )
+  })
+
+  it('a sent move takes a lost focus to the heading when the card is not on the screen', async () => {
+    await twoCards()
+    await userEvent.setup().click(screen.getByTestId('move-i-2'))
+    act(() => screen.getByTestId('move-i-2').blur())
+    act(() => seen.picker?.onPick('OFFER_RECEIVED'))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+  })
+
+  it('a new move ends the focus search of the last one, and leaving the page ends its own', async () => {
+    await twoCards()
+    const user = userEvent.setup()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      for (const id of ['move-i-2', 'move-i-1']) {
+        await user.click(screen.getByTestId(id))
+        act(() => seen.picker?.onPick('OFFER_RECEIVED'))
+        expect(vi.getTimerCount()).toBe(1)
+      }
+
+      cleanup()
+      expect(vi.getTimerCount()).toBe(0)
+      document.body.innerHTML = `<button id="${interviewCardId('i-1')}"></button>`
+      vi.advanceTimersByTime(1000)
+      expect(document.body).toHaveFocus()
+    } finally {
+      vi.useRealTimers()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('a move that is not sent leaves the focus alone', async () => {
+    await twoCards()
+    await userEvent.setup().click(screen.getByTestId('move-i-2'))
+    act(() => screen.getByTestId('move-i-2').blur())
+    // HIRED without a project opens a dialog first
+    act(() => seen.picker?.onPick('HIRED'))
+    await act(() => new Promise((done) => setTimeout(done, 120)))
+    expect(document.body).toHaveFocus()
   })
 
   it('stays open on an open request and closes on a close request', async () => {
@@ -467,33 +492,14 @@ describe('/interviews — the hire dialogs read the card', () => {
     renderPage()
     await userEvent.setup().click(await screen.findByTestId('move-i-1'))
     act(() => seen.picker?.onPick('HIRED'))
-    await screen.findByTestId('hire-confirm-dialog-stub')
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
 
-    await act(async () => seen.confirm?.onConfirm())
+    await act(async () => void seen.hire?.onHire(PROJECT))
 
     expect(requests.move).toHaveLength(1)
     expect(requests.move[0]).not.toHaveProperty('position')
     expect(requests.hire).toHaveLength(1)
     expect(requests.hire[0]).not.toHaveProperty('position')
-  })
-
-  it('a confirm that failed can be pressed again and sends a second move', async () => {
-    // catches: the double-click guard left set after a failure, so the dialog is stuck
-    asRole('MANAGER', 'user-uuid-1')
-    serve([card('i-1', { stage: 'OFFER_RECEIVED' })])
-    vi.mocked(api.patch)
-      .mockRejectedValueOnce(PROJECT_EXISTS)
-      .mockReturnValueOnce(new Promise(() => {}))
-    renderPage()
-    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
-    await drop('i-1', 'HIRED')
-    await screen.findByTestId('hire-confirm-dialog-stub')
-
-    await act(async () => seen.confirm?.onConfirm())
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    await act(async () => seen.confirm?.onConfirm())
-
-    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2))
   })
 })
 

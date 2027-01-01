@@ -110,6 +110,15 @@ export function latestSettleBusinessDay(sourceBusinessDay: string): string {
 }
 
 /**
+ * The oldest business day the backdate window (`limitDays`) allows today. Anchored at noon like the
+ * server's own bound (`transaction-date-policy.ts`), so no DST change moves the day.
+ */
+export function oldestBackdateDay(limitDays: number): string {
+  const noon = Date.parse(`${kyivToday()}T12:00:00.000Z`)
+  return kyivDayOf(new Date(noon - limitDays * 24 * 60 * 60 * 1000))
+}
+
+/**
  * Shift a `YYYY-MM-DD` day by whole calendar months, clamping the day to the
  * last day of the target month (31 May - 3 months = 28 Feb, not 3 Mar).
  *
@@ -203,4 +212,20 @@ export function transactionBusinessDay(
   const d = new Date(txDate || createdAt)
   if (Number.isNaN(d.getTime())) return null
   return txDate ? d.toISOString().slice(0, 10) : kyivDayOf(d)
+}
+
+/**
+ * The earliest business day an ADMIN may record the payment of a salary on: the salary's own day,
+ * or, while that day is still ahead, the KYIV day the row was created. Paying a planned salary early
+ * records the day the money really left (owner decision 2026-12-27).
+ *
+ * ONE definition for the server floor and the pay dialog's picker. `null` for an unparseable row.
+ */
+export function earliestSalaryPaymentDay(
+  txDate: string | Date | null | undefined,
+  createdAt: string | Date,
+): string | null {
+  const own = transactionBusinessDay(txDate, createdAt)
+  if (own === null || own <= kyivToday()) return own
+  return transactionBusinessDay(null, createdAt) ?? own
 }

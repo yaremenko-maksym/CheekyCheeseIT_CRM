@@ -20,7 +20,12 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import {
+  ENTERED_AMOUNTS,
+  enterAmount,
+  expectAmountSent,
+  expectHalfTypedAmountRefused,
+} from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -127,18 +132,21 @@ describe('EditSeniorIncomeDialog — MED-2: unchanged legacy http:// receipt doe
     expect(link).toHaveAttribute('aria-invalid', 'false')
   })
 
-  it('typing a NEW http:// receipt value includes it in the payload (server rejects it — schema coverage elsewhere)', async () => {
-    renderDialog(LEGACY_HTTP_TX)
-
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'http://still-not-https.example/new-receipt.jpg' },
-    })
-    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
-
-    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
-    const [, payload] = updateSeniorIncomeMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload.receiptExternalUrl).toBe('http://still-not-https.example/new-receipt.jpg')
-  })
+  it.each(['http://still-not-https.example/new-receipt.jpg', 'javascript:alert(1)'])(
+    'a new link that the API refuses is named under the field and not sent: %s',
+    (value) => {
+      renderDialog(LEGACY_HTTP_TX)
+      const field = screen.getByTestId('receipt-input-url-field')
+      fireEvent.change(field, { target: { value } })
+      // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+      expect(fireEvent.mouseDown(screen.getByTestId('edit-senior-income-resubmit'))).toBe(false)
+      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+      expect(field).toHaveAccessibleDescription(
+        /Введіть повне посилання, яке починається з https:\/\//,
+      )
+      expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+    },
+  )
 })
 
 // task-i18n-stage3d-pr2 (mutation gate, AC10). Title, rejection panel,
@@ -279,6 +287,15 @@ it.each(ENTERED_AMOUNTS)('the amount %s, %s: sends %s', async (text, how, sent) 
 describe('EditSeniorIncomeDialog — a refused amount', () => {
   beforeEach(() => {
     updateSeniorIncomeMock.mockClear()
+  })
+
+  it('one mouse click names a half-typed amount', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    await expectHalfTypedAmountRefused(
+      screen.getByPlaceholderText('0.00'),
+      screen.getByTestId('edit-senior-income-resubmit'),
+      updateSeniorIncomeMock,
+    )
   })
 
   it.each([

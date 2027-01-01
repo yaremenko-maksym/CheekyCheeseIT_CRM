@@ -2,10 +2,11 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
-import { Hash, Plus, Wallet } from 'lucide-react'
+import { CalendarX2, Hash, Plus, Wallet } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto, TransactionStatus } from '@crm/shared'
+import { z } from 'zod'
+import { transactionStatusSchema, type TransactionDto } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
 import { formatTxOrCreated } from './utils/tx-date'
 import { useLocale } from '@/lib/i18n'
@@ -19,7 +20,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 import { api } from '@/lib/axios'
 import { financeApi } from './api'
-import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } from './constants'
+import {
+  fmtAmount,
+  STATUS_COLORS,
+  STATUS_LABEL_MESSAGES,
+  todayRateStaleTime,
+  type ExchangeRates,
+} from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
 import { CreateTransactionDialog } from './components/dialogs/CreateTransactionDialog'
 import { resolveSalaryPrefillCurrency } from './components/dialogs/create-transaction/shared'
@@ -37,6 +44,8 @@ import { PayoutDetailDialog } from './components/dialogs/PayoutDetailDialog'
 import { TransactionDetailDialog } from './components/dialogs/TransactionDetailDialog'
 import { DeleteTransactionDialog } from './components/dialogs/DeleteTransactionDialog'
 import { CheckHashDialog } from './components/dialogs/CheckHashDialog'
+import { ManagerAttributionDialog } from './components/dialogs/ManagerAttributionDialog'
+import { SalaryMonthGapDialog } from './components/dialogs/SalaryMonthGapDialog'
 import { RestoreTransactionDialog } from './components/dialogs/RestoreTransactionDialog'
 import { AdminEditTransactionDialog } from './components/dialogs/AdminEditTransactionDialog'
 import { AttachReceiptSheet } from './components/dialogs/AttachReceiptSheet'
@@ -44,37 +53,14 @@ import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 
-/**
- * Deep-link search params for /finance.
- *
- * `status` — optional pre-selected transaction-status filter (e.g. the
- * a deep link may carry `?status=PENDING`). Validated against
- * the known transaction statuses; anything unexpected is dropped (returns
- * undefined) so a malformed URL never poisons the filter UI.
- */
-type FinanceSearch = {
-  status?: TransactionStatus
-}
-
-const KNOWN_STATUSES: readonly TransactionStatus[] = [
-  'PENDING',
-  'VALIDATED',
-  'PENDING_PAYMENT',
-  'REJECTED',
-  'PAID',
-  'LOCKED',
-  'PENDING_CASH_CONFIRM',
-]
+/** `/finance?status=PENDING` opens the list with that status picked; an unknown one is dropped. */
+const financeSearchSchema = z.object({
+  status: transactionStatusSchema.optional().catch(undefined),
+})
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
-  validateSearch: (search: Record<string, unknown>): FinanceSearch => {
-    const raw = search['status']
-    if (typeof raw === 'string' && (KNOWN_STATUSES as readonly string[]).includes(raw)) {
-      return { status: raw as TransactionStatus }
-    }
-    return {}
-  },
+  validateSearch: financeSearchSchema,
 })
 
 // ── Main page ──────────────────────────────────────────────────────────────────
@@ -115,6 +101,9 @@ function FinancePage() {
   const [restoreTx, setRestoreTx] = useState<TransactionDto | null>(null)
   // Issue #1697. ADMIN-only «Перевірити хеш» window.
   const [checkHashOpen, setCheckHashOpen] = useState(false)
+  // ADMIN-only: the salary month gap window and the row whose manager attribution is edited.
+  const [salaryGapOpen, setSalaryGapOpen] = useState(false)
+  const [attributionTx, setAttributionTx] = useState<TransactionDto | null>(null)
   const [paySalaryTx, setPaySalaryTx] = useState<TransactionDto | null>(null)
   // task-senior-settle-owner. SENIOR_PENDING_PAYOUT row whose «Выплатить» funding
   // dialog is open (ADMIN). null = closed.
@@ -196,7 +185,7 @@ function FinancePage() {
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Payout-requests query is not needed here — the SENIOR initiates a payout
@@ -464,10 +453,23 @@ function FinancePage() {
                   setPreselectedPayoutTxId(undefined)
                   setPayoutDialogOpen(true)
                 }}
+                className="max-lg:min-h-11"
                 data-testid="finance-initiate-payout-button"
               >
                 <Wallet className="h-4 w-4 mr-1" />
                 {t`Виплатити (${validatedSeniorIncomes.length})`}
+              </Button>
+            )}
+            {isAdmin && (
+              <Button
+                variant="outline"
+                onClick={() => setSalaryGapOpen(true)}
+                className="max-lg:min-h-11"
+                data-testid="finance-salary-gap-button"
+                aria-label={t`Пропущені зарплати`}
+              >
+                <CalendarX2 className="h-4 w-4 sm:mr-1" />
+                <span className="hidden sm:inline">{t`Пропущені зарплати`}</span>
               </Button>
             )}
             {isAdmin && (
@@ -551,7 +553,9 @@ function FinancePage() {
                   onConfirmPayout={setConfirmPayoutTx}
                   onAttachReceipt={setAttachReceiptTx}
                   onDetail={setDetailTx}
-                  {...(isAdmin ? { onRestore: setRestoreTx } : {})}
+                  {...(isAdmin
+                    ? { onRestore: setRestoreTx, onEditManagerAttribution: setAttributionTx }
+                    : {})}
                   {...(canSeeDeleted
                     ? {
                         showDeleted,
@@ -619,6 +623,12 @@ function FinancePage() {
           {/* ADMIN-only: find what holds a tx hash and release it. */}
           {isAdmin && (
             <CheckHashDialog open={checkHashOpen} onClose={() => setCheckHashOpen(false)} />
+          )}
+          {isAdmin && salaryGapOpen && (
+            <SalaryMonthGapDialog onClose={() => setSalaryGapOpen(false)} />
+          )}
+          {isAdmin && (
+            <ManagerAttributionDialog tx={attributionTx} onClose={() => setAttributionTx(null)} />
           )}
         </div>
       </div>

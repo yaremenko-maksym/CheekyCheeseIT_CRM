@@ -148,8 +148,8 @@ function normalizeUrlForSchemeCheck(raw: string): string {
  * URL safe while another judges it unsafe.
  *
  * Deliberately an ALLOW-LIST of two schemes, and deliberately NOT
- * `new URL(...)`: this package compiles with `lib: ["ES2022"]` (no DOM, no
- * Node globals), so the URL constructor is not in scope here. The scheme is
+ * `new URL(...)`, which repairs what it reads (`https:foo` becomes
+ * `https://foo/`): a link is refused here, not repaired. The scheme is
  * read off the NORMALISED string (see `normalizeUrlForSchemeCheck`),
  * lower-cased and compared. `https:` additionally requires a real `//host`
  * part, so scheme-relative junk (`https:foo`) and empty hosts are rejected.

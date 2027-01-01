@@ -41,6 +41,7 @@ import { DEFAULT_API_JSON_LIMITS } from './api-json.limits'
 import { jsonEnvelopeFingerprint } from './envelope-fingerprint'
 import {
   type CachedResponse,
+  type CollectionBatch,
   type CollectionContext,
   type FetchRequest,
   markValidated,
@@ -144,6 +145,7 @@ interface PageResponse {
 
 interface Harness {
   ctx: CollectionContext
+  controller: AbortController
   calls: string[]
   reconciles: Array<{ id: string; resolution: ReservationResolution; incurred?: number }>
   saved: ValidatedCheckpoint[]
@@ -1149,10 +1151,10 @@ describe('checkpoints', () => {
     expect(urls).toEqual(['page=3,cursor=c3'])
   })
 
-  it.each([
-    ['the config moved', { configVersion: 2 }, { configVersion: 2 }],
-    ['the policy moved', {}, {}],
-  ] as const)('restarts discovery at page one when %s', async (_name, cfg) => {
+  it.each<[string, { configVersion?: number }]>([
+    ['the config moved on to another version', { configVersion: 2 }],
+    ['the config is at its first version', {}],
+  ])('restarts discovery at page one when %s', async (_name, cfg) => {
     const h = harness({
       pages: [onePage([job('9')])],
       stored: { ...stored, configVersion: 99 },
@@ -2445,7 +2447,8 @@ describe('the defaults', () => {
       body: { jobs: [job(String(i))], next: `c${i + 1}` },
     }))
     const h = harness({ pages: endless })
-    const batch = await collectJsonPages(makeSpec({ limits: undefined }), config(), h.ctx)
+    const { limits: _limits, ...unlimited } = makeSpec()
+    const batch = await collectJsonPages(unlimited, config(), h.ctx)
 
     expect(DEFAULT_API_JSON_LIMITS.maxPages).toBe(10)
     expect(h.calls.filter((c) => c.startsWith('fetch')).length).toBe(10)

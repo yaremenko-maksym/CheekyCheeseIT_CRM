@@ -19,9 +19,9 @@ function makeDb() {
           where: vi.fn(() => ({
             orderBy: vi.fn(() => ({
               limit: vi.fn(() => ({
-                offset: vi.fn(async () => ([
+                offset: vi.fn(async () => [
                   { id: 'a1', action: 'team_archived', changes: {}, createdAt: new Date() },
-                ])),
+                ]),
               })),
             })),
           })),
@@ -63,8 +63,18 @@ describe('TeamAuditLogService.diff', () => {
   it('ignores updatedAt / createdAt / id by default', () => {
     const service = new TeamAuditLogService({} as never)
     const result = service.diff(
-      { name: 'A', updatedAt: new Date('2026-01-01'), createdAt: new Date('2026-01-01'), id: 't-1' },
-      { name: 'A', updatedAt: new Date('2026-01-02'), createdAt: new Date('2026-01-01'), id: 't-1' },
+      {
+        name: 'A',
+        updatedAt: new Date('2026-01-01'),
+        createdAt: new Date('2026-01-01'),
+        id: 't-1',
+      },
+      {
+        name: 'A',
+        updatedAt: new Date('2026-01-02'),
+        createdAt: new Date('2026-01-01'),
+        id: 't-1',
+      },
     )
     expect(result).toEqual({})
   })

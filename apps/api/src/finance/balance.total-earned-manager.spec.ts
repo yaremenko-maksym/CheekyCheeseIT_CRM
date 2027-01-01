@@ -36,7 +36,7 @@ function svc(rows: unknown[], user: { role: string; adminUntil: string | null })
     query: {
       users: { findFirst: async () => ({ id: ME, displayName: 'M', ...user }) },
     },
-    select: () => ({ from: async () => rows }),
+    select: () => ({ from: () => ({ where: async () => rows }) }),
   }
   const nbu = {
     getRates: async () => ({ usdUah: '40', usdtUah: '40', eurUah: '44', date: 'live' }),

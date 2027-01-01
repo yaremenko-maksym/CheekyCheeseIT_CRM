@@ -7,7 +7,7 @@ import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { salaryPartsResponseSchema } from '@crm/shared'
 
@@ -20,11 +20,13 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { TransactionsService } from './transactions.service'
 import { NbuCurrencyService } from './nbu-currency.service'
 import {
-  projectFinanceSettings,
   projectMembers,
   projects,
+  salaryMonthInitializations,
+  projectAuditLog,
   transactionAuditLog,
   transactions,
+  userAuditLog,
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
@@ -117,7 +119,7 @@ const HR_COVERED: SessionUser = {
   legalFullName: null,
   locale: 'uk',
 }
-// HR_UNCONFIGURED — no monthlySalary at all → legitimately never in the gap.
+// HR_UNCONFIGURED — no monthlySalary at all → listed with a reason, never accrued.
 const HR_UNCONFIGURED: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000006',
   email: 'sal-gap-hr-unconfigured@test.spec',
@@ -152,9 +154,8 @@ const HR_SOFT_DELETED: SessionUser = {
   legalFullName: null,
   locale: 'uk',
 }
-// security-review MED-2 — on TWO active projects at once, each with a
-// DIFFERENT resolved amount (project override), proving the report counts
-// them exactly ONCE (the FIRST membership in iteration order), not twice.
+// security-review MED-2 — on TWO active projects at once: the report counts the
+// person exactly ONCE, on the project joined first, not twice.
 const JUNIOR_MULTI_PROJECT: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000009',
   email: 'sal-gap-junior-multi@test.spec',
@@ -179,6 +180,21 @@ const HR_AUDIT_PROOF: SessionUser = {
   locale: 'uk',
 }
 
+// Owner decision 2026-12-27: paid on a project of any state, or on none, also before the first
+// sign-in (no Google id yet).
+const JUNIOR_NO_PROJECT: SessionUser = {
+  ...JUNIOR_MISSING,
+  id: 'f1000000-0000-4000-aa00-00000000000b',
+  email: 'sal-gap-junior-no-project@test.spec',
+  displayName: 'Sal Gap Junior No Project',
+}
+const JUNIOR_DRAFT_PROJECT: SessionUser = {
+  ...JUNIOR_MISSING,
+  id: 'f1000000-0000-4000-aa00-00000000000c',
+  email: 'sal-gap-junior-draft@test.spec',
+  displayName: 'Sal Gap Junior Draft',
+}
+
 const TEST_USER_IDS = [
   ADMIN.id,
   ADMIN.id,
@@ -190,12 +206,22 @@ const TEST_USER_IDS = [
   HR_SOFT_DELETED.id,
   JUNIOR_MULTI_PROJECT.id,
   HR_AUDIT_PROOF.id,
+  JUNIOR_NO_PROJECT.id,
+  JUNIOR_DRAFT_PROJECT.id,
 ]
 
 const PROJ_JUNIOR = 'f2000000-0000-4000-bb00-000000000001'
 const PROJ_JUNIOR_MULTI_A = 'f2000000-0000-4000-bb00-000000000002'
 const PROJ_JUNIOR_MULTI_B = 'f2000000-0000-4000-bb00-000000000003'
-const TEST_PROJECT_IDS = [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B]
+const PROJ_DRAFT = 'f2000000-0000-4000-bb00-000000000004'
+const PROJ_RESTORED = 'f2000000-0000-4000-bb00-000000000005'
+const TEST_PROJECT_IDS = [
+  PROJ_JUNIOR,
+  PROJ_JUNIOR_MULTI_A,
+  PROJ_JUNIOR_MULTI_B,
+  PROJ_DRAFT,
+  PROJ_RESTORED,
+]
 
 // Far-future month namespaced to this spec — never collides with other specs'
 // fixtures or a real cron run.
@@ -361,8 +387,10 @@ describe.skipIf(!hasDatabaseUrl())(
             { ...HR_UNCONFIGURED, monthlySalary: null },
             { ...JUNIOR_MISSING, monthlySalary: '900' },
             { ...HR_SOFT_DELETED, monthlySalary: '1700' },
-            { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' }, // user default; both projects override it
+            { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' },
             { ...HR_AUDIT_PROOF, monthlySalary: '1800' },
+            { ...JUNIOR_NO_PROJECT, monthlySalary: '700' },
+            { ...JUNIOR_DRAFT_PROJECT, monthlySalary: '800' },
           ].map((u) => ({
             id: u.id,
             email: u.email,
@@ -370,7 +398,7 @@ describe.skipIf(!hasDatabaseUrl())(
             role: u.role,
             seniorSharePercent: u.seniorSharePercent,
             monthlySalary: u.monthlySalary,
-            googleId: `test-google-${u.id}`,
+            googleId: u.id === JUNIOR_NO_PROJECT.id ? null : `test-google-${u.id}`,
           })),
         )
         .onConflictDoNothing()
@@ -404,18 +432,51 @@ describe.skipIf(!hasDatabaseUrl())(
           seniorId: SENIOR.id,
           rate: 50,
         },
+        {
+          id: PROJ_DRAFT,
+          name: 'Sal Gap Draft Project',
+          companyName: 'Sal Gap Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: SENIOR.id,
+          rate: 50,
+          status: 'DRAFT',
+        },
+        {
+          id: PROJ_RESTORED,
+          name: 'Sal Gap Restored Project',
+          companyName: 'Sal Gap Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: SENIOR.id,
+          rate: 50,
+        },
       ])
-      // security-review MED-2: two DIFFERENT overrides on the two projects —
-      // if the report ever counted both memberships, the amounts would be
-      // distinguishable (1234 or 5678), not just duplicated 900s.
-      await db.insert(projectFinanceSettings).values([
-        { projectId: PROJ_JUNIOR_MULTI_A, juniorSalaryOverride: '1234' },
-        { projectId: PROJ_JUNIOR_MULTI_B, juniorSalaryOverride: '5678' },
-      ])
+      // Archived in May, restored in December: not a project of TARGET_MONTH. Written the way
+      // the restore of a project does.
+      await db.insert(projectAuditLog).values({
+        actorId: ADMIN.id,
+        targetId: PROJ_RESTORED,
+        action: 'project_unarchived',
+        changes: { archivedAt: { before: '2099-05-10T10:00:00.000Z', after: null } },
+        createdAt: new Date('2099-12-10T10:00:00.000Z'),
+      })
       await db.insert(projectMembers).values([
         { projectId: PROJ_JUNIOR, userId: JUNIOR_MISSING.id, leftAt: null },
-        { projectId: PROJ_JUNIOR_MULTI_A, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
-        { projectId: PROJ_JUNIOR_MULTI_B, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
+        {
+          projectId: PROJ_JUNIOR_MULTI_A,
+          userId: JUNIOR_MULTI_PROJECT.id,
+          joinedAt: new Date('2026-03-10T10:00:00.000Z'),
+        },
+        {
+          projectId: PROJ_JUNIOR_MULTI_B,
+          userId: JUNIOR_MULTI_PROJECT.id,
+          joinedAt: new Date('2026-02-10T10:00:00.000Z'),
+        },
+        { projectId: PROJ_DRAFT, userId: JUNIOR_DRAFT_PROJECT.id, leftAt: null },
+        // Was on one project once, and on another that was archived for the whole month.
+        { projectId: PROJ_JUNIOR, userId: JUNIOR_NO_PROJECT.id, leftAt: new Date() },
+        { projectId: PROJ_RESTORED, userId: JUNIOR_NO_PROJECT.id, leftAt: null },
       ])
 
       // ── Seed an EXISTING SALARY row for HR_COVERED, target month ─────────
@@ -472,6 +533,15 @@ describe.skipIf(!hasDatabaseUrl())(
     function tokenFor(user: SessionUser): string {
       return jwt.sign(user)
     }
+
+    // The backfill takes finished months only; the far-future months need the clock moved. Call it
+    // before `tokenFor`: a token signed under the real clock has expired by then.
+    function setClock(now: string): void {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+    }
+    afterEach(() => {
+      vi.useRealTimers()
+    })
 
     // ── RBAC: report (ADMIN) ───────────────────────────────────
     const forbiddenForReport: Array<[string, SessionUser]> = [
@@ -579,7 +649,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // this far-future month. Assert CONTAINS/EXCLUDES for this spec's own
     // known personas instead — the correct granularity for a shared-DB
     // company-wide read.
-    it('the gap report includes HR_MISSING and JUNIOR_MISSING, and excludes HR_COVERED / HR_UNCONFIGURED / SENIOR / HR_SOFT_DELETED', async () => {
+    it('the gap report includes HR_MISSING, JUNIOR_MISSING and HR_UNCONFIGURED, and excludes HR_COVERED / SENIOR / HR_SOFT_DELETED', async () => {
       const res = await app.inject({
         method: 'GET',
         url: `/api/finance/salary-month-gap?month=${TARGET_MONTH}`,
@@ -593,7 +663,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: string
           projectId: string | null
           projectName: string | null
-          expectedAmount: number
+          expectedAmount: number | null
+          reason: string | null
         }>
       }
       expect(body.month).toBe(TARGET_MONTH)
@@ -601,10 +672,14 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(missingIds).toContain(HR_MISSING.id)
       expect(missingIds).toContain(JUNIOR_MISSING.id)
-      // Legitimately absent (AC5 negative space): covered, unconfigured, and a
+      expect(body.missing.find((m) => m.userId === HR_UNCONFIGURED.id)).toMatchObject({
+        role: 'HR',
+        expectedAmount: null,
+        reason: 'MISSING_MONTHLY_SALARY',
+      })
+      // Legitimately absent (AC5 negative space): covered, and a
       // configured-but-not-cron-eligible SENIOR must never appear.
       expect(missingIds).not.toContain(HR_COVERED.id)
-      expect(missingIds).not.toContain(HR_UNCONFIGURED.id)
       expect(missingIds).not.toContain(SENIOR.id)
       // security-review MED-1: a SOFT-DELETED SALARY row still blocks the
       // unique index — the report must NOT advertise a backfill it cannot
@@ -624,13 +699,26 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(hrEntry?.projectId).toBeNull()
 
       // security-review MED-2: JUNIOR_MULTI_PROJECT sits on TWO active
-      // projects (overrides 1234 and 5678) — must appear EXACTLY ONCE, not
-      // twice, and never their sum (6912). Manager-role plan PR 5c (AC 2): the
-      // two overrides differ, so the amount is the user's monthlySalary (900),
-      // not whichever override the first membership carried.
+      // projects — must appear EXACTLY ONCE, with the salary of the profile, on
+      // the project joined first (inserted second).
       const multiEntries = body.missing.filter((m) => m.userId === JUNIOR_MULTI_PROJECT.id)
       expect(multiEntries).toHaveLength(1)
-      expect(multiEntries[0]?.expectedAmount).toBe(900)
+      expect(multiEntries[0]).toMatchObject({
+        expectedAmount: 900,
+        projectId: PROJ_JUNIOR_MULTI_B,
+      })
+
+      expect(body.missing.find((m) => m.userId === JUNIOR_NO_PROJECT.id)).toMatchObject({
+        expectedAmount: 700,
+        projectId: null,
+        projectName: null,
+        reason: null,
+      })
+      expect(body.missing.find((m) => m.userId === JUNIOR_DRAFT_PROJECT.id)).toMatchObject({
+        expectedAmount: 800,
+        projectId: null,
+        reason: null,
+      })
     })
 
     // security-review HIGH-2: real end-to-end proof that the DEFAULT (no
@@ -648,8 +736,45 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(body.month).toBe(previousSalaryMonthKey())
     })
 
+    // ── A month that is not over in Kyiv is refused, and nothing is booked ───
+    it('backfill refuses the present and the next month with 400 and books nothing', async () => {
+      // The last instant of November 2099 in Kyiv (UTC+2).
+      setClock('2099-11-30T21:59:59.999Z')
+      const months = [TARGET_MONTH, '2099-12']
+      const missing = [HR_MISSING.id, JUNIOR_MISSING.id]
+      for (const month of months) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/finance/salary-month-backfill',
+          cookies: { jwt: tokenFor(ADMIN) },
+          payload: { month },
+        })
+        expect(res.statusCode).toBe(400)
+        expect(res.json()).toMatchObject({ code: 'FINANCE_SALARY_MONTH_NOT_FINISHED' })
+      }
+      const rows = await dbSvc.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(
+          and(inArray(transactions.receiverId, missing), inArray(transactions.salaryMonth, months)),
+        )
+      expect(rows).toEqual([])
+      const markers = await dbSvc.db
+        .select({ receiverId: salaryMonthInitializations.receiverId })
+        .from(salaryMonthInitializations)
+        .where(
+          and(
+            inArray(salaryMonthInitializations.receiverId, missing),
+            inArray(salaryMonthInitializations.salaryMonth, months),
+          ),
+        )
+      expect(markers).toEqual([])
+    })
+
     // ── AC4 — backfill closes the gap, idempotently ─────────────────────────
     it('backfill creates the missing SALARY rows and the report goes clean; a second backfill is a no-op (real ON CONFLICT DO NOTHING)', async () => {
+      // November 2099 has just ended in Kyiv; UTC is still in it.
+      setClock('2099-11-30T22:00:00.000Z')
       const before = await app.inject({
         method: 'POST',
         url: '/api/finance/salary-month-backfill',
@@ -664,6 +789,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const afterFirstIds = afterFirst.missing.map((m) => m.userId)
       expect(afterFirstIds).not.toContain(HR_MISSING.id)
       expect(afterFirstIds).not.toContain(JUNIOR_MISSING.id)
+      // No salary to accrue: still listed, and no row was written for this person.
+      expect(afterFirstIds).toContain(HR_UNCONFIGURED.id)
 
       // Real DB proof: backfill creates exactly one automatic salary component
       // per missing receiver for this month.
@@ -671,10 +798,17 @@ describe.skipIf(!hasDatabaseUrl())(
         where: (t, { and: andOp, eq: eqOp }) =>
           andOp(eqOp(t.type, 'SALARY'), eqOp(t.salaryMonth, TARGET_MONTH)),
       })
+      expect(rows.filter((r) => r.receiverId === HR_UNCONFIGURED.id)).toHaveLength(0)
       const hrMissingRows = rows.filter((r) => r.receiverId === HR_MISSING.id)
       const juniorRows = rows.filter((r) => r.receiverId === JUNIOR_MISSING.id)
       expect(hrMissingRows).toHaveLength(1)
       expect(juniorRows).toHaveLength(1)
+      // One salary per junior and month: on two projects, on none, on one that is not active.
+      const amountsOf = (id: string) =>
+        rows.filter((r) => r.receiverId === id).map((r) => Number(r.amount))
+      expect(amountsOf(JUNIOR_MULTI_PROJECT.id)).toEqual([900])
+      expect(amountsOf(JUNIOR_NO_PROJECT.id)).toEqual([700])
+      expect(amountsOf(JUNIOR_DRAFT_PROJECT.id)).toEqual([800])
 
       // Second backfill for the SAME month — idempotent, no duplicate row.
       const second = await app.inject({
@@ -692,6 +826,82 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(rowsAfterSecond.filter((r) => r.receiverId === JUNIOR_MISSING.id)).toHaveLength(1)
     })
 
+    it('CR-M-1: someone who started after the month is neither listed nor accrued', async () => {
+      const month = '2020-02'
+      // These accounts are old enough; every other one starts today.
+      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id, JUNIOR_NO_PROJECT.id]
+      const late = [HR_MISSING.id, JUNIOR_MISSING.id]
+      await dbSvc.db
+        .update(users)
+        .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
+        .where(inArray(users.id, worked))
+
+      const list = await app.inject({
+        method: 'GET',
+        url: `/api/finance/salary-month-gap?month=${month}`,
+        cookies: { jwt: tokenFor(ADMIN) },
+      })
+      expect(list.statusCode).toBe(200)
+      const listed = (list.json() as { missing: Array<{ userId: string }> }).missing.map(
+        (m) => m.userId,
+      )
+      expect(listed).toEqual(expect.arrayContaining(worked))
+      for (const id of late) expect(listed).not.toContain(id)
+
+      const backfill = await app.inject({
+        method: 'POST',
+        url: '/api/finance/salary-month-backfill',
+        cookies: { jwt: tokenFor(ADMIN) },
+        payload: { month },
+      })
+      expect(backfill.statusCode).toBe(201)
+      const accrued = await dbSvc.db
+        .select({ receiverId: transactions.receiverId })
+        .from(transactions)
+        .where(and(eq(transactions.type, 'SALARY'), eq(transactions.salaryMonth, month)))
+      const accruedIds = accrued.map((r) => r.receiverId)
+      expect(accruedIds).toEqual(expect.arrayContaining(worked))
+      for (const id of late) expect(accruedIds).not.toContain(id)
+    })
+
+    it('a past month: own amount before the project, and nothing while the person was archived', async () => {
+      const people = [JUNIOR_MULTI_PROJECT.id, JUNIOR_NO_PROJECT.id, HR_AUDIT_PROOF.id]
+      await dbSvc.db
+        .update(users)
+        .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
+        .where(inArray(users.id, people))
+      // Written the way UserArchiveService.unarchive does.
+      await dbSvc.db.insert(userAuditLog).values(
+        [JUNIOR_NO_PROJECT.id, HR_AUDIT_PROOF.id].map((targetId) => ({
+          actorId: ADMIN.id,
+          targetId,
+          action: 'user_unarchived',
+          changes: { archivedAt: { before: '2020-04-15T10:00:00.000Z', after: null } },
+          createdAt: new Date('2020-06-10T10:00:00.000Z'),
+        })),
+      )
+      const listed = async (month: string) => {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/finance/salary-month-gap?month=${month}`,
+          cookies: { jwt: tokenFor(ADMIN) },
+        })
+        const { missing } = res.json() as {
+          missing: Array<{ userId: string; projectId: string | null; expectedAmount: number }>
+        }
+        return missing.filter((m) => people.includes(m.userId))
+      }
+      // Both projects of this junior were joined today.
+      expect(await listed('2020-05')).toEqual([
+        expect.objectContaining({
+          userId: JUNIOR_MULTI_PROJECT.id,
+          projectId: null,
+          expectedAmount: 900,
+        }),
+      ])
+      expect((await listed('2020-06')).map((m) => m.userId).sort()).toEqual([...people].sort())
+    })
+
     // security-review HIGH-1 — real end-to-end proof: the row `createdBy` is
     // the ADMIN who actually clicked Backfill (not an arbitrary admin looked
     // up with no `orderBy`), and the creation is journalled in
@@ -699,6 +909,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // entry point (createSalary etc.), which the unaudited CRON path
     // (createMonthlySalaries called with no actor) deliberately is not.
     it('backfill attributes createdBy to the calling ADMIN and journals a CREATE audit entry', async () => {
+      setClock('2099-11-15T10:00:00.000Z')
       const res = await app.inject({
         method: 'POST',
         url: '/api/finance/salary-month-backfill',

@@ -45,7 +45,7 @@
  */
 import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday, roundShareAmount } from '@crm/shared'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -80,6 +80,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    status: 'ACTIVE',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
@@ -91,6 +92,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    status: 'ACTIVE',
     managerId: 'manager-2',
     effectiveSeniorSharePercent: 26,
     effectiveSeniorShareSource: 'PROJECT',
@@ -104,6 +106,7 @@ const PROJECTS = [
     seniorName: 'Admin One',
     dropId: null,
     paymentType: 'USDT',
+    status: 'ACTIVE',
   },
   {
     // A DIFFERENT drop (drop-3, not drop-1) — drop-1's portfolio must stay
@@ -117,17 +120,25 @@ const PROJECTS = [
     dropId: 'drop-3',
     dropName: 'Dropper Three',
     paymentType: 'FOP',
+    status: 'ACTIVE',
     managerId: 'manager-1',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
-  { id: 'proj-fop-1', name: 'FOP Project', seniorId: 'senior-1', paymentType: 'FOP' },
+  {
+    id: 'proj-fop-1',
+    name: 'FOP Project',
+    seniorId: 'senior-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+  },
   {
     id: 'proj-fop-drop',
     name: 'FOP Drop Project',
     seniorId: 'senior-3',
     dropId: 'drop-2',
     paymentType: 'FOP',
+    status: 'ACTIVE',
   },
 ]
 
@@ -189,14 +200,15 @@ vi.mock('../../../api', () => ({
 }))
 
 // ── Component (imported AFTER mocks) ────────────────────────────────────────
+import { toast } from 'sonner'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
-function renderDialog() {
+function renderDialog(onClose = () => {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
-        <CreateTransactionDialog open onClose={() => {}} />
+        <CreateTransactionDialog open onClose={onClose} />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -244,6 +256,23 @@ describe('CreateTransactionDialog — AC11: ADMIN_INCOME project pool is the uni
     expect(within(listbox).getByText('USDT Third Party Project')).toBeInTheDocument()
     // Projects belonging to OTHER seniors/drops (not USDT, not admin-1's own) stay excluded.
     expect(within(listbox).queryByText('FOP Project')).not.toBeInTheDocument()
+  })
+})
+
+describe('CreateTransactionDialog — a project that changes the currency', () => {
+  it('removes the error of the old receipt rule', async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('USDT Own Project')
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
+      /etherscan\.io/,
+    )
+    await selectProject('FOP Own Project')
+    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
   })
 })
 
@@ -430,6 +459,26 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
     // `notes || null` is the exact contract `receiptMandatoryError` /
     // `createUsdtIncomeSchema` on the other end expect.
     expect(payload.notes).toBeNull()
+  })
+
+  it('the late answer of a USDT project income names it in USDT', async () => {
+    let declared = (_row: object) => {}
+    declareUsdtProjectIncomeMock.mockReturnValueOnce(new Promise((resolve) => (declared = resolve)))
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('USDT Own Project')
+    await selectReceiver('Admin Two')
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'51'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(declareUsdtProjectIncomeMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    await act(async () => declared({}))
+    expect(toast.success).toHaveBeenLastCalledWith(expect.any(String), {
+      description: expect.stringMatching(/ · 500,00\u00a0USDT$/),
+    })
   })
 
   it('sends notes and txDate through EXACTLY as typed, not silently nulled (USDT payload)', async () => {
@@ -1066,34 +1115,49 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
     },
   )
 
-  it('a submit paused offline goes out as it was sent, whatever the form shows by then', async () => {
-    try {
-      renderDialog()
-      await screen.findByTestId('create-transaction-type-admin_income')
-      onlineManager.setOnline(false)
-      await fillAndSubmitExpense(0)
-      await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeDisabled())
-      await fillAndSubmitIncome(0)
-      await act(async () => onlineManager.setOnline(true))
+  it('a second submit from another type while the first is on its way sends nothing', async () => {
+    createExpenseMock.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await fillAndSubmitExpense(1)
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeDisabled())
+    await fillAndSubmitIncome(0)
 
-      await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-      expect(createAdminIncomeMock).not.toHaveBeenCalled()
-      // Full body of the ADMIN expense: always paid from an admin's own funds.
-      expect(createExpenseMock.mock.calls[0]![0]).toEqual({
-        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        amount: 80,
-        currency: 'USD',
-        category: 'Хостинг',
-        notes: null,
-        receiptDocumentId: null,
-        receiptExternalUrl: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}`,
-        txDate: kyivToday(),
-        fundingSource: 'ADMIN_PERSONAL',
-        expenseScope: 'GENERAL',
-      })
-    } finally {
-      onlineManager.setOnline(true)
-    }
+    expect(createAdminIncomeMock).not.toHaveBeenCalled()
+    // Full body of the ADMIN expense: always paid from an admin's own funds.
+    expect(createExpenseMock.mock.calls).toEqual([
+      [
+        {
+          idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          amount: 80,
+          currency: 'USD',
+          category: 'Хостинг',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}`,
+          txDate: kyivToday(),
+          fundingSource: 'ADMIN_PERSONAL',
+          expenseScope: 'GENERAL',
+        },
+      ],
+    ])
+  })
+
+  it('a success after a type switch keeps the income form, which still shows the amount, and names the expense', async () => {
+    let created = (_row: object) => {}
+    createExpenseMock.mockReturnValueOnce(new Promise((resolve) => (created = resolve)))
+    const onClose = vi.fn()
+    renderDialog(onClose)
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await fillAndSubmitExpense(1)
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    await act(async () => created({}))
+
+    expect(toast.success).toHaveBeenLastCalledWith('Транзакцію створено', {
+      description: 'Витрата · 80,00\u00a0USD',
+    })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('80')
   })
 
   it('a plain cancel with no attempt renews the key', async () => {

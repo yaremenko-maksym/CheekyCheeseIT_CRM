@@ -553,11 +553,11 @@ describe('assertManagerRowInScope (SR-M-2: scope before not-found / type / statu
   it.each([
     // Fix round 1, SR-M-1: a PAID, deleted or archived-receiver row reads `false`, so it answers the
     // scope 403 before any not-pending / receiver-archived error could tell it apart.
-    ['a row outside the payable salary scope', false],
-    ['an unread scope fact', undefined],
-    ['a null scope fact', null],
-  ])('refuses a MANAGER on %s without his snapshot with the same 403', (_label, inScope) => {
-    const row = { ...mine, managerId: 'manager-2', payableSalaryInScope: inScope }
+    ['a row outside the payable salary scope', { payableSalaryInScope: false }],
+    ['an unread scope fact', {}],
+    ['a null scope fact', { payableSalaryInScope: null }],
+  ])('refuses a MANAGER on %s without his snapshot with the same 403', (_label, scopeFact) => {
+    const row = { ...mine, managerId: 'manager-2', ...scopeFact }
     expect(codeOf(() => assertManagerRowInScope(MANAGER, row))).toEqual(OUT_OF_SCOPE)
   })
 })
@@ -928,7 +928,9 @@ describe('isManagerOwnReceipt (D-RECEIPT)', () => {
 
   it('the same row without his PAY entry is not his, even with his journaled write (SO-1)', () => {
     expect(isManagerOwnReceipt(paidSalary({ paidByHim: false }), MANAGER.id)).toBe(false)
-    expect(isManagerOwnReceipt(paidSalary({ paidByHim: undefined }), MANAGER.id)).toBe(false)
+    const unread = paidSalary()
+    delete unread.paidByHim
+    expect(isManagerOwnReceipt(unread, MANAGER.id)).toBe(false)
   })
 
   it('the same row with no journaled receipt write is not his', () => {

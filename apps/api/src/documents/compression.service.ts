@@ -1,7 +1,7 @@
 /**
  * CompressionService — server-side file compression for documents uploads.
  *
- * Two-pass strategy (see pm-brief.md "Compression policy"):
+ * Two-pass strategy:
  *
  *   Pass 1 (always):
  *     image/jpeg  → sharp .rotate().resize(2048).jpeg({quality:85, mozjpeg, progressive})
@@ -378,8 +378,8 @@ export class CompressionService {
    * low-level PDF object graph to remove those is unsupported territory for
    * this library and risks silently corrupting legitimate PDFs (broken
    * xref/trailer) for an antivirus-class problem this task explicitly does
-   * NOT take on ("Антивирус в этой задаче не заводим — отдельное решение
-   * владельца"). Left as a known remainder, not attempted here.
+   * NOT take on ("This task does not add an antivirus — that is a separate
+   * decision of the owner"). Left as a known remainder, not attempted here.
    */
   private async compressPdf(buf: Buffer): Promise<Buffer> {
     const doc = await PDFDocument.load(buf, { updateMetadata: false })

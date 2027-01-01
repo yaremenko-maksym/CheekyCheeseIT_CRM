@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { latestSettleBusinessDay, receiptMandatoryError, transactionBusinessDay } from '@crm/shared'
+import {
+  BACKDATE_LIMIT_DAYS,
+  latestSettleBusinessDay,
+  oldestBackdateDay,
+  receiptMandatoryError,
+  transactionBusinessDay,
+} from '@crm/shared'
+import { useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,13 +26,15 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
+import { lateNote } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
-import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
+import { fmtAmount, convertAmount, dayRateStaleTime, type ExchangeRates } from '../../constants'
+import { useRateDateNote } from './use-rate-date-note'
 import {
   FundingSourceFields,
   useDefaultPayerId,
@@ -101,6 +110,7 @@ export function SettleSeniorPayoutDialog({
   // ADMIN, owner decision 2026-12-16); any other viewer starts with '' and must pick.
   const selfPayer = useSelfPayer()
   const defaultPayerId = useDefaultPayerId()
+  const isManager = useAuth().user?.role === 'MANAGER'
   // Stryker disable next-line StringLiteral: this literal is unobservable — the per-row reset effect below (keyed on tx?.id) synchronously overwrites it to '' on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx); same reasoning as the currency useState default below
   const [pickedAccount, setAccount] = useState<string>('')
   const account = pickedAccount || defaultPayerId
@@ -148,7 +158,8 @@ export function SettleSeniorPayoutDialog({
   // CreateTransactionDialog's `rateDateParam` pattern byte-for-byte (date
   // with dashes → NBU's own "YYYYMMDD" query param). `staleTime` 24h is safe
   // for BOTH a past date (a historical rate never changes) and today's date
-  // (today's rate is quoted once published and does not change intraday) —
+  // (today's rate is quoted once published and does not change intraday; a
+  // stand-in is asked again after five minutes) —
   // was already the pre-existing assumption for the "always today" query
   // this replaces. Only fetched for a DROP payout (a SENIOR settle never
   // shows the currency-conversion field, and never sends a date either).
@@ -183,22 +194,19 @@ export function SettleSeniorPayoutDialog({
   // written here and again in the service — one rule, two copies, two separate
   // Stryker proofs. The proof now lives on the helper, once.
   const maxSettleDate = latestSettleBusinessDay(settleMinDate)
+  // A MANAGER may not go back further than the backdate window, whatever the row's day is (541).
+  const firstSettleDay = [
+    settleMinDate,
+    isManager ? oldestBackdateDay(BACKDATE_LIMIT_DAYS) : '',
+  ].sort()[1]!
 
   const rateDateParam = txDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
-    // The `'exchange-rate'` label's exact text is functionally inert — it
-    // exists only so this query never collides with an unrelated
-    // react-query cache entry; nothing in this component (or
-    // AmountCurrencyInput's own, separately-keyed 'exchange-rate' query)
-    // reads or compares the string itself. `rateDateParam` is the part that
-    // actually has to change for a refetch to fire on a new date, and IS
-    // covered (see the rerender test asserting a NEW `?date=` fetch fires).
-    // Stryker disable next-line StringLiteral: the literal's exact text is unobservable — see the comment above; react-query only needs it to be STABLE and distinct from unrelated queries, not any particular string
+    // The same key as the hint of AmountCurrencyInput (`rateDay`): one request, one rate for both.
     queryKey: ['exchange-rate', rateDateParam],
     queryFn: () =>
       api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
-    // Stryker disable next-line ArithmeticOperator: cache-freshness WINDOW (24h) — affects only whether a background refetch happens after a long-idle tab, not any single-render output a unit test observes; same untested-by-design shape as the identical literal in PaySalaryDialog.tsx and amount-currency-input.tsx (pre-existing, not part of this diff)
-    staleTime: 1000 * 60 * 60 * 24,
+    staleTime: dayRateStaleTime,
     enabled: !!tx && isDropPayout && !!txDate,
   })
 
@@ -207,26 +215,7 @@ export function SettleSeniorPayoutDialog({
   // from the requested date — the same graceful holiday/weekend fallback
   // `PendingSettlementService` accepts server-side (see `rates.rateDate` in
   // nbu-currency.service.ts). Shown BEFORE submit, next to the amount.
-  //
-  // Precomputed as the full STRING (not just a boolean) — rather than an
-  // inline `{rateDateDiffers && rates?.rateDate && (<p>…</p>)}` in the JSX
-  // below — for two reasons: (1) early returns give TS a single, genuine
-  // narrowing point for `rates.rateDate` (no REDUNDANT second `?.` needed,
-  // unlike a chained `&&` condition would require); (2) any Stryker
-  // suppression this needs can be a plain `//` comment here — JSX children
-  // only support `{/* */}` block comments, which Stryker's "disable
-  // next-line" scanner does not recognise.
-  const rateDateNote = ((): string | null => {
-    // `rates` is genuinely `undefined` on every render before the query
-    // resolves — this `?.` is a REAL defensive check, not a redundant one:
-    // removing it would throw on that (extremely common — every DROP
-    // dialog mount goes through it) render pass.
-    if (!rates?.rateDate) return null
-    // TS narrows `rates.rateDate` to `string` for the rest of this closure
-    // from the guard above — no further `?.` needed anywhere below.
-    if (rates.rateDate === rateDateParam) return null
-    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний — застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
-  })()
+  const rateDateNote = useRateDateNote(rates, rateDateParam)
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or unusable) — the amount field then stays empty
@@ -284,12 +273,11 @@ export function SettleSeniorPayoutDialog({
   // task-drop-payout-currency (owner addendum): every time the dialog opens
   // for a NEW tx, the date picker starts at the OBLIGATION's own creation
   // date ("default: the creation date"), never a stale pick left over from a
-  // previously settled row. It is `settleMinDate` — the row's business day,
-  // computed by the same helper the server's lower-bound check uses
+  // previously settled row. It is `firstSettleDay` — the first day the server takes
   // (pending-settlement.service.ts), so an untouched picker always passes it.
-  // No `tx` guard: without a row `settleMinDate` is '' and nothing renders.
+  // No `tx` guard: without a row nothing renders.
   useEffect(() => {
-    setTxDate(settleMinDate)
+    setTxDate(firstSettleDay)
   }, [tx?.id])
 
   function selectAccount(value: string) {
@@ -297,7 +285,7 @@ export function SettleSeniorPayoutDialog({
     setAccountError(null)
   }
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -322,7 +310,7 @@ export function SettleSeniorPayoutDialog({
         ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
       })
     },
-    onSuccess: (data) => {
+    onSuccess: (data, row) => {
       // security-review PR #521 round 3 (LOW-2): DROP-only — show the ACTUAL
       // recorded amount, not just a generic "done". The amount field being
       // disabled means this toast is the operator's only post-submit
@@ -335,6 +323,7 @@ export function SettleSeniorPayoutDialog({
       const paid = isDropPayout ? data.created?.[0] : undefined
       toast.success(
         paid ? `${successMessage}: ${fmtAmount(paid.amount, paid.currency)}` : successMessage,
+        ...lateNote(row, tx),
       )
       // Invalidate everything the settlement touches: the transactions list (the
       // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
@@ -344,20 +333,17 @@ export function SettleSeniorPayoutDialog({
       void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       void qc.invalidateQueries({ queryKey: ['invoices'] })
+      if (row !== 'open') return
       onClose()
       resetState()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
+      // A refusal often means the row has changed since it was loaded (560): show what it is now.
+      void qc.invalidateQueries({ queryKey: ['transactions'] })
+      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+    },
   })
-  const mutation = useOneAtATime(request)
-
-  // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
-  // from before a close. A close sets no row and a switch another, so this one reset covers both
-  // (fix round 10, SO9 SO-2: the reset `resetState` also made is dropped).
-  const resetMutation = mutation.reset
-  useEffect(() => {
-    resetMutation()
-  }, [tx?.id, resetMutation])
 
   function handleClose() {
     onClose()
@@ -380,12 +366,12 @@ export function SettleSeniorPayoutDialog({
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
     const err = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (txLinkError(receiptExternalUrl, currency === 'USDT') ??
+        receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency))
+    // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
+    // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
+    setReceiptError(err ? (translateZodMessage(err) ?? err) : null)
     if (err) {
-      // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
-      // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
-      setReceiptError(translateZodMessage(err) ?? err)
       scrollToReceiptError()
       return
     }
@@ -546,7 +532,7 @@ export function SettleSeniorPayoutDialog({
               // obligation row just for this bound (a shape change to a
               // dialog that today only holds the transaction). Not worth
               // it for a coincidence window measured in milliseconds.
-              minDate={settleMinDate}
+              minDate={firstSettleDay}
               // security-review PR #578 review (MED-2) — SUPERSEDES the
               // round-3 "decided NOT to fix" note this used to carry. That
               // note reasoned UTC "today" was merely ANNOYING (more
@@ -599,10 +585,14 @@ export function SettleSeniorPayoutDialog({
                 amount={expectedAmount !== null ? expectedAmount.toFixed(2) : ''}
                 currency={currency}
                 onAmountChange={() => {}}
-                onCurrencyChange={setCurrency}
+                onCurrencyChange={(v) => {
+                  setCurrency(v)
+                  setReceiptError(null)
+                }}
                 label={t`Сума розрахунку`}
                 disableAmount
                 errorTestId="settle-senior-amount-error"
+                rateDay={txDate}
               />
             </div>
           )}
@@ -637,7 +627,7 @@ export function SettleSeniorPayoutDialog({
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="settle-senior-cancel">
             <Trans>Скасувати</Trans>
           </Button>

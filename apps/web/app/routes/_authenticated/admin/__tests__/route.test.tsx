@@ -254,4 +254,12 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
     )
     expect(screen.queryByTestId('admin-templates-tab-wallet')).not.toBeInTheDocument()
   })
+
+  it('the hidden test links are no tab stops and no links for a screen reader', () => {
+    render(<AdminTemplatesRoot />)
+    expect(screen.queryAllByRole('link')).toEqual([])
+    const hidden = screen.getAllByTestId(/^admin-templates-tab-/).filter((el) => el.tagName === 'A')
+    expect(hidden).toHaveLength(6)
+    for (const link of hidden) expect(link).toHaveAttribute('tabindex', '-1')
+  })
 })

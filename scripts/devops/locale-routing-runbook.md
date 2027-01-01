@@ -448,7 +448,7 @@ deploy, mirroring the Google Indexing API convention already documented in
 
 ### Ping trigger — on vacancy publish/close (NOT wired in this PR — follow-up)
 
-AC B6 also asks for a ping "при публикации/закрытии вакансии" (on
+AC B6 also asks for a ping "on publishing/closing a vacancy" (on
 publish/close). That hook belongs in `apps/api` (the vacancy publish/close
 service, which knows the exact slug and has the live DB) — outside this
 task's zone-of-write (`nginx/**`, `.github/workflows/**`, `scripts/devops/**`

@@ -151,6 +151,8 @@ test.describe('Interviews v2 — desktop board', () => {
 
     await moveFromMenu(page, 'Acme Corp', 'Англійська')
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toBeVisible()
+    // the card that moved keeps the focus, not the page body
+    await expect(column(page, 'Англійська').locator(':focus')).toContainText('Acme Corp')
     const toast = snackbar(page)
     await expect(toast).toContainText(
       L('Перенесено на стадію «label»').replace('label', L('Англійська')),
@@ -228,17 +230,19 @@ test.describe('Interviews v2 — desktop board', () => {
 
     expect((await move).postDataJSON()).toMatchObject({ stage: 'TECH_INTERVIEW' })
     await expect(column(page, 'Технічна').getByText('Acme Corp')).toBeVisible()
+    await expect(column(page, 'Технічна').locator(':focus')).toContainText('Acme Corp')
     expect(board.moves).toHaveLength(1)
   })
 
-  for (const viewer of ['ADMIN', 'HR'] as const) {
+  for (const viewer of ['ADMIN', 'HR', 'SENIOR'] as const) {
     test(`${viewer} hire: the project dialog opens before any move, then one move carries the project`, async ({
       page,
     }) => {
-      const board = await openBoard(page, viewer === 'ADMIN' ? USERS.admin : USERS.hr)
+      const user = { ADMIN: USERS.admin, HR: USERS.hr, SENIOR: USERS.senior }[viewer]
+      const board = await openBoard(page, user)
 
       const sheet = page.getByTestId('interview-detail-sheet')
-      if (viewer === 'ADMIN') {
+      if (viewer !== 'HR') {
         await moveFromMenu(page, 'Acme Corp', 'Найнято')
       } else {
         await openDetail(page, 'Acme Corp')
@@ -255,7 +259,7 @@ test.describe('Interviews v2 — desktop board', () => {
       await expect(dialog).toBeHidden()
       // HR still has the detail open, which keeps the board behind it inert: its stage row reads it
       const hired =
-        viewer === 'ADMIN'
+        viewer !== 'HR'
           ? column(page, 'Найнято').getByText('Acme Corp')
           : sheet.getByRole('button', { name: `${L('Стадія')} ${L('Найнято')}`, exact: true })
       await expect(hired).toBeVisible()
@@ -267,20 +271,33 @@ test.describe('Interviews v2 — desktop board', () => {
     })
   }
 
-  test('SENIOR hire: a confirm dialog, no project dialog, one plain move', async ({ page }) => {
-    const board = await openBoard(page, USERS.senior)
+  test('the hire project dialog: every control is 44px on touch widths (backlog 552)', async ({
+    page,
+  }) => {
+    await openBoard(page, USERS.admin)
     await moveFromMenu(page, 'Acme Corp', 'Найнято')
+    const dialog = page.getByTestId('create-project-from-hired-dialog')
+    await expect(dialog).toBeVisible()
+    await settled(page)
 
-    const confirm = page.getByRole('alertdialog', { name: L('Перемістити на стадію «Найнято»?') })
-    await expect(confirm).toBeVisible()
-    await expect(page.getByTestId('create-project-from-hired-dialog')).toHaveCount(0)
-    expect(board.moves).toEqual([])
+    const smallControls = () =>
+      dialog.locator('button:visible, input:visible, select:visible').evaluateAll((controls) => [
+        controls.length,
+        controls
+          .map((el) => ({ el, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.height < 44 || box.width < 44)
+          .map(({ el, box }) => `${el.outerHTML.slice(0, 90)} ${box.width}x${box.height}`),
+      ]) as Promise<[number, string[]]>
 
-    await confirm.getByRole('button', { name: L('Перемістити'), exact: true }).click()
-    await expect(column(page, 'Найнято').getByText('Acme Corp')).toBeVisible()
-    await expect
-      .poll(() => board.moves)
-      .toEqual([{ id: INTERVIEWS[0]!.id, body: { stage: 'HIRED', position: 1 } }])
+    for (const width of [375, 768]) {
+      await page.setViewportSize({ width, height: 800 })
+      const [count, small] = await smallControls()
+      expect(count).toBeGreaterThan(5)
+      expect(small, `controls under 44px at ${width}`).toEqual([])
+    }
+    // Desktop keeps the compact sizes.
+    await page.setViewportSize(DESKTOP)
+    expect((await smallControls())[1]).not.toEqual([])
   })
 
   test('ADMIN delete asks first and removes the card', async ({ page }) => {

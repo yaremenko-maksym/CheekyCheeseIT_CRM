@@ -142,14 +142,12 @@ if (workerDatabaseUrl) {
 // ── Integration-run detection ──────────────────────────────────────────────
 //
 // The `*.integration.spec.ts` specs hit ONE shared Postgres. Some of them read
-// GLOBAL / cross-row aggregate state — e.g. accountant-summary asserts on the
-// DELTA of a company-wide `count(*) / sum(amount) / count(distinct party)` over
-// the WHOLE `transactions` table (`getAccountantSummary` has no per-caller WHERE
-// scoping). When vitest runs those files in PARALLEL worker forks against the
+// GLOBAL / cross-row aggregate state — e.g. usdt-income-obligations asserts on the
+// company-wide figures of an ADMIN's `getSummary`, which reads the WHOLE
+// `transactions` table (no per-caller WHERE scoping). When vitest runs those files in PARALLEL worker forks against the
 // single DB, another spec's income inserts (receipt-replace, drop.rbac,
 // documents-unified, transactions.junior-findall — all insert SENIOR_INCOME /
-// DROP_INCOME) land inside accountant-summary's baseline→assert window and
-// corrupt its deltas. This is a cross-file data race, reproduced locally on a
+// DROP_INCOME) land between its reads and corrupt them. This is a cross-file data race, reproduced locally on a
 // seeded scratch DB on the first full integration run.
 //
 // CI invokes the integration suite as `vitest run … integration.spec` (a path
@@ -258,6 +256,8 @@ const TZ_UNIT_SPECS = [
   'src/finance/summary.service.spec.ts',
   'src/finance/transaction-date.util.spec.ts',
   'src/finance/salary-payment.service.spec.ts',
+  'src/finance/salary-payment.onchain-claim.spec.ts',
+  'src/finance/salary-payment.accrual.spec.ts',
   'src/job-sourcing/scheduling/next-slot.spec.ts',
 ]
 const TZ_UNIT_SPECS_ZONES = ['Europe/Kyiv', 'America/Los_Angeles']
@@ -365,7 +365,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.module.ts', 'src/main.ts', 'src/**/*.spec.ts', 'src/**/*.test.ts'],
+      exclude: [
+        'src/**/*.module.ts',
+        'src/main.ts',
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/**/__test-helpers__/**',
+      ],
     },
     // backlog 338 (A) / SPEC-M-1: the month-boundary UNIT spec must pass under a
     // non-UTC process zone too (CI itself runs in UTC, which hides host-timezone

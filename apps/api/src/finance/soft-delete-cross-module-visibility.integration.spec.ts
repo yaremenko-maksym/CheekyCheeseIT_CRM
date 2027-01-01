@@ -238,7 +238,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const pdfService = { generateSignableInvoicePdf: vi.fn() }
       const documentsService = { uploadInternal: vi.fn(), findByIdInternal: vi.fn() }
       const s3 = { getObject: vi.fn() }
-      const notificationsService = { create: vi.fn() }
+      const notificationsService = { create: vi.fn(), createInTx: vi.fn() }
       const config = { get: () => 'https://app.test' }
 
       function makeInvoicesSvc(): InvoicesService {
@@ -285,6 +285,7 @@ describe.skipIf(!hasDatabaseUrl())(
         documentsService.uploadInternal.mockClear()
         s3.getObject.mockClear()
         notificationsService.create.mockClear()
+        notificationsService.createInTx.mockClear()
 
         const svc = makeInvoicesSvc()
         const fakeReq = { ip: '1.2.3.4', headers: {} } as never
@@ -295,6 +296,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(documentsService.uploadInternal).not.toHaveBeenCalled()
         expect(s3.getObject).not.toHaveBeenCalled()
         expect(notificationsService.create).not.toHaveBeenCalled()
+        expect(notificationsService.createInTx).not.toHaveBeenCalled()
       })
 
       it('signInvoice — privileged counterparty (ADMIN signing their own deleted SALARY) gets 400, not a silent sign', async () => {
@@ -315,6 +317,7 @@ describe.skipIf(!hasDatabaseUrl())(
         documentsService.uploadInternal.mockClear()
         s3.getObject.mockClear()
         notificationsService.create.mockClear()
+        notificationsService.createInTx.mockClear()
 
         const svc = makeInvoicesSvc()
         const fakeReq = { ip: '1.2.3.4', headers: {} } as never
@@ -327,6 +330,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(documentsService.uploadInternal).not.toHaveBeenCalled()
         expect(s3.getObject).not.toHaveBeenCalled()
         expect(notificationsService.create).not.toHaveBeenCalled()
+        expect(notificationsService.createInTx).not.toHaveBeenCalled()
       })
 
       it('restore, sign for real, delete again → verifyInvoice (public) 404s a previously-signed invoice', async () => {

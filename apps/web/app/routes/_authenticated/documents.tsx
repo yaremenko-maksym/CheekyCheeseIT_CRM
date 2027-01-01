@@ -25,7 +25,7 @@
  * document automatically once the list query resolves. Used by external
  * links (Finance → receipts, audit log → archived doc, etc.).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
@@ -57,13 +57,15 @@ import { DocumentsHeader } from './documents/components/DocumentsHeader'
 import { DocumentsListSection } from './documents/components/DocumentsListSection'
 import { DocumentsToolbar } from './documents/components/DocumentsToolbar'
 
+// A bad value (a typed or cut link) is dropped: a throw here replaces the whole page with an error.
 const searchSchema = z.object({
-  openDocId: z.string().uuid().optional(),
+  openDocId: z.string().uuid().optional().catch(undefined),
   category: z
     .enum(['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'AVATAR', 'LOGO', 'INVOICE'])
-    .optional(),
-  openTx: z.string().uuid().optional(),
-  view: z.enum(['list', 'grid']).optional(),
+    .optional()
+    .catch(undefined),
+  openTx: z.string().uuid().optional().catch(undefined),
+  view: z.enum(['list', 'grid']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/documents')({
@@ -156,8 +158,9 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   }, [availableCategories, categoryFilter])
 
   // includeDeleted: only ADMIN can ask for deleted docs; non-ADMINs never
-  // get the ARCHIVED tab so the flag is unconditionally `false` for them.
-  const includeDeleted = isAdmin && statusTab === 'ARCHIVED'
+  // get the status tabs so the flag is unconditionally `false` for them.
+  // «Усі» is active plus archived, as on the users page.
+  const includeDeleted = isAdmin && statusTab !== 'ACTIVE'
 
   // Detail dialog wiring. The deep-link `?openDocId=…` opens the dialog
   // as soon as the matching doc shows up in the list query.
@@ -172,18 +175,19 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   // entirely — straight to the dialog by tx id.
   const [invoiceTxId, setInvoiceTxId] = useState<string | undefined>(undefined)
   const [invoiceOpen, setInvoiceOpen] = useState(false)
+  const [archivedInvoiceId, setArchivedInvoiceId] = useState<string | undefined>(undefined)
 
   function openDetail(doc: Document) {
     if (doc.category === 'INVOICE' && doc.invoiceTransactionId) {
       openInvoice(doc.invoiceTransactionId)
+      setArchivedInvoiceId(doc.deletedAt ? doc.id : undefined)
       return
     }
     setDetailDoc(doc)
     setDetailOpen(true)
     // Mirror the open into the URL so users can copy the link.
     // Skip for virtual documents whose id is not a valid UUID4
-    // (e.g. employee_contract: "contract-<userId>") — validateSearch
-    // z.string().uuid() would throw a ZodError causing a route error boundary.
+    // (e.g. employee_contract: "contract-<userId>"): validateSearch drops them.
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     if (UUID_RE.test(doc.id)) {
       void navigate({
@@ -196,6 +200,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   function openInvoice(txId: string) {
     setInvoiceTxId(txId)
     setInvoiceOpen(true)
+    setArchivedInvoiceId(undefined)
     void navigate({
       search: (prev) => ({ ...prev, openTx: txId }),
       replace: true,
@@ -230,12 +235,16 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
     }
   }
 
+  const openInvoiceFromUrl = useEffectEvent((txId: string) => {
+    // The list writes the URL itself: only then what it knows about the invoice still holds.
+    if (!invoiceOpen || invoiceTxId !== txId) setArchivedInvoiceId(undefined)
+    setInvoiceTxId(txId)
+    setInvoiceOpen(true)
+  })
+
   // Auto-open invoice dialog when `?openTx=<uuid>` deep-link arrives.
   useEffect(() => {
-    if (search.openTx) {
-      setInvoiceTxId(search.openTx)
-      setInvoiceOpen(true)
-    }
+    if (search.openTx) openInvoiceFromUrl(search.openTx)
   }, [search.openTx])
 
   // Empty-access state — no categories at all.
@@ -349,6 +358,8 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
             onOpenChange={closeInvoice}
             transactionId={invoiceTxId}
             viewer={viewer}
+            archivedDocumentId={archivedInvoiceId}
+            onRestored={() => setArchivedInvoiceId(undefined)}
           />
           {/* uploadedByDisplayName comes embedded in each doc DTO (API LEFT JOIN),
           so no /api/users round-trip is needed here. */}

@@ -1,16 +1,15 @@
 name: Check Skill Registry
 
-# Аддитивный процессный гейт: каталог project-local скиллов в
-# .claude/rules/common/skills-invocation.md обязан совпадать с содержимым
-# .claude/skills/.
+# Additive process gate: the catalog of project-local skills in
+# .claude/skills/README.md must match the contents of .claude/skills/, and every
+# skill that .claude/rules/common/skills-invocation.md names must exist.
 #
-# Зачем именно CI. 2026-07-28 mandatory-триггер ссылался на скилл, которого нет
-# на диске. Отказ был молчаливым — `Skill` падал в рантайме живого диспатча, на
-# тех самых finance/auth PR, которые триггер и должен защищать. Расхождение
-# должно краснеть здесь, а не всплывать в проде пайплайна.
+# Why in CI. On 2026-07-28 a mandatory trigger pointed at a skill that was not on
+# disk. The failure was silent: `Skill` failed at run time of a live dispatch, on
+# the very finance/auth PRs the trigger protects. A mismatch must turn red here.
 #
-# Ссылки вида `<pack>:<skill>` НЕ проверяются: у раннера нет ~/.claude/plugins
-# оператора. Для них остаётся процедурная сверка (skills-invocation.md).
+# Links of the form `<pack>:<skill>` are NOT checked: a runner has no
+# ~/.claude/plugins of the operator. Reconcile those by hand (.claude/skills/README.md).
 
 on:
   pull_request:
@@ -20,18 +19,26 @@ on:
       - 'scripts/architect/check-skill-registry.mjs'
       - '.github/workflows/check-skill-registry.yml'
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   check:
     name: Skill registry matches disk
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Registry vs disk
         run: node scripts/architect/check-skill-registry.mjs

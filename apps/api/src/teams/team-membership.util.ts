@@ -2,13 +2,16 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { withDeadlockRetry } from '../database/pg-errors'
+import { asLockedUser } from '../common/as-locked-user'
+import { lockUserRowsFirst } from '../common/lock-order'
+import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import { lockTiesOf } from '../users/archive-scope-lock.util'
+import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam, lockTeamActor } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
 import {
   addTeamMembers,
@@ -50,7 +53,7 @@ export async function addTeamMember(
 ) {
   // Backlog 501, SO-R9-M1: the request accepts an uppercase uuid, Postgres returns them lowercase.
   const userId = rawUserId.toLowerCase()
-  const team = await loadWritableTeam(deps, teamId, currentUser)
+  const team = await loadWritableTeam(deps.db, teamId, currentUser)
 
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
   if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -63,8 +66,8 @@ export async function addTeamMember(
   // POST /teams/:id/members is the same BOLA class as the create() vector —
   // HR gains getHrScope-based scope over a senior they had no prior
   // relationship with. The legitimate way to assign a SENIOR to a team is
-  // via POST /api/teams (create, ADMIN-only) or rotateSenior. Restrict
-  // SENIOR additions through addMember to ADMIN-only; HR may still add
+  // via POST /api/teams (create) or rotateSenior, both closed to an HR. So
+  // an HR adds no SENIOR here either; HR may still add
   // JUNIOR / HR members (their established recruiting workflow).
   // A MANAGER may (design §5 "Add a user to a team"): the target must be exclusively his, below,
   // and on no other active team (`assertSeniorOnNoActiveTeam`, every caller).
@@ -160,18 +163,44 @@ export async function addTeamMember(
   // Round 6 (SO-R5-1/2): so do the MANAGER checks, on every add of his, under the same two locks.
   // SR-R11-M-1: on a DROP team the notification insert takes KEY SHARE on the team's DROP user row,
   // which drop archive locks first, then the team row. So every other add to a DROP team locks
-  // that drop row up front, before the team row and the membership insert (the added user's own row
-  // before it). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
+  // that drop row up front, before the team row and the membership insert. A DROP joining a DROP team
+  // locks itself in `assertDropTeamSlot`.
   // Round 12 (SO-R12-F-1), reworded for R13-SR-L-1: the ADMIN/HR DROP-team add takes no FOR UPDATE
   // on the team row, only `lockJoinedTeam` (PR #1690 SR-L-5), on both branches, to repeat the
   // archived-team refusal and, for a SENIOR, the one-senior refusal. On a DROP team
-  // the add serialises on the drop's user row (the added user before the drop), which the archive
-  // locks first too.
+  // the add serialises on the drop's user row, which the archive locks first too.
   // PR #1690 (SR-L-1): every path locks the added user's row first and repeats the archived refusal
   // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
+  // The guards below lock users one by one, so one ascending pass takes them all first, each in the
+  // strength its guard uses, together with the session user, whose role is decided there.
+  // An HR or a MANAGER holds the team row in a lock that the archive of the team's senior waits for,
+  // and that archive holds the senior's row, which the notification insert needs. So these adds take
+  // the senior here too, in the strength of that insert.
   const onDropTeam = team.type === 'DROP'
+  const dropIds = team.members
+    .filter((m) => onDropTeam && m.leftAt === null && m.user?.role === 'DROP')
+    .map((m) => m.userId)
+  const seniorIds = team.members
+    .filter((m) => currentUser.role !== 'ADMIN' && m.leftAt === null && m.user?.role === 'SENIOR')
+    .map((m) => m.userId)
+  const joinLock =
+    currentUser.role === 'MANAGER' || (user.role === 'DROP' && onDropTeam)
+      ? 'update'
+      : user.role === 'SENIOR'
+        ? 'no key update'
+        : 'share'
   /** Returns the active members as the transaction sees them under the team lock. */
   const guardAdd = async (tx: DrizzleTx): Promise<TeamWithMembers['members']> => {
+    await lockTeamActor(
+      tx,
+      currentUser,
+      [
+        ...dropIds.map((id) => [id, 'update'] as const),
+        ...seniorIds.map((id) => [id, 'key share'] as const),
+        [userId, joinLock],
+      ],
+      ['ADMIN', 'HR', 'MANAGER'],
+    )
     if (user.role === 'DROP' && onDropTeam) {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
     } else if (currentUser.role === 'MANAGER') {
@@ -185,14 +214,14 @@ export async function addTeamMember(
         // SR-H-2: the check made above, binding here under the senior's row lock.
         if (!onDropTeam) await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
       } else {
-        await lockJoinedTeam(tx, teamId)
+        await lockJoinedTeam(tx, teamId, currentUser.role === 'HR' ? 'share' : 'key share')
       }
       // The check made above, repeated under the junior's row lock, as a MANAGER add does.
       if (user.role === 'JUNIOR') await assertJuniorHasNoActiveProject(tx, userId)
     }
-    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list holds
-    // FOR UPDATE until it commits. An HR whom that edit removed, while this add waited or before
-    // its retry, is refused as in `loadWritableTeam`, and nobody who left is told.
+    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list and a
+    // removal hold until they commit. An HR removed while this add waited or before its retry is
+    // refused as in `loadWritableTeam`, and nobody who left is told.
     const members = await tx.query.teamMembers.findMany({
       where: and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)),
       with: { user: true },
@@ -268,6 +297,7 @@ async function assertDropTeamSlot(
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (lockedTeam.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+  if (currentUser.role === 'MANAGER') await lockTiesOf(tx, [dropId])
   await assertManagerStillMayAdd(tx, lockedTeam, dropId, currentUser)
   const [drop] = await tx
     .select({ userId: teamMembers.userId })
@@ -308,11 +338,11 @@ async function assertDropTeamSlot(
  * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
  * are refused. That FOR UPDATE is taken on an add by two paths only: a MANAGER add (this function, any
  * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of a
- * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An ADMIN / HR add of any
- * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share: the members read after it say
- * who is told and whether the acting HR is still on the team, and a second active row of one user is
- * refused by the write itself, by the unique index or by `reactivateTeamMember`. A JUNIOR is
- * re-checked for an active project there too.
+ * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An add of any other user
+ * takes KEY SHARE by an ADMIN, SHARE by an HR (`lockJoinedTeam`), which two adds share: the members
+ * read after it say who is told and whether the acting HR is still on the team, and a second active
+ * row of one user is refused by the write itself, by the unique index or by `reactivateTeamMember`. A
+ * JUNIOR is re-checked for an active project there too.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
@@ -341,6 +371,7 @@ async function assertManagerAddUnderLock(
     .where(eq(teams.id, teamId))
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  await lockTiesOf(tx, [userId])
   await assertManagerStillMayAdd(tx, lockedTeam, userId, currentUser)
   const active = await tx
     .select({ userId: teamMembers.userId, role: users.role })
@@ -375,7 +406,7 @@ async function assertJuniorHasNoActiveProject(
 /**
  * Review round 11 on PR #1559 (SR-R11-M-1): lock the active DROP user row of a DROP team, the row
  * drop archive (`UserArchiveService.archive` / `archiveDrop`, then `archiveDropTeam`) locks before
- * the team row. Same order here: user rows (senior before drop), then the team row.
+ * the team row. Same order here: user rows, then the team row.
  */
 async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
   await tx
@@ -391,8 +422,8 @@ async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
 /**
  * The MANAGER checks made before the transaction, made again under the locks: the team is a live one
  * of his, and the added user is still exclusively his (a tie to another senior or manager may have
- * appeared since). No-op for every other actor. Also the MANAGER gate of `TeamsService.rotateSenior`
- * (#1615 group 4), on the team row it locks.
+ * appeared since; the caller holds those rows by `lockTiesOf`). No-op for every other actor. Also the
+ * MANAGER gate of `TeamsService.rotateSenior` (#1615 group 4), on the team row it locks.
  */
 export async function assertManagerStillMayAdd(
   tx: DrizzleTx,
@@ -416,47 +447,65 @@ export async function removeTeamMember(
   currentUser: SessionUser,
 ) {
   const userId = rawUserId.toLowerCase() // as in `addTeamMember`
-  const team = await loadWritableTeam(deps, teamId, currentUser)
-
-  // The `members` relation returns ALL rows including soft-deleted ones
-  // (leftAt != null). Since removeMember now soft-deletes, every check below
-  // must consider only ACTIVE members — otherwise a previously-removed row
-  // would (a) be re-"found" as removable, and (b) inflate the HR
-  // minimum-count guards.
-  const activeMembers = team.members.filter((m) => m.leftAt === null)
-
-  const memberToRemove = activeMembers.find((m) => m.userId === userId)
-  if (!memberToRemove) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-  const removedRole = memberToRemove.user?.role
-  if (removedRole === 'SENIOR') {
-    throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
-  }
-
-  // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
-  // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
-  // any write.
-  if (removedRole === 'MANAGER' && currentUser.role !== 'ADMIN') {
-    throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
-  }
-
-  if (removedRole === 'HR') {
-    const hrCount = activeMembers.filter((m) => m.user?.role === 'HR').length
-    if (hrCount <= 1) {
-      throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
-    }
-  }
-
-  // Soft-delete the membership (set leftAt=now) instead of a physical DELETE,
-  // so the row survives for audit/history — consistent with every other exit
-  // path (archiveDropTeam, rotateSenior). A physical delete erased the
-  // membership entirely and skipped the audit trail (pre-deploy MEDIUM).
-  // The audit insert is part of the same transaction: a rollback discards both.
+  const actorId = currentUser.impersonatorId ?? currentUser.id
   const now = new Date()
-  // #1744 CR-M-1: the audit row needs the team row after the membership row, and the edit of a senior
-  // (`reconcileSeniorTeamTx`) takes them the other way round.
+  const assertMayRemove = async (tx: DrizzleTx, user: SessionUser, lock?: 'no key update') => {
+    const team = await loadWritableTeam(tx, teamId, user, lock)
+
+    // The `members` relation returns ALL rows including soft-deleted ones
+    // (leftAt != null). Since removeMember now soft-deletes, every check below
+    // must consider only ACTIVE members — otherwise a previously-removed row
+    // would (a) be re-"found" as removable, and (b) inflate the HR
+    // minimum-count guards.
+    const activeMembers = team.members.filter((m) => m.leftAt === null)
+
+    const memberToRemove = activeMembers.find((m) => m.userId === userId)
+    if (!memberToRemove) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
+
+    const removedRole = memberToRemove.user?.role
+    if (removedRole === 'SENIOR') {
+      throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
+    }
+
+    // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
+    // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
+    // any write.
+    if (removedRole === 'MANAGER' && user.role !== 'ADMIN') {
+      throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+    }
+    return { removedRole, hrs: activeMembers.filter((m) => m.user?.role === 'HR') }
+  }
+  // No lock until the request is known to be allowed (as in `rotateSenior`). Then the users (global
+  // lock order), under `share`: the roles stay as read until the commit. They are the session user,
+  // whose locked role decides from here on, the audit actor, the member, and the HRs of the team, whom
+  // the minimum below counts. Then the team, which every change of its roster or its manager waits
+  // for, and every check again.
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
+      const seen = await assertMayRemove(tx, currentUser)
+      const hrIds = seen.hrs.map((m) => m.userId)
+      const lockedUsers = await lockUserRowsFirst(
+        tx,
+        [currentUser.id, actorId, userId, ...hrIds].map((id) => [id, 'share'] as const),
+      )
+      const operator = asLockedUser(currentUser, lockedUsers)
+      const { removedRole, hrs } = await assertMayRemove(tx, operator, 'no key update')
+
+      if (removedRole === 'HR') {
+        // A user row is never locked after a team: an HR who came since the read above needs a new start.
+        if (!hrs.every((m) => hrIds.includes(m.userId))) {
+          throw new RestartTransaction('the HRs of the team changed while the removal waited')
+        }
+        if (hrs.length <= 1) {
+          throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
+        }
+      }
+
+      // Soft-delete the membership (set leftAt=now) instead of a physical DELETE,
+      // so the row survives for audit/history — consistent with every other exit
+      // path (archiveDropTeam, rotateSenior). A physical delete erased the
+      // membership entirely and skipped the audit trail (pre-deploy MEDIUM).
+      // The audit insert is part of the same transaction: a rollback discards both.
       const closed = await tx
         .update(teamMembers)
         .set({ leftAt: now })
@@ -468,14 +517,15 @@ export async function removeTeamMember(
           ),
         )
         .returning({ id: teamMembers.id })
-      // Closed since the read above, for example by the edit that won the deadlock: no second audit row.
+      // Never an audit row without a closed membership.
       if (closed.length === 0) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
       // security-review round 2 (authz-hardening): attribute to the real
       // operator under impersonation — see sessionUserSchema.impersonatorId's
       // doc for the full rationale.
+      // No `markSeniorDirty`: a SENIOR is refused above, on a role that cannot change before the commit.
       await deps.teamAuditLogService.record(
         {
-          actorId: currentUser.impersonatorId ?? currentUser.id,
+          actorId,
           targetId: teamId,
           action: 'team_member_removed',
           changes: {
@@ -485,26 +535,30 @@ export async function removeTeamMember(
         },
         tx,
       )
-      // Backlog 501: a SENIOR is refused above, so this marks only a member made one since that read.
-      await markSeniorDirty(tx, userId, 'senior.team')
     }),
   )
 }
 
 /**
- * The actor gate shared by the membership pair: ADMIN; an active HR of the team; or (manager-role
- * plan PR 3, design §5) a MANAGER on a live team he manages. Loads the team with its members.
+ * The actor gate shared by the membership pair and `TeamsService.update`: ADMIN; an active HR of the
+ * team; or (manager-role plan PR 3, design §5) a MANAGER on a live team he manages. Loads the team
+ * with its members. With `lock` the team row is locked first, so the answer holds until the commit:
+ * the caller is in a transaction and has locked its `users` rows.
  */
-async function loadWritableTeam(
-  deps: TeamMembershipDeps,
+export async function loadWritableTeam(
+  handle: TeamsDb | DrizzleTx,
   teamId: string,
   currentUser: SessionUser,
+  lock?: 'no key update',
 ) {
   if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR' && currentUser.role !== 'MANAGER') {
     throw new ForbiddenException()
   }
 
-  const team = await deps.db.query.teams.findFirst({
+  if (lock) {
+    await handle.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for(lock)
+  }
+  const team = await handle.query.teams.findFirst({
     where: eq(teams.id, teamId),
     with: { members: { with: { user: true } } },
   })

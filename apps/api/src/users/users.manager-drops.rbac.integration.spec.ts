@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
@@ -130,6 +130,8 @@ describe.skipIf(!hasDatabaseUrl())(
     }
 
     beforeAll(async () => {
+      // One MANAGER makes all the creates `@AdminWriteThrottle` allows in a minute; a new case adds one.
+      vi.stubEnv('THROTTLE_RELAXED', 'true')
       app = await bootManagerDenyApp(NS)
       mgrA = app.manager
       mgrB = app.otherManager
@@ -220,6 +222,7 @@ describe.skipIf(!hasDatabaseUrl())(
     }, 300_000)
 
     afterAll(async () => {
+      vi.unstubAllEnvs()
       if (app) await cleanup()
       await app?.close()
     })

@@ -51,9 +51,10 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
-    # Must exceed the run worker's 45 s shutdown budget (WorkerOptions.shutdownBudgetMs): on SIGTERM
-    # the worker cancels its active collection runs and waits for them to end before the DB pool
-    # closes. Docker's default 10 s would SIGKILL first and leave the runs to LEASE_EXPIRED recovery.
+    # Must exceed the run worker's two shutdown budgets, 50 s together: 45 s for its active collection
+    # runs (WorkerOptions.shutdownBudgetMs; on SIGTERM it cancels them and waits for them to end), then
+    # 5 s for bans that are still being recorded, all before the DB pool closes. Docker's default 10 s
+    # would SIGKILL first and leave the runs to LEASE_EXPIRED recovery.
     stop_grace_period: 60s
     env_file:
       - .env.production
@@ -61,6 +62,11 @@ services:
       # Explicit overrides to ensure correct values regardless of .env content.
       NODE_ENV: production
       API_PORT: '3001'
+    # The privilege journal (privilege-denied-reporter.ts) lives on the host, so a deploy, which
+    # recreates this container, does not lose it and the standing watch can read it. The host
+    # directory belongs to root, the file in it to uid 1000 (`node`): api-permission-denied-runbook.md.
+    volumes:
+      - ./privilege-journal:/var/lib/crm-privilege-journal
     depends_on:
       postgres:
         condition: service_healthy

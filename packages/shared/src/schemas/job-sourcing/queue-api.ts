@@ -13,7 +13,6 @@ import {
   jobQueueSourceItemSchema,
 } from './opportunity-store'
 import { jobQueueAssignmentStateSchema, jobQueueScopeKindSchema } from './queue-workflow-store'
-import { sourcingNoticeSchema } from './source-budgets'
 import { jobSeniorityLevelSchema } from './vacancy-queue'
 
 // ---------------------------------------------------------------------------
@@ -253,7 +252,6 @@ export const jobQueueListResponseSchema = z
     nextCursor: z.string().max(300).nullable(),
     counts: z.object({ NEW: countSchema, SUBMITTED: countSchema, HIDDEN: countSchema }).strict(),
     generation: jobQueueGenerationFactsSchema.nullable(),
-    sourcingNotice: sourcingNoticeSchema,
   })
   .strict()
 

@@ -62,26 +62,24 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   'SALARY', // Salary to employee (HR/JUNIOR)
   'ADMIN_TRANSFER', // Balance transfer between Maksym and Kostya
   'PAYOUT', // Senior pays CheekyCheeseIT (from payout_request)
-  'PAYOUT_ADMIN', // Auto-created: 50/50 split to each admin after payout
+  'PAYOUT_ADMIN', // Past rows only: the removed automatic split between two admins
   // Drop role - phase 2. New types for the drop-project distribution flow.
   // Migration 0021 adds these enum values; existing senior-only flows do not
   // emit them.
   'DROP_INCOME', // Drop income from drop-project — requires validation flow
   'PAYOUT_DROP', // Auto-created drop share after payPayoutRequest on a drop-project
   // Drop role - phase 3 (manual payout confirmation, spec §8.4). Migration 0022
-  // adds this enum value. Distinct from PAYOUT_ADMIN (which is the automated
-  // 50/50 partner split from `payPayoutRequest`) so the manual confirmation
-  // safety net stays separable in reports / filters / balance computation.
-  // ADMIN confirms a PAYOUT actually landed on a chosen admin and
-  // a PAYOUT_CONFIRMED row is inserted alongside the now-PAID PAYOUT row.
+  // adds this enum value. It replaced the PAYOUT_ADMIN split: a settled PAYOUT
+  // books ONE PAYOUT_CONFIRMED row that credits the admin who received it,
+  // both from `payPayoutRequest` and from the manual confirmation.
   'PAYOUT_CONFIRMED',
   // Drop role - phase 4-A. New balance infrastructure types — emitted by the
   // future Phase 4-B payment channels and consumed by BalanceService for
   // computed-on-demand balances. Migration 0023 adds these enum values; legacy
   // flows do not emit them and getSummary continues to ignore them.
   //
-  // TOV_INCOME            — corporate (ТОВ) account receives money.
-  // SENIOR_PENDING_PAYOUT — TOВ owes a senior; logged separately in
+  // TOV_INCOME            — corporate (TOV) account receives money.
+  // SENIOR_PENDING_PAYOUT — TOV owes a senior; logged separately in
   //                          pending_obligations and DOES NOT move the senior
   //                          balance until closed by a SENIOR_PAID row.
   // SENIOR_PAID           — closes a pending obligation; credits the senior's
@@ -89,8 +87,8 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   // ADMIN_INCOME_CASH     — admin received cash on personal balance.
   // ADMIN_INCOME_CRYPTO   — admin received USDT on personal crypto wallet.
   // SENIOR_INCOME_CRYPTO  — senior received USDT on personal crypto wallet.
-  // DIVIDEND_TO_ADMIN     — distribution from TOВ to an admin's balance.
-  // DIVIDEND_TAX          — 6.5% tax on dividends; debits TOВ balance only.
+  // DIVIDEND_TO_ADMIN     — distribution from TOV to an admin's balance.
+  // DIVIDEND_TAX          — 6.5% tax on dividends; debits TOV balance only.
   'TOV_INCOME',
   'SENIOR_PENDING_PAYOUT',
   'SENIOR_PAID',
@@ -159,13 +157,13 @@ export const pendingObligationStatusEnum = pgEnum('pending_obligation_status', [
 
 export const transactionStatusEnum = pgEnum('transaction_status', [
   'PENDING', // Awaiting action (senior_income awaits validation; salary awaits payment)
-  'VALIDATED', // Accountant/admin confirmed senior_income; senior can now create payout
+  'VALIDATED', // ADMIN confirmed senior_income; senior can now create payout
   'PENDING_PAYMENT', // Senior created payout request, awaiting payment
-  'REJECTED', // Accountant/admin rejected; senior must edit and resubmit
+  'REJECTED', // ADMIN rejected; senior must edit and resubmit
   'PAID', // Completed/paid
   'LOCKED', // Junior salary locked until senior has validated income for the month
   // Drop role - phase 4-B round 2. Cash channel placeholder — set on the PAYOUT
-  // row when DROP clicks «Я передал нал админу». No income transactions exist
+  // row when DROP clicks "I handed the cash to the admin". No income transactions exist
   // for the cascade until ADMIN confirms which admin received the
   // cash via /confirm-cash. See migration 0024_pending_cash_confirm.sql.
   'PENDING_CASH_CONFIRM',
@@ -364,7 +362,7 @@ export const telemetryEventTypeEnum = pgEnum('telemetry_event_type', [
   'main_thread_stall',
 ])
 
-// task-csp-reports-and-flip — Часть A. Latest occurrence's disposition on an
+// task-csp-reports-and-flip — Part A. Latest occurrence's disposition on an
 // aggregated CSP violation row (see `cspReports` below).
 export const cspDispositionEnum = pgEnum('csp_disposition', ['report', 'enforce'])
 

@@ -48,7 +48,8 @@ export function assertManagerCashScope(
  * A SALARY without his snapshot passes too when the whole `managerPayableSalaryScope` holds for it
  * (`payableSalaryInScope`, read by the caller in SQL; unread fails closed). Fix round 1, SR-M-1: the
  * same predicate as the claim, so such a row once PAID, deleted or of an archived receiver answers
- * this 403, never a not-pending / receiver-archived error.
+ * this 403, never a not-pending / receiver-archived error. `paySalary` answers "not pending" before
+ * this check, and only for a PAID salary that is still in his reads.
  */
 export function assertManagerRowInScope(
   user: CashActor,
@@ -713,8 +714,8 @@ export async function assertManagerSalaryReceiver(
  * ATTACH / REPLACE (the attach path and an ADMIN edit) or a PAY (a pay or settle). `null` when the
  * row has none; `''` when its actor was removed (`ON DELETE SET NULL`), never his. Fail closed (fix
  * round 6, SO-4): an entry whose recorded `newDocId` / `newExtUrl` is not the row's current
- * receipt also reads `''`, since a best-effort PAY entry lands after commit and can follow a later
- * ADMIN REPLACE. Raw aliases: in a relational `findMany` a column object renders with the root
+ * receipt also reads `''`: an ADMIN's PAY entry of before 2026-12-28 was written after the commit
+ * and can follow a later ADMIN REPLACE. Raw aliases: in a relational `findMany` a column object renders with the root
  * alias.
  */
 export const receiptAttachActorSql = sql<

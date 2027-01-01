@@ -59,7 +59,13 @@ describe.skipIf(!hasDatabaseUrl())('impersonation denial audit row persists (bac
     const dbService = { db } as unknown as DatabaseService
     // The guard is the first statement: the other collaborators are never reached.
     drafts = new ProjectDraftService(dbService, {} as never, {} as never, {} as never)
-    shares = new SeniorShareChangeService(dbService, {} as never, {} as never, {} as never)
+    shares = new SeniorShareChangeService(
+      dbService,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
 
     await db.delete(userAuditLog).where(inArray(userAuditLog.targetId, ALL_IDS))
     await db.delete(users).where(inArray(users.id, ALL_IDS))

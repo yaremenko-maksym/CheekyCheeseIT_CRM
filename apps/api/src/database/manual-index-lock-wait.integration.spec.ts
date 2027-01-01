@@ -421,6 +421,27 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
     }
   })
 
+  it('the closing check of the interviews file judges its own schema, not a right table later in the path', async () => {
+    const manual = FILES.find(({ file }) => file.endsWith('_interviews_job_opportunity.sql'))!
+    const [index] = manual.indexes
+    await pool.query(`
+      ALTER TABLE interviews ADD COLUMN job_opportunity_id uuid NOT NULL;
+      CREATE INDEX ${index} ON interviews (senior_id);
+      DROP INDEX ${DECOY_SCHEMA}.${index};
+      CREATE TABLE ${DECOY_SCHEMA}.interviews (job_opportunity_id uuid, senior_id uuid);
+      CREATE UNIQUE INDEX ${index} ON ${DECOY_SCHEMA}.interviews (job_opportunity_id, senior_id)
+        WHERE job_opportunity_id IS NOT NULL;
+    `)
+    const deploy = await pool.connect()
+    try {
+      await expect(applyFile(deploy, manual)).rejects.toThrow(
+        /column job_opportunity_id is missing or not nullable.*partial UNIQUE index .* is missing/,
+      )
+    } finally {
+      deploy.release()
+    }
+  })
+
   it('a deadlock ends one attempt, and the next one applies the file', async () => {
     const manual = FILES.find(({ file }) => file.endsWith('_interviews_job_opportunity.sql'))!
     const writer = await pool.connect()

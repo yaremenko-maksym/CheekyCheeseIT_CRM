@@ -40,7 +40,6 @@ Skip-AC: <why the last non-wip commit has no `ac_verified:` line>
 <!-- Delete this section unless the PR is a critical-zone check-then-write PR (contracts.md §2.1 / §2.3).
 Mirror the task file's `## Concurrency design` here: the invariant, the lock or constraint that holds it, and the test that proves it. -->
 
-### Accepted (stop rule)
+### Found on the way
 
-<!-- Delete this section unless a fix round hit the stop rule (contracts.md §4.2).
-One line per finding: `<id> — <why accepted> — backlog <N>`. -->
+<!-- Delete this section if empty. One line per defect fixed here that the task did not ask for: `<what was wrong> — <fix>`. -->

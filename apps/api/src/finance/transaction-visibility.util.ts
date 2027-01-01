@@ -7,7 +7,7 @@
  * Round 1 (`5cf6d3c6`, verdict BLOCK, HIGH-1/HIGH-2/HIGH-3): `deletedAt` was
  * implemented as a property of ONE module (`TransactionsService`), but the
  * `transactions` row is read and written from at least THREE others
- * (`InvoicesService`, `CompanyAccountService`, `DocumentsService`). Fixed by
+ * (`InvoicesService`, `DocumentsService` and the since-removed company-account service). Fixed by
  * adding the guard FUNCTIONS below plus a text-scanning regression spec
  * meant to catch a caller who forgot to call them.
  *
@@ -76,7 +76,7 @@
  * Drizzle predicate ANDed into any `where`/join condition that returns more
  * than one row (a single missing `AND` here is exactly how HIGH-1 leaked a
  * deleted transaction's amount/counterparty through `GET /api/invoices` and
- * the documents "Требует подписи" badge).
+ * the documents "Signature required" badge).
  */
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { eq, isNull } from 'drizzle-orm'

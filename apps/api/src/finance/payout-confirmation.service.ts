@@ -10,7 +10,12 @@ import { payoutRequests, transactionAuditLog, transactions, users } from '../dat
 import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
+import {
+  consumeTxHash,
+  findConsumedTxHash,
+  normalizeOnChainTxHash,
+  txHashRefusal,
+} from './onchain-tx'
 import {
   CLAIMED_REQUEST_COLUMNS,
   bookPayoutCredit,
@@ -26,6 +31,18 @@ import {
 } from './manager-cash-write.policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
+
+/** D-PAYER: an ADMIN credits an active ADMIN only. Asked before the transaction and again in it. */
+function assertActiveAdminRecipient(
+  recipient: Pick<typeof users.$inferSelect, 'role' | 'archivedAt'> | undefined,
+): void {
+  if (recipient?.role !== 'ADMIN') {
+    throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+  }
+  if (recipient.archivedAt) {
+    throw apiError('FINANCE_RECIPIENT_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
+}
 
 /**
  * ADMIN review of income rows and manual payout confirmation:
@@ -135,7 +152,9 @@ export class PayoutConfirmationService {
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
         const txHash = normalizeOnChainTxHash(receiptExternalUrl)
-        if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
+        const holder = txHash && (await findConsumedTxHash(dbtx, txHash))
+        // Another income on the same transfer is accepted; the ADMIN was warned (#1721).
+        if (holder && holder.purpose !== 'ADMIN_INCOME') {
           throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
 
@@ -208,10 +227,9 @@ export class PayoutConfirmationService {
   // ── Manual payout confirmation (Drop role - phase 3, spec §8.4) ──────────
   //
   // ADMIN confirms a previously created PAYOUT actually landed on a
-  // specific admin partner (Maksym/Kostya) off-platform. This is a **safety
-  // net** on top of the auto 50/50 PAYOUT_ADMIN split that `payPayoutRequest`
-  // emits — both flows live in parallel; phase 2 distribution math is NOT
-  // touched here.
+  // specific admin partner (Maksym/Kostya) off-platform. It is the manual
+  // alternative to `payPayoutRequest`: a PAYOUT is settled by one of the two,
+  // and each books one PAYOUT_CONFIRMED credit.
   //
   // Effects (single DB transaction):
   //   1) The PAYOUT row flips PENDING_PAYMENT → PAID. `validatedBy` +
@@ -274,7 +292,7 @@ export class PayoutConfirmationService {
     // transfer, so the input must BE one. The normalised hash is what is stored and claimed.
     const recordedTxHash = method === 'CRYPTO' ? extractOnChainTxHash(txHashRaw) : null
     if (method === 'CRYPTO' && !recordedTxHash) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHashRaw, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
 
     const payoutTx = await this.db.db.query.transactions.findFirst({
@@ -324,14 +342,7 @@ export class PayoutConfirmationService {
     // D-PAYER: an ADMIN actor keeps the ADMIN-recipient rules. A MANAGER's recipient is
     // proved (himself or an active, non-demoted ADMIN) by the allowed-party assert above and
     // again in the write transaction below, so an archived / former / non-ADMIN party answers 403.
-    if (currentUser.role !== 'MANAGER') {
-      if (recipient.role !== 'ADMIN') {
-        throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      if (recipient.archivedAt) {
-        throw apiError('FINANCE_RECIPIENT_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
-      }
-    }
+    if (currentUser.role !== 'MANAGER') assertActiveAdminRecipient(recipient)
     // task-sender-receiver-invariant (backlog A-2): defense-in-depth. Not
     // reachable today — `payoutTx.senderId` is the SENIOR/DROP who requested
     // the payout and `recipient` must resolve to an ADMIN or the acting
@@ -342,7 +353,7 @@ export class PayoutConfirmationService {
     if (confirmSelfPayErr) throw zodErrorBadRequest(confirmSelfPayErr)
 
     // security-review PR #456 round 2 (MED-3): under impersonation, attribute
-    // `validatedBy` (and the note) to the REAL admin/accountant operator, never
+    // `validatedBy` (and the note) to the REAL operator, never
     // the impersonated target — same rule `adminDeleteTransaction` and
     // `validateTransaction` already apply to their own `*By` columns. This was
     // the second of the two raw-`currentUser.id` sites the review found
@@ -376,10 +387,9 @@ export class PayoutConfirmationService {
     try {
       const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
-        // party that is not allowed. ADMIN: no read.
-        if (currentUser.role === 'MANAGER') {
-          await lockUserRowsFirst(dbtx, [[recipientAdminId, 'share']])
-        }
+        // party that is not allowed. The lock holds the role and the archive state until the commit.
+        const [locked] = await lockUserRowsFirst(dbtx, [[recipientAdminId, 'share']])
+        if (currentUser.role !== 'MANAGER') assertActiveAdminRecipient(locked)
         await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
         // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
         // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).

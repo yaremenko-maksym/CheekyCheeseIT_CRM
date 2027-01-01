@@ -23,12 +23,15 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { DocumentsService } from './documents.service'
+import * as deleteGuard from './document-delete-guard.util'
 import {
   documentAccessLog,
   projectMembers,
+  projects,
   teamMembers,
   transactionAuditLog,
   transactions,
+  users,
   visibleProjects,
 } from '../database/schema'
 import type { HrAccessService } from '../common/hr-access.service'
@@ -136,6 +139,8 @@ interface HarnessOptions {
   honorSoftDeleteFilter?: boolean
   /** The transaction that points at the document, for the delete guard. */
   owningTransaction?: { deletedAt: Date | null }
+  /** How many attempts of the permanent delete find the file shown again, and where. */
+  shownAgain?: { as: 'avatar' | 'logo'; times: number }
 }
 
 // task-project-draft-status: captures the LAST `select({...})` columns
@@ -189,7 +194,12 @@ function makeHarness(opts: HarnessOptions = {}) {
   const db = {
     db: {
       transaction: (run: (tx: unknown) => unknown): unknown =>
-        run({ ...db.db, select: viaTx(db.db.select), delete: viaTx(db.db.delete) }),
+        run({
+          ...db.db,
+          select: viaTx(db.db.select),
+          update: viaTx(db.db.update),
+          delete: viaTx(db.db.delete),
+        }),
       query: {
         documents: {
           findFirst: async (_args: unknown) => {
@@ -277,6 +287,20 @@ function makeHarness(opts: HarnessOptions = {}) {
                 }),
               }
             }
+            if (_table === users || _table === projects) {
+              const as = _table === users ? 'avatar' : 'logo'
+              const read = Object.keys((arg as object | undefined) ?? {}).join()
+              return {
+                where: () => ({
+                  limit: async () => {
+                    steps.push(`${via}: ${as} check by ${read}`)
+                    if (opts.shownAgain?.as !== as || opts.shownAgain.times === 0) return []
+                    opts.shownAgain.times -= 1
+                    return [{ id: 'shows-it' }]
+                  },
+                }),
+              }
+            }
             // Fallback (documents, etc.): the list()-style builder, plus the row
             // lock softDelete/hardDelete read the document with.
             const builder = {
@@ -330,9 +354,15 @@ function makeHarness(opts: HarnessOptions = {}) {
         }
       },
 
-      update: (_table: unknown) => ({
+      update: (table: unknown, via = handle) => ({
         set: (values: Record<string, unknown>) => ({
           where: (_pred: unknown) => {
+            if (table === users || table === projects) {
+              expect(values['updatedAt']).toBeInstanceOf(Date)
+              const { updatedAt: _now, ...shown } = values
+              steps.push(`${via}: set ${JSON.stringify(shown)}`)
+              return Promise.resolve()
+            }
             const apply = () => {
               docsRows.forEach((r) => {
                 if ('deletedAt' in values) {
@@ -777,16 +807,46 @@ describe('DocumentsService.hardDelete', () => {
     expect(h.docsRows).toHaveLength(1)
   })
 
-  it('lock, link check, storage, row delete: in this order and in one transaction', async () => {
+  it('avatar and logo, lock, link check, storage, row delete: in this order, one transaction', async () => {
     const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
     await h.service.hardDelete(ADMIN, 'd1')
     expect(h.steps).toEqual([
+      'tx: set {"avatarDocumentId":null}',
+      'tx: set {"logoDocumentId":null}',
       'tx: lock',
       'tx: link check',
       'tx: journal check',
+      'tx: avatar check by id',
+      'tx: logo check by id',
       'storage',
       'tx: row delete',
     ])
+  })
+
+  it.each(['avatar', 'logo'] as const)(
+    'shown again as the %s after the clear → the whole delete runs again, storage once',
+    async (as) => {
+      const h = makeHarness({
+        docs: [{ id: 'd1', deletedAt: new Date() }],
+        shownAgain: { as, times: 1 },
+      })
+      await h.service.hardDelete(ADMIN, 'd1')
+      expect(h.steps.filter((step) => step === 'tx: set {"logoDocumentId":null}')).toHaveLength(2)
+      expect(h.s3.deleteOrThrow).toHaveBeenCalledTimes(1)
+      expect(h.docsRows).toHaveLength(0)
+    },
+  )
+
+  it('shown again every time → 409, file and row stay', async () => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', deletedAt: new Date() }],
+      shownAgain: { as: 'logo', times: Infinity },
+    })
+    await expect(h.service.hardDelete(ADMIN, 'd1')).rejects.toMatchObject({
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 409 },
+    })
+    expect(h.s3.deleteOrThrow).not.toHaveBeenCalled()
+    expect(h.docsRows).toHaveLength(1)
   })
 
   it('storage fails → 503, the row stays', async () => {
@@ -1492,7 +1552,17 @@ function makeExtendedHarness(opts: ExtendedHarnessOptions = {}) {
       },
 
       select: (_arg?: unknown) => ({
-        from: (_table: unknown) => {
+        from: (table: unknown) => {
+          // Which of the deleted documents a transaction still holds
+          if (table === transactions) {
+            return {
+              where: async (_p: unknown) =>
+                txRows.map((tx) => ({
+                  receipt: tx.receiptDocumentId,
+                  invoice: tx.invoiceDocumentId,
+                })),
+            }
+          }
           // Return builder that chains where/leftJoin/orderBy
           const rows = docsRows
           const builder = {
@@ -1621,6 +1691,31 @@ function makeExtendedHarness(opts: ExtendedHarnessOptions = {}) {
   )
   return { service, docsRows, db, s3, hrAccess }
 }
+
+describe('DocumentsService.list — documents a transaction still holds', () => {
+  it('marks a deleted one only: a live one cannot be deleted for good anyway', async () => {
+    const deletedAt = new Date('2026-05-25')
+    const h = makeExtendedHarness({
+      docs: [
+        { id: 'held', ownerId: SENIOR.id, category: 'RECEIPT', deletedAt },
+        { id: 'free', ownerId: SENIOR.id, category: 'RECEIPT', deletedAt },
+        { id: 'live', ownerId: SENIOR.id, category: 'RECEIPT' },
+      ],
+      txRows: [
+        { id: 'tx-1', status: 'PAID', receiptDocumentId: 'held' },
+        { id: 'tx-2', status: 'PAID', receiptDocumentId: 'live' },
+      ],
+    })
+    // the read must not ask about the live document
+    const asked = vi.spyOn(deleteGuard, 'findHeldByTransaction')
+
+    const result = await h.service.list(ADMIN, { includeDeleted: true })
+
+    expect(asked).toHaveBeenCalledWith(expect.anything(), ['held', 'free'])
+    expect(result.find((d) => d.id === 'held')).toHaveProperty('heldByTransaction', true)
+    expect(result.find((d) => d.id === 'free')).not.toHaveProperty('heldByTransaction')
+  })
+})
 
 describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
   it('RESUME rows have statusBadge: null (no badge for plain uploads)', async () => {

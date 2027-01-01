@@ -10,9 +10,9 @@
  * WHAT WAS ALREADY TRUE (verified by reading, not assumed):
  *   - `createMonthlySalaries` (the cron) — both branches already filter on
  *     `archivedAt` (HR via the query, JUNIOR via the loop) — pinned
- *     by `salary-archived-receiver.unit.spec.ts`.
+ *     by `salary-archived-receiver.cron.unit.spec.ts`.
  *   - `createSalary` (manual ADMIN-initiated) — already refuses an
- *     archived receiver inline — also pinned by that same file.
+ *     archived receiver inline — pinned by `salary-archived-receiver.unit.spec.ts`.
  *
  * WHAT WAS MISSING (round 1, fixed by this task): `createSeniorIncome` /
  * `createDropIncome` had NO archival check of their own — they relied
@@ -48,8 +48,8 @@
  *   1. An ENUMERATING completeness scan (same technique as
  *      `archived-entitlement.unit.spec.ts`'s `collectUsersWriters`) — proves
  *      the FULL SET of `status='PENDING'` accrual sites in the finance
- *      services of `SCANNED_FILES` is exactly the 7 audited ones (5 INSERT
- *      + 2 resubmit-UPDATE), so a new unguarded 8th site fails this test by
+ *      services of `SCANNED_FILES` is exactly the 6 audited ones (5 INSERT
+ *      + 1 resubmit-UPDATE), so a new unguarded 7th site fails this test by
  *      name instead of silently shipping.
  *   2. Behavioural red/green specs for the two create-methods round 1
  *      changed, plus the two update-methods round 2 changed.
@@ -122,8 +122,8 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
   // Fixed round 2 (security-review MED-1 + MED-3) — resubmit-UPDATE, not an
   // INSERT: REJECTED -> PENDING with a caller-supplied amount mints a NEW
   // entitlement exactly like the two create-methods above.
-  updateSeniorIncome: 'SENIOR_INCOME resubmit — now refuses an archived receiver',
-  updateDropIncome: 'DROP_INCOME resubmit — now refuses an archived receiver',
+  // `updateSeniorIncome` and `updateDropIncome` share this one write.
+  resubmitIncome: 'SENIOR_INCOME and DROP_INCOME resubmit — refuses an archived receiver',
   createAdminTransfer: 'PR 7b MANAGER handover (PENDING) — already refuses an archived receiver',
 }
 
@@ -138,9 +138,9 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
  * own `status: 'PENDING'` literals. That heuristic is right for every
  * INSERT in this file (`type:` is always set on a new row) but silently
  * wrong for an UPDATE that resubmits an existing row to PENDING — the type
- * never changes, so it is never repeated, and `updateSeniorIncome` /
- * `updateDropIncome` fell through the same hole `pending_obligations` is
- * deliberately excluded through. Reproduced on a synthetic file by security
+ * never changes, so it is never repeated, and the resubmit (`resubmitIncome`)
+ * fell through the same hole `pending_obligations` is deliberately excluded
+ * through. Reproduced on a synthetic file by security
  * review before this fix.
  *
  * Now: search BACKWARD from the `status: 'PENDING'` literal (the text before it
@@ -149,7 +149,7 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
  *   - `.insert(transactions)`            → a new row (round 1's two sites +
  *                                           createSalary + createMonthlySalaries).
  *   - `replaceReceiptAtomic(`            → a resubmit-UPDATE on `transactions`
- *                                           (round 2's two sites) — the only
+ *                                           (round 2's site) — the only
  *                                           helper in this file that flips an
  *                                           existing row's status to PENDING.
  *   - `.insert(pendingObligations)` /
@@ -271,19 +271,18 @@ describe('finance services — every PENDING-accrual site is accounted for (AC1)
   it('the scan is not vacuous — it really finds createSeniorIncome', () => {
     const sites = scanPendingAccrualSites()
     expect(sites.some((s) => s.method === 'createSeniorIncome')).toBe(true)
-    // Sanity count: 2 income creates + 1 manual salary + 1 cron + 2 resubmits + 1 handover = 7.
-    expect(sites).toHaveLength(7)
+    // Sanity count: 2 income creates + 1 manual salary + 1 cron + 1 resubmit + 1 handover = 6.
+    expect(sites).toHaveLength(6)
   })
 
   // security-review PR #584 round 2 (MED-3): the whole point of the fix —
-  // these two used to be silently excluded because an UPDATE never repeats
-  // a sibling `type:` literal. Name them explicitly so a regression back to
+  // the resubmit used to be silently excluded because an UPDATE never repeats
+  // a sibling `type:` literal. Name it explicitly so a regression back to
   // the old heuristic fails here, not just via the aggregate-count test
   // above (which a coincidental unrelated line count change could mask).
-  it('the scan finds BOTH resubmit-UPDATE sites the type:-literal heuristic used to miss', () => {
+  it('the scan finds the resubmit-UPDATE site the type:-literal heuristic used to miss', () => {
     const sites = scanPendingAccrualSites()
-    expect(sites.some((s) => s.method === 'updateSeniorIncome')).toBe(true)
-    expect(sites.some((s) => s.method === 'updateDropIncome')).toBe(true)
+    expect(sites.some((s) => s.method === 'resubmitIncome')).toBe(true)
   })
 
   it('positive control: the scan sees a one-line insert, and still skips other tables and reads', () => {
@@ -347,7 +346,7 @@ const ARCHIVED_DROP = {
 }
 
 // task-project-draft-status: `status: 'ACTIVE'` is required here so
-// `assertProjectActive`'s new fused fetch+status guard (Д2) does not
+// `assertProjectActive`'s new fused fetch+status guard (decision D2) does not
 // short-circuit BEFORE the archived-person guard this suite tests — these
 // fixtures test the SENIOR/DROP archival gate specifically, not project
 // status, so the project itself is always confirmed.
@@ -420,6 +419,12 @@ describe('createSeniorIncome — AC1: an archived senior is refused before any I
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The caller's row and the project under the locks: live, unchanged.
+        select: () => ({
+          from: () => ({
+            where: () => ({ for: async () => [{ ...(project as object), archivedAt: null }] }),
+          }),
+        }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
           return cb(this)
@@ -590,13 +595,22 @@ describe('createDropIncome — AC1: an archived drop is refused before any INSER
         query: {
           transactions: { findFirst: transactionsFindFirst },
           projects: { findFirst: vi.fn().mockResolvedValue(project) },
-          users: { findFirst: vi.fn().mockResolvedValue(dropUser) },
+          // The guard's read, then the one behind the lock, where the row exists.
+          users: {
+            findFirst: vi.fn().mockResolvedValue(ACTIVE_DROP).mockResolvedValueOnce(dropUser),
+          },
         },
         insert:
           onInsert ??
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The caller's row and the project under the locks: live, unchanged.
+        select: () => ({
+          from: () => ({
+            where: () => ({ for: async () => [{ ...(project as object), archivedAt: null }] }),
+          }),
+        }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
           return cb(this)

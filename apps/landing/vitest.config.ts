@@ -56,9 +56,10 @@ export default defineConfig({
     setupFiles: ['./app/test/setup.ts'],
     include: ['app/**/*.{spec,test}.{ts,tsx}'],
     testTimeout: worktree ? 30000 : 15000,
+    hookTimeout: worktree ? 30000 : 15000,
     ...(worktree && {
       pool: 'forks',
-      poolOptions: { forks: { maxForks: 2 } },
+      maxWorkers: 2,
     }),
     coverage: {
       provider: 'v8',

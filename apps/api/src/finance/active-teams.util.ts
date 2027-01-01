@@ -1,6 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import { teamMembers } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 
 /**
  * Active team memberships for a given user — returns the team rows joined
@@ -12,7 +13,7 @@ import { teamMembers } from '../database/schema'
  * stays in DB for audit but does not apply to new income).
  */
 export async function findActiveTeamsForUser(
-  db: DatabaseService['db'],
+  db: DatabaseService['db'] | DrizzleTx,
   userId: string,
 ): Promise<{ id: string; seniorSharePercentOverride: number | null }[]> {
   // Use the relational query API instead of a raw `db.select(...).from(...)`

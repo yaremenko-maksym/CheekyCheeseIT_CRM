@@ -1,16 +1,12 @@
 # Declarative source of truth for GitHub labels.
 #
 # ⚠️ EVERY label a workflow creates on the fly with `gh label create`
-# MUST be declared here. The sync is destructive (`skip-delete:
-# false`): whatever is not in this file is deleted from the repository. Today
-# `ci-failed` (ci.yml), `e2e-broken` (notify_e2e) and `ci-main-broken`
-# (post_merge_alert) are created that way, and all three are below. Adding a new
-# one in a workflow? Add it here too, or the first sync run deletes it.
+# MUST be declared here. A sync started by hand with `delete-undeclared=true`
+# deletes from the repository whatever is not in this file, also from the issues
+# and PRs that carry it. Adding a new label in a workflow? Add it here too.
 #
-# Applied through `.github/workflows/labels-sync.yml`, ONLY by hand
-# (`gh workflow run labels-sync.yml --ref main -f dry-run=true` first).
-# Why not automatically: see the header of that file.
-# Action: crazy-max/ghaction-github-labeler@v5.
+# Applied through `.github/workflows/labels-sync.yml` after every merge to `main`
+# that changes this file. That run creates and updates labels and deletes none.
 #
 # Check the diff locally: `gh label list --json name,color,description --jq .`
 # Apply by hand locally: `gh label create/edit` from the diff.
@@ -96,9 +92,9 @@
 # task-infra-silent-failures (2026-08-01). Same fallback-channel reasoning as
 # ci-main-broken above — primary home is the private telemetry repo (alert
 # job in deploy-alert.yml), declared here too so the label survives on this
-# repo's fallback path (labels-sync.yml does a full skip-delete:false sync —
-# an undeclared label created ad hoc would be deleted on the next sync run,
-# breaking the open/comment/close dedup in scripts/devops/post-merge-alert.sh).
+# repo's fallback path (a labels-sync.yml run with `delete-undeclared` would delete
+# an undeclared label created ad hoc, breaking the open/comment/close dedup in
+# scripts/devops/post-merge-alert.sh).
 - name: deploy-broken
   color: b60205
   description: 'Deploy workflow red on prod — needs a revert or a hotfix'
@@ -112,8 +108,8 @@
 
 # Audit J7. Same fallback-channel reasoning as deploy-broken: the default
 # labels of the remaining post-merge-alert.sh kinds (backup in deploy.yml,
-# resume-perf and mutation in mutation-nightly.yml, signal-plus in
-# deploy-signal-plus.yml) land here when TELEMETRY_ISSUES_PAT is absent.
+# resume-perf and mutation in mutation-nightly.yml) land here when
+# TELEMETRY_ISSUES_PAT is absent.
 # test-check-scheduled-workflows.sh fails when a kind's label is undeclared.
 - name: backup-stale
   color: b60205
@@ -127,14 +123,10 @@
   color: b60205
   description: 'Nightly mutation sweep found surviving mutants or could not finish'
 
-- name: signal-plus-deploy-broken
-  color: b60205
-  description: 'Signal Plus deploy red — build, push or SSH deploy failed'
-
 # task-audit-hardening F5 (2026-12-23). Same fallback-channel reasoning as
 # deploy-broken: the scheduled-workflow health alert (check-scheduled-workflows.py,
 # run by audit-nightly.yml) lands here when TELEMETRY_ISSUES_PAT is absent.
-# Undeclared, labels-sync.yml would delete it and orphan the open issues.
+# Undeclared, a labels-sync.yml run that deletes would orphan the open issues.
 - name: scheduled-workflow-health
   color: b60205
   description: 'Scheduled workflow red for more than 2 days or not running'
@@ -175,6 +167,28 @@
 - name: legal-noted
   color: 0075ca
   description: 'Legal review posted on the PR (Mode B) — info only, does not block merge'
+
+- name: security-noted
+  color: 5319e7
+  description: 'Security review posted on the PR — info only, does not block merge'
+
+# Set by check-no-skip-hooks.yml and guard-test-gate.yml.
+- name: hook-bypass-warning
+  color: ededed
+  description: 'The PR diff bypasses a git hook or fails the format check'
+
+- name: needs-guard-test
+  color: ededed
+  description: 'The PR changes a guard or a high-risk path without a test'
+
+# Set by Dependabot on its own PRs.
+- name: dependencies
+  color: 0366d6
+  description: 'Pull requests that update a dependency file'
+
+- name: github_actions
+  color: '000000'
+  description: 'Pull requests that update GitHub Actions code'
 
 # Backlog 137 (2026-12-15). Primary home is the private telemetry repo
 # (mutation-weekly job in telemetry-digest.yml); declared here like the other

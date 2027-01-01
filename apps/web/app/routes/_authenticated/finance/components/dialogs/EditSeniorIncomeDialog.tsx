@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
+import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -24,6 +25,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
+import { lateNote } from '../../utils/late-answer'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -77,7 +79,7 @@ export function EditSeniorIncomeDialog({
 
   const _myProjects = projects.filter((p) => p.seniorId === user?.id)
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -100,13 +102,16 @@ export function EditSeniorIncomeDialog({
         notes: notes || null,
       })
     },
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      onClose()
+      if (row === 'open') onClose()
+    },
+    onError: (err, row) => {
+      // The form shows the refusal of its own row; without the form somebody still has to say it.
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
     },
   })
-  const mutation = useOneAtATime(request)
 
   // COPY-H-fin-3: `getApiErrorMessage` resolves an axios failure by its status — no raw
   // `.message` of an UNKNOWN shape ever reaches the screen.
@@ -176,7 +181,7 @@ export function EditSeniorIncomeDialog({
           {error && <p className="text-xs text-destructive">{error}</p>}
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={onClose} data-testid="edit-senior-income-cancel">
             {t`Скасувати`}
           </Button>

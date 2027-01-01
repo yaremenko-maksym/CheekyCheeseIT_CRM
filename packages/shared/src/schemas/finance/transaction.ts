@@ -190,11 +190,11 @@ export const transactionSchema = z.object({
     .nullable(),
   txHash: z.string().nullable(),
   /**
-   * Audit field — the ADMIN/ACCOUNTANT who validated (approved) the row.
+   * Audit field — the ADMIN who validated (approved) the row.
    *
    * RBAC identity-masking (follow-up to createdBy masking, security review PR
-   * #385): the raw validator UUID is disclosed only to ADMIN/ACCOUNTANT. For
-   * every other viewer `mapTx` nulls it (validation is ADMIN/ACCOUNTANT-only, so
+   * #385): the raw validator UUID is disclosed only to ADMIN. For
+   * every other viewer `mapTx` nulls it (validation is ADMIN-only, so
    * a non-privileged viewer is never the validator — the raw admin UUID would
    * otherwise leak on their own VALIDATED rows). Nullable so the masked DTO is
    * representable and typed honestly on the client.
@@ -218,6 +218,14 @@ export const transactionSchema = z.object({
    * locked" and the server guard stays authoritative.
    */
   isDateLocked: z.boolean().optional(),
+  /**
+   * Another live record, of any kind, names the same on-chain transfer. Four cases are normal and
+   * carry no flag (owner decision 2026-12-27, #1721): the admin's and the manager's share of one
+   * project's income, an income with its own payout, owed shares paid together, and expenses with
+   * nothing but expenses. The rows are accepted; the flag is the warning. Set for an ADMIN viewer
+   * only, absent for everybody else.
+   */
+  isTransferShared: z.boolean().optional(),
   // Drop role - phase 2. Optional, nullable explicit recipient pointer for
   // transactions whose intended payee is NOT the senior on the row (e.g.
   // PAYOUT_DROP whose receiverId is the DROP user). Existing types
@@ -226,11 +234,11 @@ export const transactionSchema = z.object({
   // optional + nullable keeps the existing client contract compatible.
   recipientId: z.string().uuid().nullable().optional(),
   /**
-   * Audit field — the ADMIN/ACCOUNTANT (or, for self-declared income, the
+   * Audit field — the ADMIN/MANAGER (or, for self-declared income, the
    * SENIOR/DROP) who booked the row.
    *
    * RBAC identity-masking (follow-up to counterparty masking, security review
-   * PR #384): the raw creator UUID is disclosed only to ADMIN/ACCOUNTANT. For
+   * PR #384): the raw creator UUID is disclosed only to ADMIN. For
    * every other viewer `mapTx` nulls it UNLESS it is the viewer's own id (their
    * own self-declared income — needed by `canAttachReceipt`'s author gate and a
    * non-leak since they already know their own id). Nullable so the masked DTO
@@ -245,7 +253,7 @@ export const transactionSchema = z.object({
    * OBSERVED, NOT ENFORCED: staff often withdraw USDT straight from an
    * exchange, so this is frequently the exchange's hot wallet rather than the
    * payer's own address; the API records it for investigation but never gates a
-   * settlement on it. AUDIT-SCOPED: returned to ADMIN/ACCOUNTANT only, null for
+   * settlement on it. AUDIT-SCOPED: returned to ADMIN only, null for
    * every other viewer (same masking class as `validatedBy` / counterparty).
    * Null on every row with no on-chain transfer behind it.
    */
@@ -255,14 +263,14 @@ export const transactionSchema = z.object({
   /**
    * task-soft-delete-and-money-audit (security-audit finding 3, 27.07). Soft-
    * delete marker — the row is never physically removed. Visibility: only
-   * ADMIN/ACCOUNTANT can ever receive a non-null value here (every other
+   * ADMIN can ever receive a non-null value here (every other
    * viewer gets a 404 for a deleted transaction, both in the list and by
    * direct id — see TransactionsService.findAll/findOne). `.optional()`
    * alongside `.nullable()` keeps every pre-existing fixture/mock DTO across
    * the codebase valid without a rewrite (mirrors `dropCascadeOrigin` above).
    */
   deletedAt: z.string().datetime().nullable().optional(),
-  /** Audit UUID of the ADMIN/ACCOUNTANT who deleted the row. Same visibility as `deletedAt`. */
+  /** Audit UUID of the ADMIN who deleted the row. Same visibility as `deletedAt`. */
   deletedBy: z.string().uuid().nullable().optional(),
   /** Mandatory at delete time (see `deleteTransactionSchema`) — never blank on a deleted row. */
   deletionReason: z.string().nullable().optional(),
@@ -273,11 +281,9 @@ export const transactionSchema = z.object({
    */
   expenseCategory: expenseCategorySchema.nullable().optional(),
   expenseScope: expenseScopeSchema.nullable().optional(),
-  /**
-   * Manager-role plan PR 5c (AC 2). `true` on a junior SALARY whose active projects carried
-   * differing salary overrides, so the amount fell back to the monthly salary. ADMIN only.
-   */
-  salaryOverrideConflict: z.boolean().nullable().optional(),
+  /** The manager this row counts for and the percent, as stored now (backlog 587). ADMIN only. */
+  managerId: z.string().uuid().nullable().optional(),
+  managerSharePercent: z.number().int().nullable().optional(),
   // MANAGER only (fix round 6, SO-2): the server's per-row answer to "may this viewer attach a
   // receipt here"; absent for every other role, whose web gate stays the author rule.
   canAttachReceipt: z.boolean().nullable().optional(),
@@ -323,7 +329,7 @@ export const payoutRequestSchema = z.object({
    * OBSERVED, NOT ENFORCED: staff often withdraw USDT straight from an
    * exchange, so this is frequently the exchange's hot wallet rather than the
    * payer's own address — the API records it for investigation but never gates
-   * a settlement on it. AUDIT-SCOPED: the API returns it to ADMIN/ACCOUNTANT
+   * a settlement on it. AUDIT-SCOPED: the API returns it to ADMIN
    * only; every other role (incl. the payout's own SENIOR/DROP) receives null.
    * Also null for pending payouts, manual off-chain confirmations and
    * dev-simulate settlements.
@@ -344,15 +350,14 @@ export const projectFinanceSettingsSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string().uuid(),
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable(),
-  juniorSalaryOverride: z.string().nullable(),
   updatedBy: z.string().uuid().nullable(),
   updatedAt: z.string().datetime(),
 })
 export type ProjectFinanceSettingsDto = z.infer<typeof projectFinanceSettingsSchema>
 
 /**
- * Body for the generic `PATCH /transactions/:id/receipt` attach/replace endpoint
- * (pm-brief §6). Exactly one of receiptDocumentId / receiptExternalUrl, mandatory
+ * Body for the generic `PATCH /transactions/:id/receipt` attach/replace endpoint.
+ * Exactly one of receiptDocumentId / receiptExternalUrl, mandatory
  * (a request that clears the receipt is not allowed via this endpoint). The
  * currency-aware rule (USDT → explorer-only) is applied in the SERVICE because
  * the effective currency comes from the EXISTING transaction, not the body.

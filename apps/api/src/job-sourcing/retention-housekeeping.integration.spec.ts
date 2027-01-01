@@ -4,7 +4,11 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
-import { purgeClosedTickCycles, purgeUnclaimedAvailabilityWork } from './retention'
+import {
+  purgeClosedTickCycles,
+  purgeFinishedWork,
+  purgeUnclaimedAvailabilityWork,
+} from './retention'
 
 /**
  * Backlog 343(ii) and 347(b), owner decisions 2026-12-15 — the two housekeeping
@@ -73,8 +77,10 @@ async function cycle(seed: CycleSeed = {}): Promise<string> {
 interface WorkSeed {
   kind?: string
   reason?: string
-  status?: 'PENDING' | 'CLAIMED' | 'DONE'
+  status?: 'PENDING' | 'CLAIMED' | 'DONE' | 'DEFERRED' | 'FAILED'
   age?: string
+  entityId?: string
+  finishedAgo?: string
   cycleId?: string | null
 }
 
@@ -84,10 +90,10 @@ async function work(seed: WorkSeed = {}): Promise<string> {
     `INSERT INTO job_dirty_work
        (entity_kind, entity_id, target_version, reason, status, claim_owner, lease_expires_at,
         completed_at, cycle_id, created_at)
-     VALUES ($1, gen_random_uuid(), 1, $2, $3::text::job_dirty_work_status,
+     VALUES ($1, coalesce($7::uuid, gen_random_uuid()), 1, $2, $3::text::job_dirty_work_status,
              CASE WHEN $3::text = 'CLAIMED' THEN $4 END,
              CASE WHEN $3::text = 'CLAIMED' THEN now() + interval '5 minutes' END,
-             CASE WHEN $3::text = 'DONE' THEN now() END,
+             CASE WHEN $3::text IN ('DONE', 'DEFERRED', 'FAILED') THEN now() - $8::interval END,
              $5, now() - $6::interval)
      RETURNING id`,
     [
@@ -97,6 +103,8 @@ async function work(seed: WorkSeed = {}): Promise<string> {
       `${TAG}-worker`,
       seed.cycleId ?? null,
       seed.age ?? '15 days',
+      seed.entityId ?? null,
+      seed.finishedAgo ?? '0 days',
     ],
   )
   const id = rows[0].id as string
@@ -166,10 +174,17 @@ describe('job-sourcing housekeeping retention — against the real constraints',
       expect(await exists('job_collection_cycles', old)).toBe(false)
     })
 
+    it('deletes a tick cycle a crash left open more than 30 days ago', async () => {
+      if (!ready) return
+      const left = await cycle({ closedAgo: null, startedAgo: '31 days' })
+      await purgeClosedTickCycles(db)
+      expect(await exists('job_collection_cycles', left)).toBe(false)
+    })
+
     it('keeps young, open, MANUAL, non-tick and referenced cycles', async () => {
       if (!ready) return
       const young = await cycle({ closedAgo: '29 days' })
-      const open = await cycle({ closedAgo: null })
+      const open = await cycle({ closedAgo: null, startedAgo: '29 days' })
       const manual = await cycle({ trigger: 'MANUAL' })
       const html = await cycle({ keyPrefix: 'daily-html:' })
       const sweep = await cycle({ keyPrefix: 'sweep:' })
@@ -219,6 +234,56 @@ describe('job-sourcing housekeeping retention — against the real constraints',
       const old = await work()
       expect(await purgeUnclaimedAvailabilityWork(db, true)).toBe(0)
       expect(await exists('job_dirty_work', old)).toBe(true)
+    })
+  })
+
+  describe('470 finished work of deleted records and vacancies, 30 days', () => {
+    const finished = (seed: WorkSeed) => work({ status: 'DONE', finishedAgo: '31 days', ...seed })
+
+    it('deletes every finished row whose record or vacancy is gone', async () => {
+      if (!ready) return
+      const gone = [
+        await finished({ kind: 'SOURCE_RECORD', status: 'DEFERRED' }),
+        await finished({ kind: 'SOURCE_RECORD' }),
+        await finished({ kind: 'OPPORTUNITY', status: 'FAILED' }),
+        await finished({ kind: 'OPPORTUNITY' }),
+      ]
+
+      expect(await purgeFinishedWork(db)).toBeGreaterThanOrEqual(gone.length)
+
+      for (const id of gone) expect(await exists('job_dirty_work', id)).toBe(false)
+    })
+
+    it('keeps rows of live entities, young, unfinished and derived-version rows', async () => {
+      if (!ready) return
+      const record = await q(
+        `INSERT INTO job_source_records (source_type, identity_kind, identity_key)
+         VALUES ('REMOTIVE_API', 'NATIVE_ID', $1) RETURNING id`,
+        [nextTag()],
+      )
+      const opportunity = await q(
+        `INSERT INTO job_opportunities (title, title_key) VALUES ($1, $1) RETURNING id`,
+        [nextTag()],
+      )
+      try {
+        const kept = [
+          await finished({ kind: 'SOURCE_RECORD', entityId: record.rows[0].id as string }),
+          await finished({ kind: 'OPPORTUNITY', entityId: opportunity.rows[0].id as string }),
+          await finished({ finishedAgo: '29 days' }),
+          await work({ status: 'PENDING', age: '90 days', reason: 'DETAIL_FETCH' }),
+          await work({ status: 'CLAIMED', age: '90 days' }),
+          await finished({ kind: 'SENIOR' }),
+          await finished({ kind: 'EXCLUSION' }),
+          await finished({ kind: 'PROJECT_CLIENT' }),
+        ]
+
+        await purgeFinishedWork(db)
+
+        for (const id of kept) expect(await exists('job_dirty_work', id)).toBe(true)
+      } finally {
+        await q(`DELETE FROM job_opportunities WHERE id = $1`, [opportunity.rows[0].id])
+        await q(`DELETE FROM job_source_records WHERE id = $1`, [record.rows[0].id])
+      }
     })
   })
 })

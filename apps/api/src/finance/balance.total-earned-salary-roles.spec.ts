@@ -43,7 +43,7 @@ function makeSalaryEarnedSvc(role: string): BalanceService {
         findFirst: async () => ({ id: TARGET_ID, role, displayName: 'Target' }),
       },
     },
-    select: () => ({ from: async () => [salaryRow] }),
+    select: () => ({ from: () => ({ where: async () => [salaryRow] }) }),
   }
   const db = { db: drizzleClient } as never
   const nbu = {

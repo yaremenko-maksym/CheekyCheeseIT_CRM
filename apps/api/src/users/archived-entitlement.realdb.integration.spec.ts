@@ -47,6 +47,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { AuditLogService } from './audit-log.service'
 import { UsersService } from './users.service'
 import { updateUserRow } from './user-write.util'
@@ -76,11 +77,10 @@ import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
-// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
-
 // ── Stable id namespace ae88- (archived-entitlement, backlog 88) ────────────
 const ADMIN_ID = 'ae880000-0000-4000-aa00-000000000001'
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: ADMIN_ID, role: 'ADMIN' } as const
 const ARCHIVED_JUNIOR_ID = 'ae880000-0000-4000-aa00-000000000002'
 const ACTIVE_JUNIOR_ID = 'ae880000-0000-4000-aa00-000000000003'
 const SENIOR_ID = 'ae880000-0000-4000-aa00-000000000004'
@@ -214,8 +214,12 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // is true — a working stub, not a placeholder, so a future
       // share-visible-viewer scenario here doesn't reproduce this round's CI
       // failure.
-      { getStatus: async () => 'NONE' as const } as never,
+      {
+        getStatus: async () => 'NONE' as const,
+        getStatusInTx: async () => 'NONE' as const,
+      } as never,
       makeNotificationsStub(),
+      { cancelPendingOfSeniorInTx: async () => undefined } as never,
     )
     ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
     projectsService = buildProjectsService(dbSvc, {
@@ -340,7 +344,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
     if (pool) await pool.end()
   })
 
-  // ── AC1 — the membership subscription ────────────────────────────────────
+  // ── AC1 — the project membership ─────────────────────────────────────────
   describe('AC1 — ProjectsService.addMember', () => {
     it('refuses an archived user, and inserts no membership row', async () => {
       // Not the shared ENTITLEMENT_REFUSAL sentinel (users.service.ts's
@@ -546,6 +550,11 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
         senior: null,
       }) as unknown as Parameters<ProjectsService['createFromInterview']>[0]
 
+    const hire = (companyName: string) =>
+      dbSvc.db.transaction((tx) =>
+        projectsService.createFromInterview(makeInterview(companyName), ADMIN, tx, HIRED_PROJECT),
+      )
+
     async function seatedUserIds(projectId: string): Promise<string[]> {
       const rows = await dbSvc.db
         .select({ userId: projectMembers.userId })
@@ -555,9 +564,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
     }
 
     it('seats the active teammate and neither dismissed one', async () => {
-      const project = await projectsService.createFromInterview(makeInterview('AE88 Hired Co'), {
-        ...ADMIN,
-      })
+      const project = await hire('AE88 Hired Co')
       expect(project).toBeDefined()
       createdProjectIds.push(project!.id)
 
@@ -572,9 +579,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // is not a reason to re-seat them.
       await dbSvc.db.update(users).set({ archivedAt: null }).where(eq(users.id, CLOSED_HR_ID))
 
-      const project = await projectsService.createFromInterview(makeInterview('AE88 Hired Co 2'), {
-        ...ADMIN,
-      })
+      const project = await hire('AE88 Hired Co 2')
       createdProjectIds.push(project!.id)
 
       expect(await seatedUserIds(project!.id)).toEqual([ACTIVE_HR_ID])
@@ -585,9 +590,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // and not to the endpoint having quietly stopped seating anyone.
       await dbSvc.db.update(users).set({ archivedAt: null }).where(eq(users.id, OPEN_HR_ID))
 
-      const project = await projectsService.createFromInterview(makeInterview('AE88 Hired Co 3'), {
-        ...ADMIN,
-      })
+      const project = await hire('AE88 Hired Co 3')
       createdProjectIds.push(project!.id)
 
       expect(await seatedUserIds(project!.id)).toEqual([ACTIVE_HR_ID, OPEN_HR_ID].sort())
@@ -597,7 +600,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
   // ── AC5 — the chain that bypasses addMember entirely ─────────────────────
   describe('AC5 — JUNIOR on a project → HR → archive → JUNIOR', () => {
     it('is refused at the last step, and `addMember` is never involved', async () => {
-      // 1. JUNIOR, on a project — the accrual subscription is open.
+      // 1. JUNIOR, on a project — the membership is open.
       await projectsService.addMember(CHAIN_PROJECT_ID, CHAIN_USER_ID, ADMIN)
       expect(await activeMembershipCount(CHAIN_PROJECT_ID, CHAIN_USER_ID)).toBe(1)
 
@@ -615,7 +618,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       expect(await activeMembershipCount(CHAIN_PROJECT_ID, CHAIN_USER_ID)).toBe(1)
 
       // 4. Flip back to JUNIOR — the only remaining step, and the one that
-      //    would resume monthly accrual on the still-open membership.
+      //    would make the person a JUNIOR on a still-open membership again.
       await expect(
         usersService.changeRole(CHAIN_USER_ID, 'JUNIOR', ADMIN_ID, ADMIN_ACTOR),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)

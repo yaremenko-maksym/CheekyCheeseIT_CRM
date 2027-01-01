@@ -211,8 +211,7 @@ const SITES: Site[] = [
         ip: '127.0.0.1',
         userAgent: 'vt',
         impersonatorId: ADMIN_ID,
-        openedByUserId: undefined,
-        tosVersionId: undefined,
+        input: undefined,
       }),
   },
   {
@@ -225,6 +224,7 @@ const SITES: Site[] = [
         {} as never,
         {} as never,
         {} as never,
+        {} as never,
       ).approveSeniorShareChange(EMPLOYEE_ID, impersonated),
   },
   {
@@ -234,6 +234,7 @@ const SITES: Site[] = [
     call: (db) =>
       new SeniorShareChangeService(
         db as never,
+        {} as never,
         {} as never,
         {} as never,
         {} as never,

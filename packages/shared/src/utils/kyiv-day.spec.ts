@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   addCalendarMonths,
   businessMonthWindow,
+  earliestSalaryPaymentDay,
   kyivDayOf,
   kyivToday,
   latestSettleBusinessDay,
+  oldestBackdateDay,
   transactionBusinessDay,
 } from './kyiv-day'
 
@@ -126,6 +128,23 @@ describe('latestSettleBusinessDay', () => {
  * `kyivToday()` resolves it against `Europe/Kyiv` via `Intl.DateTimeFormat`
  * regardless of the host's own default zone.
  */
+describe('oldestBackdateDay', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['an ordinary window', '2026-12-20T10:00:00Z', 31, '2026-11-19'],
+    ['today is the Kyiv day, not the UTC one', '2026-12-19T22:30:00Z', 31, '2026-11-19'],
+    ['back over the end of summer time', '2026-11-10T22:30:00Z', 31, '2026-10-11'],
+    ['back over the start of summer time', '2026-04-10T21:30:00Z', 31, '2026-03-11'],
+    ['no window', '2026-12-20T10:00:00Z', 0, '2026-12-20'],
+  ])('%s', (_name, now, days, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+    expect(oldestBackdateDay(days)).toBe(expected)
+  })
+})
+
 describe('kyivToday', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -306,6 +325,53 @@ describe('businessMonthWindow', () => {
     expect(created < businessMonthWindow('2026-10').instantEnd).toBe(false)
     const summer = new Date('2026-06-30T21:30:00.000Z')
     expect(summer >= businessMonthWindow('2026-07').instantStart).toBe(true)
+  })
+})
+
+describe('earliestSalaryPaymentDay', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-09T12:00:00.000Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('a salary planned for a later day may be paid from the KYIV day it was created', () => {
+    expect(earliestSalaryPaymentDay('2027-01-10T00:00:00.000Z', '2026-12-20T09:00:00.000Z')).toBe(
+      '2026-12-20',
+    )
+    // 22:30 UTC is already the next day in Kyiv.
+    expect(earliestSalaryPaymentDay('2027-01-10T00:00:00.000Z', '2026-12-20T22:30:00.000Z')).toBe(
+      '2026-12-21',
+    )
+  })
+
+  it('once the planned day has come, the salary keeps it', () => {
+    const earliest = () =>
+      earliestSalaryPaymentDay('2027-01-10T00:00:00.000Z', '2026-12-20T09:00:00.000Z')
+    // The last second of 9 January in Kyiv, then the first one of the 10th.
+    vi.setSystemTime(new Date('2027-01-09T21:59:59.000Z'))
+    expect(earliest()).toBe('2026-12-20')
+    vi.setSystemTime(new Date('2027-01-09T22:00:00.000Z'))
+    expect(earliest()).toBe('2027-01-10')
+    vi.setSystemTime(new Date('2027-02-01T12:00:00.000Z'))
+    expect(earliest()).toBe('2027-01-10')
+  })
+
+  it('a salary whose day came before the row was created keeps its own day', () => {
+    expect(earliestSalaryPaymentDay('2026-10-01T00:00:00.000Z', '2026-10-20T09:00:00.000Z')).toBe(
+      '2026-10-01',
+    )
+  })
+
+  it('a salary without a day starts on the KYIV day it was created', () => {
+    expect(earliestSalaryPaymentDay(null, '2026-10-20T21:30:00.000Z')).toBe('2026-10-21')
+  })
+
+  it('an unreadable creation time leaves the salary its own day, and no day at all without one', () => {
+    expect(earliestSalaryPaymentDay('2026-10-01T00:00:00.000Z', 'not-a-date')).toBe('2026-10-01')
+    expect(earliestSalaryPaymentDay('2027-02-01T00:00:00.000Z', 'not-a-date')).toBe('2027-02-01')
+    expect(earliestSalaryPaymentDay(null, 'not-a-date')).toBeNull()
+    expect(earliestSalaryPaymentDay('not-a-date', '2026-10-20T09:00:00.000Z')).toBeNull()
   })
 })
 

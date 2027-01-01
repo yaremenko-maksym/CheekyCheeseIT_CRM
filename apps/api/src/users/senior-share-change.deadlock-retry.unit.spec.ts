@@ -42,6 +42,7 @@ function makeSvc(transaction: ReturnType<typeof vi.fn>) {
     {} as never,
     profile as never,
     {} as never,
+    {} as never,
   )
   return { svc, profile }
 }

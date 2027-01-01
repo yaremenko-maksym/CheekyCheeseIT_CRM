@@ -163,7 +163,8 @@ const notificationsOf = (client: Client) =>
 const teamsService = (client: Client) =>
   new TeamsService(
     client.svc,
-    {} as never, // UsersService: only archive / unarchive call it
+    // UsersService: only archive / unarchive call it; no share proposal in this file
+    { cancelShareProposalsInTx: async () => undefined } as never,
     new TeamAuditLogService(client.svc),
     notificationsOf(client),
   )
@@ -179,6 +180,7 @@ const usersService = (client: Client) =>
     {} as never,
     { getStatusInTx: async () => 'NONE' as const } as never, // no share proposal in this file
     notificationsOf(client),
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
 const rejoinService = (client: Client) =>
   new RejoinTeamService(client.svc, teamsService(client), {
@@ -409,7 +411,9 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
       // and that check comes first.
       const unmanaged = ['rejoin, new team', 'team create by ADMIN'].includes(winner.name)
       const refusal =
-        unmanaged && loser.name.startsWith('add by MANAGER') ? NOT_EXCLUSIVE : loser.refusal
+        unmanaged && /^(add|team create) by MANAGER/.test(loser.name)
+          ? NOT_EXCLUSIVE
+          : loser.refusal
       expect(result.loser).toMatchObject(
         bothJoin ? { status: 'fulfilled' } : { status: 'rejected', reason: refusal },
       )
@@ -627,6 +631,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
             hrIds: [HR1_ID],
             actorRole: 'ADMIN',
             actorId: ADMIN_ID,
+            impersonatorId: undefined,
           }),
       },
       {

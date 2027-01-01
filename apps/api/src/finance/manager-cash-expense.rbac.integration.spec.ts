@@ -225,6 +225,17 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
           project_id: null,
         },
       ])
+      // Owner 2026-12-27: he reads an expense the ADMIN paid as paid by the company.
+      const url = `/api/transactions/${(res.body as { id: string }).id}`
+      const own = sender === app.manager.id
+      expect((await app.call(app.manager, 'GET', url)).body).toMatchObject({
+        senderId: own ? sender : null,
+        senderLabel: own ? null : 'CheekyCheeseIT',
+      })
+      expect((await app.call(app.admin, 'GET', url)).body).toMatchObject({
+        senderId: sender,
+        senderLabel: null,
+      })
     }
   })
 

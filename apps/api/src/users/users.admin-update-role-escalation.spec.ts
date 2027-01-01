@@ -25,6 +25,11 @@ import type { UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
@@ -41,7 +46,10 @@ type DrizzleDb = { db: NodePgDatabase<typeof schema> }
 
 const makeAccessService = (): UsersAccessService => ({}) as unknown as UsersAccessService
 const makeAuditLogService = (): AuditLogService =>
-  ({ record: vi.fn().mockResolvedValue(undefined) }) as unknown as AuditLogService
+  ({
+    diff: vi.fn().mockReturnValue({}),
+    record: vi.fn().mockResolvedValue(undefined),
+  }) as unknown as AuditLogService
 const makeTosService = () =>
   ({ getLatestAcceptanceForUser: vi.fn().mockResolvedValue(null) }) as never
 
@@ -61,6 +69,7 @@ const makeUsersService = (db: DrizzleDb): UsersService =>
     // `buildProfileView` still needs `this.approvals` to exist.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
 
 /** Full user DB row */

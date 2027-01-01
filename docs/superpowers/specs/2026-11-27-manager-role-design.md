@@ -356,7 +356,7 @@ mandatory (RBAC + finance).
 
 - The manager gets write access and may merge.
 - `.github/CODEOWNERS` today has the catch-all `* @yaremenko-maksym`. Every list of critical paths tried in review
-  missed some (`services/signal-plus/**` deploys on push, `packages/inference/**` ships in the API image,
+  missed some (`packages/inference/**` ships in the API image,
   `packages/shared/src/utils/money.ts` sizes IOUs, `nginx/**`), so the file is **inverted**: the catch-all stays,
   and "Require review from Code Owners" is enabled. Later lines **with no owner** open paths for the manager
   (in CODEOWNERS the last matching line wins, and a line without owners leaves the path unowned):

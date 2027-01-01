@@ -342,7 +342,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(await screen.findByText('Нотатка')).toBeInTheDocument()
   })
 
-  it('EXPENSE: Хто створив / Категорія / Примітки', async () => {
+  it('EXPENSE: Відправник / Категорія / Примітки', async () => {
     renderDetail(
       {
         ...TX,
@@ -355,10 +355,20 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
       'ADMIN',
     )
     await screen.findByText('Дата')
-    expect(await screen.findByText('Хто створив')).toBeInTheDocument()
+    expect(await screen.findByText('Відправник')).toBeInTheDocument()
     expect(await screen.findByText('Категорія')).toBeInTheDocument()
     expect(await screen.findByText('Банківський збір')).toBeInTheDocument()
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
+  })
+
+  it.each([
+    { type: 'EXPENSE', receiverLabel: 'Банківський збір' },
+    { type: 'MANAGER_PAYOUT' },
+    { type: 'PAYOUT', senderLabel: null, receiverLabel: 'COMPANY' },
+  ])('$type names the company account, never its raw code', async (row) => {
+    renderDetail({ ...TX, ...row } as TransactionDto, 'ADMIN')
+    expect(await screen.findByText('Рахунок компанії')).toBeInTheDocument()
+    expect(screen.queryByText('COMPANY')).not.toBeInTheDocument()
   })
 
   it('SALARY: Отримувач / Період / Проєкт / Хеш транзакції / Примітки', async () => {
@@ -658,6 +668,15 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
         </QueryClientProvider>,
       ),
     ).not.toThrow()
+  })
+
+  it.each([
+    ['ADMIN_INCOME', 'sm:max-w-5xl'],
+    ['PAYOUT', 'sm:max-w-lg'],
+  ] as const)('%s: the window is wide only beside a receipt panel', async (type, width) => {
+    renderDetail({ ...TX, type }, 'ADMIN')
+    await screen.findByText('Дата')
+    expect(screen.getByRole('dialog')).toHaveClass(width)
   })
 
   it('the sr-only dialog description renders the full explanatory sentence', async () => {

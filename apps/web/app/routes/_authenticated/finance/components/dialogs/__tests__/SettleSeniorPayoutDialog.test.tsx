@@ -210,17 +210,23 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
   })
 
-  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+  it.each([
+    [
+      'a malformed transaction link',
+      'https://etherscan.io/tx/0xabc',
+      /Вкажіть повне посилання на транзакцію/,
+    ],
+    ['a bare hash', `0x${'ab'.repeat(32)}`, /Вкажіть повне посилання на транзакцію/],
+    ['a link to another site', 'https://example.com/tx/0xabc', /Посилання має вести на etherscan/],
+  ])('%s is refused under the field and nothing is sent', async (_case, value, text) => {
     renderDialog()
     await pickPayer()
-    await fillReceipt('https://etherscan.io/tx/0xabc')
+    await fillReceipt(value)
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('settle-senior-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
-    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      /Вкажіть повне посилання на транзакцію/,
-    )
-    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(
-      /Вкажіть повне посилання на транзакцію/,
-    )
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(text)
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(text)
     expect(settleMock).not.toHaveBeenCalled()
   })
 
@@ -351,6 +357,16 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
       receiptDocumentId: null,
       receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
     })
+  })
+
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog(DROP_TX)
+    await pickPayer()
+    await fillReceipt('https://drive.google.com/file/1')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(/etherscan\.io/)
+    await pickCurrency('UAH')
+    expect(screen.queryByTestId('settle-senior-error-receipt')).not.toBeInTheDocument()
   })
 
   it('submitting a DROP settle shows the drop-specific success toast', async () => {
@@ -867,15 +883,9 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
   // only way a queryKey mismatch (→ two separate fetches) is observable.
   // owner addendum (2026-08): the dialog's own rate query is now DATE-scoped
   // (`?date=<selected date>`, defaulting to the obligation's creation date —
-  // NOT today), while `AmountCurrencyInput`'s internal "≈ $X" hint always
-  // fetches TODAY's rate (a separate, purely cosmetic secondary conversion —
-  // see its own component). Once the selected date differs from today (the
-  // common case — an obligation is rarely settled the same day it was
-  // booked), the two queries genuinely no longer share a cache key, so this
-  // is now 2 real fetches, not 1 — the OLD "shares ONE fetch" premise relied
-  // on both sides hardcoding "today", which the date picker deliberately
-  // breaks for the dialog's own (correctness-critical) query.
-  it("DROP settle (non-USDT currency) fetches the dialog's own rate AT THE SELECTED DATE — separately from AmountCurrencyInput's today-only display hint", async () => {
+  // NOT today). The hint of `AmountCurrencyInput` gets the same day, so both
+  // read one answer.
+  it('DROP settle (non-USDT currency): the dialog and the hint share ONE rate, that of the selected day', async () => {
     renderDialog(UAH_DROP_TX)
     fireEvent.click(await screen.findByTestId('settle-senior-account-admin-maksym-id'))
     await waitFor(() =>
@@ -891,9 +901,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       .map(([url]) => url as string)
     // The dialog's own query — scoped to the obligation's creation date
     // (UAH_DROP_TX.createdAt = 2026-08-01), the picker's default.
-    expect(rateCalls).toContain('/finance/exchange-rate?date=20260801')
-    // AmountCurrencyInput's own internal hint — no date param (today).
-    expect(rateCalls).toContain('/finance/exchange-rate')
+    expect(rateCalls).toEqual(['/finance/exchange-rate?date=20260801'])
   })
 
   // The mount-sync effect is keyed on `tx?.id` so it re-runs when the SAME

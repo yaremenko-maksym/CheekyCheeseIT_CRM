@@ -156,7 +156,8 @@ export const EXTRACTION_CPU_SECONDS = 90
  *
  * That was not the worst case. A crafted DOCX that fills every budget at once
  * needs between 512 and 576 MB (measured 2026-12-22 on macOS), and even denser
- * XML can exceed this ceiling; such a file is refused as unreadable.
+ * XML can exceed this ceiling. This ceiling is the limit for that shape: a tag
+ * budget refused real documents (see `MAX_DOCX_PARSED_BYTES`).
  *
  * A real ceiling on real heap: exceed it and
  * V8 raises a JavaScript OOM that the worker reports as a failed extraction,
@@ -465,7 +466,7 @@ export class ResumeTextExtractionService {
       // The deadline is only one of them: the CPU rlimit (`ulimit -t`) and the
       // V8 heap ceiling also kill the worker, and they arrive here as a signal
       // exit with empty stdout, not as `timedOut`. That path used to answer
-      // "Не удалось прочитать файл резюме" — blaming the user's document for
+      // "Could not read the resume file" — blaming the user's document for
       // hitting OUR limit, after making them wait ~28 s for it. (The ~28 s is an
       // old reading, not re-measured on xmldom 0.8.15; the path itself still
       // applies to any kill that is not a deadline timeout.)

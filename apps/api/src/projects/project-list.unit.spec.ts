@@ -76,6 +76,7 @@ type Setup = {
 function build(s: Setup = {}) {
   const findMany = vi.fn(async (_arg: Record<string, unknown>) => s.rows ?? [])
   const findTeam = vi.fn(async (_arg: { where: SQL; with: unknown }) => s.team)
+  const findOverrides = vi.fn(async (_arg: { where: SQL }) => s.teamOverrides ?? [])
   const dropWhere = vi.fn(async (_where: SQL) => s.dropMembers ?? [])
   const innerJoin = vi.fn((_table: unknown, _on: SQL) => ({ where: dropWhere }))
   const select = vi.fn((_fields: Record<string, unknown>) => ({ from: () => ({ innerJoin }) }))
@@ -83,7 +84,7 @@ function build(s: Setup = {}) {
     db: {
       query: {
         projects: { findMany },
-        teamMembers: { findFirst: findTeam, findMany: async () => s.teamOverrides ?? [] },
+        teamMembers: { findFirst: findTeam, findMany: findOverrides },
       },
       select,
     },
@@ -104,7 +105,8 @@ function build(s: Setup = {}) {
   })
   const ids = async (user: SessionUser, filter?: { archived?: boolean | 'all' }) =>
     (await service.findAll(user, filter)).map((p) => p.id)
-  return { service, ids, findMany, findTeam, select, innerJoin, dropWhere, approvals, access }
+  const queries = { findMany, findTeam, findOverrides, select, innerJoin, dropWhere }
+  return { service, ids, ...queries, approvals, access }
 }
 
 describe('project list: the query', () => {
@@ -302,6 +304,17 @@ describe('project list: what each row carries', () => {
     await h.ids(viewer('MANAGER'))
     expect(h.approvals.getRejectionReasons).not.toHaveBeenCalled()
     expect(h.approvals.getPendingApproverIds).not.toHaveBeenCalled()
+  })
+
+  it('loads the team overrides once, for the seniors of the rows the viewer sees only', async () => {
+    const h = build({
+      rows: [
+        project('own', { managerId: 'me', seniorId: 's-own' }),
+        project('foreign', { managerId: 'other', seniorId: 's-foreign' }),
+      ],
+    })
+    expect(await h.ids(viewer('MANAGER'))).toEqual(['own'])
+    expect(h.findOverrides.mock.calls.map(([arg]) => text(arg.where).params)).toEqual([['s-own']])
   })
 
   it('resolves the senior share through the team override, and masks by the role of the viewer', async () => {

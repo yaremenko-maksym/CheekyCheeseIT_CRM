@@ -9,12 +9,13 @@ import {
   type Session,
 } from '../test/__test-helpers__/manager-deny-app'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
+import { waitUntilAllBlockedBy } from './__test-helpers__/real-locks'
 
 /**
  * Manager-role plan PR 5c over the real app and a real DB (scratch only, DATABASE_URL inline):
  *
- * 1. Every writer stamps the 3 snapshot columns: the manual SALARY, the cron junior SALARY (and
- *    the override-conflict flag), the cron HR SALARY (empty), and each expense scope.
+ * 1. Every writer stamps the 3 snapshot columns: the manual SALARY, the cron junior SALARY, the
+ *    cron HR SALARY (empty), and each expense scope.
  * 2. A MANAGER never sees a GENERAL, MANAGER_SETTLEMENT or PROJECT expense, not even on his own
  *    project: list and detail. His own project income is the control row he does see.
  * 3. The row-level edit of the attribution is ADMIN only: ADMIN 200 + an audit row old -> new,
@@ -31,7 +32,7 @@ const JUNIOR_ID = nsId(NS, 0x11)
 const JUNIOR_CONFLICT_ID = nsId(NS, 0x12)
 const HR_ID = nsId(NS, 0x13)
 const DROP_ID = nsId(NS, 0x14)
-// Owner decision 2026-12-06: juniors with no monthlySalary and no single override amount.
+// Owner decision 2026-12-06: juniors with no monthlySalary.
 const JUNIOR_NOSAL_DIFF_ID = nsId(NS, 0x15)
 const JUNIOR_NOSAL_PARTIAL_ID = nsId(NS, 0x16)
 const PROJECT_ID = nsId(NS, 0x20)
@@ -164,29 +165,21 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       app.manager.id,
       MANAGER_PERCENT,
     ])
-    // Three ACTIVE projects of the same manager: differing junior overrides, and one with none.
-    for (const [id, override] of [
-      [PROJECT_ID, '900'],
-      [PROJECT_B_ID, '950'],
-      [PROJECT_C_ID, null],
-    ] as const) {
+    // Three ACTIVE projects of the same manager.
+    for (const id of [PROJECT_ID, PROJECT_B_ID, PROJECT_C_ID]) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
          VALUES ($1, $2, 'PM5c Co', 'Other', now(), $3, 1000, 'ACTIVE', $4)`,
         [id, `PM5c project ${id.slice(-2)}`, SENIOR_ID, app.manager.id],
       )
-      await q(
-        `INSERT INTO project_finance_settings (project_id, junior_salary_override) VALUES ($1, $2)`,
-        [id, override],
-      )
     }
-    // JUNIOR: one project (agreeing overrides). JUNIOR_CONFLICT: both (overrides differ).
+    // JUNIOR: one project. JUNIOR_CONFLICT: both.
     await q(
       `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2), ($1, $3), ($4, $3)`,
       [PROJECT_ID, JUNIOR_ID, JUNIOR_CONFLICT_ID, PROJECT_B_ID],
     )
-    // No monthlySalary: NOSAL_DIFF on two projects with differing overrides, NOSAL_PARTIAL on
-    // one project with an override and one without.
+    // No monthlySalary: NOSAL_DIFF on two projects with differing stored amounts,
+    // NOSAL_PARTIAL on one project with an amount and one without.
     await q(
       `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2), ($3, $2), ($1, $4), ($5, $4)`,
       [PROJECT_ID, JUNIOR_NOSAL_DIFF_ID, PROJECT_B_ID, JUNIOR_NOSAL_PARTIAL_ID, PROJECT_C_ID],
@@ -224,7 +217,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     })
   })
 
-  it('cron SALARY: junior snapshot, override conflict flagged at monthlySalary, HR empty', async () => {
+  it('cron SALARY: junior snapshot at monthlySalary, HR empty', async () => {
     // The booted app is the compiled API: its provider token is the compiled class.
     const { SalaryPaymentService } = requireCompiled<{
       SalaryPaymentService: abstract new (...a: never[]) => {
@@ -232,10 +225,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       }
     }>('finance/salary-payment.service')
     await app.get(SalaryPaymentService).createMonthlySalaries(CRON_MONTH)
-    const rows = await q<
-      TxRow & { receiver_id: string; amount: string; salary_override_conflict: boolean | null }
-    >(
-      `SELECT receiver_id, amount, salary_override_conflict, manager_id, manager_share_percent,
+    const rows = await q<TxRow & { receiver_id: string; amount: string }>(
+      `SELECT receiver_id, amount, manager_id, manager_share_percent,
               manager_share_percent_source
        FROM transactions
        WHERE type = 'SALARY' AND salary_month = $1 AND receiver_id = ANY($2::uuid[])`,
@@ -249,20 +240,17 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     }
     expect(by(JUNIOR_ID)).toEqual({
       receiver_id: JUNIOR_ID,
-      amount: '900.000000',
-      salary_override_conflict: false,
+      amount: '1000.000000',
       ...managed,
     })
     expect(by(JUNIOR_CONFLICT_ID)).toEqual({
       receiver_id: JUNIOR_CONFLICT_ID,
       amount: '1100.000000',
-      salary_override_conflict: true,
       ...managed,
     })
     expect(by(HR_ID)).toEqual({
       receiver_id: HR_ID,
       amount: '500.000000',
-      salary_override_conflict: null,
       manager_id: null,
       manager_share_percent: null,
       manager_share_percent_source: null,
@@ -459,5 +447,34 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
         },
       },
     ])
+  })
+
+  it('row edit: waits for an archive of the new manager that is under way, then refuses him', async () => {
+    const [salary] = await q<{ id: string }>(
+      `SELECT id FROM transactions WHERE type = 'SALARY' AND receiver_id = $1 AND salary_month = $2`,
+      [JUNIOR_ID, MANUAL_MONTH],
+    )
+    const before = await snapshot(salary!.id)
+    const rival = await app.pool.connect()
+    try {
+      await rival.query('BEGIN')
+      await rival.query('UPDATE users SET archived_at = now() WHERE id = $1', [app.otherManager.id])
+      const edit = app.call(
+        app.admin,
+        'PATCH',
+        `/api/transactions/${salary!.id}/manager-attribution`,
+        { managerId: app.otherManager.id, managerSharePercent: 34 },
+      )
+      await waitUntilAllBlockedBy(app.pool, rival, [edit])
+      await rival.query('COMMIT')
+      const res = await edit
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(res.body).toMatchObject({ code: 'MANAGER_ASSIGN_NOT_A_MANAGER' })
+      expect(await snapshot(salary!.id)).toEqual(before)
+    } finally {
+      await rival.query('ROLLBACK')
+      rival.release()
+      await q('UPDATE users SET archived_at = NULL WHERE id = $1', [app.otherManager.id])
+    }
   })
 })

@@ -68,6 +68,7 @@ const kinds: Record<string, Partial<Document>> = {
   receipt: { category: 'RECEIPT' },
   invoice: { category: 'INVOICE' },
   contract: { category: 'CONTRACT', source: 'employee_contract' },
+  held: { category: 'RECEIPT', heldByTransaction: true },
 }
 
 type Props = { doc: Document; viewer: SessionUser }
@@ -129,4 +130,18 @@ describe.each([
     const doc = { ...base, ...kinds[kind], deletedAt }
     expect(await offered(Surface, ready, doc)).toEqual(expected)
   })
+})
+
+const DetailDialog = (props: Props) => (
+  <DocumentDetailDialog open onOpenChange={() => undefined} {...props} />
+)
+
+// The API refuses the permanent delete of a document that a transaction still holds.
+it.each([
+  { surface: 'card', Surface: DocumentCard, ready: 'document-card' },
+  { surface: 'row', Surface: DocumentRow, ready: 'document-row' },
+  { surface: 'dialog', Surface: DetailDialog, ready: 'document-detail-close' },
+])('a deleted document a transaction holds: the $surface offers only its restore', async (row) => {
+  const doc = { ...base, ...kinds.held, deletedAt: '2026-04-01T12:00:00.000Z' }
+  expect(await offered(row.Surface, row.ready, doc)).toEqual(['admin: restore'])
 })

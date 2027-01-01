@@ -10,11 +10,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { meetingRecorderApi } from '@/lib/meeting-recorder-api'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { toast } from 'sonner'
 import { RecordingDetailDialog } from '../RecordingDetailDialog'
 
-const mutate = vi.fn()
+const mutate = vi.fn(() => Promise.resolve())
 let isPending = false
 let role: 'ADMIN' | 'HR' = 'HR'
 
@@ -48,7 +49,7 @@ vi.mock('@/lib/meeting-recorder-api', () => ({
     },
     isLoading: false,
   }),
-  useLinkInterviewRecording: () => ({ mutate, isPending }),
+  useLinkInterviewRecording: () => ({ mutate, mutateAsync: mutate, isPending }),
 }))
 vi.mock('../../use-board-seniors', () => ({
   useBoardSeniors: () => ({ data: [], isLoading: false }),
@@ -88,6 +89,16 @@ describe('RecordingDetailDialog — locale-aware byte sizes', () => {
   })
 })
 
+it('in English the player button says that it loads, not that it uploads', async () => {
+  await loadCatalog('en')
+  vi.mocked(meetingRecorderApi.prepareRecordingMediaPlayback).mockReturnValueOnce(
+    new Promise(() => {}),
+  )
+  renderDialog()
+  await userEvent.click(await screen.findByRole('button', { name: 'Open player' }))
+  expect(await screen.findByRole('button', { name: 'Loading…' })).toBeDisabled()
+})
+
 describe('RecordingDetailDialog — unlinking a recording', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -109,7 +120,7 @@ describe('RecordingDetailDialog — unlinking a recording', () => {
     renderDialog(onOpenChange)
     await confirmUnlink('Відв’язати', 'Відв’язати')
     expect(mutate).toHaveBeenCalledTimes(1)
-    const [variables, options] = mutate.mock.calls[0] as [
+    const [variables, options] = mutate.mock.calls[0] as unknown as [
       unknown,
       { onSuccess: () => void; onError: () => void },
     ]
@@ -125,6 +136,21 @@ describe('RecordingDetailDialog — unlinking a recording', () => {
     act(() => options.onSuccess())
     expect(toast.success).toHaveBeenCalledWith('Запис відв’язано')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('two fast presses send one request (backlog 567)', async () => {
+    await loadCatalog('uk')
+    renderDialog()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Відв’язати' }))
+    const alert = await screen.findByRole('alertdialog')
+    const confirm = within(alert).getByRole('button', { name: 'Відв’язати' })
+    // One act: both presses come before the next render.
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+    expect(mutate).toHaveBeenCalledTimes(1)
   })
 
   it('uses the same English word in the dialog and in its confirmation', async () => {

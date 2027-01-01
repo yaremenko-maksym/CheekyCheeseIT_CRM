@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { Input } from '@/components/ui/input'
@@ -22,11 +21,6 @@ export function BackdateReasonField({
 }: BackdateReasonFieldProps) {
   const { i18n } = useLingui()
   const id = `${idPrefix}-backdate-reason`
-  const inputRef = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    // Stryker disable next-line OptionalChaining: the input is always rendered, so the ref is set when the effect runs
-    if (error) inputRef.current?.focus()
-  }, [error])
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-xs text-muted-foreground">
@@ -34,7 +28,6 @@ export function BackdateReasonField({
       </Label>
       <Input
         id={id}
-        ref={inputRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         maxLength={500}

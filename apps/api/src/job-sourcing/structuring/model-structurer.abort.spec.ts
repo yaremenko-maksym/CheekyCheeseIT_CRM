@@ -2,11 +2,10 @@ import type { ExtractionPort, ExtractionRequest, ExtractionResult } from '@crm/i
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HtmlStructurerRequest } from './html-structurer.port'
 import { InMemoryModelBudget } from './model-budget.port'
-import { ModelStructurer } from './model-structurer'
+import { DEFAULT_ABANDONED_HOLD_MS, ModelStructurer } from './model-structurer'
 
 const PAGE = 'Senior Go Engineer at Acme, Kyiv.'
 const TIMEOUT_MS = 5_000
-const HOLD_MS = 20_000
 
 const GOOD: ExtractionResult<unknown> = {
   ok: true,
@@ -53,13 +52,12 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
     vi.useRealTimers()
   })
 
-  function setup(budget = new InMemoryModelBudget()) {
+  function setup(budget = new InMemoryModelBudget(20)) {
     const fake = hangingPort()
     const structurer = new ModelStructurer({
       port: fake.port,
       budget,
       timeoutMs: TIMEOUT_MS,
-      abandonedHoldMs: HOLD_MS,
     })
     return { ...fake, structurer, budget }
   }
@@ -86,7 +84,7 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
   })
 
   it('an abandoned call commits once, with no usage, and keeps its slot', async () => {
-    const budget = new InMemoryModelBudget()
+    const budget = new InMemoryModelBudget(20)
     const commit = vi.spyOn(budget, 'commit')
     const { structurer } = setup(budget)
     const run = structurer.structure(request())
@@ -98,7 +96,7 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
   })
 
   it('a cancelled call commits once, with no usage', async () => {
-    const budget = new InMemoryModelBudget()
+    const budget = new InMemoryModelBudget(20)
     const commit = vi.spyOn(budget, 'commit')
     const { structurer } = setup(budget)
     const cycle = new AbortController()
@@ -146,7 +144,7 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
     await vi.advanceTimersByTimeAsync(TIMEOUT_MS)
     await first
     const second = structurer.structure(request())
-    await vi.advanceTimersByTimeAsync(HOLD_MS - TIMEOUT_MS - 1)
+    await vi.advanceTimersByTimeAsync(DEFAULT_ABANDONED_HOLD_MS - TIMEOUT_MS - 1)
     expect(calls).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(calls).toHaveLength(2)

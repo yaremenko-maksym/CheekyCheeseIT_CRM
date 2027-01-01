@@ -17,7 +17,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQueryClient: () => ({ invalidateQueries: vi.fn() }),
     useMutation: () => ({
       mutate: vi.fn(),
-      mutateAsync: vi.fn(),
+      mutateAsync: vi.fn().mockResolvedValue(undefined),
       isPending: false,
       error: null,
       reset: resetMutation,
@@ -152,6 +152,11 @@ describe('usePayoutPaymentForm — payout date', () => {
     const { result } = renderHook(() => usePayoutPaymentForm('payout-1', true), { wrapper })
     expect(result.current.payoutMinDate).toBe('2020-01-02')
     await waitFor(() => expect(result.current.payoutDate).toBe(kyivToday()))
+  })
+
+  it('holds no reason for an old day before the form is opened', () => {
+    const { result } = renderHook(() => usePayoutPaymentForm('payout-1', false), { wrapper })
+    expect(result.current.backdateReason).toBe('')
   })
 
   it('keeps today while inactive and applies the minimum after activation', async () => {

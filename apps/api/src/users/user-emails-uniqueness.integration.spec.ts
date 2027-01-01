@@ -34,7 +34,9 @@ import { lockRace, outcomes } from '../test/lock-race'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+const ACTOR_ID = 'a17a0003-0000-0000-0000-000000000002'
+const ACTOR_EMAIL = 'uniq-actor@test.spec'
+const ADMIN_ACTOR = { id: ACTOR_ID, role: 'ADMIN' } as const
 
 const EXISTING_USER_ID = 'a17a0003-0000-0000-0000-000000000001'
 const EXISTING_WORK_EMAIL = 'uniq-existing-work@test.spec'
@@ -106,6 +108,15 @@ describe.skipIf(!hasDatabaseUrl())(
       await db
         .insert(users)
         .values({
+          id: ACTOR_ID,
+          email: ACTOR_EMAIL,
+          displayName: 'Uniqueness Admin',
+          role: 'ADMIN',
+        })
+        .onConflictDoNothing()
+      await db
+        .insert(users)
+        .values({
           id: EXISTING_USER_ID,
           email: EXISTING_WORK_EMAIL,
           displayName: 'Uniqueness Existing',
@@ -137,6 +148,7 @@ describe.skipIf(!hasDatabaseUrl())(
           .where(
             inArray(users.email, [
               EXISTING_WORK_EMAIL,
+              ACTOR_EMAIL,
               'uniq-new-user-a@test.spec',
               'uniq-new-user-b@test.spec',
               RACED_BY_CREATION,
@@ -165,7 +177,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: 'JUNIOR',
           monthlySalary: 1000,
           actorRole: 'ADMIN',
-          actorId: EXISTING_USER_ID,
+          actorId: ACTOR_ID,
+          impersonatorId: undefined,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -196,7 +209,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: 'JUNIOR',
           monthlySalary: 1000,
           actorRole: 'ADMIN',
-          actorId: EXISTING_USER_ID,
+          actorId: ACTOR_ID,
+          impersonatorId: undefined,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -218,7 +232,8 @@ describe.skipIf(!hasDatabaseUrl())(
         role: 'JUNIOR',
         monthlySalary: 1000,
         actorRole: 'ADMIN',
-        actorId: EXISTING_USER_ID,
+        actorId: ACTOR_ID,
+        impersonatorId: undefined,
       })
 
       const workRow = await dbSvc.db.query.userEmails.findFirst({
@@ -272,7 +287,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: 'JUNIOR',
           monthlySalary: 1000,
           actorRole: 'ADMIN',
-          actorId: EXISTING_USER_ID,
+          actorId: ACTOR_ID,
+          impersonatorId: undefined,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -293,7 +309,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: 'JUNIOR',
           monthlySalary: 1000,
           actorRole: 'ADMIN',
-          actorId: EXISTING_USER_ID,
+          actorId: ACTOR_ID,
+          impersonatorId: undefined,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -317,7 +334,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: 'JUNIOR',
           monthlySalary: 1000,
           actorRole: 'ADMIN',
-          actorId: EXISTING_USER_ID,
+          actorId: ACTOR_ID,
+          impersonatorId: undefined,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -413,7 +431,8 @@ describe.skipIf(!hasDatabaseUrl())(
         role: 'JUNIOR',
         monthlySalary: 1000,
         actorRole: 'ADMIN',
-        actorId: EXISTING_USER_ID,
+        actorId: ACTOR_ID,
+        impersonatorId: undefined,
       })
     it.each([
       { second: 'a second creation', email: RACED_BY_CREATION, write: createJunior },

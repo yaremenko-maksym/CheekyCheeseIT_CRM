@@ -7,7 +7,7 @@
  * and text it cannot read is explained under the field.
  */
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -155,6 +155,58 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     // 10 EUR * (45.0 / 41.5) = 10.84 USD; uk locale renders it "10,84".
     const converted = await screen.findByText(/≈/)
     expect(converted).toHaveTextContent('≈ 10,84 USD')
+    // Without a rate day: the current rate, and the day the answer names.
+    expect(mockApiGet).toHaveBeenLastCalledWith('/finance/exchange-rate')
+    expect(screen.getByText('01.01.2026')).toBeInTheDocument()
+  })
+
+  function renderFor(rateDay: string) {
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AmountCurrencyInput
+          amount="4000"
+          currency="UAH"
+          rateDay={rateDay}
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+  }
+
+  it('with a rate day the hint asks for the rate of that day and names the day of the rate', async () => {
+    mockApiGet.mockClear()
+    mockApiGet.mockResolvedValueOnce({
+      data: {
+        usdUah: '40',
+        usdtUah: '40',
+        eurUah: '45',
+        date: '20260805',
+        rateDate: '20260731',
+      },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
+    expect(mockApiGet.mock.calls).toEqual([['/finance/exchange-rate?date=20260805']])
+    expect(screen.getByText(/31\.07\.2026/)).toBeInTheDocument()
+  })
+
+  it('a rate without a day of its own is not shown as the rate of the asked day', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
+    expect(screen.queryByText(/05\.08\.2026/)).not.toBeInTheDocument()
+  })
+
+  it('an emptied day field asks for no rate', () => {
+    mockApiGet.mockClear()
+    renderFor('')
+    expect(mockApiGet).not.toHaveBeenCalled()
   })
 
   it.each(['UAH', 'EUR'] as const)('%s with an unusable rate: no hint', async (currency) => {
@@ -272,6 +324,34 @@ describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)',
     expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
     await user.type(input, '0')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a click elsewhere that leaves the focus in the field makes an unfinished group an error', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    const input = screen.getByTestId('amount-currency-amount-input')
+    await user.type(input, '1 0')
+    // A click in the field moves the cursor: the person is still typing.
+    await user.click(input)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // No press before it, so no blur: the way a button with `keepFieldFocus` clicks.
+    fireEvent.click(document.body)
+    expect(input).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
+  })
+
+  it('a press on the label keeps the focus in the field, so no error line moves the label away', async () => {
+    renderInput(() => {})
+    // `false`: the press was cancelled, so the browser does not blur the field.
+    expect(fireEvent.mouseDown(screen.getByText('Сума'))).toBe(false)
+  })
+
+  it('stops listening for clicks when it is gone', () => {
+    const removed = vi.spyOn(document, 'removeEventListener')
+    renderInput(() => {})
+    cleanup()
+    expect(removed.mock.calls.filter(([type]) => type === 'click')).toHaveLength(1)
+    removed.mockRestore()
   })
 
   it('a space before an unfinished group does not make it an error', async () => {

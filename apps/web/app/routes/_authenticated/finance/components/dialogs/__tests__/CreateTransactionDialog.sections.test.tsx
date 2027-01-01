@@ -6,7 +6,7 @@
  * Expected values are literals; class assertions pin the error / active / inactive
  * state the user actually sees.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { ReceiptState } from '../../ReceiptInput'
@@ -134,6 +134,7 @@ describe('SalaryFields', () => {
       fieldErrors: {} as Record<string, string>,
       salaryTargets: EMPLOYEES,
       salaryTargetsLoadFailed: false,
+      salaryTargetsRetrying: false,
       onRetrySalaryTargets: vi.fn(),
       salaryMonth: '2025-03',
       setSalaryMonth: vi.fn(),
@@ -191,9 +192,10 @@ describe('SalaryFields', () => {
 
   it('choosing a year keeps the month and reports YYYY-MM', async () => {
     const props = renderField()
+    const year = new Date().getFullYear() // the list moves with the calendar, a fixed year leaves it
     fireEvent.click(screen.getByTestId('create-transaction-salary-year-select'))
-    fireEvent.click(await screen.findByTestId('salary-year-option-2024'))
-    expect(props.setSalaryMonth).toHaveBeenCalledWith('2024-03')
+    fireEvent.click(await screen.findByTestId(`salary-year-option-${year}`))
+    expect(props.setSalaryMonth).toHaveBeenCalledWith(`${year}-03`)
   })
 
   it('renders no native month input (nothing carries the YYYY-MM display value)', () => {
@@ -358,6 +360,13 @@ describe('ProjectSelectSection', () => {
       projects: [OWN, ADMIN_POOL, DROP_POOL],
       userId: 'u-1',
       onProjectChange: vi.fn(),
+      projectsLoaded: true,
+      projectsLoadFailed: false,
+      projectsRetrying: false,
+      onRetryProjects: vi.fn(),
+      archivedLoadFailed: false,
+      archivedRetrying: false,
+      onRetryArchived: vi.fn(),
       ...over,
     }
     ui(<ProjectSelectSection {...props} />)
@@ -387,6 +396,19 @@ describe('ProjectSelectSection', () => {
     expect(await optionNames()).toEqual(['Own Project'])
   })
 
+  it('a PROJECT expense offers the ACTIVE projects of the shared list, never the ADMIN income pool', async () => {
+    renderSection({
+      type: 'EXPENSE',
+      expenseScope: 'PROJECT',
+      adminProjects: [{ ...ADMIN_POOL, status: 'ACTIVE', archivedAt: '2026-11-01T00:00:00.000Z' }],
+      projects: [
+        { ...OWN, status: 'ACTIVE' },
+        { ...DROP_POOL, status: 'DRAFT' },
+      ],
+    })
+    expect(await optionNames()).toEqual(['Own Project'])
+  })
+
   it('picking a project reports its id', async () => {
     const props = renderSection({ type: 'SENIOR_INCOME' })
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
@@ -406,12 +428,34 @@ describe('ProjectSelectSection', () => {
     )
   })
 
+  it('a long name never squeezes the chevron of the project select, nor touches it', () => {
+    renderSection()
+    expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass(
+      'gap-2',
+      '[&>svg]:shrink-0',
+    )
+  })
+
   it('no project error: plain border, no message', () => {
     renderSection()
     expect(screen.getByTestId('create-transaction-project-trigger')).not.toHaveClass(
       'border-destructive',
     )
     expect(screen.queryByTestId('create-transaction-error-project')).not.toBeInTheDocument()
+  })
+
+  it('a failed archived load shows under ADMIN_INCOME, the only type that offers archived projects', () => {
+    const failed = { archivedLoadFailed: true }
+    renderSection({ ...failed, type: 'ADMIN_INCOME' })
+    const alert = screen.getByTestId('create-transaction-archived-projects-error')
+    // 44 px for a finger below 1024 px.
+    expect(within(alert).getByRole('button')).toHaveClass('max-lg:min-h-11')
+    cleanup()
+    renderSection({ ...failed, type: 'EXPENSE', expenseScope: 'PROJECT' })
+    expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('create-transaction-archived-projects-error'),
+    ).not.toBeInTheDocument()
   })
 
   it('types without a project render no selector at all', () => {

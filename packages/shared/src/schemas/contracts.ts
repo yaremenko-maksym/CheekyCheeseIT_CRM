@@ -5,7 +5,7 @@ import type { MessageDescriptor } from '@lingui/core'
  * Onboarding Phase 6A — MSA contract schemas.
  *
  * Five MSA templates exist: one per non-ADMIN role (HR, SENIOR, JUNIOR, DROP,
- * ACCOUNTANT). ADMIN bypasses the onboarding gate and never signs a contract;
+ * MANAGER). ADMIN bypasses the onboarding gate and never signs a contract;
  * the database enforces `contract_templates.target_role <> 'ADMIN'` via CHECK.
  *
  * Templates carry `is_active` semantics: at most one row per (target_role)
@@ -25,6 +25,9 @@ import type { MessageDescriptor } from '@lingui/core'
  * `contract_templates.target_role`.
  */
 export const contractTargetRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP', 'MANAGER'])
+
+/** Roles whose template is offered for editing: a MANAGER signs no contract (owner 2026-12-09). */
+export const contractTemplateEditorRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP'])
 
 export const contractTemplateSchema = z.object({
   id: z.string().uuid(),

@@ -18,7 +18,7 @@ import { ProjectAccessService } from './project-access.service'
 import { projectFinanceSettings, projects, transactions } from '../database/schema'
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
@@ -148,6 +148,13 @@ function buildHarness(
   vi.mocked(lockUserRowFirst).mockImplementation(async (tx, userId) => {
     lockOrder.push(`users:key-share:${userId}${(tx as unknown) === txHandle ? '' : ':wrong-tx'}`)
   })
+
+  vi.mocked(lockUserRowsFirst).mockImplementation(async (_tx, locks) =>
+    [...locks].map(([id, strength]) => {
+      lockOrder.push(`users:${strength}:${id}`)
+      return { id, role: 'SENIOR' as const, archivedAt: null }
+    }),
+  )
 
   const makeUpdateChain = (
     log: Array<{ table: unknown; values?: Record<string, unknown> }>,
@@ -897,6 +904,57 @@ describe('ProjectsService.approveSeniorShareChange — guards + exact call shape
   })
 })
 
+describe('ProjectsService.approveSeniorShareChange — the ground is checked again on the locked rows', () => {
+  const approver = (row: { role: SessionUser['role']; archivedAt: Date | null } | undefined) =>
+    vi.mocked(lockUserRowsFirst).mockResolvedValue(row ? [{ id: 'senior-1', ...row }] : [])
+
+  const expectRefused = async (h: ReturnType<typeof buildHarness>, code: string) => {
+    await expect(h.service.approveSeniorShareChange('proj-1', seniorUser)).rejects.toMatchObject({
+      status: 400,
+      response: { code },
+    })
+    // Inside the transaction and after the approval, so the throw rolls that back.
+    expect(h.approvals.approveInTx).toHaveBeenCalledOnce()
+    expect(h.txUpdateCalls).toEqual([])
+    expect(h.auditRecord).not.toHaveBeenCalled()
+  }
+
+  it('an archived project', async () => {
+    await expectRefused(
+      buildHarness({ archivedAt: new Date('2026-01-01') }),
+      'PROJECT_ALREADY_ARCHIVED',
+    )
+  })
+
+  it.each(['SENIOR', 'ADMIN'] as const)('an archived approver (%s)', async (role) => {
+    const h = buildHarness()
+    approver({ role, archivedAt: new Date('2026-01-01') })
+    await expectRefused(h, 'ENTITLEMENT_TARGET_ARCHIVED')
+  })
+
+  it.each(['JUNIOR', 'HR', 'MANAGER', 'DROP'] as const)(
+    'an approver who is a %s by now, whatever the session says',
+    async (role) => {
+      const h = buildHarness()
+      approver({ role, archivedAt: null })
+      await expectRefused(h, 'USER_NOT_SENIOR_OR_ADMIN')
+    },
+  )
+
+  it('an approver who is gone', async () => {
+    const h = buildHarness()
+    approver(undefined)
+    await expectRefused(h, 'USER_NOT_SENIOR_OR_ADMIN')
+  })
+
+  it('an ADMIN approver passes', async () => {
+    const h = buildHarness()
+    approver({ role: 'ADMIN', archivedAt: null })
+    await h.service.approveSeniorShareChange('proj-1', seniorUser)
+    expect(h.projectRow.seniorSharePercentOverride).toBe(40)
+  })
+})
+
 describe('ProjectsService.rejectSeniorShareChange — impersonation guard', () => {
   it('refuses an impersonated session with the exact consent message', async () => {
     const h = buildHarness()
@@ -940,9 +998,9 @@ describe('ProjectsService.rejectSeniorShareChange — impersonation guard', () =
 // project row on every path. PR #1623 fix round 3 (SR-M-3) puts one more
 // lock in front: the `users` row the transaction's later FK writes reference
 // (audit `actor_id`, `project_finance_settings.updated_by`), `FOR KEY SHARE`,
-// so the global order is users -> approvals -> projects. Propose needs no
-// extra call: its approvals insert takes that KEY SHARE before the project
-// write already.
+// so the global order is users -> approvals -> projects. Propose takes the
+// approver's row `FOR SHARE` (a role change or an archive waits for it); its approvals
+// insert takes the operator's KEY SHARE before the project write already.
 // ---------------------------------------------------------------------------
 describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects) on every path', () => {
   it('propose (update) touches approvals before writing the project row', async () => {
@@ -954,7 +1012,8 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
     expect(h.lockOrder).toEqual([
       // The edit, a transaction of its own.
       ...['projects:for-no-key-update', 'projects:update'],
-      ...['approvals:proposeInTx', 'projects:for-no-key-update', 'projects:update'],
+      ...['users:share:senior-1', 'approvals:proposeInTx'],
+      ...['projects:for-no-key-update', 'projects:update'],
     ])
   })
 
@@ -965,7 +1024,7 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
     })
     await h.service.approveSeniorShareChange('proj-1', seniorUser)
     expect(h.lockOrder).toEqual([
-      'users:key-share:senior-1',
+      'users:share:senior-1',
       'approvals:approveInTx',
       'projects:for-update',
       'projects:update',

@@ -18,7 +18,7 @@ const FILE_RECEIPT: ReceiptState = {
   previewUrl: null,
   mimeType: '',
 }
-const EXPLORER_URL = 'https://tronscan.org/#/transaction/abc123'
+const EXPLORER_URL = `https://tronscan.org/#/transaction/${'ab'.repeat(32)}`
 
 type Args = Parameters<typeof useCreateTransactionValidator>[0]
 
@@ -221,6 +221,10 @@ describe('receiver', () => {
         externalUrl: 'https://etherscan.io/tx/0xabc',
       }
       expect(validate({ effectiveCurrency: c, receipt: malformed }).receipt).toMatch(
+        /Вкажіть повне посилання на транзакцію/,
+      )
+      const bare = { ...malformed, externalUrl: `0x${'ab'.repeat(32)}` }
+      expect(validate({ effectiveCurrency: c, receipt: bare }).receipt).toMatch(
         /Вкажіть повне посилання на транзакцію/,
       )
       const stale = { ...malformed, mode: 'file' as const, documentId: 'doc-1' }

@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
+import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
@@ -20,7 +21,6 @@ import { JobSourcingService } from './job-sourcing.service'
 import { JobSourceRegistry } from './registry/job-source-registry'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
 /**
  * r5 Task 4.6 S5 fix round 1 (CR-M-2, SPEC-M-1): the producer HOOKS, driven through the real
@@ -48,6 +48,7 @@ vi.mock('./ownership/dirty-work.store', async (importOriginal) => {
 const TAG = randomUUID().slice(0, 8)
 const id = () => randomUUID()
 const ADMIN_ID = id()
+const ADMIN_ACTOR = { id: ADMIN_ID, role: 'ADMIN' } as const
 const admin: SessionUser = {
   id: ADMIN_ID,
   email: `s5f-${TAG}-admin@test.spec`,
@@ -123,8 +124,12 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
       projectAudit,
       teams,
       {} as never,
-      { getStatus: async () => 'NONE' as const } as never,
+      {
+        getStatus: async () => 'NONE' as const,
+        getStatusInTx: async () => 'NONE' as const,
+      } as never,
       makeNotificationsStub(),
+      { cancelPendingOfSeniorInTx: async () => undefined } as never,
     )
     ;(teams as unknown as { usersService: UsersService }).usersService = users
     projects = buildProjectsService(dbSvc, {
@@ -281,12 +286,14 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
     const owned = async () =>
       (await q(`SELECT id FROM projects WHERE senior_id = $1`, [s])).rows.map((r) => String(r.id))
     await rolledBack(() =>
-      dbSvc.db.transaction((tx) => projects.createFromInterview(interview, admin, tx)),
+      dbSvc.db.transaction((tx) =>
+        projects.createFromInterview(interview, admin, tx, HIRED_PROJECT),
+      ),
     )
     expect(await owned()).toEqual([])
 
     const created = await dbSvc.db.transaction((tx) =>
-      projects.createFromInterview(interview, admin, tx),
+      projects.createFromInterview(interview, admin, tx, HIRED_PROJECT),
     )
     projectIds.push(created!.id)
     expect(await owned()).toEqual([created!.id])

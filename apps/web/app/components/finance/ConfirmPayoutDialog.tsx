@@ -11,8 +11,8 @@
  * Errors go through `getApiErrorMessage` (QA-LOW-1, #1689), like the sibling finance dialogs: the
  * API's `code` is translated from the catalog, its English `message` is only a fallback.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -22,11 +22,15 @@ import {
   formatDate,
   kyivToday,
   latestSettleBusinessDay,
+  oldestUnexplainedDay,
   transactionBusinessDay,
 } from '@crm/shared'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { Button } from '@/components/ui/button'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { useLoadError } from '@/hooks/use-load-error'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   Dialog,
@@ -52,11 +56,14 @@ import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
+import { BackdateReasonField } from '@/routes/_authenticated/finance/components/dialogs/BackdateReasonField'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
 import {
   useCashParties,
   useManagerPartyOptions,
 } from '@/routes/_authenticated/finance/hooks/useCashParties'
+import { lateNote } from '@/routes/_authenticated/finance/utils/late-answer'
+import { refreshPayoutQueries } from '@/routes/_authenticated/finance/utils/refresh-payout'
 
 type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
@@ -75,14 +82,20 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const [method, setMethod] = useState<PayoutMethod>('CRYPTO')
   const [txHash, setTxHash] = useState<string>('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
   // Manager finance parity (A1): recipients come from `/finance/cash-parties` (active ADMINs) for
   // every role; a MANAGER sees himself first. The backend re-validates the recipient.
   const { user } = useAuth()
   const isManager = user?.role === 'MANAGER'
+  // Only an ADMIN may go past the backdating window; a MANAGER is refused with or without a reason.
+  const needsBackdateReason =
+    user?.role === 'ADMIN' && payoutDate < oldestUnexplainedDay(kyivToday())
   // One flag for both hooks: they share the query key, so a separate `!!tx` per call would leave
   // the manager-options flag unobservable (the dialog's own query already fetches the key).
   const isOpen = !!tx
   const cashParties = useCashParties(isOpen)
+  const recipientsError = useLoadError(cashParties, isOpen)
   const managerParties = useManagerPartyOptions(isOpen)
   const recipientOptions = isManager ? managerParties : (cashParties.data ?? [])
 
@@ -95,9 +108,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [sourceDateKey])
 
-  // Two clicks in one tick never see the disabled button.
-  const submittingRef = useRef(false)
-  const mutation = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: async (): Promise<void> => {
       // `tx` is guaranteed non-null here: `if (!tx) return null` above the
       // Dialog renders nothing when tx is null, so mutationFn is never called.
@@ -112,23 +123,17 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         method,
         ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
         txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
       })
     },
-    onSuccess: () => {
-      toast.success(t`Оплату підтверджено`)
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // The confirmation also settles the payout request and books what it leaves owed.
-      void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-      void qc.invalidateQueries({ queryKey: ['payout-request'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
-      handleClose()
+    onSuccess: (_data, row) => {
+      toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
+      refreshPayoutQueries(qc)
+      if (row === 'open') handleClose()
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`))
-    },
-    onSettled: () => {
-      submittingRef.current = false
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`), ...lateNote(row, tx))
+      refreshPayoutQueries(qc)
     },
   })
 
@@ -137,14 +142,21 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setMethod('CRYPTO')
     setTxHash('')
     setPayoutDate(kyivToday())
+    setBackdateReason('')
+    setBackdateReasonError(null)
     onClose()
   }
 
   const hashField = useCheckedError(txHash, txHashError)
 
   function handleSubmit() {
-    if (submittingRef.current || (method !== 'CASH' && hashField.check())) return
-    submittingRef.current = true
+    const wrongHash = method !== 'CASH' && hashField.check()
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (wrongHash || lacksReason) {
+      focusFirstInvalidInDialog()
+      return
+    }
     mutation.mutate()
   }
 
@@ -221,7 +233,10 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               id="confirm-payout-txdate"
               data-testid="confirm-payout-txdate"
               value={payoutDate}
-              onChange={setPayoutDate}
+              onChange={(day) => {
+                setPayoutDate(day)
+                setBackdateReasonError(null)
+              }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               className="h-9 text-sm"
             />
@@ -231,6 +246,17 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               </p>
             )}
           </div>
+          {needsBackdateReason && (
+            <BackdateReasonField
+              idPrefix="confirm-payout"
+              value={backdateReason}
+              onChange={(reason) => {
+                setBackdateReason(reason)
+                setBackdateReasonError(null)
+              }}
+              error={backdateReasonError}
+            />
+          )}
 
           {/* AC10 — payment method radio: crypto / cash, both credit the chosen
               recipient. task-i18n-stage3d-pr4 (COPY-M-fin-10): the emoji markers
@@ -291,10 +317,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             </Select>
             {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
                   MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
-            {cashParties.isError ? (
+            {recipientsError ? (
               <CashPartiesLoadError
                 testId="confirm-payout-recipients-error"
                 message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                retrying={cashParties.isFetching}
                 onRetry={() => void cashParties.refetch()}
               />
             ) : (
@@ -364,7 +391,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           </div>
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="confirm-payout-cancel">
             <Trans>Скасувати</Trans>
           </Button>

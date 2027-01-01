@@ -927,7 +927,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const settled = await settleSvc.settleByAdmin(dropObRow!.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_MAKSYM.id,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountinv2b001',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x484cf363c701b7df1707f66424aed29bdb6d4bf1fb547e29e6ba3eb19ee0f903',
       })
       expect(settled.obligation.status).toBe('PAID')
 
@@ -1031,7 +1032,8 @@ describe.skipIf(!hasDatabaseUrl())(
         ADMIN_MAKSYM,
         {
           fundingSource: 'COMPANY_ACCOUNT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccounthigh1001',
+          receiptExternalUrl:
+            'https://etherscan.io/tx/0xa13e53a0a3dd33618e561a90aa90034d033d8ac055ea646a2331ba4e6b780413',
         },
       )
       expect(settled.obligation.status).toBe('PAID')
@@ -1054,7 +1056,8 @@ describe.skipIf(!hasDatabaseUrl())(
       await expect(
         settleSvc.settleByAdmin(row.id, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccounthigh1002',
+          receiptExternalUrl:
+            'https://etherscan.io/tx/0x961c8b965be7c0129d07944860480227754deff4597a962a05d1a57dcdd2840d',
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'FINANCE_OBLIGATION_ALREADY_CLOSED' }),
@@ -1081,7 +1084,8 @@ describe.skipIf(!hasDatabaseUrl())(
         await expect(
           settleSvc.settleByAdmin(row.id, actor, {
             fundingSource: 'COMPANY_ACCOUNT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccounthigh1003',
+            receiptExternalUrl:
+              'https://etherscan.io/tx/0x14dc72acaae20729a3b5c22f5d0f96c9d6e2c404bea0652c08c59615ac66532d',
           }),
         ).rejects.toMatchObject({ status: 403 })
         await expect(
@@ -1111,7 +1115,8 @@ describe.skipIf(!hasDatabaseUrl())(
         ADMIN_MAKSYM,
         {
           fundingSource: 'COMPANY_ACCOUNT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountsrm1002',
+          receiptExternalUrl:
+            'https://etherscan.io/tx/0xb7b08b2dac9fdcc880cea643b07c2d125a4a3c71ffcbc84674cee01072214c03',
         },
       )
       expect(settled.obligation.status).toBe('PAID')
@@ -1140,7 +1145,8 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const settled = await settleSvc.settleByAdmin(obligationId, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountmed2r4002',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0xbd98c8362acfabe2baea79dd1bfd174ae9984587306f189a1bd23f702e692f19',
       })
       expect(settled.obligation.status).toBe('PAID')
       const flipped = await dbSvc.db.query.transactions.findFirst({

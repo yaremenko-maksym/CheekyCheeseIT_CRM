@@ -1,5 +1,35 @@
 import type { Role, SessionUser } from '@crm/shared'
-import type { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import {
+  teams,
+  type projectMembers,
+  type projects,
+  type teamMembers,
+  type users,
+} from '../database/schema'
+
+/**
+ * The `teams` columns a write hands back to its caller: an explicit allow-list, so a new column
+ * never leaks by default. `managerSharePercentOverride` is ADMIN-only and is deliberately absent
+ * (#1578 SR-H-1): `create`, `update`, `createDropTeam` and `rotateSenior` are reachable by
+ * non-ADMIN roles.
+ */
+export const TEAM_RESPONSE_COLUMNS = {
+  id: teams.id,
+  name: teams.name,
+  type: teams.type,
+  managerId: teams.managerId,
+  notes: teams.notes,
+  seniorSharePercentOverride: teams.seniorSharePercentOverride,
+  archivedAt: teams.archivedAt,
+  createdAt: teams.createdAt,
+  updatedAt: teams.updatedAt,
+}
+
+/** A team row as `TEAM_RESPONSE_COLUMNS` returns it. */
+export type TeamResponse = Omit<
+  typeof teams.$inferSelect,
+  'managerSharePercentOverride' | 'telegram' | 'telegramChannel'
+>
 
 export type TeamWithMembers = typeof teams.$inferSelect & {
   members: Array<typeof teamMembers.$inferSelect & { user: typeof users.$inferSelect | null }>
@@ -205,8 +235,8 @@ export function mapTeam(
 }
 
 /**
- * Drop-team variant: returns DROP owner + active SENIOR (if any) + HR(s)
- * + accountant. JUNIORs are NOT computed via project_members (drop-teams
+ * Drop-team variant: returns DROP owner + active SENIOR (if any) + HR(s).
+ * JUNIORs are NOT computed via project_members (drop-teams
  * don't propagate juniors through the senior — Phase 2 will add the
  * drop-project distribution; for now juniors remain a senior-team
  * concept only).

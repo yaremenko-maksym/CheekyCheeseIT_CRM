@@ -1,5 +1,5 @@
 /** r5 Task 7.3 — the vacancy card dialog (spec §5.1, §5.7, §11). */
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -139,10 +139,29 @@ describe('JobQueueCard', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('a pending write of another screen does not hold Escape (backlog 402)', async () => {
+    const client = new QueryClient()
+    void client
+      .getMutationCache()
+      .build(client, { mutationFn: () => new Promise(() => undefined) })
+      .execute(undefined)
+    const onClose = vi.fn()
+    render(
+      <QueryClientProvider client={client}>
+        <I18nTestProvider>
+          <JobQueueCard scope={SCOPE} opportunityId={OPP} onClose={onClose} />
+        </I18nTestProvider>
+      </QueryClientProvider>,
+    )
+    expect(client.isMutating()).toBe(1)
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('Escape closes', async () => {
     const onClose = renderCard()
     await userEvent.keyboard('{Escape}')
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('traps focus inside the dialog', async () => {
@@ -191,11 +210,15 @@ describe('JobQueueCard', () => {
   describe('CR-L-1: focus on close when the opening row is gone or about to go', () => {
     let lose: () => void = () => {}
     function Harness({ dropOpener = false }: { dropOpener?: boolean }) {
+      // `lose` must reach the card: its hooks are mocks, so a memoized card would not read them again.
+      'use no memo'
       const [open, setOpen] = useState(false)
       const [opener, setOpener] = useState(true)
       const [, rerender] = useState(0)
       const park = useRef<HTMLDivElement>(null)
-      lose = () => rerender((n) => n + 1)
+      useEffect(() => {
+        lose = () => rerender((n) => n + 1)
+      }, [])
       return (
         <div ref={park} tabIndex={-1} data-testid="park">
           {opener && (
@@ -435,6 +458,28 @@ describe('JobQueueCard', () => {
     for (const mark of marks) expect(mark).toHaveClass('sr-only')
   })
 
+  it.each([
+    ['nodejs', 'Node.js', 'true'],
+    ['aws', 'Amazon Web Services (AWS)', 'true'],
+    ['gcp', 'Google Cloud Platform (GCP)', 'true'],
+    ['k8s', 'Kubernetes', 'true'],
+    ['golang', 'Go', 'true'],
+    ['postgres', 'PostgreSQL', 'true'],
+    ['vue', 'Vue.js', 'true'],
+    ['c', 'C#', 'false'],
+  ])('the vacancy token %s with %s in a resume: marked %s (backlog 572)', (tag, skill, hit) => {
+    withCard(cardFixture({ stackKeywords: [tag], matchedKeywords: [skill] }))
+    renderCard()
+    expect(screen.getByTestId('job-queue-card-stack-chip')).toHaveAttribute('data-hit', hit)
+  })
+
+  it('two spellings of one skill are one chip', () => {
+    withCard(cardFixture({ stackKeywords: ['nodejs', 'Node.js', 'react'], matchedKeywords: [] }))
+    renderCard()
+    const chips = screen.getAllByTestId('job-queue-card-stack-chip')
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Node.js', 'React'])
+  })
+
   it('UX-M-1: a matched stack chip carries a decorative check, a plain one does not (SC 1.4.1)', () => {
     withCard(cardFixture({ stackKeywords: ['react', 'GraphQL'] }))
     renderCard()
@@ -582,7 +627,7 @@ describe('JobQueueCard', () => {
       wrapper: Wrapper,
     })
     view.rerender(<JobQueueCard scope={SCOPE} opportunityId={OPP} onClose={() => onClose()} />)
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith({ replace: true })
     expect(toast.error).toHaveBeenCalledTimes(1)
     expect(toast.error).toHaveBeenCalledWith('Цю вакансію не знайдено')
     expect(screen.queryByRole('dialog')).toBeNull()

@@ -120,6 +120,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'INTERVIEW_JUNIOR_FORBIDDEN',
   'INTERVIEW_NOT_FOUND',
   'INTERVIEW_PROJECT_ALREADY_EXISTS',
+  'INTERVIEW_HIRE_PROJECT_REQUIRED',
   'INTERVIEW_HR_SUMMARY_FORBIDDEN',
   'INTERVIEW_DROP_FORBIDDEN',
   'INTERVIEW_SENIOR_ID_INVALID',
@@ -211,6 +212,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   INTERVIEW_JUNIOR_FORBIDDEN: [],
   INTERVIEW_NOT_FOUND: [],
   INTERVIEW_PROJECT_ALREADY_EXISTS: [],
+  INTERVIEW_HIRE_PROJECT_REQUIRED: [],
   INTERVIEW_HR_SUMMARY_FORBIDDEN: [],
   INTERVIEW_DROP_FORBIDDEN: [],
   INTERVIEW_SENIOR_ID_INVALID: [],
@@ -558,6 +560,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.INTERVIEW_PROJECT_ALREADY_EXISTS',
     message: 'Для цієї співбесіди вже є проєкт. Введені дані не збережено, перевірте їх у проєкті.',
   },
+  INTERVIEW_HIRE_PROJECT_REQUIRED: /* i18n */ {
+    id: 'api-error.INTERVIEW_HIRE_PROJECT_REQUIRED',
+    message:
+      'Щоб перемістити картку в «Найнято», заповніть дані проєкту та його ставку. Оновіть сторінку.',
+  },
   INTERVIEW_HR_SUMMARY_FORBIDDEN: /* i18n */ {
     id: 'api-error.INTERVIEW_HR_SUMMARY_FORBIDDEN',
     message: 'Зведення для HR бачать лише HR і адміністратор',
@@ -684,6 +691,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   INTERVIEW_NOT_FOUND: 'Interview not found. Refresh the page.',
   INTERVIEW_PROJECT_ALREADY_EXISTS:
     'This interview already has a project. Your values were not saved, so check them in the project.',
+  INTERVIEW_HIRE_PROJECT_REQUIRED:
+    'To move the card to Hired, fill in the project and its rate. Refresh the page.',
   INTERVIEW_HR_SUMMARY_FORBIDDEN: 'Only HR and administrators can see the HR summary',
   INTERVIEW_DROP_FORBIDDEN: "Drops can't access interviews",
   INTERVIEW_SENIOR_ID_INVALID: "Couldn't recognize the selected senior — pick one from the list",

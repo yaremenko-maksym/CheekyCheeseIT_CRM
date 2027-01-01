@@ -123,7 +123,7 @@ async function mockAdminStats(page: Page, summary: Record<string, unknown> = {})
 
 async function mockPartnerList(page: Page, accounts: unknown[]) {
   await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
-    jsonOk(r, { accounts, owners: [] }),
+    jsonOk(r, { accounts, owners: [], uncountedRows: [] }),
   )
 }
 

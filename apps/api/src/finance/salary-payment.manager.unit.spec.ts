@@ -9,7 +9,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { managerPayableSalaryScope } from './manager-money-scope.util'
+import { managerPayableSalaryScope, managerReadScope } from './manager-money-scope.util'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const consumeTxHashMock = vi.hoisted(() =>
@@ -21,7 +21,13 @@ vi.mock('./onchain-tx', async (orig) => ({
 }))
 
 const NOW = new Date('2026-12-10T10:00:00.000Z')
-const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 0 }
+const base = {
+  displayName: 'U',
+  email: 'u@x.com',
+  avatarUrl: null,
+  locale: 'uk' as const,
+  seniorSharePercent: 0,
+}
 const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
 const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
@@ -75,6 +81,7 @@ function make(
   }
   // SO-6: `loadManagerRowFacts` (select…limit) and the claim-failure re-read (select…where).
   const selected: unknown[] = []
+  const payerLocks: unknown[] = []
   const rows = (r: unknown) =>
     Object.assign(Promise.resolve(r ? [r] : []), { limit: async () => (r ? [r] : []) })
   // Only the facts read joins; the re-read selects the bare row.
@@ -98,7 +105,11 @@ function make(
   })
   const conn = {
     query: {
-      transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
+      transactions: {
+        findFirst: vi.fn(async (_query: { extras?: Record<string, unknown>; with?: unknown }) =>
+          over === null ? undefined : tx,
+        ),
+      },
       // D-PAY-SCOPE: the MANAGER gate reads no receiver; the one users read is the payer.
       users: { findFirst: vi.fn(async () => payer) },
       projects: { findFirst: vi.fn(async () => project) },
@@ -132,7 +143,14 @@ function make(
         : cols && typeof cols === 'object' && 'receiptExternalUrl' in cols && !('status' in cols)
           ? // `lockStoredReceipt`: the receipt the flip finds on the row.
             { from: () => ({ where: () => ({ for: async () => [tx] }) }) }
-          : (selected.push(cols), chain()),
+          : cols && typeof cols === 'object' && 'role' in cols
+            ? // `lockActiveAdminPayer`: the payer an ADMIN names, under lock.
+              {
+                from: () => ({
+                  where: () => ({ for: async () => (payerLocks.push(cols), [payer]) }),
+                }),
+              }
+            : (selected.push(cols), chain()),
     transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
       inTx = true
       try {
@@ -156,6 +174,7 @@ function make(
     audit,
     auditInTx,
     selected,
+    payerLocks,
     partyReads,
     transaction: conn.transaction,
     findTx: conn.query.transactions.findFirst,
@@ -193,6 +212,11 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     await expect(
       h.svc.paySalary('salary-1', { ...personal, txDate: '2026-12-31' }, MANAGER),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    // Nor on the real day: his floor stays the salary's own day.
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION' },
+      status: 400,
+    })
     expect(h.sets).toHaveLength(0)
   })
 
@@ -312,25 +336,34 @@ describe('paySalary — MANAGER pays any employee’s salary (owner 2026-12-20)'
     payableSalaryInScope: true,
     receiver: { role: 'JUNIOR' },
   }
+  // Paid, no snapshot of his, and still in his list: the salary he paid himself.
+  const paid = { ...employee, status: 'PAID', payableSalaryInScope: false, inManagerReads: true }
 
   it('reads the pay scope with the row for a MANAGER only, and the receiver’s role', async () => {
     const h = make(employee, me)
     await h.svc.paySalary('salary-1', personal, MANAGER)
-    const arg = h.findTx.mock.calls[0]![0] as { extras?: Record<string, unknown>; with?: unknown }
+    const arg = h.findTx.mock.calls[0]![0]
     expect(arg.with).toEqual({ receiver: { columns: { role: true } } })
-    expect(Object.keys(arg.extras ?? {})).toEqual(['payableSalaryInScope'])
+    expect(Object.keys(arg.extras ?? {})).toEqual(['payableSalaryInScope', 'inManagerReads'])
     // The driver selects each extra under its SQL alias; an empty one is a zero-length identifier.
     expect(arg.extras).toMatchObject({
       payableSalaryInScope: { fieldAlias: 'payable_salary_in_scope' },
+      inManagerReads: { fieldAlias: 'in_manager_reads' },
     })
-    // Fix round 1, SR-M-1: the early gate reads the same predicate the claim uses.
-    const scope = claimParams((arg.extras!.payableSalaryInScope as { sql: unknown }).sql)
-    const rule = claimParams(managerPayableSalaryScope(MANAGER.id))
-    expect(scope.sql).toBe(`(${rule.sql})`)
-    expect(scope.params).toEqual(rule.params)
+    // Fix round 1, SR-M-1: the early gate reads the same predicate the claim uses. The not-pending
+    // answer reads the scope of his own list, never the former partner's wider one.
+    for (const [extra, predicate] of [
+      ['payableSalaryInScope', managerPayableSalaryScope(MANAGER.id)],
+      ['inManagerReads', managerReadScope(MANAGER.id, false)],
+    ] as const) {
+      const scope = claimParams((arg.extras![extra] as { sql: unknown }).sql)
+      const rule = claimParams(predicate)
+      expect(scope.sql).toBe(`(${rule.sql})`)
+      expect(scope.params).toEqual(rule.params)
+    }
     const a = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await a.svc.paySalary('salary-1', personal, ADMIN)
-    expect((a.findTx.mock.calls[0]![0] as { extras?: unknown }).extras).toBeUndefined()
+    expect(a.findTx.mock.calls[0]![0].extras).toBeUndefined()
   })
 
   it.each([
@@ -366,13 +399,26 @@ describe('paySalary — MANAGER pays any employee’s salary (owner 2026-12-20)'
     ['himself', { ...employee, receiverId: MANAGER.id }],
     ['a pre-cutoff junior salary', { ...employee, periodMonth: '2026-11' }],
     // Fix round 1, SR-M-1: outside the pay scope the 403 comes first, never the 400.
-    ['a row the ADMIN already paid', { ...employee, status: 'PAID', payableSalaryInScope: false }],
+    ['a row the ADMIN already paid', { ...paid, inManagerReads: false }],
+    ['a paid row whose read scope was not read', { ...paid, inManagerReads: undefined }],
+    ['a row he paid, deleted since', { ...paid, deletedAt: new Date() }],
+    ['a paid row that is no salary', { ...paid, type: 'EXPENSE' }],
+    ['a pending row he reads but may not pay', { ...paid, status: 'PENDING' }],
     ['a deleted row', { ...employee, deletedAt: new Date(), payableSalaryInScope: false }],
     ['a row whose receiver is archived', { ...employee, payableSalaryInScope: false }],
     ['a row whose scope was not read', { ...employee, payableSalaryInScope: undefined }],
   ])('refuses %s with the scope 403 and writes nothing', async (_label, over) => {
     const h = make(over, me)
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('tells him that a salary he can still read is already paid, and writes nothing', async () => {
+    const h = make(paid, me)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
+      status: 400,
+    })
     expect(h.updateWheres).toHaveLength(0)
   })
 
@@ -488,7 +534,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
       NOT_PENDING,
     ],
   ])('a MANAGER never pays over %s, no write', async (_l, row, read, expected) => {
-    const h = make(row, M, undefined, { facts: read })
+    const h = make(row, M, undefined, read ? { facts: read } : {})
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(expected)
     expect(h.updateWheres).toHaveLength(0)
   })
@@ -542,7 +588,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
   ])(
     'a MANAGER pays over %s with no receipt: kept, re-asserted, no receipt journaled as his',
     async (_l, row, read, kept) => {
-      const h = make(row, M, undefined, { facts: read })
+      const h = make(row, M, undefined, read ? { facts: read } : {})
       await expect(h.svc.paySalary('salary-1', none, MANAGER)).resolves.toEqual({ id: 'salary-1' })
       expect(h.sets[0]).toMatchObject({ status: 'PAID', senderId: MANAGER.id })
       expect(h.sets[0]).not.toHaveProperty('receiptDocumentId')
@@ -609,7 +655,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
   ])(
     'a MANAGER who sends no receipt over %s still gets the mandatory-receipt 400, no write',
     async (_l, row, read) => {
-      const h = make(row, M, undefined, { facts: read })
+      const h = make(row, M, undefined, read ? { facts: read } : {})
       await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toMatchObject({
         status: 400,
       })
@@ -635,13 +681,14 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     })
   })
 
-  it('an ADMIN pay flips in a transaction and journals after it, with no payingManagerId', async () => {
+  it('an ADMIN pay flips and journals in one transaction, with no payingManagerId', async () => {
     const h = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await h.svc.paySalary('salary-1', personal, ADMIN)
     expect(h.transaction).toHaveBeenCalledTimes(1)
-    expect(h.auditInTx).toEqual([false])
+    expect(h.auditInTx).toEqual([true])
     expect(h.audit[0]?.metadata).not.toHaveProperty('payingManagerId')
     expect(h.partyReads).toHaveLength(0)
+    expect(h.payerLocks).toHaveLength(1)
   })
 
   it('an ADMIN pays over any receipt: no facts read, no receipt compare', async () => {

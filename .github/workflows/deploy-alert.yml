@@ -32,17 +32,20 @@ concurrency:
   group: deploy-alert-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   alert:
     name: Alert on deploy failure
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    # `Deploy` only ever runs against `main` — `push: branches: [main]`, the
-    # auto-merge dispatch step's `--ref main` (auto-merge-on-label.yml), and
-    # the Sunday `schedule` (deploy.yml only schedules the default branch) —
-    # see deploy.yml's own trigger-model comment. This guard is
-    # belt-and-braces, mirroring `post_merge_alert`'s `github.ref == main`
-    # check, so a hypothetical future trigger path can never open a
-    # prod-deploy alert for a non-production run.
+    timeout-minutes: 10
+    # `Deploy` deploys only from `main`. A run started from another ref is refused
+    # and ends red (job `only-from-main` in deploy.yml); nothing was deployed, so
+    # the `head_branch` condition keeps it from opening a prod-deploy alert.
     # `cancelled` and `timed_out` reach the job too: a job cut by its own
     # `timeout-minutes` ends the run `cancelled`, like a run superseded by the next
     # merge. The decide step tells them apart (scripts/devops/deploy-alert-decide.py).
@@ -69,7 +72,7 @@ jobs:
     steps:
       # Needed only to reach the two scripts below — pinned to `main`
       # (not the workflow_run's own ref) same as `post_merge_alert`.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 1

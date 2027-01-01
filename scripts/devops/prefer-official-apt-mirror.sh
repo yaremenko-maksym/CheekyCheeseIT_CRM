@@ -28,23 +28,30 @@
 #
 # WHAT IT DOES: the runner image's sources are deb822 with
 # `URIs: mirror+file:/etc/apt/apt-mirrors.txt`, so the mirror list file is the
-# seam — one file, read by both deps paths (`playwright install --with-deps` and
-# the wrapper step), neither of which passes apt any `-o` override. Verified in
+# seam — one file, read by the deps step
+# (install-playwright-system-deps.sh), which passes apt no `-o` override. Verified in
 # ubuntu:24.04: writing that file changes the host in apt's `Get:` lines.
 #
 # Mirror policy: `archive.ubuntu.com` and `security.ubuntu.com` are Canonical's
 # own; `azure.archive.ubuntu.com` is an official Ubuntu mirror and is the host
 # the green runs used. No third-party mirror and no proxy is written here.
 #
+# THE SECOND ATTEMPT (job 162197409431): the runner's own azure-first list left
+# the rewrite with nothing to do, then `apt-get update` hit its limit in the
+# middle of the download and every later step worked from an incomplete index.
+# So when the refresh itself fails on a list this script did not rewrite, it is
+# tried once more with the official list, the archive at priority 1.
+#
 # NEVER fails the step: a runner whose layout this does not match keeps its own
 # mirrors and installs exactly as before, with a `::warning::` saying so. A
-# failed verification is a `::warning::` plus evidence, and the rewrite is rolled
-# back so the install runs against the sources the runner shipped with.
+# failed verification is a `::warning::` plus evidence, and a rewrite that did
+# not help is rolled back so the install runs against the sources the runner
+# shipped with.
 set -uo pipefail
 
 MIRRORS_FILE="${MIRRORS_FILE:-/etc/apt/apt-mirrors.txt}"
-# Order matters: apt's mirror method spreads requests over the list, so both
-# hosts carry part of the fetch and either one being slow is survivable.
+# Written as-is over an ec2 list (apt picks between the two at random); the
+# retry adds `priority:` in this order, so the archive goes first there.
 OFFICIAL_MIRRORS="${OFFICIAL_MIRRORS:-http://archive.ubuntu.com/ubuntu/
 http://azure.archive.ubuntu.com/ubuntu/}"
 SUDO="${APT_SUDO-sudo}"
@@ -74,16 +81,16 @@ APT_SOURCES_PATHS="${APT_SOURCES_PATHS:-/etc/apt/sources.list /etc/apt/sources.l
 # THE STEP'S OWN WORST CASE, as the sum of the knobs above, because ci.yml's
 # job-level arithmetic needs a number it can check rather than trust:
 #   APT_UPDATE_TIMEOUT_SECONDS + APT_UPDATE_KILL_AFTER_SECONDS (first
-#     verification, after the rewrite)
+#     verification)
 #   + APT_LOCK_WAIT_MAX_SECONDS (waiting out the killed apt-get)
-#   + APT_UPDATE_TIMEOUT_SECONDS + APT_UPDATE_KILL_AFTER_SECONDS (the
-#     re-verification after the rollback)
+#   + APT_UPDATE_TIMEOUT_SECONDS + APT_UPDATE_KILL_AFTER_SECONDS (the second
+#     refresh: after the rollback, or on the official list)
 #   + the policy/dump calls
-#   = 120 + 15 + 30 + 120 + 15 + ~10 = ~310s on the rollback path, which is the
-# only path that refreshes the lists twice. KILL_AFTER is paid PER `apt-get
-# update` call, not once across both: each call is its own `timeout
-# --kill-after=` (see _verify_lists), so an apt-get that ignores SIGTERM costs
-# it twice. Every other path is one refresh (~135s).
+#   = 120 + 15 + 30 + 120 + 15 + ~10 = ~310s on the two paths that refresh the
+# lists twice (rollback and retry); no path refreshes three times. KILL_AFTER is
+# paid PER `apt-get update` call, not once across both: each call is its own
+# `timeout --kill-after=` (see _verify_lists), so an apt-get that ignores SIGTERM
+# costs it twice. Every other path is one refresh (~135s).
 
 # Print what apt is actually working from. Called on every verification failure,
 # unconditionally: the one thing missing when this fired in CI was the state of
@@ -149,6 +156,7 @@ _wait_for_apt_lock_free() {
 # Everything printed; no channel discarded (`verification-integrity.md`).
 _verify_lists() {
   local out rc=0
+  update_failed=0
   if [ -n "$APT_UPDATE_CMD" ]; then
     if command -v timeout >/dev/null 2>&1; then
       # THE PRIVILEGE PREFIX GOES OUTSIDE, THE TIMEOUT INSIDE (round 4 review
@@ -172,6 +180,7 @@ _verify_lists() {
     if [ "$rc" -ne 0 ]; then
       echo "apt-get update exited ${rc} (124 = hit the ${APT_UPDATE_TIMEOUT_SECONDS}s timeout). Last lines:"
       printf '%s\n' "$out" | tail -8
+      update_failed=1
       return 1
     fi
     printf '%s\n' "$out" | tail -3
@@ -180,6 +189,23 @@ _verify_lists() {
   printf '%s\n' "$out" | head -5
   printf '%s' "$out" | grep -qE 'Candidate: *[0-9]' || return 1
   return 0
+}
+
+# Put the runner's own list back and say whether the bytes really match.
+_restore_mirrors() {
+  echo "Rolling back the mirror list to what the runner shipped with."
+  # `cp`, not `mv` and not `cp -p`: the live file is root-owned and must stay that
+  # way, and both of those would hand it the backup's ownership and mode.
+  if ! ${SUDO} cp "$BACKUP" "$MIRRORS_FILE"; then
+    echo "::warning::Could not restore ${MIRRORS_FILE} from the byte-exact copy taken before the rewrite. apt keeps the rewritten list for the rest of this job."
+  elif cmp -s "$BACKUP" "$MIRRORS_FILE"; then
+    # The ARTIFACT, not the exit status (verification-integrity.md): the claim
+    # "rolled back" is only made once the bytes on disk match the bytes taken
+    # before the rewrite.
+    echo "Rolled back: ${MIRRORS_FILE} is byte-for-byte what the runner shipped with (cmp)."
+  else
+    echo "::warning::${MIRRORS_FILE} was rewritten from the backup but still does not match it byte for byte. Shown above is what the file holds."
+  fi
 }
 
 if [ ! -f "$MIRRORS_FILE" ]; then
@@ -203,8 +229,10 @@ echo "Mirror list before (${MIRRORS_FILE}):"
 head -10 "$BACKUP"
 
 rewrote=0
+unchanged=0
 if ! grep -qE '://[^/]*ec2\.archive\.ubuntu\.com/' "$BACKUP"; then
-  echo "Mirror list unchanged: no *.ec2.archive.ubuntu.com host in ${MIRRORS_FILE}. This runner already fetches from a mirror that measured fast (the green runs' azure host), so there is nothing to rewrite."
+  unchanged=1
+  echo "Mirror list unchanged: no *.ec2.archive.ubuntu.com host in ${MIRRORS_FILE}, so there is nothing to rewrite up front."
 elif ! printf '%s\n' "$OFFICIAL_MIRRORS" | ${SUDO} tee "$MIRRORS_FILE" >/dev/null 2>&1; then
   echo "::warning::Could not write ${MIRRORS_FILE} — apt keeps the ec2 mirror and this leg may fetch at the slow rate. The install is unaffected otherwise."
 else
@@ -246,23 +274,37 @@ echo "::warning::apt cannot resolve ${APT_VERIFY_PKG} (a universe package every 
 _dump_sources
 
 if [ "$rewrote" = "0" ]; then
+  # The runner's own list could not refresh (a slow or stalled mirror): try the
+  # official list once. A refresh that worked is not a mirror problem.
+  if [ "$unchanged" = "1" ] && [ "$update_failed" = "1" ]; then
+    echo "::warning::The refresh failed on the runner's own mirror list. Trying once more with the official list."
+    _wait_for_apt_lock_free
+    # Without priority metadata apt picks mirrors in random order, so the list
+    # order alone would not move the fetch off the mirror that just failed.
+    retry_list="$(printf '%s\n' "$OFFICIAL_MIRRORS" | awk '{ print $0 "\tpriority:" NR }')"
+    printf '%s\n' "$retry_list" | ${SUDO} tee "$MIRRORS_FILE" >/dev/null
+    # The artifact, not the exit status of tee.
+    if [ "$(cat "$MIRRORS_FILE")" != "$retry_list" ]; then
+      echo "::warning::Could not write ${MIRRORS_FILE}."
+    else
+      echo "Mirror list for the second attempt:"
+      head -10 "$MIRRORS_FILE"
+      if _verify_lists; then
+        echo "Recovered: ${APT_VERIFY_PKG} is resolvable with the official mirror list, which stays for this job."
+        exit 0
+      fi
+    fi
+    # No third refresh: it would not fit the worst case above.
+    _restore_mirrors
+    echo "::warning::Still unresolvable after the second attempt. The deps step will report apt's own error."
+    exit 0
+  fi
   echo "::warning::This script changed no file on this runner, so the unresolvable package set is not its doing. The deps step will report apt's own error."
   exit 0
 fi
 
-echo "Rolling back the mirror list to what the runner shipped with, then re-verifying."
-# `cp`, not `mv` and not `cp -p`: the live file is root-owned and must stay that
-# way, and both of those would hand it the backup's ownership and mode.
-if ! ${SUDO} cp "$BACKUP" "$MIRRORS_FILE"; then
-  echo "::warning::Could not restore ${MIRRORS_FILE} from the byte-exact copy taken before the rewrite. apt keeps the rewritten list for the rest of this job."
-elif cmp -s "$BACKUP" "$MIRRORS_FILE"; then
-  # The ARTIFACT, not the exit status (verification-integrity.md): the claim
-  # "rolled back" is only made once the bytes on disk match the bytes taken
-  # before the rewrite.
-  echo "Rolled back: ${MIRRORS_FILE} is byte-for-byte what the runner shipped with (cmp)."
-else
-  echo "::warning::${MIRRORS_FILE} was rewritten from the backup but still does not match it byte for byte. Shown above is what the file holds."
-fi
+_restore_mirrors
+echo "Re-verifying with the original mirror list."
 _wait_for_apt_lock_free
 if _verify_lists; then
   echo "Recovered: with the original mirror list ${APT_VERIFY_PKG} is resolvable again. This leg fetches from the runner's own (slow) mirror."

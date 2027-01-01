@@ -10,13 +10,7 @@ name: Deploy Freshness
 # failing scheduled run is surfaced by GitHub itself (red run + the
 # "workflow failed" notification). No secrets needed.
 #
-# 2026-11-23 — task-signal-plus-deploy-gap: auto-merge-on-label.yml squashes with
-# GITHUB_TOKEN (no push events), and deploy-signal-plus.yml has a paths: filter,
-# so merged signal-plus changes were never deployed after PR #1231. The second leg
-# below checks drift: goes RED when the newest main commit touching signal-plus
-# paths is newer than the latest successful deploy-signal-plus.yml run for > 6 h.
-#
-# Cost: two steps, ~15 s, every 3 hours. No extra jobs (golden rule #4).
+# Cost: one step, ~15 s, every 3 hours. No extra jobs (golden rule #4).
 # Logic + exit codes: scripts/devops/check-deploy-freshness.sh (tested).
 on:
   schedule:
@@ -32,13 +26,19 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   check:
-    name: Deploy and signal-plus freshness checks on main
+    name: Deploy freshness check on main
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 1
@@ -47,15 +47,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: scripts/devops/check-deploy-freshness.sh
-
-      - name: Fail loudly if Signal Plus deploy has drifted past grace window
-        # Independent of the Deploy check above: a red Deploy must not hide signal-plus drift.
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          WORKFLOW: deploy-signal-plus.yml
-          PATHS: services/signal-plus/**,.github/workflows/deploy-signal-plus.yml
-          GRACE_MINUTES: 360
         run: scripts/devops/check-deploy-freshness.sh

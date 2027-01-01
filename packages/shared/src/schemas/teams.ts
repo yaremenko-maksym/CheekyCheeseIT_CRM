@@ -25,7 +25,7 @@ export const teamMemberSchema = z.object({
 /**
  * Team type — discriminator between the legacy senior-team (SENIOR) and the
  * new drop-team (DROP). Senior-teams keep all existing behavior; drop-teams
- * carry a DROP owner + optional active SENIOR + HR(s) + accountant.
+ * carry a DROP owner + optional active SENIOR + HR(s).
  */
 export const teamTypeSchema = z.enum(['SENIOR', 'DROP'])
 export type TeamType = z.infer<typeof teamTypeSchema>
@@ -122,7 +122,7 @@ export const updateTeamSchema = z.object({
    * Team-level senior share percent override. Integer 0-100 or null (clear).
    * Optional — only included in PATCH bodies that touch the field.
    * Resolver hierarchy: project override > team override > user default.
-   * RBAC: ADMIN + HR (HR only when owner of the team) per task AC3.
+   * RBAC: only an ADMIN changes the value. An unchanged one is accepted from anyone who may edit the team.
    */
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
   /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */

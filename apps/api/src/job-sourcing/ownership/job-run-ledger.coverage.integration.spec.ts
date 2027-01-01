@@ -223,6 +223,129 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await runRow(run.runId)).toMatchObject({ received: 2, unchanged: 2 })
     })
 
+    it('backlog 346 v: a posting held by a source sharing the board is present in this run too', async () => {
+      const first = await kit.reporting({ namespace: NS })
+      const second = await kit.reporting({ namespace: NS })
+      await runWith(first, ['a', 'b', 'c'], ok('WINDOW'))
+      await session.admin.query(
+        `UPDATE job_source_records SET last_observed_at = now() - interval '4 days' WHERE source_id = $1`,
+        [first],
+      )
+      const run = await runWith(
+        second,
+        ['own'],
+        ok('WINDOW', { held: [keyOf(first, 'b')], quarantined: [keyOf(first, 'c')] }),
+      )
+      expect((await presentIn(run.runId)).sort()).toEqual(['b', 'c', 'own'])
+      expect(await runRow(run.runId)).toMatchObject({ received: 2, unchanged: 1 })
+      // Only the posting neither source lists is old enough to be looked at by the first one.
+      const next = await runWith(first, ['z'], ok('WINDOW'))
+      expect(await absentOf(next.runId)).toEqual(['a'])
+    })
+
+    describe('backlog 346: a record nobody collects for passes to the source that lists it', () => {
+      const pair = async (id: string) => {
+        const first = await kit.reporting({ namespace: NS })
+        const second = await kit.reporting({ namespace: NS })
+        await runWith(first, [id], ok('WINDOW'))
+        return { first, second, key: keyOf(first, id) }
+      }
+      const listHeld = (s: string, key: string, own: string) =>
+        runWith(s, [own], ok('WINDOW', { held: [key], quarantined: [] }))
+      const set = (key: string, assignment: string) =>
+        session.admin.query(
+          `UPDATE job_source_records SET ${assignment} WHERE namespace = $1 AND identity_key = $2`,
+          [NS, key],
+        )
+      const CLOSED = `availability = 'CLOSED', availability_checked_at = now() - interval '1 hour'`
+      const switchOff = (s: string) =>
+        session.admin.query(`UPDATE job_sources SET enabled = false WHERE id = $1`, [s])
+      const failing = (s: string, failures: number, code: string | null) =>
+        session.admin.query(
+          `UPDATE job_sources SET consecutive_failures = $2, last_error_code = $3 WHERE id = $1`,
+          [s, failures, code],
+        )
+      const stateOf = async (key: string) =>
+        (
+          await session.admin.query(
+            `SELECT source_id, availability FROM job_source_records
+              WHERE namespace = $1 AND identity_key = $2`,
+            [NS, key],
+          )
+        ).rows[0] as { source_id: string | null; availability: string }
+      /** The next run of `s` no longer lists the record, long after it was last seen. */
+      const dropped = async (s: string, key: string, own: string) => {
+        await set(key, `last_observed_at = now() - interval '20 days'`)
+        return absentOf((await runWith(s, [own], ok('WINDOW'))).runId)
+      }
+
+      it('a CLOSED record without an owner, listed as held, gets that owner and reopens', async () => {
+        const { second, key } = await pair('h')
+        await set(key, `source_id = NULL, ${CLOSED}`)
+        await listHeld(second, key, 'own1')
+        await reconcile()
+        expect(await stateOf(key)).toEqual({ source_id: second, availability: 'OPEN' })
+        expect(await dropped(second, key, 'own2')).toContain('h')
+      })
+
+      it('a source switched off after the listing: the reopen itself hands the record over', async () => {
+        const { first, second, key } = await pair('d')
+        await set(key, CLOSED)
+        await listHeld(second, key, 'e0')
+        expect((await stateOf(key)).source_id).toBe(first)
+        await switchOff(first)
+        await reconcile()
+        expect(await stateOf(key)).toEqual({ source_id: second, availability: 'OPEN' })
+        expect(await dropped(second, key, 'e1')).toContain('d')
+      })
+
+      it('an OPEN record needs no reopen: the listing after the switch-off hands it over', async () => {
+        const { first, second, key } = await pair('f')
+        await set(key, `availability = 'OPEN'`)
+        await switchOff(first)
+        await listHeld(second, key, 'g0')
+        expect(await stateOf(key)).toEqual({ source_id: second, availability: 'OPEN' })
+        expect(await dropped(second, key, 'g1')).toContain('f')
+      })
+
+      it('an owner that is collected keeps the record through a listing and a reopen', async () => {
+        const { first, second, key } = await pair('m')
+        await set(key, CLOSED)
+        await listHeld(second, key, 'n0')
+        await reconcile()
+        expect(await stateOf(key)).toEqual({ source_id: first, availability: 'OPEN' })
+        expect(await dropped(second, key, 'n1')).not.toContain('m')
+      })
+
+      it.each([
+        ['p', 'refused at the failure cap', 3, 'ACCESS_POLICY'],
+        ['q', 'gone at the first answer', 1, 'UPSTREAM_GONE'],
+      ])(
+        '%s: an owner %s waits for an ADMIN, so the record passes on',
+        async (id, _state, failures, code) => {
+          const { first, second, key } = await pair(id)
+          await failing(first, failures, code)
+          await listHeld(second, key, `${id}0`)
+          expect((await stateOf(key)).source_id).toBe(second)
+          expect(await dropped(second, key, `${id}1`)).toContain(id)
+        },
+      )
+
+      it.each([
+        ['r', 'refused below the failure cap', 2, 'ACCESS_POLICY'],
+        ['s', 'at the failure cap with an error that is probed again', 3, 'TRANSIENT_NETWORK'],
+        ['t', 'at the failure cap without an error code', 3, null],
+      ])(
+        '%s: an owner %s runs again by itself and keeps the record',
+        async (id, _state, failures, code) => {
+          const { first, second, key } = await pair(id)
+          await failing(first, failures, code)
+          await listHeld(second, key, `${id}0`)
+          expect((await stateOf(key)).source_id).toBe(first)
+        },
+      )
+    })
+
     it('a FAILED run is stored PARTIAL and enqueues nothing, whatever coverage it was handed', async () => {
       const s = await kit.reporting()
       await runWith(s, ['a', 'b'], ok('FULL_INVENTORY'))

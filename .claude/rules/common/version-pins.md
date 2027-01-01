@@ -84,6 +84,9 @@ comments** — link here.
   specs, PR #1829). The specs run with a fixed seed and a fixed run count, so a CI failure replays
   locally; a different version can draw other cases from the same seed. Bump only by itself, and
   re-run the property specs after the bump.
+- **`undici`:** 7.x, `apps/api`: the connection guard of the vacancy collector (`guardedFetch`). Not 8.x while
+  Node is 22: the built-in `fetch` of Node 22 is undici 6, and undici 8 no longer accepts its handlers as a
+  `dispatcher`. `guarded-fetch.spec.ts` runs the real pair.
 
 ### Standing advisory overrides
 
@@ -91,10 +94,6 @@ Root `pnpm.overrides` holds more entries than this file names. List them all wit
 `node -p "Object.keys(require('./package.json').pnpm.overrides).join('\n')"`. Recorded here (ranges live
 in `package.json`):
 
-- **`follow-redirects`:** GHSA-q3jh-wrc6-jgq8, GHSA-8r9p-f939-6h3c (high), ids at adoption (PR #1066);
-  the floor was raised later by PR #1195, whose body names no id. Production-reachable through `axios` in `apps/web`.
-  Drop it when `npm view axios@<locked version> dependencies.follow-redirects` shows a floor at or above
-  the override's floor.
 - **`vite`:** no override any more. The floor for GHSA-698v-4r3x-3vcv is the `^6.4.6` specifier of `apps/web`
   and `apps/landing`: never lower it, and raise both together. After any lockfile change,
   `grep '^  /vite/' pnpm-lock.yaml` must show 6.x at or above that floor only (`vitest` alone accepts

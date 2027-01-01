@@ -23,6 +23,7 @@ import {
   findConsumedTxHash,
   minorUnitsFromString,
   normalizeEthAddress,
+  txHashRefusal,
   usdtToMinorUnits,
 } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
@@ -157,7 +158,7 @@ export class PayoutSettlementService {
     const suppliedTxHash = txHash?.trim() ?? ''
     if (suppliedTxHash !== '' && extractedTxHash === null) {
       // Fail LOUD rather than settling with an unregistrable hash.
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(txHash, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
     const effectiveTxHash =
       extractedTxHash ??
@@ -365,7 +366,7 @@ export class PayoutSettlementService {
     if (noteTxHash !== '' && extractedTxHash === null) {
       // Fail LOUD: a supplied-but-unparseable hash must never silently degrade
       // into an unregistered credit (it would also poison the audit column).
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(noteTxHash, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
     // A REAL on-chain hash was supplied (vs. a synthesized 0xMANUAL marker).
     // Only a real hash references an actual on-chain transfer that could be
@@ -475,11 +476,11 @@ export class PayoutSettlementService {
     // ── SECURITY (M1): ATOMIC ledger cascade.
     // Every ledger mutation that flips this payout PAID — the payout_request,
     // the linked income rows, the PAYOUT row, the sole admin's credit row,
-    // and the partner-split inserts (PAYOUT_DROP / PAYOUT_ADMIN) — runs inside
+    // and the pending rows of a drop-project — runs inside
     // ONE DB transaction. Previously these were sequential `await`s on the bare
     // connection: a failure midway (e.g. a missing admin row, a DB blip) left a
     // partially-committed cascade — payout PAID + balance credited but the
-    // partner splits missing, drifting the ledger. The transaction makes the
+    // pending rows missing, drifting the ledger. The transaction makes the
     // whole flip all-or-nothing.
     //
     // INTENTIONALLY OUTSIDE the transaction: `safeAutoCreateInvoice` (best-effort,

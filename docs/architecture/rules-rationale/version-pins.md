@@ -140,6 +140,9 @@ manifest, so the specifier bump is the recorded end state.
 root override no longer applies and was removed. The text above is kept as history of how the advisory
 was closed.
 
+**2026-12-26: root `follow-redirects` override dropped (backlog 581).** Its drop condition is met: the locked
+`axios` 1.22.0, its only parent, asks for `^1.16.2` itself. The resolved version stays 1.16.2.
+
 ## Sources
 
 - CLAUDE.md "Key version constraints" + "Key technical notes".

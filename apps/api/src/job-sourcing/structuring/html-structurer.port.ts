@@ -9,14 +9,6 @@ declare const untrustedUrlBrand: unique symbol
  */
 export type UntrustedUrl = string & { readonly [untrustedUrlBrand]: true }
 
-/** The fields Stage C may fill when Stage B left them empty. */
-export const MODEL_FILLABLE_FIELDS = [
-  'description',
-  'location',
-  'employmentType',
-  'remote',
-] as const
-
 /** One record found by deterministic discovery; the model never adds or renames records. */
 export interface DiscoveredRecord {
   /** The source-side id from discovery. */

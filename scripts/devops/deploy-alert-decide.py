@@ -8,7 +8,8 @@ reasons, and only one of them is safe to ignore:
               that had jobs carries the annotation "Canceling since a higher priority
               waiting request for <group> exists". A run replaced while it still waited
               has no job and no annotation: there the proof is another run of the same
-              workflow (its group name is fixed) that started while this one waited.
+              workflow and branch (a run from another branch has its own group) that
+              started while this one waited.
   timed out   a job hit its own `timeout-minutes`. The job ends `cancelled`, the
               run ends `cancelled`, and a job annotation says "The job has exceeded
               the maximum execution time of <N>". Measured in run 51371263528.
@@ -66,12 +67,14 @@ def read_jobs(repo, run_id):
 
 
 def replaced_while_waiting(repo, run_id):
-    """Did another run of the workflow start while this one waited? A reason string when a read failed."""
+    """Did another run of the workflow on the same branch start while this one waited? A reason string when a read failed."""
     try:
         me = gh_api(f"repos/{repo}/actions/runs/{run_id}")
         runs = gh_api(f"repos/{repo}/actions/workflows/{me['workflow_id']}/runs?per_page=100")["workflow_runs"]
-        # UTC ISO timestamps: string order is time order.
-        return any(r["id"] != me["id"] and me["run_started_at"] < r["run_started_at"] <= me["updated_at"] for r in runs)
+        # UTC ISO timestamps: string order is time order. They have one-second steps, so the id breaks a tie.
+        start = (me["run_started_at"], me["id"])
+        return any(start < (r["run_started_at"], r["id"]) and r["run_started_at"] <= me["updated_at"]
+                   for r in runs if r["head_branch"] == me["head_branch"])
     except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:
         return str(e)
 

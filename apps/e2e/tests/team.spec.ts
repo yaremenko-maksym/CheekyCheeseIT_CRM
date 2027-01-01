@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { test, expect, TEAMS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
@@ -445,6 +446,48 @@ test.describe('Team page', () => {
       // Member count badge — full plural word (COPY-H-4 fix round A), not
       // the truncated "уч." abbreviation.
       await expect(page.getByText(/учасник/i).first()).toBeVisible()
+    })
+  })
+
+  // ---------------------------------------------------------------------------
+  // Phone width (backlog 567)
+  // ---------------------------------------------------------------------------
+
+  test.describe('at 320 px', () => {
+    test.use({ viewport: { width: 320, height: 720 } })
+
+    /** The rows cut what does not fit, so the page itself never scrolls: each box is measured. */
+    async function outsideTheScreen(boxes: Locator): Promise<string[]> {
+      return boxes.evaluateAll((els) =>
+        els
+          .filter((el) => {
+            const { left, right, width } = el.getBoundingClientRect()
+            return width > 0 && (left < 0 || right > window.innerWidth)
+          })
+          .map((el) => el.textContent?.trim() ?? ''),
+      )
+    }
+
+    test('the team list shows the name and the counters', async ({ asAdmin: page }) => {
+      await page.goto('/team')
+      const main = page.locator('main')
+      const name = main.getByText(TEAMS[0]!.name, { exact: true }).first()
+      await expect(name).toBeVisible()
+      expect((await name.boundingBox())!.width).toBeGreaterThan(60)
+      expect(await outsideTheScreen(main.getByText(/учасник/i))).toEqual([])
+    })
+
+    test('the team page keeps its buttons and members on the screen', async ({ asAdmin: page }) => {
+      await page.goto(`/team/${TEAMS[0]!.id}`)
+      await expect(page.getByTestId('team-archive-button')).toBeVisible()
+      const detail = page.getByTestId('team-detail-page')
+      await expect(detail.getByText('HR Manager').first()).toBeVisible()
+      expect(await outsideTheScreen(detail.locator('button, h1, p, a'))).toEqual([])
+      const sideways = await detail
+        .locator('> div')
+        .first()
+        .evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect(sideways).toBeLessThanOrEqual(0)
     })
   })
 

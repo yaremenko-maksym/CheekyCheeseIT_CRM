@@ -16,6 +16,7 @@ import {
   CASCADE_LEDGER_FACT_ERROR_CODES,
   PAID_ROW_LOCKED_FIELD_ERROR_CODES,
   floorAmountAtAccumulator,
+  floorAmountInCurrency,
   isCascadeAmountEdit,
   recomputeObligationAtRecordedRate,
   resolveSalaryPaymentFactEdit,
@@ -48,6 +49,7 @@ function makeSource(overrides: Partial<CascadeSnapshot['source']> = {}): Cascade
     originalCurrency: null,
     exchangeRate: null,
     settledAmount: null,
+    settledCurrency: null,
     hasClosedObligation: false,
     ...overrides,
   }
@@ -161,6 +163,25 @@ describe('floorAmountAtAccumulator — the floor, stated once (SR-M-6 / SR-M-2)'
     // `0` is a settle that happened and paid nothing; `null` is "never
     // settled". A truthiness check would collapse the two.
     expect(floorAmountAtAccumulator(0, -100)).toBe(0)
+  })
+})
+
+describe('floorAmountInCurrency — the floor counts only in the currency of the settle', () => {
+  it.each([
+    ['the same currency', '260.000000', 'USDT', 260],
+    ['another currency', '260.000000', 'UAH', 50],
+    ['a currency that was not recorded', '260.000000', null, 50],
+    ['never settled', null, null, 50],
+  ] as const)('%s', (_label, settledAmount, settledCurrency, expected) => {
+    expect(floorAmountInCurrency({ settledAmount, settledCurrency }, 'USDT', 50)).toBe(expected)
+  })
+
+  it.each([
+    ['USDT', 260],
+    ['UAH', 50],
+  ] as const)('the plan of an open row settled in %s shows %d', (settledCurrency, expected) => {
+    const open = { status: 'PENDING_PAYMENT', amount: 100, settledAmount: 260, settledCurrency }
+    expect(resolveEditCascade(snapshot(open, []), { amount: 50 }).newSourceAmount).toBe(expected)
   })
 })
 

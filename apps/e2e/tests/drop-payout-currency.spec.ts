@@ -297,6 +297,8 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       await page.setViewportSize({ width, height: 900 })
       await expect(dialog).toBeVisible()
       await expect(amountField.getByTestId('amount-currency-amount-input')).toBeVisible()
+      // The first frame after a resize still has the desktop breadcrumbs, 7px wider than 320.
+      await settled(page)
       const hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       )

@@ -206,7 +206,7 @@ action. Split recovery exists only inside the resolver (`revokedPairs`); reopen 
   attribution is **not verified** — check before a `LINK_BACK_REQUIRED` source is enabled.
 - **Credentials** (human-only item 9): `JOOBLE_API_KEY`, `RAPIDAPI_KEY` (JSearch), `THEIRSTACK_API_KEY`,
   `REED_API_KEY`; read only by `quota-credentials.ts`; not written by `deploy.yml`. Checked by the provider canary
-  through the production adapters (`docs/runbooks/provider-canary.md`): daily for the 50/day sources, weekly for
+  through the production adapters (`docs/runbooks/provider-canary.md`): daily for the 50/day sources (not Careerjet, which the canary does not call), weekly for
   JSearch (hard cap of 200 requests a month) and TheirStack (billed per record). After a rotation, run the matching
   workflow once through `workflow_dispatch`, never in a loop. `scripts/devops/check-job-source-credentials.sh` stays
   only as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`).
@@ -233,15 +233,24 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   at least half the inventory (`derive-availability.ts`); window expiry and reopen updaters run under the same
   consumer. Detail-gone closure (Greenhouse only) has its own flag `JOB_DETAIL_GONE_CLOSURE_ENABLED`; do not enable it
   before a source is `ON_DEMAND`. **Precondition:** `uq_job_sources_inventory_type_namespace`
-  (`manual-staged/2026-11-02_job_sources_inventory_uniqueness.sql`) — **absent in production** (§13.3).
+  (`manual/2026-11-02_job_sources_inventory_uniqueness.sql`, in the deploy list since backlog 434). Sources that share
+  a type and namespace share records: the record's own source judges absence, a listing by any of them keeps the
+  record from expiring and reopens it (owner decision 2026-12-27). A source that is switched off, paused, retired or
+  deleted, or whose failures wait for an ADMIN reset, loses a record to the next source that lists it.
 - **Retention:** legacy postings 60 days, or 90 while `VACANCY_RETENTION_ENABLED` is `false`
   (`purgeStalePostings`, after the 05:00 DOU run). Queue actions: two years,
   deleted at expiry (`JobQueueActionRetentionCronService`, daily). New store: on by default
   (`VacancyRetentionCronService`, daily at 04:43; `VACANCY_RETENTION_ENABLED` unset means on, and
   production leaves it unset, read 2026-12-23). It removes
   sourced opportunities over 60 days old (publication date, else first seen) and those `CLOSED` or `EXPIRED`;
-  one with logged queue actions or a tailored resume is emptied, not deleted. One an ADMIN suppressed is left as it is. `false` stops the sweep.
-  The same run purges closed tick cycles after 30 days, whatever the switch says, and unclaimed availability
+  the limit is 30 days (owner decision 2026-12-27) when every source that still lists the vacancy can never show that
+  a posting is gone: it read a list in the last 30 days, and no run of the last 60 days read the whole inventory or a
+  whole window that reaches back further than the expiry window (Arbeitnow and TheirStack never do). A `304` and a
+  details-only run read no list and count neither way; without a list read in 30 days the limit stays 60.
+  For a record that several sources share, its owner decides which limit applies.
+  A vacancy with logged queue actions or a tailored resume is emptied, not deleted. One an ADMIN suppressed is left as it is. `false` stops the sweep.
+  The same run, whatever the switch says, purges finished work of deleted records and vacancies 30 days after it
+  finished, tick cycles 30 days after they closed (or started, when a crash left one open), and unclaimed availability
   work after 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off.
 - **Generations** (immutable browsing snapshots): `GENERATION_POLICY` ttl 15 min, 5000 entries; purge flag
   `JOB_QUEUE_GENERATION_PURGE_ENABLED`. The cursor is signed with `SESSION_SECRET`; without it the queue answers 503
@@ -341,7 +350,7 @@ pass that sends it, in-app beyond). FAILING alerts from the 2nd consecutive fail
 emits nothing, so notifications are suppressed by construction. Thresholds: `HEALTH_THRESHOLDS`
 (`health/detectors.ts`) — volume drop 0.3 over 7 days of history, silence 4× the cadence, 2 empty runs, 10 % invalid
 records, slowdown and payload growth 3×, near cap 75 %, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
-pause. Model health flags: `job_model_health_flags`. Weekly report: Monday 09:00 Kyiv.
+pause. Weekly report: Monday 09:00 Kyiv.
 
 **Plan v1 alerts not built:** missing heartbeat, unreconciled costly requests, growing backlog, exhausted budget,
 isolation errors, parse-validity collapse beyond `SCHEMA_DRIFT`, a rising 403/429 **share** (MP-11). Thresholds are a

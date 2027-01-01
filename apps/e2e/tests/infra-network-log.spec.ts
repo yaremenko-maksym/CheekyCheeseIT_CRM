@@ -153,7 +153,10 @@ test.describe('E2E infra — network log', () => {
       expect(summary.bytes).toBe(API_BODY.length)
       expect(summary.duplicates).toEqual([])
     } finally {
-      await new Promise((resolve) => server.close(resolve))
+      // `close()` alone waits for a socket the browser opened and never used (WebKit does that).
+      const closed = new Promise((resolve) => server.close(resolve))
+      server.closeAllConnections()
+      await closed
     }
   })
 })

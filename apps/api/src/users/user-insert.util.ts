@@ -54,7 +54,7 @@ export interface CreateUserInsertInput extends PaymentRequisitesInput {
   monthlySalary?: number | null
   salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
   legalFullName?: string
-  /** Ukrainian registration address (ФОП); the ADMIN and the MANAGER create path set it. */
+  /** Ukrainian registration address (FOP); the ADMIN and the MANAGER create path set it. */
   registrationAddress?: string | null
 }
 
@@ -121,7 +121,7 @@ export function buildDropInsertValues(data: DropInsertInput): UserInsert {
     // No seniorSharePercent: a DROP is never a senior, so the DB default 26 is never read for it.
   }
   if (data.locale) insertValues.locale = data.locale
-  // Contract data — persist the legal ФИО / registration address so the
+  // Contract data — persist the legal full name / registration address so the
   // drop's MSA contract renders them. Trim + only set when non-blank.
   if (data.legalFullName?.trim()) insertValues.legalFullName = data.legalFullName.trim()
   if (data.registrationAddress?.trim())
