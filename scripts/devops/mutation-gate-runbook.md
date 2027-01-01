@@ -710,7 +710,7 @@ and the full report stays in the `mutation-report-<package>` artifact.
 
 ## Web chunks (`MUTATION_CHUNK`)
 
-The PR gate runs `@crm/web` as 10 matrix legs, `MUTATION_CHUNK=1/10` to `10/10`. Each leg mutates its own part of
+The PR gate runs `@crm/web` as 13 matrix legs, `MUTATION_CHUNK=1/13` to `13/13`. Each leg mutates its own part of
 the changed files, with its own initial run and its own budget. `chunkFiles` in `mutation-gate.mjs` makes the
 split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk.
 
@@ -734,7 +734,7 @@ Measured in CI with 4 chunks on a PR of real size (wave 2, PR #1857, head `39077
 - **Chunk 3 has the smallest margin to the budget:** 137:35 of 180 minutes. The slowest chunk is not the one with the
   most tests in its initial run; it is the one with the most mutants.
 
-**Why 10.** Two more runs with 4 chunks. CI run 52008319128, 2026-12-26: 161 files, 10431 mutants:
+**Why 13.** Two more runs with 4 chunks. CI run 52008319128, 2026-12-26: 161 files, 10431 mutants:
 
 | chunk | files | mutants | initial run        | result                                             |
 | ----- | ----: | ------: | ------------------ | -------------------------------------------------- |
@@ -753,19 +753,23 @@ CI run 53142144874, 2027-01-01 (PR #1859: 173 files, 11096 mutants):
 | 4/4   |    49 |    3592 | 7041 tests, 12:29  | budget exhausted at 3398 of 3458 tested, no report |
 
 A chunk over the 180-minute budget lists no survivors at all. More chunks divide the mutants of the first chunk, but not
-its initial run: the widely imported files all stay in it. Estimated time of the first chunk of that PR, initial run
-included (the low figure goes by mutant count, the high one by Stryker's own forecast):
+its initial run: the widely imported files all stay in it. Nor do all mutants cost the same: Stryker's log of chunk 1/4
+says that its 106 static mutants (5%) take 48% of the test time. Estimated time of the slowest chunk of that PR (always
+the first one), initial run included, by Stryker's own forecast and with static mutants counted apart:
 
-| chunks | mutants in chunk 1 | estimated minutes |
-| -----: | -----------------: | ----------------: |
-|      6 |               1612 |           214-263 |
-|      8 |               1252 |           173-211 |
-|     10 |               1000 |           144-174 |
-|     12 |                799 |           121-145 |
+| chunks | mutants in chunk 1 | static mutants found in it | estimated minutes |
+| -----: | -----------------: | -------------------------: | ----------------: |
+|      8 |               1252 |                         49 |               224 |
+|     10 |               1000 |                         38 |               181 |
+|     12 |                799 |                         35 |               162 |
+|     13 |                781 |                         34 |               159 |
+|     14 |                754 |                         34 |               157 |
 
-10 is the smallest of these numbers that stays inside the budget by both figures. Each chunk that has files costs its own
+13 is the smallest number that keeps every chunk at 160 minutes or less, to leave a reserve to the budget of 180. It stays
+an estimate, not a measurement: a static mutant was taken as one outside every function body, which finds 79 of the 106 in
+chunk 1/4, and the other 27 were assumed to be spread like these 79. Each chunk that has files costs its own
 setup, build and initial run. Chunks are cheap only when they are empty, on a PR with fewer changed web files than
-chunks: ten files of equal size already fill all ten. The split goes by changed lines, not by mutants, so chunks with
+chunks: 13 files of equal size already fill all 13. The split goes by changed lines, not by mutants, so chunks with
 equal lines can still differ in time.
 
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
