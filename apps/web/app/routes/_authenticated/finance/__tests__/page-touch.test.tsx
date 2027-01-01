@@ -134,9 +134,12 @@ describe('/finance on touch classes', () => {
       vi.mocked(api.get).mockImplementation(() => Promise.reject(new Error('offline')))
       const line = pull()
       expect(line).toHaveTextContent('Оновлюємо')
-      await waitFor(() => expect(line).toHaveAttribute('data-phase', 'idle'))
+      // The first thing after «Оновлюємо»: later the line would be empty after a success too.
+      await waitFor(() => expect(line).not.toHaveTextContent('Оновлюємо'))
       vi.mocked(api.get).mockImplementation(read)
       expect(line).not.toHaveTextContent('Оновлено щойно')
+      expect(line).toHaveAttribute('data-phase', 'idle')
+      expect(screen.getByTestId('finance-refetch-failed')).toBeInTheDocument()
       expect(screen.getAllByTestId('finance-list-row')).toHaveLength(1)
     })
 

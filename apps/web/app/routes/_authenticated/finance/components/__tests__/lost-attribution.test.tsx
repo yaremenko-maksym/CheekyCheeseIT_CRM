@@ -144,6 +144,7 @@ describe('a lost change of the manager', () => {
   it.each([
     ['another manager', [share({ ...SENT, managerId: OLENA }), share(SENT)]],
     ['another percent', [share({ ...SENT, managerSharePercent: 27 })]],
+    ['a change that does not say what it became', [entry({ managerShare: {} })]],
     ['nothing', []],
   ])('%s right after it: still not known, and «Зрозуміло» frees the row', async (_, data) => {
     serve(() => Promise.resolve({ data }))
@@ -160,6 +161,7 @@ describe('a lost change of the manager', () => {
 
   it.each([
     ['another manager', [share({ ...SENT, managerId: OLENA })]],
+    ['a change that does not say what it became', [entry({ managerShare: {} })]],
     ['nothing', []],
   ])('%s once the server had to be done: not saved, and the row is free', async (_, data) => {
     serve(() => Promise.resolve({ data }))

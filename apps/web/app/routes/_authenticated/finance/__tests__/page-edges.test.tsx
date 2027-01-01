@@ -806,14 +806,17 @@ describe('/finance: the open transaction and the address', () => {
       rows.push(tx({}))
       url.search = { tx: 'tx-1' }
       const scrolled = spyOnScroll()
-      const { again } = renderPage()
+      const { again, qc } = renderPage()
       await screen.findByTestId('detail-facts')
       const toRow = (calls: [unknown, ...unknown[]][]) =>
         calls.filter(([el]) => (el as HTMLElement).dataset['txId'] === 'tx-1')
       expect(toRow(await scrolled())).toEqual(
         Array(n).fill([expect.any(HTMLLIElement), { block: 'center' }]),
       )
-      // The row has its place now: the same detail opened again leaves the list where it is.
+      // The row has its place now: neither a fresh list nor the same detail opened again moves it.
+      rows[0] = tx({ amount: '200' })
+      await act(() => qc.invalidateQueries({ queryKey: ['transactions'] }))
+      expect(toRow(await scrolled())).toEqual([])
       url.search = {}
       again()
       await waitFor(() => expect(screen.queryByTestId('detail-facts')).not.toBeInTheDocument())

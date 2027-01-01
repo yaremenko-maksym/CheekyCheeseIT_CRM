@@ -616,6 +616,7 @@ function FinancePage() {
           {/* Header */}
           <div
             className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
               'flex items-start justify-between',
               // The column of the list under it, without its gutters.
               // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout only; happy-dom computes no layout.
