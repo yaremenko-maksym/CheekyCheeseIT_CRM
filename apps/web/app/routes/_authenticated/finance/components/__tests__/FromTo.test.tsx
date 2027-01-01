@@ -281,6 +281,8 @@ describe('Party', () => {
     expect(el.getAttribute('data-params')).toBe(JSON.stringify({ userId: S_ID }))
     expect(el.textContent).toBe('N')
     expect(el.getAttribute('title')).toBe('N')
+    // 44 px for a finger, and a long name wraps inside its column.
+    expect(el).toHaveClass('block', 'max-lg:py-3.5', 'min-w-0', 'max-w-44', 'break-words')
   })
 
   it('project with id + name links to the project route with the id param', () => {
