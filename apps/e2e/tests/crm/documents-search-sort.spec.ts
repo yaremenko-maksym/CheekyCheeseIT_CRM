@@ -344,6 +344,8 @@ async function changedUpload(page: Page, width: number) {
     await page.waitForTimeout(600)
     await question.getByRole('button', { name: assertInCatalog(uk, text), exact: true }).click()
     await expect(question).toBeHidden()
+    // On a phone «Скасувати» lies under «Залишитися»: a press at once is the second of a double one.
+    await page.waitForTimeout(600)
   }
   return { question, form, scan, answer, cancel: assertInCatalog(uk, 'Скасувати') }
 }

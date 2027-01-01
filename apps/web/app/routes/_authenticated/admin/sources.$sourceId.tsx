@@ -32,6 +32,7 @@ import {
   useAddJobSourceNote,
   useJobSourceDetail,
 } from '@/hooks/use-job-source-admin'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { QUIET_MS } from '@/hooks/use-quiet-start'
@@ -39,6 +40,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { Fact, type Format, GHOST_FACTS, Pill, useDateTime } from './components/facts'
 import { IconTile, LoadFailed, StaleNotice } from './components/publish/LoadFailed'
+import { UnsavedQuestion } from './components/publish/Question'
 import { useFocusTitle } from './components/publish/use-focus-title'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/$sourceId')({
@@ -152,87 +154,97 @@ function NoteForm({ sourceId }: { sourceId: string }) {
   })
 
   const box = useInvalidFocus<HTMLFormElement>(useStore(form.store, answeredSubmits))
+  const away = useLeaveGuard(useStore(form.store, (state) => state.values.note.trim() !== ''))
 
   return (
-    <form
-      ref={box}
-      data-testid="job-source-note-form"
-      className="flex flex-col gap-2 px-4 pt-3 pb-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        // The second tap of the press that saved finds the field empty; it is no new try.
-        if (performance.now() - savedAt.current < QUIET_MS) return
-        void form.handleSubmit()
-      }}
-    >
-      <label htmlFor="source-note" className="text-[13px] font-medium text-muted-foreground">
-        <Trans>Додати нотатку</Trans>
-      </label>
-      <p id="source-note-about" className="text-[13px] leading-[18px] text-muted-foreground">
-        <Trans>
-          Нотатку не можна редагувати: вона залишається в історії джерела. Зафіксуйте оголошення
-          провайдера або рішення.
-        </Trans>
-      </p>
-      <form.Field
-        name="note"
-        validators={{
-          onChange: ({ value }) => !createJobSourceNoteSchema.safeParse({ note: value }).success,
+    <>
+      <form
+        ref={box}
+        data-testid="job-source-note-form"
+        className="flex flex-col gap-2 px-4 pt-3 pb-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          // The second tap of the press that saved finds the field empty; it is no new try.
+          if (performance.now() - savedAt.current < QUIET_MS) return
+          void form.handleSubmit()
         }}
       >
-        {(field) => {
-          const invalid = field.state.meta.errors.length > 0
-          return (
-            <>
-              <Textarea
-                id="source-note"
-                className="min-h-[88px] text-base sm:text-[15px]"
-                value={field.state.value}
-                maxLength={JOB_SOURCE_NOTE_MAX}
-                rows={3}
-                placeholder={t`Напр.: провайдер повідомив про зміну автентифікації`}
-                readOnly={addNote.isPending}
-                onBlur={field.handleBlur}
-                onChange={(e) => field.handleChange(e.target.value)}
-                aria-invalid={invalid}
-                aria-describedby="source-note-about source-note-limit"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* The key makes a new line of it, so the error is announced. */}
-                <p
-                  key={String(invalid)}
-                  id="source-note-limit"
-                  role={invalid ? 'alert' : undefined}
-                  data-invalid={invalid}
-                  className="text-[13px] leading-[18px] text-muted-foreground data-[invalid=true]:text-destructive"
-                >
-                  <Trans>Введіть нотатку (до 500 символів).</Trans>
-                </p>
-                <Button
-                  type="submit"
-                  variant={field.state.value.trim() ? undefined : 'secondary'}
-                  // Not `disabled`: the focus stays on it while the request runs.
-                  aria-disabled={addNote.isPending || undefined}
-                  aria-busy={addNote.isPending || undefined}
-                  className="relative h-11 px-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 max-sm:w-full lg:pointer-fine:h-9"
-                >
-                  {addNote.isPending ? (
-                    <Loader2
-                      aria-hidden
-                      className="absolute left-4 h-4 w-4 animate-spin motion-reduce:animate-none"
-                    />
-                  ) : null}
-                  <Trans>Зберегти нотатку</Trans>
-                </Button>
-              </div>
-            </>
-          )
-        }}
-      </form.Field>
-      <span role="status" className="sr-only">
-        {addNote.isPending ? <Trans>Зберігаємо</Trans> : null}
-      </span>
-    </form>
+        <label htmlFor="source-note" className="text-[13px] font-medium text-muted-foreground">
+          <Trans>Додати нотатку</Trans>
+        </label>
+        <p id="source-note-about" className="text-[13px] leading-[18px] text-muted-foreground">
+          <Trans>
+            Нотатку не можна редагувати: вона залишається в історії джерела. Зафіксуйте оголошення
+            провайдера або рішення.
+          </Trans>
+        </p>
+        <form.Field
+          name="note"
+          validators={{
+            onChange: ({ value }) => !createJobSourceNoteSchema.safeParse({ note: value }).success,
+          }}
+        >
+          {(field) => {
+            const invalid = field.state.meta.errors.length > 0
+            return (
+              <>
+                <Textarea
+                  id="source-note"
+                  className="min-h-[88px] text-base sm:text-[15px]"
+                  value={field.state.value}
+                  maxLength={JOB_SOURCE_NOTE_MAX}
+                  rows={3}
+                  placeholder={t`Напр.: провайдер повідомив про зміну автентифікації`}
+                  readOnly={addNote.isPending}
+                  onBlur={field.handleBlur}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  aria-invalid={invalid}
+                  aria-describedby="source-note-about source-note-limit"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {/* The key makes a new line of it, so the error is announced. */}
+                  <p
+                    key={String(invalid)}
+                    id="source-note-limit"
+                    role={invalid ? 'alert' : undefined}
+                    data-invalid={invalid}
+                    className="text-[13px] leading-[18px] text-muted-foreground data-[invalid=true]:text-destructive"
+                  >
+                    <Trans>Введіть нотатку (до 500 символів).</Trans>
+                  </p>
+                  <Button
+                    type="submit"
+                    variant={field.state.value.trim() ? undefined : 'secondary'}
+                    // Not `disabled`: the focus stays on it while the request runs.
+                    aria-disabled={addNote.isPending || undefined}
+                    aria-busy={addNote.isPending || undefined}
+                    className="relative h-11 px-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 max-sm:w-full lg:pointer-fine:h-9"
+                  >
+                    {addNote.isPending ? (
+                      <Loader2
+                        aria-hidden
+                        className="absolute left-4 h-4 w-4 animate-spin motion-reduce:animate-none"
+                      />
+                    ) : null}
+                    <Trans>Зберегти нотатку</Trans>
+                  </Button>
+                </div>
+              </>
+            )
+          }}
+        </form.Field>
+        <span role="status" className="sr-only">
+          {addNote.isPending ? <Trans>Зберігаємо</Trans> : null}
+        </span>
+      </form>
+      <UnsavedQuestion
+        open={away.status === 'blocked'}
+        // Stryker disable next-line OptionalChaining: the question is drawn only while blocked, when both exist.
+        onKeep={() => away.reset?.()}
+        // Stryker disable next-line OptionalChaining: the question is drawn only while blocked, when both exist.
+        onDrop={() => away.proceed?.()}
+      />
+    </>
   )
 }
 

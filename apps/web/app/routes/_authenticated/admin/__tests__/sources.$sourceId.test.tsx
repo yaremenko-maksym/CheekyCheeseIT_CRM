@@ -20,8 +20,17 @@ const { device, apiGet, apiPost } = vi.hoisted(() => ({
 vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.current }))
 vi.mock('@/lib/axios', () => ({ api: { get: apiGet, post: apiPost } }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
+/** The router's blocker: what it was told, and the way out it holds. */
+const router = vi.hoisted(() => ({
+  disabled: undefined as boolean | undefined,
+  blocker: { status: 'idle' } as { status: string; proceed?: () => void; reset?: () => void },
+}))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
+  useBlocker: ({ disabled }: { disabled: boolean }) => {
+    router.disabled = disabled
+    return router.blocker
+  },
   Link: ({ children, to, ...props }: React.PropsWithChildren<{ to: string }>) => (
     <a href={to} {...props}>
       {children}
@@ -123,6 +132,7 @@ beforeEach(async () => {
   apiGet.mockReset()
   apiPost.mockReset()
   device.current = 'desktop'
+  router.blocker = { status: 'idle' }
   await loadCatalog('uk')
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -535,6 +545,42 @@ describe('the note', () => {
     act(() => void client.invalidateQueries())
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
     vi.mocked(Route.useParams).mockReturnValue({ sourceId: ID } as never)
+  })
+
+  it('another page waits for the answer while a note is typed', async () => {
+    const proceed = vi.fn()
+    const reset = vi.fn()
+    serve()
+    show()
+    await type('   ')
+    expect(router.disabled).toBe(true)
+    expect(screen.getByRole('textbox')).toHaveAttribute(
+      'placeholder',
+      'Напр.: провайдер повідомив про зміну автентифікації',
+    )
+    router.blocker = { status: 'blocked', proceed, reset }
+    await type('нотатка')
+    expect(router.disabled).toBe(false)
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Вийти без збереження?' }),
+    ).toHaveTextContent('Незбережені зміни буде втрачено.')
+    fireEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Вийти' }))
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('a saved note leaves nothing to ask about', async () => {
+    serve()
+    show()
+    await type('нотатка')
+    expect(router.disabled).toBe(false)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    apiPost.mockResolvedValue({ data: {} })
+    fireEvent.click(save())
+    await waitFor(() => expect(router.disabled).toBe(true))
   })
 
   it('sends nothing offline and keeps the text', async () => {
