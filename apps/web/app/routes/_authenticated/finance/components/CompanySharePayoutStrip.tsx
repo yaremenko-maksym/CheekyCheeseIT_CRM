@@ -65,7 +65,7 @@ export function CompanySharePayoutStrip({
       data-testid={isLoading ? 'company-share-cta-loading' : 'company-share-cta-strip'}
       aria-hidden={isLoading || undefined}
       className={cn(
-        'flex w-full flex-col items-start gap-1.5 rounded-2xl border border-primary/25 bg-primary/8 p-4 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5 lg:py-3',
+        'flex w-full flex-col items-start gap-1.5 rounded-2xl border border-primary/25 bg-primary/8 p-4 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_13.5rem_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5 lg:py-3',
         // The same lines, unseen: they give the grey strip the height of the answer.
         isLoading &&
           'animate-pulse border-transparent bg-muted *:invisible motion-reduce:animate-none',
@@ -79,7 +79,7 @@ export function CompanySharePayoutStrip({
           <Trans>Частка CheekyCheeseIT до сплати</Trans>
         </h2>
         {/* The room of the count and of the amount is the same for any figure, so no line breaks when they come. */}
-        <span className="flex min-w-[14ch] text-xs">
+        <span className="flex min-w-32 text-xs">
           <Badge
             variant="outline"
             className="rounded-full border-orange-500/30 bg-orange-500/15 text-orange-400"
@@ -95,12 +95,12 @@ export function CompanySharePayoutStrip({
         </span>
       </div>
       <p
-        className="text-2xl font-bold tabular-nums lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-w-[16ch] lg:text-right lg:text-[17px] lg:text-primary"
+        className="text-2xl font-bold tabular-nums lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:text-right lg:text-[17px] lg:text-primary"
         data-testid="company-share-cta-amount"
       >
         {isMixedCurrency ? (
           // Sums of several currencies are small: together they fill the room of one and of the gaps beside it.
-          <span className="-my-2 flex min-h-12 items-center text-xs leading-4 lg:my-0 lg:min-h-0 lg:w-[22ch] lg:justify-end lg:leading-[13px]">
+          <span className="-my-2 flex min-h-12 items-center text-xs leading-4 lg:my-0 lg:min-h-0 lg:justify-end lg:leading-[13px]">
             {amountLabel}
           </span>
         ) : (

@@ -1,18 +1,45 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+
+const FONTS = "Verdana, 'DejaVu Sans', sans-serif"
+const SAMPLE =
+  'Очікуваний розрахунок із сеньйором, 12 проєктів, 123 456 789,12 USDT. Awaiting a payout to the senior, 12 projects.'
+/** The sample in em: Verdana and 0.05em, with which the old filter of 320 px is 4 and 23 px too wide (on CI, usual letters: 3 and 18). */
+const TARGET_EM = 66.61
+
+/** The width of the sample in em, with this much room after each letter. */
+const sampleEm = (page: Page, spacing: number): Promise<number> =>
+  page.evaluate(
+    ([font, text, room]) => {
+      const size = 100
+      const line = document.createElement('span')
+      line.style.cssText = `position: absolute; white-space: pre; font: 400 ${size}px ${font}; letter-spacing: ${room}em`
+      line.textContent = text
+      document.documentElement.append(line)
+      const { width } = line.getBoundingClientRect()
+      line.remove()
+      return width / size
+    },
+    [FONTS, SAMPLE, spacing] as const,
+  )
 
 /**
- * Letters wider than those of the app on any system: a wide font, and room between its letters, because
- * without that room a local run was narrower than the browser of CI. Measured on the filter of 120
- * waiting rows at 320 px as it was before: CI 3 px (uk) and 18 px (en) too wide, here 4 and 23.
- * Call it before `goto`.
+ * Letters wider than those of the app, and as wide on every system: each has another wide font, so the
+ * room between the letters is what is left to one fixed width. Call it before `goto`.
  */
 export async function useWideLetters(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style')
-      style.textContent =
-        "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: 0.05em !important }"
-      document.head.append(style)
-    })
-  })
+  const spacing = (TARGET_EM - (await sampleEm(page, 0))) / SAMPLE.length
+  expect(await sampleEm(page, spacing), 'the wide letters have their width').toBeCloseTo(
+    TARGET_EM,
+    1,
+  )
+  await page.addInitScript(
+    ([font, room]) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style')
+        style.textContent = `* { font-family: ${font} !important; letter-spacing: ${room}em !important }`
+        document.head.append(style)
+      })
+    },
+    [FONTS, spacing] as const,
+  )
 }
