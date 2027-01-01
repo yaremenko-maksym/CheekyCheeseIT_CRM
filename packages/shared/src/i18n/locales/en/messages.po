@@ -274,6 +274,7 @@ msgid "Один клік на сторінці вакансії — і CRM ві�
 msgstr "One click on a vacancy page, and the CRM opens the external submission form with the fields it could fill in."
 
 #: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Контракт підписано"
 msgstr "Contract signed"
 
@@ -859,10 +860,6 @@ msgstr "Letter copied"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Проєктна робота"
 msgstr "Contract"
-
-#: apps/web/app/routes/contract.v.$id.tsx
-msgid "Спробуйте ще раз за хвилину."
-msgstr "Try again in a minute."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
 msgid "З вашого особистого рахунку"
@@ -5349,7 +5346,6 @@ msgstr "Connection enabled"
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Спробувати ще раз"
 msgstr "Try again"
 
@@ -5544,6 +5540,7 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Повторити"
 msgstr "Retry"
 
@@ -8004,6 +8001,7 @@ msgstr "Last successful attempt: {lastSuccess}"
 msgid "і ще {more}"
 msgstr "and {more} more"
 
+#: apps/web/app/routes/contract.v.$id.tsx
 #: apps/web/app/routes/contract.v.$id.tsx
 msgid "Контракт не знайдено"
 msgstr "Contract not found"
@@ -12119,6 +12117,10 @@ msgstr "Could not copy — copy it manually"
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Try again a little later."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
 msgstr "Disable"
@@ -13695,6 +13697,7 @@ msgstr "No transcript received"
 msgid "Зарплату вказано"
 msgstr "Salary stated"
 
+#: apps/web/app/routes/contract.v.$id.tsx
 #: apps/web/app/routes/contract.v.$id.tsx
 msgid "Не вдалося перевірити контракт"
 msgstr "Could not check the contract"

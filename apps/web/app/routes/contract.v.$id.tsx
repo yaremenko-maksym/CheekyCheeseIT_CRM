@@ -8,7 +8,7 @@
 import { useRef } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, FileQuestion, ShieldCheck } from 'lucide-react'
+import { AlertCircle, FileQuestion, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { contractVerifyResponseSchema, formatDate, type ContractVerifyResponse } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
@@ -37,18 +37,21 @@ async function fetchContract(id: string): Promise<ContractVerifyResponse | null>
 function PublicContractVerifyPage() {
   const { id } = Route.useParams()
   const mainRef = useRef<HTMLElement>(null)
-  const { data, isPending, isError, refetch } = useQuery({
+  const { data, isPending, isFetching, errorUpdateCount, isError, refetch } = useQuery({
     queryKey: ['contract-verify', id],
     queryFn: () => fetchContract(id),
     retry: false,
     // Offline the request fails and offers a retry, instead of waiting behind the skeleton.
     networkMode: 'always',
   })
+  // A retry puts the query back to pending; the failed card stays until there is an answer.
+  const failed = isError || (isPending && errorUpdateCount > 0)
 
-  const retry = () => {
-    // The button goes away while the check runs: keep the keyboard focus on the page content.
-    mainRef.current?.focus()
-    void refetch()
+  const retry = async () => {
+    if (isFetching) return
+    const { isSuccess } = await refetch()
+    // The answer replaces the card and its button: keep the keyboard focus on the page content.
+    if (isSuccess) mainRef.current?.focus()
   }
 
   return (
@@ -70,17 +73,26 @@ function PublicContractVerifyPage() {
         tabIndex={-1}
         className="mx-auto max-w-3xl px-4 py-8 outline-none sm:px-6"
       >
-        <div role="status">
-          {isPending ? (
-            <LoadingState />
-          ) : isError ? (
-            <FailedState onRetry={retry} />
+        <p role="status" className="sr-only">
+          {isFetching ? (
+            <Trans>Перевіряємо контракт</Trans>
+          ) : failed ? (
+            <Trans>Не вдалося перевірити контракт</Trans>
           ) : data ? (
-            <SignedState data={data} />
+            <Trans>Контракт підписано</Trans>
           ) : (
-            <NotFoundState />
+            <Trans>Контракт не знайдено</Trans>
           )}
-        </div>
+        </p>
+        {failed ? (
+          <FailedState busy={isFetching} onRetry={() => void retry()} />
+        ) : isPending ? (
+          <LoadingState />
+        ) : data ? (
+          <SignedState data={data} />
+        ) : (
+          <NotFoundState />
+        )}
       </main>
     </div>
   )
@@ -89,9 +101,6 @@ function PublicContractVerifyPage() {
 function LoadingState() {
   return (
     <div className="space-y-6" data-testid="contract-verify-loading">
-      <span className="sr-only">
-        <Trans>Перевіряємо контракт</Trans>
-      </span>
       <Skeleton className="h-32 w-full rounded-2xl" />
       <Skeleton className="h-28 w-full rounded-xl" />
     </div>
@@ -115,7 +124,7 @@ function NotFoundState() {
   )
 }
 
-function FailedState({ onRetry }: { onRetry: () => void }) {
+function FailedState({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
   return (
     <div
       data-testid="contract-verify-failed"
@@ -126,10 +135,22 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
         <Trans>Не вдалося перевірити контракт</Trans>
       </h2>
       <p className="mt-2 max-w-md text-sm text-muted-foreground">
-        <Trans>Спробуйте ще раз за хвилину.</Trans>
+        <Trans>Спробуйте ще раз трохи пізніше.</Trans>
       </p>
-      <Button size="lg" className="mt-6" onClick={onRetry} data-testid="contract-verify-retry">
-        <Trans>Спробувати ще раз</Trans>
+      {/* `aria-disabled`, not `disabled`: a disabled button would lose the focus. */}
+      <Button
+        size="lg"
+        className="relative mt-6 aria-disabled:cursor-progress"
+        aria-disabled={busy || undefined}
+        onClick={onRetry}
+      >
+        {busy && (
+          <LoaderCircle
+            aria-hidden
+            className="absolute left-2 animate-spin motion-reduce:animate-none"
+          />
+        )}
+        <Trans>Повторити</Trans>
       </Button>
     </div>
   )

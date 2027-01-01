@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
-import { contractVerifyResponseSchema, kyivDayOf, type ContractVerifyResponse } from '@crm/shared'
+import { contractVerifyResponseSchema, type ContractVerifyResponse } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { employeeContracts, signedContracts, users } from '../database/schema'
@@ -38,7 +38,8 @@ export class ContractVerifyService {
     return contractVerifyResponseSchema.parse({
       signed: true,
       contractNumber: row.contractNumber,
-      signedOn: kyivDayOf(row.signedAt),
+      // The UTC day: the PDF prints the signature in UTC, and the reader compares the two.
+      signedOn: row.signedAt.toISOString().slice(0, 10),
     })
   }
 }

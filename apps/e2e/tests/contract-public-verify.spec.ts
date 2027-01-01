@@ -14,7 +14,7 @@ import { jsonValid, noContent } from './fixtures/route-helpers'
 
 const ID = '3f0f7c52-5d0a-4f0e-9a51-0d5f3f1f7a10'
 const VERIFY = new RegExp(`${API_RE}/contracts/verify/[^/?]+$`)
-const SIGNED = { signed: true, contractNumber: 'CHK-7F3A9C', signedOn: '2027-01-01' }
+const SIGNED = { signed: true, contractNumber: 'CHK-7F3A9C', signedOn: '2026-12-31' }
 
 const NOT_FOUND = {
   statusCode: 404,
@@ -26,18 +26,18 @@ const COPY = {
   uk: {
     h1: 'Перевірка контракту',
     signed: 'Контракт підписано',
-    day: /^1 січня 2027/,
+    day: /^31 грудня 2026/,
     notFound: 'Контракт не знайдено',
     failed: 'Не вдалося перевірити контракт',
-    retry: 'Спробувати ще раз',
+    retry: 'Повторити',
   },
   en: {
     h1: 'Contract check',
     signed: 'Contract signed',
-    day: /^1 January 2027/,
+    day: /^31 December 2026/,
     notFound: 'Contract not found',
     failed: 'Could not check the contract',
-    retry: 'Try again',
+    retry: 'Retry',
   },
 } as const
 type Locale = keyof typeof COPY
@@ -75,12 +75,12 @@ test.describe('Public contract check', () => {
         await page.route(VERIFY, (route) => jsonValid(route, contractVerifyResponseSchema, SIGNED))
         await open(page, locale, width)
 
-        const status = page.getByRole('status')
+        const main = page.getByRole('main')
         await expect(
-          status.getByRole('heading', { name: assertInCatalog(messages, copy.signed) }),
+          main.getByRole('heading', { name: assertInCatalog(messages, copy.signed) }),
         ).toBeVisible()
-        await expect(status.getByText(SIGNED.contractNumber)).toBeVisible()
-        await expect(status.getByText(copy.day)).toBeVisible()
+        await expect(main.getByText(SIGNED.contractNumber)).toBeVisible()
+        await expect(main.getByText(copy.day)).toBeVisible()
         await expect(page).toHaveURL(`/contract/v/${ID}`)
         await expectSoundPage(page, copy.h1)
       })
@@ -103,17 +103,20 @@ test.describe('Public contract check', () => {
         await expectSoundPage(page, copy.h1)
       })
 
-      test(`the rate limit, ${locale} at ${width}: the check failed, and a retry answers`, async ({
+      test(`the rate limit, ${locale} at ${width}: the check failed, and a retry holds its button until the answer`, async ({
         page,
       }) => {
         const messages = await loadMessages(locale)
         let calls = 0
-        // The page reads the status of a failed answer, never its body.
-        await page.route(VERIFY, (route) =>
-          ++calls === 1
-            ? noContent(route, 429)
-            : jsonValid(route, contractVerifyResponseSchema, SIGNED),
-        )
+        let answerRetry = () => {}
+        const held = new Promise<void>((resolve) => (answerRetry = resolve))
+        await page.route(VERIFY, async (route) => {
+          calls += 1
+          // The page reads the status of a failed answer, never its body.
+          if (calls === 1) return noContent(route, 429)
+          await held
+          return jsonValid(route, contractVerifyResponseSchema, SIGNED)
+        })
         await open(page, locale, width)
 
         await expect(
@@ -121,9 +124,21 @@ test.describe('Public contract check', () => {
         ).toBeVisible()
         await expectSoundPage(page, copy.h1)
         const retry = page.getByRole('button', { name: assertInCatalog(messages, copy.retry) })
-        expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-        await retry.click()
+        const before = (await retry.boundingBox())!
+        expect(before.height).toBeGreaterThanOrEqual(44)
+
+        await retry.focus()
+        await page.keyboard.press('Enter')
+        await expect(retry).toHaveAttribute('aria-disabled', 'true')
+        await page.keyboard.press('Enter')
+        await expect(retry).toBeFocused()
+        expect(await retry.boundingBox()).toEqual(before)
+        expect(calls).toBe(2)
+
+        answerRetry()
         await expect(page.getByTestId('contract-verify-signed')).toBeVisible()
+        await expect(page.getByRole('main')).toBeFocused()
+        expect(calls).toBe(2)
       })
     }
   }

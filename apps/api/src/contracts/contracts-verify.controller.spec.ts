@@ -11,13 +11,16 @@ import { OnboardingGuard } from '../auth/onboarding.guard'
 import { IS_PUBLIC_KEY } from '../auth/public.decorator'
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
+import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
+import { LEGACY_COMPANY_DETAILS } from './company-details.store'
+import { ContractPdfService } from './contract-pdf.service'
 import { ContractVerifyService } from './contract-verify.service'
 import { ContractsVerifyController } from './contracts-verify.controller'
 import { SignedContractsController } from './signed-contracts.controller'
 
 const ID = '3f0f7c52-5d0a-4f0e-9a51-0d5f3f1f7a10'
 const URL = `/api/contracts/verify/${ID}`
-/** 22:30 UTC on 31 December is already 1 January in Kyiv. */
+/** 22:30 UTC on 31 December: already 1 January in Kyiv, still 31 December on the PDF. */
 const ROW = ['CHK-7F3A9C', '2026-12-31 22:30:00+00']
 
 const verify = ContractsVerifyController.prototype.verify
@@ -84,7 +87,7 @@ describe('GET /contracts/verify/:id', () => {
     expect(res.json()).toEqual({
       signed: true,
       contractNumber: 'CHK-7F3A9C',
-      signedOn: '2027-01-01',
+      signedOn: '2026-12-31',
     })
     expect(findById).not.toHaveBeenCalled()
     expect(getStatus).not.toHaveBeenCalled()
@@ -147,4 +150,30 @@ describe('ContractVerifyService', () => {
     )
     expect(params).toEqual([ID, 'SIGNED', 1])
   })
+
+  // The reader compares the page with the paper in hand.
+  it.each(['2026-12-31T22:30:00.000Z', '2026-07-01T00:00:00.000Z', '2026-06-30T23:59:59.999Z'])(
+    'names the day that the PDF prints for a signature at %s',
+    async (signedAt) => {
+      const pdfGen = new PdfGenerationService()
+      const drawText = vi.spyOn(pdfGen, 'drawText')
+      await new ContractPdfService(pdfGen).generateContractPdf({
+        contractNumber: 'CHK-7F3A9C',
+        bodyMarkdown: 'body',
+        signedTypedName: 'Test Person',
+        signedAt: new Date(signedAt),
+        verifyUrl: URL,
+        company: LEGACY_COMPANY_DETAILS,
+      })
+      const printed = drawText.mock.calls.flatMap(
+        ([, text]) => text.match(/\d\d\.\d\d\.\d{4}/) ?? [],
+      )
+
+      const { service } = serviceOver([['CHK-7F3A9C', signedAt]])
+      const { signedOn } = await service.verifyContract(ID)
+
+      expect(printed.length).toBeGreaterThan(0)
+      expect([...new Set(printed)]).toEqual([signedOn.split('-').reverse().join('.')])
+    },
+  )
 })

@@ -189,7 +189,7 @@ export type ContractStatusMeDto = z.infer<typeof contractStatusMeDtoSchema>
 export const contractVerifyResponseSchema = z.strictObject({
   signed: z.literal(true),
   contractNumber: z.string().min(1),
-  /** The Kyiv calendar day of the signature, `YYYY-MM-DD`. */
+  /** The UTC day of the signature, `YYYY-MM-DD`: the day that the contract PDF prints. */
   signedOn: z.iso.date(),
 })
 

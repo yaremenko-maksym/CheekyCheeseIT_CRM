@@ -71,7 +71,7 @@ describe.skipIf(!hasDatabaseUrl())('ContractVerifyService: real DB', () => {
     await db.insert(signedContracts).values(
       [
         { id: OLD_ID, contractNumber: OLD_NUMBER, signedAt: new Date('2026-06-10T09:00:00Z') },
-        // 1 January in Kyiv
+        // already 1 January in Kyiv
         {
           id: CURRENT_ID,
           contractNumber: CURRENT_NUMBER,
@@ -105,11 +105,11 @@ describe.skipIf(!hasDatabaseUrl())('ContractVerifyService: real DB', () => {
     await pool.end()
   }, 30_000)
 
-  it('the contract in force: three facts, the day by the Kyiv calendar', async () => {
+  it('the contract in force: three facts, the UTC day as on the PDF', async () => {
     expect(await service.verifyContract(CURRENT_ID)).toEqual({
       signed: true,
       contractNumber: CURRENT_NUMBER,
-      signedOn: '2027-01-01',
+      signedOn: '2026-12-31',
     })
   })
 
