@@ -4,16 +4,23 @@
  * (`contracts-verify.controller.spec.ts`, `contract-verify.realdb.integration.spec.ts`).
  */
 import type { Page } from '@playwright/test'
+import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 import { contractVerifyResponseSchema } from '../../../packages/shared/src/schemas/contracts'
 import { compare, scan } from '../fixtures/a11y-ratchet'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
 import { API_RE, expect, test } from './fixtures'
-import { jsonValid } from './fixtures/route-helpers'
+import { jsonValid, noContent } from './fixtures/route-helpers'
 
 const ID = '3f0f7c52-5d0a-4f0e-9a51-0d5f3f1f7a10'
 const VERIFY = new RegExp(`${API_RE}/contracts/verify/[^/?]+$`)
 const SIGNED = { signed: true, contractNumber: 'CHK-7F3A9C', signedOn: '2027-01-01' }
+
+const NOT_FOUND = {
+  statusCode: 404,
+  code: 'SIGNED_CONTRACT_NOT_FOUND',
+  message: 'Signed contract not found',
+}
 
 const COPY = {
   uk: {
@@ -84,7 +91,9 @@ test.describe('Public contract check', () => {
         page,
       }) => {
         const messages = await loadMessages(locale)
-        await page.route(VERIFY, (route) => route.fulfill({ status: 404 }))
+        await page.route(VERIFY, (route) =>
+          jsonValid(route, apiErrorEnvelopeSchema, NOT_FOUND, 404),
+        )
         await open(page, locale, width)
 
         await expect(
@@ -99,9 +108,10 @@ test.describe('Public contract check', () => {
       }) => {
         const messages = await loadMessages(locale)
         let calls = 0
+        // The page reads the status of a failed answer, never its body.
         await page.route(VERIFY, (route) =>
           ++calls === 1
-            ? route.fulfill({ status: 429 })
+            ? noContent(route, 429)
             : jsonValid(route, contractVerifyResponseSchema, SIGNED),
         )
         await open(page, locale, width)

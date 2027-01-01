@@ -155,7 +155,7 @@ function SignedState({ data }: { data: ContractVerifyResponse }) {
               <dt className="text-xs text-muted-foreground">
                 <Trans>Номер контракту</Trans>
               </dt>
-              <dd className="text-sm font-semibold tabular-nums">{data.contractNumber}</dd>
+              <dd className="text-sm font-semibold">{data.contractNumber}</dd>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <dt className="text-xs text-muted-foreground">
