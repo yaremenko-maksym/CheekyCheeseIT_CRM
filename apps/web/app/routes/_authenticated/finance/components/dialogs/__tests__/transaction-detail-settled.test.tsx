@@ -568,6 +568,8 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     const payoutBtn = await screen.findByTestId('detail-quick-payout')
     expect(payoutBtn).toHaveTextContent('Сплатити компанії')
     expect(screen.getByText('Закрити')).toBeInTheDocument()
+    // No empty place in the footer for other actions when there are none.
+    expect(screen.queryByTestId('row-action-buttons')).not.toBeInTheDocument()
     fireEvent.click(payoutBtn)
     expect(onQuickPayout).toHaveBeenCalledWith(currentTx)
   })
