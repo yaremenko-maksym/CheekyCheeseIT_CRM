@@ -73,6 +73,8 @@ function transactionDateKey(tx: TransactionDto): string {
 function StepDot({ state, label }: { state: 'upcoming' | 'active' | 'done'; label: string }) {
   return (
     <span
+      data-testid={`company-share-step-${label}`}
+      data-state={state}
       className={cn(
         'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold',
         state === 'active' && 'border-primary bg-primary text-primary-foreground',
@@ -455,6 +457,7 @@ export function CompanySharePayoutModal({
                   <span
                     key={status}
                     className={cn(
+                      // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                       'inline-flex items-center self-center rounded-full border px-2 py-0.5 text-[10px] font-medium',
                       STATUS_COLORS[status],
                       status !== payoutStatusKey && 'invisible',
