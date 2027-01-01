@@ -147,10 +147,13 @@ const ARCHIVED_SENIOR: UserProfileDto = {
 // Helper
 // ---------------------------------------------------------------------------
 
-function renderPage() {
-  const qc = new QueryClient({
+function newClient() {
+  return new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+}
+
+function renderPage(qc = newClient()) {
   return render(<LoginAsPage />, {
     wrapper: ({ children }) => (
       <I18nTestProvider>
@@ -257,8 +260,12 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER, JUNIOR_USER] })
   })
 
-  async function openDialogFor(user: ReturnType<typeof userEvent.setup>, targetUserId: string) {
-    renderPage()
+  async function openDialogFor(
+    user: ReturnType<typeof userEvent.setup>,
+    targetUserId: string,
+    qc = newClient(),
+  ) {
+    renderPage(qc)
     await screen.findByTestId(`login-as-row-${targetUserId}`)
     await user.click(screen.getByTestId(`login-as-btn-${targetUserId}`))
     await waitFor(() => {
@@ -381,7 +388,7 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     expect(screen.getByTestId(`login-as-btn-${SENIOR_USER.id}`)).toHaveFocus()
   })
 
-  it('a refusal for an archived person reads the list again, the focus goes to the next row', async () => {
+  it('a refusal for an archived person reads only that list again, the focus goes to the next row', async () => {
     vi.mocked(api.post).mockRejectedValue(
       new AxiosError('archived', undefined, undefined, undefined, {
         status: 403,
@@ -396,7 +403,9 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
       }),
     )
     const user = userEvent.setup()
-    await openDialogFor(user, SENIOR_USER.id)
+    const qc = newClient()
+    qc.setQueryData(['another-list'], [])
+    await openDialogFor(user, SENIOR_USER.id, qc)
     vi.mocked(api.get).mockResolvedValue({
       data: [{ ...SENIOR_USER, archivedAt: '2026-01-01T00:00:00.000Z' }, JUNIOR_USER],
     })
@@ -408,6 +417,8 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     )
     expect(screen.getByTestId(`login-as-row-${JUNIOR_USER.id}`)).toBeInTheDocument()
     expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: archived')
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(qc.getQueryState(['another-list'])?.isInvalidated).toBe(false)
     await waitFor(() => expect(screen.getByTestId(`login-as-btn-${JUNIOR_USER.id}`)).toHaveFocus())
   })
 })

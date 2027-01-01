@@ -346,13 +346,8 @@ function CredentialRow({
           >
             {credential.label}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            {credential.login && (
-              <span className="truncate max-w-[160px] sm:max-w-[240px]" title={credential.login}>
-                {credential.login}
-              </span>
-            )}
-            {credential.login && credential.url && <span aria-hidden>·</span>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            {credential.login && <span className="min-w-0 wrap-anywhere">{credential.login}</span>}
             {href && (
               <a
                 href={href}

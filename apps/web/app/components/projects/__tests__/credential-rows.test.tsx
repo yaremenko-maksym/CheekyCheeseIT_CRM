@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -21,6 +21,7 @@ function renderRow(
   section: () => React.ReactNode,
   url: string | null,
   updatedAt = () => '2026-01-01T00:00:00.000Z',
+  login: string | null = null,
 ) {
   vi.mocked(api.get).mockImplementation((path) =>
     Promise.resolve({
@@ -31,7 +32,7 @@ function renderRow(
               id: ID,
               projectId: '22222222-2222-4222-8222-222222222222',
               label: 'GitHub',
-              login: null,
+              login,
               url,
               notes: null,
               createdAt: '2026-01-01T00:00:00.000Z',
@@ -57,6 +58,43 @@ describe.each(SECTIONS)('credential row (%s)', (_name, section) => {
     expect(await screen.findByRole('link')).toHaveAttribute('href', url)
     expect(screen.getByTestId('credential-link-icon')).toBeInTheDocument()
     expect(screen.queryByTitle(url)).not.toBeInTheDocument()
+  })
+
+  it('an address that is a link stands in the row once', async () => {
+    renderRow(section, 'https://example.com/a')
+    await screen.findByRole('link')
+    expect(screen.getAllByText(/example\.com\/a/)).toHaveLength(1)
+  })
+
+  it('a long login is shown in full', async () => {
+    const login = 'a.very.long.login.of.the.account@example.com'
+    renderRow(section, null, undefined, login)
+    const text = await screen.findByText(login)
+    expect(text).toHaveClass('wrap-anywhere')
+    expect(text).not.toHaveClass('truncate')
+    expect(text).not.toHaveAttribute('title')
+  })
+
+  it('no sign stands between the login and the address', async () => {
+    renderRow(section, 'ftp://example.com', undefined, 'login')
+    await screen.findByText('login')
+    expect(screen.queryByText('·')).not.toBeInTheDocument()
+  })
+
+  it('a row without an address holds no empty element for it', async () => {
+    renderRow(section, null)
+    const row = await screen.findByTestId(/credentials-item-/)
+    const empty = (text: string, element: Element | null) =>
+      text === '' && element?.tagName === 'SPAN'
+    expect(within(row).queryAllByText(empty)).toHaveLength(0)
+  })
+
+  it('the revealed password is hidden when its timer ends', async () => {
+    renderRow(section, null)
+    await userEvent.click(await screen.findByRole('button', { name: /^Показати пароль/ }))
+    await screen.findByText('plain-text')
+    fireEvent.animationEnd(screen.getByTestId(/credentials-timer-bar-/))
+    expect(screen.queryByText('plain-text')).not.toBeInTheDocument()
   })
 
   it('the revealed password is on the screen and not in the mutation cache', async () => {
