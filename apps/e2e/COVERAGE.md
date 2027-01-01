@@ -98,9 +98,9 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | /invoice/v/:txId UI states (success / pending / 404)   | `invoices-signing-flow.spec.ts` C7-C9 (mock)                                                                      | ⚠️ mock-based                            |
 | GET /api/invoices/verify/:id without auth (real)       | _gap_                                                                                                             | ❌ → **`invoice-public-verify.spec.ts`** |
-| /contract/v/:id UI states, uk and en, five widths, axe | `contract-public-verify.spec.ts` (mock); the endpoint: `contract-verify.realdb.integration.spec.ts` in `apps/api` | ✅                                       |
 | Private fields stripped from response                  | _gap_                                                                                                             | ❌ same spec                             |
 | 404 → error                                            | _gap_                                                                                                             | ❌ same spec                             |
+| /contract/v/:id UI states, uk and en, five widths, axe | `contract-public-verify.spec.ts` (mock); the endpoint: `contract-verify.realdb.integration.spec.ts` in `apps/api` | ✅                                       |
 
 ## K. RBAC matrix smoke
 

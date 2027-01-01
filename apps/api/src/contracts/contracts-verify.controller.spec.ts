@@ -84,6 +84,7 @@ describe('GET /contracts/verify/:id', () => {
     const res = await app.inject({ method: 'GET', url: URL })
 
     expect(res.statusCode).toBe(200)
+    expect(res.headers['cache-control']).toBe('no-store')
     expect(res.json()).toEqual({
       signed: true,
       contractNumber: 'CHK-7F3A9C',
@@ -97,6 +98,7 @@ describe('GET /contracts/verify/:id', () => {
     const { app } = await boot([])
     const res = await app.inject({ method: 'GET', url: URL })
     expect(res.statusCode).toBe(404)
+    expect(res.headers['cache-control']).toBe('no-store')
     expect(res.json()).toMatchObject({ code: 'SIGNED_CONTRACT_NOT_FOUND' })
   })
 

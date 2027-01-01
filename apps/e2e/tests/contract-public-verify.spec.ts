@@ -87,6 +87,33 @@ test.describe('Public contract check', () => {
     }
 
     for (const width of [320, 1440]) {
+      test(`the skeleton, ${locale} at ${width}: the cards take its place without a move`, async ({
+        page,
+      }) => {
+        let answer = () => {}
+        const held = new Promise<void>((resolve) => (answer = resolve))
+        await page.route(VERIFY, async (route) => {
+          await held
+          return jsonValid(route, contractVerifyResponseSchema, SIGNED)
+        })
+        const boxes = (testId: string) =>
+          page.getByTestId(testId).evaluate((state) =>
+            [...state.children].map((card) => {
+              const { top, height } = card.getBoundingClientRect()
+              return { top, height }
+            }),
+          )
+        await open(page, locale, width)
+        await expect(page.getByTestId('contract-verify-loading')).toBeVisible()
+        await settled(page)
+        const skeleton = await boxes('contract-verify-loading')
+        expect(skeleton).toHaveLength(2)
+
+        answer()
+        await expect(page.getByTestId('contract-verify-signed')).toBeVisible()
+        expect(await boxes('contract-verify-signed')).toEqual(skeleton)
+      })
+
       test(`an unknown id, ${locale} at ${width}: a neutral page with nothing to retry`, async ({
         page,
       }) => {

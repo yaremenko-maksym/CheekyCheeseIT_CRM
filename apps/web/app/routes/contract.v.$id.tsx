@@ -100,9 +100,10 @@ function PublicContractVerifyPage() {
 
 function LoadingState() {
   return (
+    // The heights of the two cards of `SignedState`, so that they do not move when the answer comes.
     <div className="space-y-6" data-testid="contract-verify-loading">
-      <Skeleton className="h-32 w-full rounded-2xl" />
-      <Skeleton className="h-28 w-full rounded-xl" />
+      <Skeleton className="h-[174px] w-full rounded-2xl sm:h-[130px]" />
+      <Skeleton className="h-[115px] w-full rounded-xl" />
     </div>
   )
 }
@@ -164,7 +165,7 @@ function SignedState({ data }: { data: ContractVerifyResponse }) {
         <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
           <ShieldCheck className="h-9 w-9" aria-hidden />
         </div>
-        <h2 className="mt-4 text-2xl font-bold tracking-tight sm:mt-0">
+        <h2 className="mt-4 text-xl font-bold tracking-tight sm:mt-0 sm:text-2xl">
           <Trans>Контракт підписано</Trans>
         </h2>
       </div>
@@ -182,7 +183,7 @@ function SignedState({ data }: { data: ContractVerifyResponse }) {
               <dt className="text-xs text-muted-foreground">
                 <Trans>Дата підписання</Trans>
               </dt>
-              {/* `signedOn` is already the Kyiv day; 'long' prints a date-only value as it is. */}
+              {/* `signedOn` is the UTC day, as on the PDF; 'long' prints a date-only value as it is. */}
               <dd className="text-sm">{formatDate(data.signedOn, locale, 'long')}</dd>
             </div>
           </dl>
