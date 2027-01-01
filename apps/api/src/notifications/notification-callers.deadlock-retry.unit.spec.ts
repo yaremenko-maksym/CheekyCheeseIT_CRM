@@ -5,7 +5,7 @@
  * `job-source-health-streak.spec`, and the real lock cycles by
  * `notification-deadlock-retry.realdb.integration.spec`.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { EmployeeContractsService } from '../contracts/employee-contracts.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
@@ -24,7 +24,7 @@ const deadlock = () =>
 
 const finds = (row: unknown) => ({ findFirst: async () => row })
 
-type Call = (transaction: unknown) => Promise<unknown>
+type Call = (transaction: Mock) => Promise<unknown>
 
 const addToTeam =
   (existing: unknown): Call =>
