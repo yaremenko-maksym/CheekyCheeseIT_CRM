@@ -235,8 +235,9 @@ export class DropSelfService {
     })
 
     // The status filter stays in memory: it compares the step (the MAPPED status, or
-    // `pending_payment` for a row that waits for the payout) for EITHER
-    // income model, and that mapping lives in `drop-status.util`. Pushing it to
+    // `pending_payment` for a row that waits for a payment: of the DROP for a declared
+    // income, of the company for an obligation) for EITHER income model, and that
+    // mapping lives in `drop-status.util`. Pushing it to
     // SQL would mean duplicating the DB-status → FE-status table in a CASE
     // expression, i.e. two places to keep in step for no correctness gain.
     const mappedStatusOf = (tx: { type: string; status: string }): DropIncomeStatus =>

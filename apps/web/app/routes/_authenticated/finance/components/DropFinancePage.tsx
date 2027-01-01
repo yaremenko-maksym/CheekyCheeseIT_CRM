@@ -81,8 +81,8 @@ const INCOME_STATUS_MESSAGES = {
   rejected: msg`Відхилено`,
 } satisfies Record<DropIncomeStep, MessageDescriptor>
 
-// Who pays depends on the model: the DROP pays the company its share of a declared income,
-// the company pays the DROP an obligation.
+// Who pays depends on the model: the DROP pays the company the company's share of a declared
+// income, the company pays the DROP an obligation.
 const AWAITS_PAYOUT_MESSAGES = {
   declared: msg`Очікує вашої оплати`,
   obligation: msg`Очікує виплати`,

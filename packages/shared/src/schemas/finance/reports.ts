@@ -108,7 +108,10 @@ export const dropIncomeDtoSchema = z.object({
    */
   txDate: z.string().nullable(),
   status: dropIncomeStatusSchema,
-  /** True: a `pending` row that waits for the payout. The filter value for it is `pending_payment`. */
+  /**
+   * True: a `pending` row that waits for a payment: of the DROP for a declared income, of the
+   * company for an obligation. The filter value for it is `pending_payment`.
+   */
   awaitsPayout: z.boolean().optional(),
   model: z.enum(['declared', 'obligation']),
 })
@@ -132,7 +135,8 @@ export type PaginatedDropIncomes = z.infer<typeof paginatedDropIncomesSchema>
 // page/limit drive pagination (defaults 1 / 20). `from` is inclusive from that
 // day's 00:00:00 UTC, `to` inclusive through its 23:59:59.999.
 export const dropIncomesQuerySchema = z.object({
-  // `pending` = waits for the validation, `pending_payment` = waits for the payout (`awaitsPayout`).
+  // `pending` = waits for the validation, `pending_payment` = waits for a payment (`awaitsPayout`):
+  // of the DROP for a declared income, of the company for an obligation.
   status: z.enum([...dropIncomeStatusSchema.options, 'pending_payment']).optional(),
   // task-drop-sees-own-obligations (security-review PR #523 round 1, LOW):
   // widened from `z.literal('DROP_INCOME')` — that literal became misleading
