@@ -484,8 +484,8 @@ describe('retry in the team dialog of a returning SENIOR: a list that loads move
 
   it.each([
     { to: 'the chosen option', data: [TEAM], target: 'rejoin-team-mode-join-drop' },
-    // The chosen option is disabled when no team is left.
-    { to: 'the other option', data: [], target: 'rejoin-team-mode-create-new' },
+    // With no team left the choice moves to the own team.
+    { to: 'the own team', data: [], target: 'rejoin-team-mode-create-new' },
   ])('"join a team" is chosen, $data.length rows: to $to', async ({ data, target }) => {
     load.mockResolvedValueOnce([TEAM])
     load.mockRejectedValueOnce(new Error('offline'))
@@ -495,7 +495,7 @@ describe('retry in the team dialog of a returning SENIOR: a list that loads move
     fireEvent.click(join)
     await act(() => qc.refetchQueries({ queryKey: ['teams', 'rejoin-options'] }))
     await pressRetry(data)
-    expect(join).toBeChecked()
+    expect(screen.getByTestId(target)).toBeChecked()
     await waitFor(() => expect(screen.getByTestId(target)).toHaveFocus())
   })
 })
