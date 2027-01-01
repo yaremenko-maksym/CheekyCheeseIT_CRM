@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { afterEach } from 'vitest'
+import { afterAll, afterEach } from 'vitest'
 import { configure } from '@testing-library/dom'
 import { i18n } from '@lingui/core'
 
@@ -72,4 +72,17 @@ if (animationProto) {
  */
 afterEach(() => {
   globalThis.document?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+  wasHeld ||= !!globalThis.document?.documentElement.hasAttribute('data-presses-held')
+})
+
+/*
+ * `hold-presses.ts` lets the page go by a timer. The document of a file is taken away right after its
+ * last case, so a file that held the page waits for that timer first (`QUIET_MS`, in real time: a
+ * case may have left the fake timers on).
+ */
+const HOLD_MS = 500
+const realSetTimeout = globalThis.setTimeout
+let wasHeld = false
+afterAll(async () => {
+  if (wasHeld) await new Promise((resolve) => realSetTimeout(resolve, HOLD_MS))
 })
