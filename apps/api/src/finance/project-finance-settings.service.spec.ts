@@ -25,6 +25,8 @@ function makeDb(opts: {
   project?: Record<string, unknown> | Array<Record<string, unknown>> | undefined
   existing?: unknown
   readBack?: unknown
+  /** The locked row of the caller; an active ADMIN by default. */
+  caller?: { role: SessionUser['role']; archivedAt: Date | null }
 }) {
   const readBackFindFirst = vi.fn(async () => opts.readBack ?? null)
   const steps: string[] = []
@@ -46,7 +48,9 @@ function makeDb(opts: {
           for: async (strength: string) => {
             expect(where).toBeDefined()
             steps.push(`lock ${getTableName(table)} ${strength}`)
-            return getTableName(table) === 'projects' ? lockedProject() : []
+            return getTableName(table) === 'projects'
+              ? lockedProject()
+              : [opts.caller ?? { role: 'ADMIN', archivedAt: null }]
           },
         }),
       }),
@@ -84,7 +88,7 @@ function makeDb(opts: {
   }
 }
 /** Both locks and nothing after them. */
-const LOCKS_ONLY = ['lock users key share', 'lock projects no key update']
+const LOCKS_ONLY = ['lock users share', 'lock projects no key update']
 
 describe('ProjectFinanceSettingsService role gate', () => {
   for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const) {
@@ -101,6 +105,25 @@ describe('ProjectFinanceSettingsService role gate', () => {
       expect(readBackFindFirst).not.toHaveBeenCalled()
     })
   }
+
+  it.each([
+    ['has another role', { role: 'MANAGER', archivedAt: null }, { message: 'Forbidden' }],
+    [
+      'is archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-12-01') },
+      { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+    ],
+  ] as const)(
+    'an ADMIN who %s by the time of the lock: 403 before the project is read',
+    async (_l, caller, response) => {
+      const { db, steps } = makeDb({ project: undefined, caller })
+      const svc = new ProjectFinanceSettingsService(db as never)
+      await expect(
+        svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 10 }, user('ADMIN')),
+      ).rejects.toMatchObject({ status: 403, response })
+      expect(steps).toEqual(['lock users share'])
+    },
+  )
 
   it('upsert on a missing project is 404 PROJECT_NOT_FOUND for ADMIN', async () => {
     const { db, steps } = makeDb({ project: undefined })

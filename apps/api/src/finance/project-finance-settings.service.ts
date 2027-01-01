@@ -2,7 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import {
   assertSeniorShareSettable,
   isManagersLiveProject,
@@ -71,7 +71,8 @@ export class ProjectFinanceSettingsService {
     // is decided on the locked row and again on every attempt.
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        await lockUserRowFirst(tx, currentUser.id) // `updated_by`
+        // The caller, who is `updated_by` too, before any answer about the project.
+        await lockSessionActor(tx, currentUser, [], ['ADMIN'])
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
         const existing = await tx.query.projectFinanceSettings.findFirst({

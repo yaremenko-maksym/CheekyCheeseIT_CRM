@@ -7,6 +7,7 @@
  *    takes them the other way round. The two deadlocked and the save answered 500.
  * 3. Two first saves of one project both inserted the settings row: the second answered 500.
  * 4. Two forms opened on the same settings: the second save wrote over the first without a word.
+ * 5. The save decided on the role of the session, not on the one the caller has now.
  *
  * INTERLEAVING, no sleeps: the first client parks while it holds its locks. The save starts on the
  * second one, and the spec waits until its backend is blocked on a lock or the call has settled.
@@ -46,10 +47,12 @@ import { ProjectFinanceSettingsService } from './project-finance-settings.servic
 const ADMIN_ID = '17191000-0000-4000-aa00-000000000001'
 const SENIOR_ID = '17191000-0000-4000-aa00-000000000002'
 const MANAGER_ID = '17191000-0000-4000-aa00-000000000003'
-const USER_IDS = [ADMIN_ID, SENIOR_ID, MANAGER_ID]
+const OPERATOR_ID = '17191000-0000-4000-aa00-000000000004'
+const USER_IDS = [ADMIN_ID, SENIOR_ID, MANAGER_ID, OPERATOR_ID]
 const PROJECT_ID = '17191000-0000-4000-bb00-000000000001'
 
 const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
+const IMPERSONATED = { ...ADMIN, impersonatorId: OPERATOR_ID } as SessionUser
 const SENIOR = { id: SENIOR_ID, role: 'SENIOR' } as SessionUser
 
 type Client = {
@@ -141,17 +144,15 @@ async function race(
 }
 
 type Settings = Parameters<ProjectFinanceSettingsService['upsertProjectFinanceSettings']>[1]
-const save = (client: Client, data: Settings) =>
-  new ProjectFinanceSettingsService(client.svc).upsertProjectFinanceSettings(
-    PROJECT_ID,
-    data,
-    ADMIN,
-  )
+const save = (client: Client, data: Settings, actor = ADMIN, projectId = PROJECT_ID) =>
+  new ProjectFinanceSettingsService(client.svc).upsertProjectFinanceSettings(projectId, data, actor)
 
 const editProject = (patch: Partial<typeof projects.$inferInsert>) =>
   first.svc.db.transaction((tx) =>
     tx.update(projects).set(patch).where(eq(projects.id, PROJECT_ID)),
   )
+const editUser = (client: Client, id: string, patch: Partial<typeof users.$inferInsert>) =>
+  client.svc.db.transaction((tx) => tx.update(users).set(patch).where(eq(users.id, id)))
 const parked = (write: () => Promise<unknown>) => (park: () => Promise<void>) => {
   first.park = park
   return write()
@@ -227,7 +228,12 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     })
     await first.svc.db
       .insert(users)
-      .values([user(ADMIN_ID, 'ADMIN'), user(SENIOR_ID, 'SENIOR'), user(MANAGER_ID, 'MANAGER')])
+      .values([
+        user(ADMIN_ID, 'ADMIN'),
+        user(SENIOR_ID, 'SENIOR'),
+        user(MANAGER_ID, 'MANAGER'),
+        user(OPERATOR_ID, 'ADMIN'),
+      ])
     await first.svc.db.insert(projects).values({
       id: PROJECT_ID,
       name: 'I17191 project',
@@ -277,6 +283,49 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     const [late] = await Promise.allSettled([save(second, { seniorSharePercentOverride: 40 })])
     expect(late).toMatchObject(FORBIDDEN)
     expect(await stored()).toMatchObject({ share: null, rows: 0 })
+  })
+
+  describe('the caller changes while the save waits', () => {
+    const archived = { archivedAt: new Date('2026-12-01') }
+    const plain = { status: 403, response: { statusCode: 403, message: 'Forbidden' } }
+    const noRights = { status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } }
+
+    it.each([
+      ['an ADMIN who is a MANAGER by now', ADMIN, ADMIN_ID, { role: 'MANAGER' }, plain],
+      ['an ADMIN who is an HR by now', ADMIN, ADMIN_ID, { role: 'HR' }, plain],
+      ['an archived ADMIN', ADMIN, ADMIN_ID, archived, noRights],
+      ['an impersonated ADMIN archived by now', IMPERSONATED, ADMIN_ID, archived, noRights],
+      ['an operator who is an HR by now', IMPERSONATED, OPERATOR_ID, { role: 'HR' }, noRights],
+      ['an archived operator', IMPERSONATED, OPERATOR_ID, archived, noRights],
+    ] as const)('%s: 403, nothing written', async (_l, actor, id, change, reason) => {
+      const raced = await race(
+        parked(() => editUser(first, id, change)),
+        () => save(second, { seniorSharePercentOverride: 40 }, actor),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason } })
+      expect(await stored()).toMatchObject({ share: null, rows: 0 })
+    })
+
+    it('a caller without the role gets one answer for a known and an unknown project', async () => {
+      await editUser(first, ADMIN_ID, { role: 'HR' })
+      const unknown = '17191000-0000-4000-bb00-0000000000ff'
+      for (const projectId of [PROJECT_ID, unknown]) {
+        const data = { seniorSharePercentOverride: 40 }
+        await expect(save(second, data, ADMIN, projectId)).rejects.toMatchObject(plain)
+      }
+    })
+
+    it.each([
+      ['the caller', ADMIN, ADMIN_ID],
+      ['the ADMIN behind him', IMPERSONATED, OPERATOR_ID],
+    ] as const)('a role change of %s waits for the save', async (_l, actor, id) => {
+      const raced = await race(
+        parked(() => save(first, { seniorSharePercentOverride: 40 }, actor)),
+        () => editUser(second, id, { role: 'HR' }),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await stored()).toEqual({ share: 40, mirror: 40, rows: 1 })
+    })
   })
 
   it('a save against the approval of a senior share: no deadlock, both succeed', async () => {
