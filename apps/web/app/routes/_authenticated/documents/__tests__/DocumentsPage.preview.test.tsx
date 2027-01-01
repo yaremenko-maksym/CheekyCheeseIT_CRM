@@ -19,6 +19,7 @@ vi.mock('@/hooks/use-device-class', async () => {
   }
 })
 vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
   Link: ({
     children,
     to,
@@ -890,6 +891,90 @@ describe('a file that could not be read', () => {
     act(() => void window.dispatchEvent(new Event('online')))
     expect(await screen.findByTitle(`Попередній перегляд: ${name}`)).toBeInTheDocument()
     expect(screen.queryByTestId('document-preview-failed')).toBeNull()
+  })
+
+  describe('a retry belongs to one opening of one document', () => {
+    const path = '/users/viewer/contract/pdf'
+    const NAME = 'Контракт співробітника 7'
+    const close = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    /** The file fails once; the next reads wait for `release`. */
+    const failOnce = async () => {
+      const answer = server.get[path]!
+      const waiting: (() => void)[] = []
+      server.get[path] = failing
+      renderPage(DocumentsPage, 'ADMIN')
+      await openRow(NAME)
+      await screen.findByTestId('document-preview-failed', {}, { timeout: 3000 })
+      server.get[path] = async () => {
+        await new Promise<void>((resolve) => waiting.push(resolve))
+        return answer()
+      }
+      const before = requests(path).length
+      fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+      const reads = (n: number) => waitFor(() => expect(requests(path)).toHaveLength(before + n))
+      await reads(1)
+      return { reads, release: () => act(async () => waiting.splice(0).forEach((run) => run())) }
+    }
+    const loadsQuietly = () => {
+      expect(screen.getByTestId('document-detail-preview')).toBeInTheDocument()
+      expect(screen.queryByTestId('document-preview-failed')).toBeNull()
+      expect(screen.queryByText('Не вдалося завантажити файл')).toBeNull()
+    }
+
+    it('opened again after a good retry it only loads', async () => {
+      const { reads, release } = await failOnce()
+      await release()
+      await waitFor(() => expect(screen.queryByTestId('document-preview-failed')).toBeNull())
+      await close()
+      await openRow(NAME)
+      await reads(2)
+      loadsQuietly()
+      await release()
+      expect(await screen.findByTitle(`Попередній перегляд: ${NAME}`)).toBeInTheDocument()
+    })
+
+    it('opened again after it was closed under a running retry it only loads', async () => {
+      const { reads, release } = await failOnce()
+      await close()
+      await openRow(NAME)
+      await reads(2)
+      loadsQuietly()
+      await release()
+      expect(await screen.findByTitle(`Попередній перегляд: ${NAME}`)).toBeInTheDocument()
+    })
+
+    it('opened again it offers one try after another', async () => {
+      const { reads } = await failOnce()
+      await close()
+      server.get[path] = failing
+      await openRow(NAME)
+      for (const n of [2, 3, 4]) {
+        await reads(n)
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Повторити' })).not.toHaveAttribute(
+            'aria-busy',
+          ),
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+      }
+      await reads(5)
+      expect(screen.getByTestId('document-preview-failed')).toBeInTheDocument()
+    })
+
+    it('opened again after another document it only loads', async () => {
+      screenState.wide = true
+      const { reads, release } = await failOnce()
+      await release()
+      await openRow('Паспорт.jpg')
+      await openRow(NAME)
+      await reads(2)
+      loadsQuietly()
+      await release()
+      expect(await screen.findByTitle(`Попередній перегляд: ${NAME}`)).toBeInTheDocument()
+    })
   })
 
   it('a retry that fails again offers another one', async () => {

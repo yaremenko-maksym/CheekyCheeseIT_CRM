@@ -319,6 +319,70 @@ test.describe('requests', () => {
   })
 })
 
+/** The upload form with a category the person chose, and the question that guards it. */
+async function changedUpload(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 })
+  await mockAuthAs(page, USERS.admin)
+  await mockDocumentsList(page, ALL_DOCS)
+  const uk = await loadMessages('uk')
+  const question = page.getByRole('alertdialog', {
+    name: assertInCatalog(uk, 'Вийти без збереження?'),
+  })
+  const form = page.getByRole('dialog', { name: assertInCatalog(uk, 'Новий файл') })
+  await page.goto('/documents')
+  await expect(rowsOf(page)).toHaveCount(3)
+  await page.getByTestId('upload-file-input').setInputFiles({
+    name: 'Новий скан.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4'),
+  })
+  const scan = form.getByRole('radio', { name: assertInCatalog(uk, 'Скан') })
+  await scan.click()
+  /** Past the quiet start of the question, so the press counts. */
+  const answer = async (text: 'Вийти' | 'Залишитися') => {
+    await expect(question).toBeVisible()
+    await page.waitForTimeout(600)
+    await question.getByRole('button', { name: assertInCatalog(uk, text), exact: true }).click()
+    await expect(question).toBeHidden()
+  }
+  return { question, form, scan, answer, cancel: assertInCatalog(uk, 'Скасувати') }
+}
+
+for (const width of [375, 1024, 1440]) {
+  test(`${width}: a changed upload form asks before it closes`, async ({ page }) => {
+    const { form, scan, answer, cancel } = await changedUpload(page, width)
+    await page.keyboard.press('Escape')
+    await answer('Залишитися')
+    await expect(scan).toBeChecked()
+    await form.getByRole('button', { name: cancel }).click()
+    await answer('Вийти')
+    await expect(form).toBeHidden()
+  })
+}
+
+test('1440: the keyboard in the list or the menu does not drop a changed upload form', async ({
+  page,
+}) => {
+  const { form, scan, answer } = await changedUpload(page, 1440)
+  const name = ALL_DOCS[0]!.originalName
+  const row = page.getByRole('button', { name, exact: true })
+  const projects = page.getByTestId('desktop-sidebar').locator('a[href="/projects"]')
+  for (const way of [row, projects]) {
+    await way.focus()
+    await page.keyboard.press('Enter')
+    await answer('Залишитися')
+    await expect(way).toBeFocused()
+    await expect(page).toHaveURL(/\/documents$/)
+    await expect(scan).toBeChecked()
+  }
+  await row.focus()
+  await page.keyboard.press('Enter')
+  await answer('Вийти')
+  await expect(form).toBeHidden()
+  // The opened document has the focus, not the row behind the question.
+  await expect(page.getByRole('dialog', { name }).locator(':focus')).toHaveCount(1)
+})
+
 test('a long list: pages on a desktop, «show more» on a phone', async ({ page }) => {
   const uk = await loadMessages('uk')
   await mockAuthAs(page, USERS.admin)

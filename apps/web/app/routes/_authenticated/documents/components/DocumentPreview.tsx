@@ -157,6 +157,9 @@ export function DocumentPreview({
   /** The last retry: whose file, and a new number for each. */
   // Stryker disable next-line StringLiteral: no document has either id
   const [retry, setRetry] = useState({ id: '', attempt: 0 })
+  // It belongs to one opening of one document: the next one has not failed.
+  // Stryker disable next-line OptionalChaining: the panel is open only with a document
+  if (retry.id && !(open && doc?.id === retry.id)) setRetry({ ...retry, id: '' })
   // Stryker disable next-line StringLiteral: without a document nothing is drawn, so nothing reads this name
   const name = doc ? getDocumentDisplayName(i18n, doc) : ''
   const { download, isDownloading } = useDocumentDownload(doc, name)

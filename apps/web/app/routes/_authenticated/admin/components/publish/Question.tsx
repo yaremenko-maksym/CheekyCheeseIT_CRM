@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { msg } from '@lingui/core/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,6 +13,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { cn } from '@/lib/utils'
+
+// «Вийти» alone is «Log out» in the catalog.
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
+const LEAVE = msg({ message: 'Вийти', context: 'leave a form without saving' })
 
 /** Asked before an unpublished text is dropped; the first focus is on the answer that keeps it. */
 export function Question({
@@ -55,5 +61,23 @@ export function Question({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/** The one question before a form with unsaved input goes (foundation §11). */
+export function UnsavedQuestion(answers: {
+  open: boolean
+  onKeep: () => void
+  onDrop: () => void
+}) {
+  const { i18n } = useLingui()
+  return (
+    <Question
+      {...answers}
+      title={<Trans>Вийти без збереження?</Trans>}
+      text={<Trans>Незбережені зміни буде втрачено.</Trans>}
+      keep={<Trans>Залишитися</Trans>}
+      drop={i18n._(LEAVE)}
+    />
   )
 }

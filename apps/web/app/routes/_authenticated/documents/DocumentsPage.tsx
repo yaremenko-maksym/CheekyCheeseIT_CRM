@@ -20,6 +20,7 @@ import {
   useRestoreDocument,
 } from '@/hooks/use-documents'
 import { useInvoiceList } from '@/hooks/use-invoices'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useOnline } from '@/hooks/use-online'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { api } from '@/lib/axios'
@@ -33,6 +34,7 @@ import {
 import { useLocale } from '@/lib/i18n'
 import { undoToast } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
+import { UnsavedQuestion } from '../admin/components/publish/Question'
 import { DocumentPreview } from './components/DocumentPreview'
 import type { DocumentHandlers } from './components/DocumentRowMenu'
 import { DocumentsDeskTable, SKELETON_ROWS } from './components/DocumentsDeskTable'
@@ -219,6 +221,20 @@ export function DocumentsPage({
     target: UploadTarget
   } | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  // Stryker disable next-line BooleanLiteral: the form reports its state when it is mounted, before it can open
+  const [uploadChanged, setUploadChanged] = useState(false)
+  const asksFirst = uploadOpen && uploadChanged
+  // What the person wanted instead of the changed form; it waits for the answer.
+  const [instead, setInstead] = useState<{ run: () => void } | null>(null)
+  const away = useLeaveGuard(asksFirst)
+  const leaveUpload = (then?: () => void) => {
+    const run = () => {
+      setUploadOpen(false)
+      then?.()
+    }
+    if (asksFirst) setInstead({ run })
+    else run()
+  }
   const panelOpen = previewOpen || uploadOpen
   const [archiving, setArchiving] = useState<Document | null>(null)
   const [erasing, setErasing] = useState<Document | null>(null)
@@ -234,10 +250,11 @@ export function DocumentsPage({
       openInvoice(doc.invoiceTransactionId)
       return
     }
-    setUploadOpen(false)
-    setPreview(doc)
-    setPreviewOpen(true)
-    onSearchChange({ openDocId: isLinkable(doc) ? doc.id : undefined })
+    leaveUpload(() => {
+      setPreview(doc)
+      setPreviewOpen(true)
+      onSearchChange({ openDocId: isLinkable(doc) ? doc.id : undefined })
+    })
   }
   const closePreview = () => {
     if (!previewOpen) return
@@ -581,7 +598,23 @@ export function DocumentsPage({
         // People who load after the file was picked can still be chosen.
         target={draft && { ...draft.target, owners: draft.target.owners ?? users }}
         onFile={takeFile}
+        onChanged={setUploadChanged}
+        onLeave={() => leaveUpload()}
         onClose={() => setUploadOpen(false)}
+      />
+      <UnsavedQuestion
+        open={instead !== null || away.status === 'blocked'}
+        onKeep={() => {
+          setInstead(null)
+          // A link that was not followed would ask again with the next read of the list.
+          if (search.openDocId) onSearchChange({ openDocId: undefined })
+          away.reset?.()
+        }}
+        onDrop={() => {
+          setInstead(null)
+          instead?.run()
+          away.proceed?.()
+        }}
       />
       <MoveToArchiveConfirm
         doc={archiving}

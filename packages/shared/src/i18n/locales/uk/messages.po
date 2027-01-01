@@ -5049,6 +5049,7 @@ msgstr "Приховані"
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Залишитися"
 msgstr "Залишитися"
@@ -11963,6 +11964,10 @@ msgstr "Шапка резюме"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Пошук за ім’ям, email, Telegram, технологіями…"
 
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
+msgid "Незбережені зміни буде втрачено."
+msgstr "Незбережені зміни буде втрачено."
+
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Завантажуємо контракт…"
@@ -13258,6 +13263,10 @@ msgstr "Signing secret не налаштовано"
 msgid "Успішно"
 msgstr "Успішно"
 
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
+msgid "Вийти без збереження?"
+msgstr "Вийти без збереження?"
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Показано {shown}"
 msgstr "Показано {shown}"
@@ -14501,6 +14510,11 @@ msgstr "{ownSkills} + {fromJobs} з досвіду = {totalSkills} з 5"
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "+ Зареєструвати"
 msgstr "+ Зареєструвати"
+
+#: apps/web/app/routes/_authenticated/admin/components/publish/Question.tsx
+msgctxt "leave a form without saving"
+msgid "Вийти"
+msgstr "Вийти"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт ще обробляється."
