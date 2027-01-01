@@ -61,7 +61,7 @@ export interface Viewer {
 
 /**
  * The one sign of a saved record, in the list, the sheets, the pill and the messages alike.
- * SR-M-2: a MANAGER's rows arrive without parties, so a sign would be a guess by type; he reads the
+ * SR-M-2: a sign needs the parties of the row, else it is a guess by type; a MANAGER reads the
  * amount unsigned, as on main.
  */
 export const viewerSign = (tx: SignedRow, viewer: Viewer): AmountSign | '' =>
@@ -85,7 +85,7 @@ export function counterpartyTitle(
     ? partyText(payer)
     : (tx.senderName ?? label(tx.senderLabel) ?? tx.projectName)
   const receiver = tx.receiverName ?? label(tx.receiverLabel)
-  // A MANAGER's own payout, the only ones the API returns him, arrives with its receiver masked.
+  // A MANAGER's own payout may name no receiver: it is titled by who pays.
   const isOwnMasked = role === 'MANAGER' && tx.type === 'MANAGER_PAYOUT' && !tx.receiverId
   if (role !== 'ADMIN' && me && (tx.receiverId === me || isOwnMasked)) {
     return sender ?? ''
@@ -108,7 +108,7 @@ export type AmountFigure = { text: string; tone: 'positive' | 'default'; approx:
 
 /**
  * The signed figure of a row: USD / USDT as stored, any other currency «≈» in USD when rates exist.
- * SR-M-2: a MANAGER's rows arrive without parties, so a sign would be a guess by type; he reads the
+ * SR-M-2: a sign needs the parties of the row, else it is a guess by type; a MANAGER reads the
  * amount unsigned in the default tone, as on main.
  */
 export function amountFigure(

@@ -50,7 +50,7 @@ const REMOVE_BUTTON = cn(ACTION, 'text-destructive hover:text-destructive')
  * The receipt of the add-transaction sheet: an empty picker, a chosen file or a link, all in one
  * slot of one height, so the form below does not move when a file is picked or its upload ends. The rules
  * are those of `ReceiptInput`: one of a file or a link, only a link for USDT, and only a link for a
- * MANAGER while there is no row: the API scopes their upload by it.
+ * MANAGER while there is no row: their upload names the row it is for.
  */
 export function ReceiptBlock({
   receipt,
@@ -66,7 +66,7 @@ export function ReceiptBlock({
   isExplorerOnly: boolean
   finePointer: boolean
   error: string | undefined
-  /** The row the receipt is for, once it exists: the API scopes the upload of a MANAGER by it. */
+  /** The row the receipt is for, once it exists: the upload of a MANAGER names it. */
   transactionId?: string
   /** The link the row already has: the API keeps it as it is, so it is not judged when typed back. */
   storedUrl?: string | null | undefined

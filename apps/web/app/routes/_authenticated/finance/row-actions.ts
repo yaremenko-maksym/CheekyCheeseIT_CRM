@@ -61,14 +61,14 @@ export function getRowActions(
       !!tx.payoutRequestId &&
       !!currentUserId &&
       tx.senderId === currentUserId,
-    // Owner decision 2026-12-15: a MANAGER confirms too, except where the server says it would refuse
-    // him (#1721, `canConfirmPayout: false`); a row without that answer keeps it, the API decides.
+    // Owner decision 2026-12-15: a MANAGER confirms too, except where the row says no (#1721,
+    // `canConfirmPayout: false`); a row without that flag keeps the action.
     confirmPayout:
       live &&
       (isAdmin || (isManager && tx.canConfirmPayout !== false)) &&
       tx.type === 'PAYOUT' &&
       tx.status === 'PENDING_PAYMENT',
-    // What the endpoint accepts: an ADMIN, and a payout request that is not paid yet. The way to it
+    // For an ADMIN, and a payout request that is not paid yet. The way to it
     // stands in the detail only (owner decision 2026-12-27).
     manualConfirm:
       live &&
@@ -76,7 +76,7 @@ export function getRowActions(
       tx.type === 'PAYOUT' &&
       tx.status === 'PENDING_PAYMENT' &&
       !!tx.payoutRequestId,
-    // Only the receiver may correct a rejected income: the API refuses anyone else with 403.
+    // Only the receiver corrects a rejected income.
     editRejected:
       live &&
       isSenior &&
@@ -84,8 +84,8 @@ export function getRowActions(
       tx.status === 'REJECTED' &&
       !!currentUserId &&
       tx.receiverId === currentUserId,
-    // Owner D-PAY-SCOPE (PR 7b fix round 5): a MANAGER's DTO names the receiver exactly on the
-    // salary rows the server lets a manager pay (`isManagerSalaryRow`), so the button follows it.
+    // Owner D-PAY-SCOPE (PR 7b fix round 5): for a MANAGER the button follows the receiver, it stands
+    // on a salary row that names one.
     paySalary:
       live &&
       (isAdmin || (isManager && tx.receiverName !== null)) &&
@@ -93,8 +93,8 @@ export function getRowActions(
       tx.status === 'PENDING',
     addSalaryPart: live && isAdmin && tx.type === 'SALARY',
     // The drop IOU has the same shape and endpoint as the senior one (ADR D5), so the same gate.
-    // Manager-role plan PR 7b: a MANAGER settles a company IOU too, except where the server says it
-    // would refuse him (#1721, `canSettlePendingPayout: false`).
+    // Manager-role plan PR 7b: a MANAGER settles a company IOU too, except where the row says no
+    // (#1721, `canSettlePendingPayout: false`).
     settle:
       live &&
       (isAdmin || (isManager && tx.canSettlePendingPayout !== false)) &&

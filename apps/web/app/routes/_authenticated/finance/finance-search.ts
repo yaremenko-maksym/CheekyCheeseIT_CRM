@@ -111,8 +111,8 @@ export function clearForEmptyState(search: FinanceSearch): FinanceSearch {
 }
 
 /**
- * SOL-M-5: the URL state this role can use. `deleted` and `queue` are ADMIN-only (the API and the
- * list ignore them for anyone else), so a deep link carrying them draws no chip, count or empty state.
+ * SOL-M-5: the URL state this role can use. `deleted` and `queue` are ADMIN-only (the
+ * list ignores them for anyone else), so a deep link carrying them draws no chip, count or empty state.
  */
 export function roleEffectiveSearch(search: FinanceSearch, role: string): FinanceSearch {
   if (role === 'ADMIN') return search

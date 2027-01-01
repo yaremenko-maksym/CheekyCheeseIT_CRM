@@ -59,7 +59,7 @@ describe('useDraftRows', () => {
   it.each([
     ['ADMIN', 2],
     ['MANAGER', 1],
-  ])('%s: a field the API hides from him does not make a second row', (role, n) => {
+  ])('%s: a field that is absent does not make a second row for a MANAGER', (role, n) => {
     auth.user = { id: 'adm', role }
     const result = rowsOf({}, [tx({ receiverId: null, createdAt: new Date().toISOString() })])
     send({ form: { txDate: '' } })

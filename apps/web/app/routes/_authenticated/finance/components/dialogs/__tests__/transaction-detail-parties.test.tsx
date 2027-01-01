@@ -1,6 +1,6 @@
 /**
  * SOL-R2-M-2: the desktop row names one party (finance-list §3.5), so the detail is the place that
- * says who paid whom, for every kind without a section of its own. A MANAGER's masking stays.
+ * says who paid whom, for every kind without a section of its own. An absent party is not guessed.
  */
 import type { ReactNode } from 'react'
 import { act, render, screen } from '@testing-library/react'
@@ -126,7 +126,7 @@ describe('the detail names who paid whom', () => {
 describe('a MANAGER', () => {
   const MANAGER = { id: 'mgr', role: 'MANAGER' }
 
-  it('a masked row names only the payee the API names', async () => {
+  it('a row without parties names nobody', async () => {
     expect(await parties({ type: 'DROP_PENDING_PAYOUT' }, MANAGER)).toEqual([null, null])
   })
   it('a named payee is shown without the paying side', async () => {
@@ -160,7 +160,7 @@ describe('ADMIN_INCOME: who received the money (M-3)', () => {
   })
 })
 
-it('a MANAGER opens himself from his own payout, whose receiver arrives masked', async () => {
+it('a MANAGER opens himself from his own payout that names no receiver', async () => {
   const [, to] = await parties({ type: 'MANAGER_PAYOUT' }, { id: 'mgr', role: 'MANAGER' })
   expect(to).toBe('Віктор')
   expect(screen.getByRole('link', { name: /Віктор$/ })).toHaveAttribute('href', '/profile/mgr')

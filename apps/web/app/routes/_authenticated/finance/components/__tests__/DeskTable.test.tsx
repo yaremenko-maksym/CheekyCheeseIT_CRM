@@ -234,7 +234,7 @@ function managerRow(over: Partial<TransactionDto>): TransactionDto {
 }
 
 // A row with no action of §1.2 offers none; SR-M-2 / SR-L-2: unsigned amount, never a blank title.
-describe('DeskTable — MANAGER (rows stripped by the API)', () => {
+describe('DeskTable — MANAGER (rows without parties)', () => {
   const rows = [
     managerRow({ id: 'm-1', type: 'SENIOR_INCOME', status: 'PENDING' }),
     managerRow({ id: 'm-2', type: 'SALARY', status: 'PENDING' }),
@@ -304,7 +304,7 @@ describe('DeskTable — MANAGER (rows stripped by the API)', () => {
     expect(within(paid).getByText(/^300/)).toBeInTheDocument()
     expect(paid.textContent).not.toMatch(/[+−]/)
     // No party and no project: the «Опис» cell falls back to the type label.
-    // His own payout, the only ones the API returns him: titled by who pays.
+    // His own payout without a receiver: titled by who pays.
     expect(within(paid).getByText('CheekyCheeseIT')).toBeInTheDocument()
     expect(screen.getByTestId('tx-row-m-1').textContent).not.toMatch(/[+−]/)
     expect(within(screen.getByTestId('tx-row-m-1')).getAllByText('Альфа')).toHaveLength(2)

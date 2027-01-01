@@ -650,10 +650,10 @@ describe('/finance dialogs close', () => {
 })
 
 /**
- * #1721 / #1895: the server says per row what it would refuse a MANAGER. The redesign offers the two
- * actions in more places than one button in the row, and every place follows the answer.
+ * #1721 / #1895: a row may say that an action is not for its viewer. The redesign offers the two
+ * actions in more places than one button in the row, and every place follows that flag.
  */
-describe('a MANAGER is offered a payout action only where the server accepts it', () => {
+describe('a MANAGER is offered a payout action only where its row does not say no', () => {
   const ACTIONS = [
     {
       action: 'confirm',

@@ -138,8 +138,8 @@ function focusAfterDroppedDetail() {
 
 function FinancePage() {
   const { t } = useLingui()
-  // Manager-role plan PR 7a (item 9): a MANAGER reads the list the API scopes to him
-  // (`managerReadScope`), parties masked; he creates entries, `getRowActions` decides his row actions.
+  // Manager-role plan PR 7a (item 9): a MANAGER has the list too; he creates entries, `getRowActions`
+  // decides his row actions.
   const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR', 'MANAGER'])
   const { user } = useAuth()
   // Filters live in the URL (§6.1). useSearch / useNavigate are hook-order-safe (called

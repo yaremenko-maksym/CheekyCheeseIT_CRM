@@ -79,7 +79,7 @@ export interface TransactionListProps {
   role: string
   rates: ExchangeRates | undefined
   currentUserId: string | null | undefined
-  /** Names a MANAGER on his own payout: the API masks its receiver. */
+  /** Names a MANAGER on his own payout when its receiver is absent. */
   currentUserName?: string | undefined
   search: FinanceSearch
   onSearchChange: (next: FinanceSearch) => void

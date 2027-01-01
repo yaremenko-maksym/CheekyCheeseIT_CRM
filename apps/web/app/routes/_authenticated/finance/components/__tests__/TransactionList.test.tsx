@@ -368,7 +368,7 @@ function managerRow(over: Partial<TransactionDto>): TransactionDto {
 }
 
 // A row with no action of §1.2 offers none; SR-M-2 / SR-L-2: unsigned amount, never a blank title.
-describe('TransactionList — MANAGER (rows stripped by the API)', () => {
+describe('TransactionList — MANAGER (rows without parties)', () => {
   const rows = [
     managerRow({ id: 'm-1', type: 'SENIOR_INCOME', status: 'PENDING', receiverLabel: null }),
     managerRow({ id: 'm-2', type: 'SALARY', status: 'PENDING', receiverLabel: null }),
@@ -416,7 +416,7 @@ describe('TransactionList — MANAGER (rows stripped by the API)', () => {
     const items = screen.getAllByTestId('finance-list-row')
     for (const item of items) expect(item.textContent).not.toMatch(/[+−]/)
     expect(items[2]?.textContent).toContain('300')
-    // His own payout, the only ones the API returns him: titled by who pays, spoken with himself.
+    // His own payout without a receiver: titled by who pays, spoken with himself.
     expect(within(items[2]!).getByRole('button')).toHaveAccessibleName(
       /^CheekyCheeseIT, отримувач: Марія, Виплата менеджеру, /,
     )

@@ -139,7 +139,7 @@ export function FactsPlaceholder() {
 }
 
 /**
- * The kinds whose detail reads the parties as the API sends them, masked there for the viewer. An
+ * The kinds whose detail reads the parties of the row as they are, an absent one included. An
  * ADMIN_INCOME reads the same either way: see `usePartyFacts`.
  */
 const AS_SENT = new Set<TransactionDto['type']>([

@@ -239,9 +239,8 @@ describe('getRowActions — attribution (ADMIN, an unpaid salary, live)', () => 
   })
 })
 
-// Manager-role plan PR 7b: a MANAGER pays the salaries the server lets a manager pay (the DTO
-// names their receiver) and settles a company IOU. Every other row offers no action: the parties
-// and the author arrive nulled (`mapTxForManager`).
+// Manager-role plan PR 7b: a MANAGER pays a salary whose receiver is named and settles a company
+// IOU. Every other row offers no action.
 describe('getRowActions — MANAGER pays a named salary, confirms a payout, settles an IOU, nothing else', () => {
   const TYPES = [
     'SENIOR_INCOME',

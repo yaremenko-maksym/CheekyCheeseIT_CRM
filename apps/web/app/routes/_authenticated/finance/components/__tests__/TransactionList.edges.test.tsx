@@ -605,7 +605,7 @@ describe('TransactionList — the spoken parties are the ones `FromTo` shows (SO
     expect(rowName(1)!.split(', ')[4]).toContain('100')
   })
 
-  it('a MANAGER hears only what his masked row shows, and both parties on an admin-period row', () => {
+  it('a MANAGER hears only what his row shows, and both parties on an admin-period row', () => {
     const payee = { type: 'SALARY', receiverLabel: null, receiverName: 'Іван' } as const
     setup({
       role: 'MANAGER',

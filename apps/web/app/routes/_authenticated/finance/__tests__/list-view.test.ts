@@ -273,7 +273,7 @@ describe('list-view edges (mutation round 2)', () => {
   })
 })
 
-// SR-M-2: the API nulls every party on a MANAGER's row, so a sign would be a guess by type.
+// SR-M-2: a row may come without parties, and a sign would then be a guess by type.
 describe('amountFigure — MANAGER reads the amount unsigned, default tone (main)', () => {
   const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-11-15' }
   it.each(['ADMIN_TRANSFER', 'PAYOUT', 'SALARY', 'SENIOR_INCOME', 'MANAGER_PAYOUT'] as const)(

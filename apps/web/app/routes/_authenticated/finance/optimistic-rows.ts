@@ -97,7 +97,7 @@ function isSameContent(tx: ListedRow, draft: CreateDraft, isMasked: boolean): bo
 export function optimisticRows(
   drafts: readonly CreateDraft[],
   listed: readonly ListedRow[],
-  /** The API hides fields of the rows from this viewer (a MANAGER) by sending `null`. */
+  /** A listed row may have `null` where the draft has a value (a MANAGER): that is no difference. */
   isMasked = false,
 ): TransactionDto[] {
   const isListed = (draft: CreateDraft) =>
