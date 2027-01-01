@@ -181,8 +181,8 @@ describe('TransactionRow — senior share % (ADMIN, or the receiving SENIOR)', (
     makeTx({ status: 'VALIDATED', seniorSharePercent: 40, ...o })
 
   it('ADMIN sees the share on a row received by someone else', () => {
-    renderRow(share(), 'ADMIN')
-    expect(screen.getByTestId(ID)).toHaveTextContent('40%')
+    renderRow(share({ seniorSharePercentSource: 'PROJECT' }), 'ADMIN')
+    expect(screen.getByTestId(ID).textContent).toBe('Частка: 40%, проєкт')
   })
 
   it('SENIOR sees the share on their own row', () => {
