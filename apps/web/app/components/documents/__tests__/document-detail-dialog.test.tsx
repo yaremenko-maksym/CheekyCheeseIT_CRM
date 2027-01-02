@@ -119,6 +119,14 @@ async function dialogText(): Promise<string> {
   return dialog.textContent ?? ''
 }
 
+describe('the quiet start', () => {
+  it('the dialog waits before it takes a press: «Відновити» in it asks nothing', async () => {
+    renderDialog(makeDoc({ deletedAt: MID_MONTH }), admin)
+    expect(await screen.findByTestId('document-detail-restore')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveClass('quiet-start')
+  })
+})
+
 describe('DocumentDetailDialog — categories from the hub (AC1)', () => {
   it('SCAN → «Скан», INVOICE → «Рахунок» (never «Инвойс»), RECEIPT → «Чек»', async () => {
     const scan = renderDialog(makeDoc({ category: 'SCAN' }))

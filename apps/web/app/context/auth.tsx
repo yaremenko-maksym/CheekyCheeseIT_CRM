@@ -17,6 +17,8 @@ import {
   isLocaleConfirmedByUser,
 } from '../lib/i18n'
 import { reportClientError, sanitizeErrorForReport } from '../lib/telemetry/errors'
+import { clearSnackbars } from '../lib/undo-toast'
+import { dropUploads } from '../lib/upload-queue'
 
 interface AuthContextValue {
   user: SessionUser | null
@@ -109,6 +111,9 @@ function watchSessionOwner(
       return
     }
     onSwitch()
+    // What the previous account left in the tab: its files to send again and its undo buttons
+    dropUploads()
+    clearSnackbars()
     // reset, not remove: mounted observers (header, bell) drop the old data and stay subscribed
     const matched = queryClient.getQueryCache().findAll({ predicate: (q) => !isAuthMe(q) })
     notifyManager.batch(() => matched.forEach((q) => q.reset()))

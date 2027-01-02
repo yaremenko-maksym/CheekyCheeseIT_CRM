@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 // Тестовые данные
 // ---------------------------------------------------------------------------
 
-const PDF_DOC_ID = 'pdf-doc-e2e-test-1'
+const PDF_DOC_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-000000000001'
 const CONTRACT_USER_ID = USERS.senior.id
 
 /** Создаёт Document DTO для загруженного PDF. */
@@ -166,8 +166,8 @@ test.describe('AC1: PDF inline preview в диалоге документов', 
     await docCard.click()
 
     // Диалог должен открыться
-    const dialogTitle = page.getByTestId('document-detail-title')
-    await expect(dialogTitle).toBeVisible({ timeout: 5000 })
+    const panel = page.getByTestId('document-detail')
+    await expect(panel).toBeVisible({ timeout: 5000 })
 
     // Превью-контейнер должен присутствовать
     const previewContainer = page.getByTestId('document-detail-preview')
@@ -227,8 +227,8 @@ test.describe('AC2: кнопка «Скачать» использует blob �
     await expect(docCard).toBeVisible({ timeout: 5000 })
     await docCard.click()
 
-    const dialogTitle = page.getByTestId('document-detail-title')
-    await expect(dialogTitle).toBeVisible({ timeout: 5000 })
+    const panel = page.getByTestId('document-detail')
+    await expect(panel).toBeVisible({ timeout: 5000 })
 
     // Ждём загрузки превью (iframe появляется)
     const pdfPreview = page.getByTestId('document-pdf-preview')
@@ -328,8 +328,8 @@ test.describe('AC3: виртуальный контракт — PDF превью
     await docCard.click()
 
     // Диалог открылся
-    const dialogTitle = page.getByTestId('document-detail-title')
-    await expect(dialogTitle).toBeVisible({ timeout: 5000 })
+    const panel = page.getByTestId('document-detail')
+    await expect(panel).toBeVisible({ timeout: 5000 })
 
     // PdfPreview контейнер присутствует
     const pdfPreview = page.getByTestId('document-pdf-preview')
@@ -337,20 +337,20 @@ test.describe('AC3: виртуальный контракт — PDF превью
 
     // Для контракта нет кнопки скачать через S3 — это виртуальная запись
     // Проверяем что превью рендерится без ошибки
-    const errorState = page.getByTestId('document-pdf-preview-error')
+    const errorState = page.getByTestId('document-preview-failed')
     await expect(errorState).toHaveCount(0)
   })
 })
 
 // ---------------------------------------------------------------------------
-// The body of the dialog scrolls when the screen is too small for it
+// The body of the preview scrolls when the screen is too small for it
 // ---------------------------------------------------------------------------
 
-test.describe('PDF preview: everything in the dialog can be reached', () => {
+test.describe('PDF preview: everything in it can be reached', () => {
   for (const { width, height, scrolls } of [
     { width: 320, height: 568, scrolls: true },
     { width: 375, height: 667, scrolls: true },
-    { width: 390, height: 844, scrolls: true },
+    { width: 390, height: 844, scrolls: false },
     { width: 844, height: 390, scrolls: true }, // a phone on its side
     { width: 768, height: 1024, scrolls: false },
     { width: 1280, height: 800, scrolls: false },
@@ -369,15 +369,13 @@ test.describe('PDF preview: everything in the dialog can be reached', () => {
       await page.goto('/documents')
       await page.getByText('резюме-тест.pdf').first().click()
 
-      const preview = page.getByTestId('document-detail-preview')
-      const error = page.getByRole('alert').filter({
-        hasText: assertInCatalog(
-          uk,
-          'Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше',
-        ),
-      })
-      const footer = page.getByTestId('document-detail-footer')
-      const body = page.getByTestId('document-detail-body')
+      const details = page.getByTestId('document-detail')
+      const error = page
+        .getByRole('alert')
+        .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити файл') })
+        .getByRole('button', { name: assertInCatalog(uk, 'Повторити') })
+      const footer = page.getByTestId('document-detail-download')
+      const body = details.locator('xpath=..')
       await expect(error).toBeAttached()
       await expect(footer).toBeInViewport({ ratio: 1 })
       await expect
@@ -393,7 +391,7 @@ test.describe('PDF preview: everything in the dialog can be reached', () => {
       await page.mouse.wheel(0, 2000)
       await expect
         .poll(async () => {
-          const [box, foot] = [await preview.boundingBox(), await footer.boundingBox()]
+          const [box, foot] = [await details.boundingBox(), await footer.boundingBox()]
           return box && foot ? box.y + box.height <= foot.y : null
         })
         .toBe(true)

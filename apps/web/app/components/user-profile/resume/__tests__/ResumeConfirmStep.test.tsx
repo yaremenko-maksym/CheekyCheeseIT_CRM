@@ -380,12 +380,12 @@ describe('ResumeConfirmStep — the staged PDF', () => {
 
   it('the preview loads while busy or while the PDF is loading, and not otherwise', () => {
     const { rerenderWith } = renderStep()
-    expect(screen.queryByText('Завантаження PDF…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Завантаження PDF')).not.toBeInTheDocument()
     rerenderWith(dto({ verificationBusy: true }))
-    expect(screen.getByText('Завантаження PDF…')).toBeInTheDocument()
+    expect(screen.getByText('Завантаження PDF')).toBeInTheDocument()
     pdfMock.mockReturnValue({ blobUrl: null, isLoading: true, hasError: false })
     rerenderWith(dto())
-    expect(screen.getByText('Завантаження PDF…')).toBeInTheDocument()
+    expect(screen.getByText('Завантаження PDF')).toBeInTheDocument()
   })
 
   it('the fallback download names the file', () => {

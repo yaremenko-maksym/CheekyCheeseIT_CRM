@@ -177,10 +177,6 @@ export default [
       // and never emits a `javascript:` or `data:` href. Absence-of-a-dangerous-
       // element checks have no accessible-query form.
       'app/routes/_authenticated/finance/components/dialogs/__tests__/receipt-panel.test.tsx',
-      // Rendered-markdown structure: `<mark class="preview-token-…">` spans and
-      // the table cells around them. Token highlighting is a class contract, and
-      // a `<mark>` carries no role.
-      'app/routes/_authenticated/admin/__tests__/contracts-editor-layout.test.tsx',
       // Visual state asserted through utility classes (active pill background,
       // shadow). There is no accessible surface for "this button is painted with
       // bg-primary" — the a11y state (aria-pressed/aria-selected) is asserted

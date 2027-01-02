@@ -15,6 +15,8 @@ import { expect, type Page, type Request } from '@playwright/test'
 
 export interface NetworkSummary {
   requests: number
+  /** METHOD + URL of every call, in the order they were made. */
+  calls: string[]
   duplicates: { key: string; count: number }[]
   waterfallDepth: number
   bytes: number
@@ -164,6 +166,7 @@ export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
 
       return {
         requests: done.length,
+        calls: done.map((d) => d.key),
         duplicates,
         waterfallDepth: computeWaterfallDepth(spans),
         bytes: done.reduce((sum, d) => sum + d.bytes, 0),
@@ -176,4 +179,9 @@ export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
 /** Fails the test when any API call was made more than once. */
 export function expectNoDuplicates(s: NetworkSummary): void {
   expect(s.duplicates, 'duplicate API requests (METHOD + URL with sorted query)').toEqual([])
+}
+
+/** Fails the test when any API call was made, and names each one. */
+export function expectNoRequests(s: NetworkSummary): void {
+  expect(s.calls, 'API requests (METHOD + URL)').toEqual([])
 }

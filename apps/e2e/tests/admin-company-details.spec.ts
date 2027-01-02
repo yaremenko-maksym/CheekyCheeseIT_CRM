@@ -97,7 +97,7 @@ test.describe('admin company details — real backend', () => {
       .click()
     await page
       .getByTestId('admin-tabs-nav')
-      .getByRole('button', { name: assertInCatalog(uk, 'Реквізити компанії'), exact: true })
+      .getByRole('link', { name: assertInCatalog(uk, 'Реквізити компанії'), exact: true })
       .click()
     await expect(page).toHaveURL(/\/admin\/company$/)
     await expect(

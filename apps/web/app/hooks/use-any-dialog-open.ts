@@ -20,8 +20,10 @@ import { useEffect, useState } from 'react'
 // exactly what the PR describes — Dialog/AlertDialog/Sheet — and nothing
 // else; Select/DropdownMenu/Popover content render role="listbox"/"menu"
 // (verified in their installed source too), so they never match.
+//
+// `data-docked`: a panel beside its page has the role too, but it covers nothing.
 const DIALOG_SELECTOR =
-  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+  '[role="dialog"][data-state="open"]:not([data-docked]), [role="alertdialog"][data-state="open"]'
 
 // Exported ONLY so the SSR guard below is reachable from a test without a
 // render: `useAnyDialogOpen` calls this during render (useState initialiser),

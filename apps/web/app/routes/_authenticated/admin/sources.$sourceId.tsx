@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
 import { ArrowLeft } from 'lucide-react'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   createJobSourceNoteSchema,
@@ -215,16 +216,21 @@ function SourceDetailPage() {
 
   const { pending, showSkeleton } = useRoutePending(isLoading)
 
+  const phone = useDeviceClass() === 'mobile'
+
   return (
     <div className="flex w-full max-w-3xl flex-col gap-5" data-testid="job-source-detail">
-      <Link
-        to="/admin/sources"
-        data-testid="back-button"
-        className="inline-flex min-h-6 w-fit items-center gap-1.5 py-1 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        <Trans>Усі джерела</Trans>
-      </Link>
+      {/* On a phone the bar carries the way back. */}
+      {phone ? null : (
+        <Link
+          to="/admin/sources"
+          data-testid="back-button"
+          className="inline-flex min-h-6 w-fit items-center gap-1.5 py-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <Trans>Усі джерела</Trans>
+        </Link>
+      )}
 
       {pending && showSkeleton && (
         <div className="space-y-3">

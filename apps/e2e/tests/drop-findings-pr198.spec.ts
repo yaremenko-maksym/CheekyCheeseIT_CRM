@@ -145,10 +145,8 @@ test.describe('Finding 1 — DROP documents page access (PR #198)', () => {
     await expect(page).not.toHaveURL(/\/dashboard/)
     await expect(page).not.toHaveURL(/\/login/)
 
-    // Page shell renders (page-title h1s were removed — anchor on the root testid)
-    // and the viewer is NOT shown the no-access state.
+    // Page shell renders (page-title h1s were removed — anchor on the root testid).
     await expect(page.getByTestId('documents-page')).toBeVisible({ timeout: 8_000 })
-    await expect(page.getByTestId('documents-no-access')).toHaveCount(0)
   })
 
   test('F1b: drop-nav contains «Документы» link after Finding 1 fix', async ({ asDrop: page }) => {

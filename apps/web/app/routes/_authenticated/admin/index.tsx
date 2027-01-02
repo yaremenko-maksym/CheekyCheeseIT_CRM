@@ -1,10 +1,22 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, Navigate, redirect } from '@tanstack/react-router'
+import { ByDevice, getDeviceClass } from '@/hooks/use-device-class'
+import { AdminHub } from './components/AdminHub'
 
-// Exact /admin → redirect to default tab (contracts).
-// This ensures the sidebar nav item `to="/admin"` lands on a working tab
-// instead of an empty Outlet.
+// Exact /admin: the list of sections on the phone; from 640 px the strip names them all, so the
+// first one opens instead of an empty page.
 export const Route = createFileRoute('/_authenticated/admin/')({
   beforeLoad: () => {
-    throw redirect({ to: '/admin/contracts' })
+    if (getDeviceClass() !== 'mobile') throw redirect({ to: '/admin/contracts' })
   },
+  component: AdminIndex,
 })
+
+function AdminIndex() {
+  return (
+    <ByDevice
+      mobile={<AdminHub />}
+      // A phone turned sideways while the list is open.
+      desktop={<Navigate to="/admin/contracts" replace />}
+    />
+  )
+}

@@ -24,10 +24,11 @@ function read(route: { options: { validateSearch?: unknown } }, search: Search):
 
 describe('a bad search value is dropped, the good ones stay', () => {
   it.each([
-    ['openTx', 'not-a-uuid', { openDocId: ID, category: 'INVOICE', view: 'grid' }],
-    ['openDocId', 'not-a-uuid', { openTx: ID, category: 'INVOICE', view: 'grid' }],
-    ['category', 'NOPE', { openDocId: ID, openTx: ID, view: 'list' }],
-    ['view', 'NOPE', { openDocId: ID, openTx: ID, category: 'SCAN' }],
+    ['openTx', 'not-a-uuid', { openDocId: ID, category: 'INVOICE' }],
+    ['openDocId', 'not-a-uuid', { openTx: ID, category: 'INVOICE' }],
+    ['category', 'NOPE', { openDocId: ID, openTx: ID }],
+    // The page has one view: an old link may still name another.
+    ['view', 'grid', { openDocId: ID, openTx: ID, category: 'SCAN' }],
   ])('/documents: %s', (key, bad, good) => {
     expect(read(documents, { ...good, [key]: bad })).toEqual(good)
   })

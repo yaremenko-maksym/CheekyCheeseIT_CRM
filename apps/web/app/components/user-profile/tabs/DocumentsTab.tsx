@@ -47,6 +47,8 @@ export function DocumentsTab({ userId, viewer }: DocumentsTabProps) {
           }
         />
         <DocumentDetailDialog
+          // Another document starts fresh: a write of the last one still on its way is not its own.
+          key={detailDoc?.id}
           open={detailOpen}
           onOpenChange={setDetailOpen}
           doc={detailDoc}

@@ -1,209 +1,215 @@
-import { useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, Loader2, ScrollText } from 'lucide-react'
+import { CloudAlert, FileQuestion } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { API_ERROR_MESSAGES, type TosVersionDto } from '@crm/shared'
-import { useAuth } from '@/context/auth'
-import { confirmOnboardingStep } from '@/context/onboarding'
+import { API_ERROR_MESSAGES, type SessionUser, type TosVersionDto } from '@crm/shared'
+import { MarkdownText } from '@/components/markdown-text'
+import { RetryAdvice } from '@/components/retry-advice'
+import { LoadingLines } from '@/components/ui/loading-skeleton'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
 import { api } from '@/lib/axios'
-import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
-import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { Consent, RetryButton, Step, StepAlert, StepButton, StepNotice } from './step-parts'
+import { useStepWrite } from './use-step-write'
 
-/**
- * Fix-раунд 3 (task-680, SR-M-3). Тот же текст, что отдаёт сервер в 403 на
- * `POST /tos/accept` (`API_ERROR_MESSAGES.TOS_ACCEPT_IMPERSONATION`, шаблон G
- * task-i18n-stage3b) — резолвится через `i18n._()` внутри компонента.
- */
-const IMPERSONATION_EXPLANATION_ID = 'accept-tos-explain-impersonating'
+const TOS_CURRENT = ['tos-current']
 
-/** The control in use is about to leave the page: the card of the wizard takes the focus, as for a new step. */
-const focusCard = (from: Element | null) => from?.closest('main')?.focus()
+const fetchTerms = async () => {
+  // A hung read has to end: only its failure offers another try.
+  const res = await api.get<TosVersionDto | null>('/tos/current', {
+    timeout: ONBOARDING_STATUS_TIMEOUT_MS,
+  })
+  return res.data || null
+}
 
 /** The wizard moves on by the status, see `confirmOnboardingStep`. */
-export function AcceptTosStep() {
+export function AcceptTosStep({ user }: { user: SessionUser }) {
   const { t, i18n } = useLingui()
-  const { user, invalidate } = useAuth()
-  /**
-   * The account that reads this text and ticks the box. All tabs share the cookie, so another account
-   * can be signed in by the time the button is pressed: the API then refuses (PR #1730 QA-L-4).
-   */
-  const [openedByUserId] = useState(user?.id)
-  /** The version the box was ticked for: a tick never passes on to a newer text. */
-  const [acceptedId, setAcceptedId] = useState<string>()
-  const queryClient = useQueryClient()
-  /** Clicks faster than a render would each send the form; the answer opens it again. */
-  const sent = useRef(false)
-  const form = useRef<HTMLDivElement>(null)
-  /** Бэклог 212 — под «войти как» принятие ToS должен сделать сам сотрудник. */
-  const impersonating = Boolean(user?.impersonating)
+  const client = useQueryClient()
+  // The version the box was ticked for: consent to one text is no consent to the next.
+  const [tickedId, setTickedId] = useState<string | null>(null)
 
-  const {
-    data: tos,
-    isPending: tosPending,
-    isError: tosFailed,
-    refetch,
-  } = useQuery<TosVersionDto>({
-    queryKey: ['tos-current'],
-    queryFn: async () => {
-      const res = await api.get<TosVersionDto>('/tos/current')
-      return res.data
-    },
+  const query = useQuery<TosVersionDto | null>({
+    queryKey: TOS_CURRENT,
+    queryFn: fetchTerms,
+    // Offline a read fails at once: a parked one looks like endless loading.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
+  // The first load only: another try keeps the failure, with its button, on the screen.
+  const { pending: loading, showSkeleton } = useRoutePending(
+    query.isLoading && query.errorUpdateCount === 0,
+  )
+  const tos = query.data
 
-  const acceptMutation = useMutation<void, Error, string>({
-    // The version comes with the click: react-query would otherwise read it from the newest
-    // render, where the tick can be gone.
-    mutationFn: async (tosVersionId) => {
-      await api.post('/tos/accept', { userId: openedByUserId, tosVersionId })
+  const write = useStepWrite({
+    userId: user.id,
+    step: 'requiresTos',
+    send: async (agreed: { userId: string; tosVersionId: string }) => {
+      await api.post('/tos/accept', agreed)
     },
-    onSuccess: async () => {
+    onDone: () => {
       toast.success(t`Умови використання прийнято`)
-      // New terms can be published at this moment: the status then asks again, for another text.
-      void queryClient.invalidateQueries({ queryKey: ['tos-current'] })
-      await confirmOnboardingStep(queryClient, openedByUserId, { requiresTos: false })
-      sent.current = false
+      // Not read now: this text would count as fresh again. The step reads when it is opened anew.
+      void client.invalidateQueries({ queryKey: TOS_CURRENT, refetchType: 'none' })
     },
-    onError: (err: unknown) => {
-      sent.current = false
-      const code = getApiErrorCode(err)
-      const accountChanged = code === 'TOS_ACCEPT_ACCOUNT_CHANGED'
-      toast.error(
-        getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`),
-        // It asks to check who is signed in: the header with that name stays in view.
-        accountChanged ? { position: 'bottom-center' } : undefined,
-      )
-      // The page still names the old account: ask who is signed in now.
-      if (accountChanged) invalidate()
-      if (code === 'TOS_VERSION_CHANGED') {
-        setAcceptedId(undefined)
-        focusCard(form.current)
-        // Reset, not invalidate: the refused text leaves the page before the newer one is there.
-        void queryClient.resetQueries({ queryKey: ['tos-current'] })
-      }
-    },
+    onAskedAgain: () => void client.invalidateQueries({ queryKey: TOS_CURRENT }),
   })
 
-  if (tosPending) {
-    return (
-      <div className="flex flex-col items-center gap-4 py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm text-muted-foreground">
-          <Trans>Завантажуємо Умови використання…</Trans>
-        </p>
-      </div>
-    )
+  const accept = async (tosVersionId: string) => {
+    const code = await write.press({ userId: user.id, tosVersionId })
+    if (code !== 'TOS_VERSION_CHANGED') return
+    setTickedId(null)
+    // The button leaves the page with the text: the card takes the focus, as for a new step.
+    document.querySelector('main')?.focus()
+    // Reset, not invalidate: the refused text leaves the page before the newer one is there.
+    void client.resetQueries({ queryKey: TOS_CURRENT })
   }
 
-  if (!tos && tosFailed) {
+  const changed = !write.unknown && tos != null && tickedId !== null && tickedId !== tos.id
+  const notice = useRef<HTMLDivElement>(null)
+  // With the notice itself, not after it: a reader must not hear the title in between.
+  useLayoutEffect(() => {
+    if (changed) notice.current!.focus()
+  }, [changed])
+
+  const title = <Trans>Умови використання</Trans>
+  if (loading) {
     return (
-      <div className="flex flex-col items-center gap-4 py-12" role="alert">
-        <AlertTriangle className="h-10 w-10 text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">
-          <Trans>Не вдалося завантажити Умови використання</Trans>
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="accept-tos-retry"
-          onClick={(e) => {
-            focusCard(e.currentTarget)
-            void refetch()
-          }}
-        >
-          <Trans>Спробувати ще раз</Trans>
-        </Button>
-      </div>
-    )
-  }
-
-  if (!tos) {
-    return (
-      <div className="flex flex-col items-center gap-4 py-12">
-        <ScrollText className="h-10 w-10 text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">
-          <Trans>Умови використання не знайдено — зверніться до адміністратора</Trans>
-        </p>
-      </div>
-    )
-  }
-
-  const accepted = acceptedId === tos.id
-
-  return (
-    <div ref={form} className="flex flex-col gap-6" data-testid="accept-tos-form">
-      {/* Version badge */}
-      <p className="text-xs text-muted-foreground">
-        <Trans>Умови використання — версія {tos.version}</Trans>
-      </p>
-
-      {/* Markdown preview */}
-      <div className="rounded-lg border border-border bg-muted/30">
-        {/* A newer text opens at its start */}
-        <ScrollArea key={tos.id} className="h-72 px-5 py-4">
-          <article className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed">
-            <ReactMarkdown>{tos.bodyMarkdown}</ReactMarkdown>
-          </article>
-        </ScrollArea>
-      </div>
-
-      {/* Checkbox */}
-      <label
-        className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 transition-colors hover:bg-muted/40"
-        data-testid="accept-tos-checkbox-label"
-      >
-        <input
-          type="checkbox"
-          data-testid="accept-tos-checkbox"
-          className="mt-0.5 h-4 w-4 accent-primary"
-          checked={accepted}
-          onChange={(e) => setAcceptedId(e.target.checked ? tos.id : undefined)}
-        />
-        <span className="text-sm leading-snug">
-          <Trans>Приймаю Умови використання</Trans>
-        </span>
-      </label>
-
-      {/* Бэклог 212 — под «войти как» принятие недоступно; тот же текст,
-          что отдаёт сервер в 403 на POST /tos/accept (шаблон G). */}
-      {impersonating && (
-        <div
-          id={IMPERSONATION_EXPLANATION_ID}
-          role="alert"
-          aria-live="assertive"
-          data-testid="accept-tos-impersonating-banner"
-          className="rounded-md border border-amber-300/30 bg-amber-300/5 p-4 text-sm text-amber-300"
-        >
-          <AlertTriangle className="inline h-4 w-4 mr-2" />
-          {i18n._(API_ERROR_MESSAGES.TOS_ACCEPT_IMPERSONATION)}
-        </div>
-      )}
-
-      {/* Submit */}
-      <Button
-        data-testid="accept-tos-button"
-        // Not while it sends: a disabled button loses the focus, `sent` stops the second click.
-        disabled={!accepted || impersonating}
-        aria-disabled={!accepted || impersonating || acceptMutation.isPending}
-        aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
-        onClick={() => {
-          if (sent.current) return
-          sent.current = true
-          acceptMutation.mutate(tos.id)
-        }}
-        className="w-full aria-disabled:pointer-events-none aria-disabled:opacity-50"
-      >
-        {acceptMutation.isPending ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            <Trans>Приймаємо…</Trans>
-          </>
+      <Step title={title}>
+        {showSkeleton ? (
+          <LoadingLines data-testid="tos-step-loading" className="h-72 rounded-xl" />
         ) : (
-          <Trans>Прийняти Умови використання</Trans>
+          <div className="min-h-40" aria-busy="true" />
         )}
-      </Button>
-    </div>
+      </Step>
+    )
+  }
+  if (tos === undefined) {
+    return (
+      // A step of its own: the terms after it take the focus of its button to their title.
+      <Step key="failed" title={title}>
+        <StepNotice
+          testId="tos-step-failed"
+          role="alert"
+          icon={CloudAlert}
+          iconClass="text-destructive"
+          title={<Trans>Не вдалося завантажити Умови використання</Trans>}
+          text={<RetryAdvice />}
+        >
+          <RetryButton
+            testId="accept-tos-retry"
+            busy={query.isFetching}
+            onClick={() => void query.refetch()}
+          />
+        </StepNotice>
+      </Step>
+    )
+  }
+  if (tos === null) {
+    return (
+      <Step title={title}>
+        <StepNotice
+          testId="tos-step-missing"
+          icon={FileQuestion}
+          iconClass="text-amber-400"
+          title={<Trans>Умови використання не знайдено</Trans>}
+          text={<Trans>Зверніться до адміністратора.</Trans>}
+        />
+      </Step>
+    )
+  }
+
+  const accepted = tickedId === tos.id
+  return (
+    <Step
+      testId="accept-tos-form"
+      title={title}
+      lead={<Trans>Прочитайте умови, перш ніж приймати їх.</Trans>}
+      action={
+        write.unknown ? (
+          <StepButton
+            testId="check-step-button"
+            busy={write.pending}
+            onClick={() => void write.check()}
+          >
+            <Trans>Перевірити</Trans>
+          </StepButton>
+        ) : (
+          <StepButton
+            testId="accept-tos-button"
+            busy={write.pending}
+            blockedBy={
+              user.impersonating
+                ? 'accept-tos-explain-impersonating'
+                : accepted
+                  ? undefined
+                  : 'accept-tos-consent'
+            }
+            onClick={() => void accept(tos.id)}
+          >
+            <Trans>Прийняти Умови використання</Trans>
+          </StepButton>
+        )
+      }
+    >
+      {write.unknown ? (
+        <StepAlert
+          tone="warning"
+          testId="step-unknown"
+          title={<Trans>Невідомо, чи умови прийнято</Trans>}
+        >
+          <Trans>Сервер цього не підтвердив. Перевірте, перш ніж приймати ще раз.</Trans>
+        </StepAlert>
+      ) : changed ? (
+        <StepAlert tone="warning" testId="tos-changed-alert" alertRef={notice}>
+          <Trans>Опубліковано нову версію умов. Прочитайте її та поставте позначку ще раз.</Trans>
+        </StepAlert>
+      ) : write.failed ? (
+        <StepAlert
+          tone="error"
+          testId="accept-tos-error"
+          title={<Trans>Не вдалося прийняти Умови використання</Trans>}
+        >
+          {write.reason ?? (
+            <Trans>Спробуйте ще раз. Якщо не вийде, зверніться до адміністратора.</Trans>
+          )}
+        </StepAlert>
+      ) : null}
+
+      <div
+        // Another version starts from its top.
+        key={tos.id}
+        role="region"
+        aria-label={t`Текст умов`}
+        tabIndex={0}
+        className="flex max-h-[max(16rem,calc(100dvh-22rem))] flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <span className="self-start rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary tabular-nums">
+          <Trans>Версія {tos.version}</Trans>
+        </span>
+        <MarkdownText body={tos.bodyMarkdown} testId="tos-step-text" />
+      </div>
+
+      <Consent
+        id="accept-tos-consent"
+        testId="accept-tos-checkbox"
+        checked={accepted}
+        onChange={(checked) => setTickedId(checked ? tos.id : null)}
+      >
+        <Trans>Приймаю Умови використання</Trans>
+      </Consent>
+
+      {user.impersonating ? (
+        <StepAlert
+          tone="warning"
+          id="accept-tos-explain-impersonating"
+          testId="accept-tos-impersonating-banner"
+        >
+          {i18n._(API_ERROR_MESSAGES.TOS_ACCEPT_IMPERSONATION)}
+        </StepAlert>
+      ) : null}
+    </Step>
   )
 }

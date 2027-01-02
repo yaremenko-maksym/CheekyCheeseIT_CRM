@@ -52,12 +52,12 @@ export const BASE_ERROR_MESSAGES: Record<BaseErrorCode, MessageDescriptor> = {
   CONTRACT_SIGN_IMPERSONATION: /* i18n */ {
     id: 'api-error.CONTRACT_SIGN_IMPERSONATION',
     message:
-      'Ви увійшли як інший співробітник — підписати його контракт може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+      'Ви увійшли як інший співробітник. Підписати його контракт може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
   },
   TOS_ACCEPT_IMPERSONATION: /* i18n */ {
     id: 'api-error.TOS_ACCEPT_IMPERSONATION',
     message:
-      'Ви увійшли як інший співробітник — прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+      'Ви увійшли як інший співробітник. Прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
   },
   INVOICE_SIGN_IMPERSONATION: /* i18n */ {
     id: 'api-error.INVOICE_SIGN_IMPERSONATION',
@@ -90,9 +90,9 @@ export const BASE_ERROR_FALLBACK_EN: Record<BaseErrorCode, string> = {
   GENERIC: 'Something went wrong. Please try again',
   CONTRACT_TEMPLATE_MISSING: 'No active contract template for this role. Add one under Contracts',
   CONTRACT_SIGN_IMPERSONATION:
-    "You're signed in as another employee — only they can sign their contract. To act as yourself, click “Return to your profile”",
+    "You're signed in as another employee. Only they can sign their contract. To act as yourself, click “Return to your profile”",
   TOS_ACCEPT_IMPERSONATION:
-    "You're signed in as another employee — only they can accept the terms. To act as yourself, click “Return to your profile”",
+    "You're signed in as another employee. Only they can accept the terms. To act as yourself, click “Return to your profile”",
   INVOICE_SIGN_IMPERSONATION:
     "You're signed in as another employee — only they can sign their invoice. To act as yourself, click “Return to your profile”",
   NOTIFICATION_PREFERENCES_IMPERSONATION:

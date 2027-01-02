@@ -265,6 +265,8 @@ test.describe('the main write of the role on an iPhone', () => {
     )
     // the link of the «sign the invoice» notification
     await page.goto(`/documents?category=INVOICE&openTx=${txId}`)
+    const row = page.getByTestId('document-row')
+    await expect(row).toContainText('Очікує підпису')
 
     await page.getByTestId('invoice-detail-sign-button').tap()
     const submit = page.getByTestId('invoice-sign-submit-button')
@@ -275,8 +277,8 @@ test.describe('the main write of the role on an iPhone', () => {
     // the server takes the signer from the session: the request names the invoice and nobody else
     expect((await write).postDataJSON() ?? {}).toEqual({})
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByTestId('document-row')).toHaveCount(1)
-    await expect(page.getByTestId('document-row-pending-signature')).toHaveCount(0)
+    await expect(row).toHaveCount(1)
+    await expect(row).not.toContainText('Очікує підпису')
   })
 
   test('DROP requests its payout', async ({ page }) => {
