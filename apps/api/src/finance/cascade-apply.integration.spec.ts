@@ -48,8 +48,9 @@ import { outcomeOf, waitUntilBlockedBy } from './__test-helpers__/real-locks'
  * marker), so `funding_source` stays NULL and the source row sits in NO ledger
  * term. A settle is personal too (S2: `ADMIN_PERSONAL`), so the derivative also
  * sits in NO ledger term. Only a row that `markLegacyCompanyPaid` marks (the
- * pre-S2 shape, `funding_source = 'COMPANY_ACCOUNT'`) enters term 7; the two
- * tests that use it ('risk 17b', 'risk 19') assert that nothing moves. In the
+ * pre-S2 shape, `funding_source = 'COMPANY_ACCOUNT'`) enters term 7; the three
+ * tests that use it ('risk 4', 'risk 17b', 'risk 19') assert that the balance
+ * stays the same across the edit or refusal. In the
  * unmarked fixture, editing the source amount moves no ledger term, so the
  * balance assertions compare with `toBeCloseTo(x, 6)`, not an income delta:
  * any change in the balance is the cascade's doing and nothing else.
@@ -471,16 +472,18 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
     await settleSvc.settleByAdmin(obligation.id, ADMIN)
-
+    const settledRow = (await derivativeFor(SENIOR.id)).row
+    const unmarked = await balance()
+    await markLegacyCompanyPaid(settledRow.id)
     const before = await balance()
+    expect(unmarked - before).toBeCloseTo(Number(settledRow.settledAmount), 6)
+
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2500)
 
-    const after = await balance()
-    // S2: this settle is personal, so no term 7 debit exists for the edit to
-    // offset; the equality holds for that reason. A term-9 offset needs a
-    // company-paid row, which `markLegacyCompanyPaid` builds (see 'risk 19').
-    expect(after).toBeCloseTo(before, 6)
+    expect((await derivativeFor(SENIOR.id)).row.status).toBe('PENDING_PAYMENT')
+    // Term 9 gives back the debit term 7 loses on revert, so the balance stays put.
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   it('risk 4 (the row itself): a reverted derivative keeps its funding marker and its accumulator', async () => {
