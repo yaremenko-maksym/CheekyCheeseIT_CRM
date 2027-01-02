@@ -648,7 +648,7 @@ export class AdminIncomeService {
           // project+amount+time.
           incomeTransactionId: tx!.id,
           // PR 5b: a senior IOU only for the cut the sole ADMIN owes — none for an ADMIN senior
-          // senior or on a manager-owned project (owner decision 2026-12-03).
+          // or on a manager-owned project (owner decision 2026-12-03).
           senior:
             senior && seniorCut
               ? { id: senior.id, role: senior.role, shareSnapshot: seniorCut }

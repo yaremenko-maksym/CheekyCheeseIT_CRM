@@ -304,7 +304,7 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 // row, mirroring the Phase 2 `payPayoutRequest` trigger.
 //
 // Legacy values:
-//   debtorType='COMPANY' — historical rows from the removed company account.
+//   debtorType='COMPANY' — rows booked before S2, when the company was the debtor.
 //   debtorType='DROP'    — historical rows from the pre-refactor cash flow.
 //   debtorType='TOV'     — historical rows from the removed bank channel.
 
