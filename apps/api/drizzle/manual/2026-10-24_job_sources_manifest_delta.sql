@@ -41,8 +41,8 @@
 --   4. block      - rows of a not-ready type that no entry claimed
 --   5. refresh    - every claimed row's readiness and reason follow the manifest, both ways
 --                   (unblock and block); a VERIFIED row is downgraded only by a BLOCKED entry.
---                   A BLOCKED row whose reason does not start with a CODE: was blocked by an
---                   admin by hand; steps 1 and 5 keep it, and an admin lifts it by hand.
+--                   A BLOCKED row whose reason does not start with a manifest blocker code was
+--                   blocked by an admin by hand; steps 1 and 5 keep it, and an admin lifts it.
 --                   Never enabled, admin state, budget, counters or cooldown. The snapshot
 --                   clock above still applies; a lapsed deadline is also refused live by the
 --                   enable gate, which reads the manifest catalog
@@ -168,12 +168,12 @@ SET manifest_id      = m.manifest_id,
     policy_version   = m.policy_version,
     readiness        = CASE
                          WHEN s.readiness = 'VERIFIED' AND m.readiness = 'CANDIDATE' THEN s.readiness
-                         WHEN (s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^[A-Z_]+: ') THEN s.readiness
+                         WHEN (s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^(?:NO_ADAPTER|PERMISSION_PROHIBITED|PERMISSION_UNCLEAR|KEY_REQUIRED|NO_CAPTURE|NO_API_CAPTURE|STATUS_CONSTANT_BLOCKED|AUTH_DEADLINE_PASSED|POLICY_EXPIRED|NO_BOARD_EVIDENCE): ') THEN s.readiness
                          ELSE m.readiness::job_source_readiness
                        END,
     readiness_reason = CASE
                          WHEN s.readiness = 'VERIFIED' AND m.readiness = 'CANDIDATE' THEN s.readiness_reason
-                         WHEN (s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^[A-Z_]+: ') THEN s.readiness_reason
+                         WHEN (s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^(?:NO_ADAPTER|PERMISSION_PROHIBITED|PERMISSION_UNCLEAR|KEY_REQUIRED|NO_CAPTURE|NO_API_CAPTURE|STATUS_CONSTANT_BLOCKED|AUTH_DEADLINE_PASSED|POLICY_EXPIRED|NO_BOARD_EVIDENCE): ') THEN s.readiness_reason
                          ELSE m.readiness_reason
                        END,
     updated_at       = clock_timestamp()
@@ -248,7 +248,7 @@ SET readiness        = m.readiness::job_source_readiness,
 FROM _jsm_sources m
 WHERE s.manifest_id = m.manifest_id
   AND NOT (s.readiness = 'VERIFIED' AND m.readiness = 'CANDIDATE')
-  AND NOT (s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^[A-Z_]+: ')
+  AND NOT (s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^(?:NO_ADAPTER|PERMISSION_PROHIBITED|PERMISSION_UNCLEAR|KEY_REQUIRED|NO_CAPTURE|NO_API_CAPTURE|STATUS_CONSTANT_BLOCKED|AUTH_DEADLINE_PASSED|POLICY_EXPIRED|NO_BOARD_EVIDENCE): ')
   AND (s.readiness IS DISTINCT FROM m.readiness::job_source_readiness
        OR s.readiness_reason IS DISTINCT FROM m.readiness_reason);
 

@@ -7,6 +7,7 @@ import {
   readinessAt,
   readinessReason,
 } from './manifest'
+import { BLOCKER_CODES } from './manifest.types'
 
 /**
  * The forward seed delta (r5 Task 3.7, correction C-16), GENERATED from the manifest.
@@ -60,11 +61,11 @@ export const GENERATE_COMMAND = 'pnpm --filter @crm/api job-sources:manifest:gen
 const DOLLAR_TAG = '$manifest$'
 
 /**
- * Backlog 340: a block the manifest did not write. Every reason `readinessReason` builds starts with
- * `CODE: `, and a BLOCKED row must carry a reason (`ck_job_sources_blocked_has_reason`), so any other
- * reason is an admin's own. That admin lifts the block by hand.
+ * Backlog 340: a block the manifest did not write. Every reason `readinessReason` builds starts with a
+ * blocker code and `: `, and a BLOCKED row must carry a reason (`ck_job_sources_blocked_has_reason`),
+ * so any other reason is an admin's own. That admin lifts the block by hand.
  */
-const ADMIN_BLOCKED = "(s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^[A-Z_]+: ')"
+const ADMIN_BLOCKED = `(s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^(?:${BLOCKER_CODES.join('|')}): ')`
 
 /**
  * Where the delta lives. It was generated into `drizzle/manual-staged/` and DevOps moved it to
@@ -309,8 +310,8 @@ export function generateSeedDelta(manifest: Manifest, clock: Date = SEED_CLOCK):
 --   4. block      - rows of a not-ready type that no entry claimed
 --   5. refresh    - every claimed row's readiness and reason follow the manifest, both ways
 --                   (unblock and block); a VERIFIED row is downgraded only by a BLOCKED entry.
---                   A BLOCKED row whose reason does not start with a CODE: was blocked by an
---                   admin by hand; steps 1 and 5 keep it, and an admin lifts it by hand.
+--                   A BLOCKED row whose reason does not start with a manifest blocker code was
+--                   blocked by an admin by hand; steps 1 and 5 keep it, and an admin lifts it.
 --                   Never enabled, admin state, budget, counters or cooldown. The snapshot
 --                   clock above still applies; a lapsed deadline is also refused live by the
 --                   enable gate, which reads the manifest catalog

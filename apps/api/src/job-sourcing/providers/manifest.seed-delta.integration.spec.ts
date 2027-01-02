@@ -439,7 +439,8 @@ describe.skipIf(!hasDatabaseUrl())('the manifest forward seed delta, against Pos
         [type, reason],
       )
     await block('REMOTEOK_API', 'the provider asked us to stop') // manifest: CANDIDATE
-    await block('EUREMOTEJOBS_RSS', 'not without a contract') // manifest: BLOCKED
+    await block('EUREMOTEJOBS_RSS', 'LEGAL: not without a contract') // manifest: BLOCKED
+    await block('REMOTIVE_API', 'LEGAL: stop') // manifest: CANDIDATE
     await block('JSEARCH_API', 'PERMISSION_UNCLEAR: stale, from an older deploy')
     const stored = async (id: string) => {
       const row = (await byManifestId(id))!
@@ -451,7 +452,11 @@ describe.skipIf(!hasDatabaseUrl())('the manifest forward seed delta, against Pos
         'BLOCKED',
         'the provider asked us to stop',
       ])
-      expect(await stored('euremotejobs.rss.feed')).toEqual(['BLOCKED', 'not without a contract'])
+      expect(await stored('euremotejobs.rss.feed')).toEqual([
+        'BLOCKED',
+        'LEGAL: not without a contract',
+      ])
+      expect(await stored('remotive.api.software-dev')).toEqual(['BLOCKED', 'LEGAL: stop'])
       // A block the manifest wrote still follows the manifest.
       expect(await stored('jsearch.rapidapi.backend')).toEqual(['CANDIDATE', null])
     }

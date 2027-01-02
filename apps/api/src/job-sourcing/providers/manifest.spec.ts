@@ -26,6 +26,7 @@ import {
 } from './manifest'
 import { MANIFEST_VALIDATION_ADAPTERS } from './manifest.adapters'
 import { MANIFEST_DEFINITIONS } from './manifest.definitions'
+import { BLOCKER_CODES } from './manifest.types'
 import type { ReportingJobSourceProvider } from './reporting-provider'
 import { RECRUITEE_TOKEN_DEADLINE, recruiteeProvider } from './sources/recruitee.provider'
 
@@ -1863,7 +1864,8 @@ describe('exact behaviour: constants, markers and boundaries', () => {
         .map((subject) => readinessReason(readinessAt(subject, NOW)))
         .filter((reason) => reason !== null)
       expect(reasons).not.toHaveLength(0)
-      for (const reason of reasons) expect(reason).toMatch(/^[A-Z_]+: /)
+      for (const reason of reasons)
+        expect(reason).toMatch(new RegExp(`^(?:${BLOCKER_CODES.join('|')}): `))
     })
 
     it('stops at 500 characters: 500 is accepted, 501 is refused', () => {
