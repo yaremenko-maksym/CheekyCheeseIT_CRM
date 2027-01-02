@@ -38,32 +38,43 @@ describe.skipIf(!hasDatabaseUrl())('proposeSeniorShareChangeInTx under its own l
   const existing = { id: SENIOR_ID, archivedAt: null, seniorSharePercent: ACTIVE }
   const propose = (percent: number) =>
     db.transaction((tx) => service.proposeSeniorShareChangeInTx(tx, existing, percent, ADMIN_ID))
+  // The live proposal comes last (nulls sort last). Two `created_at` can share a millisecond.
   const proposals = () =>
     db
       .select({ status: approvals.status, superseded: approvals.supersededAt })
       .from(approvals)
       .where(eq(approvals.subjectId, SENIOR_ID))
-      .orderBy(approvals.createdAt)
+      .orderBy(approvals.supersededAt)
   const pendingPercent = async () =>
     (await db.query.users.findFirst({ where: eq(users.id, SENIOR_ID) }))!.pendingSeniorSharePercent
 
   /** `first` queues for the senior's row before `second`. */
   async function race(first: () => Promise<unknown>, second: () => Promise<unknown>) {
     const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
-    let settled: Promise<PromiseSettledResult<unknown>[]> | undefined
-    await whileHolding(
-      'SELECT id FROM users WHERE id = $1 FOR UPDATE',
-      [SENIOR_ID],
-      async (release) => {
-        const a = first()
-        await untilQueued(1)
-        const b = second()
-        settled = Promise.allSettled([a, b])
-        await untilQueued(2)
-        await release()
-      },
-    )
-    return settled!
+    const started: Promise<unknown>[] = []
+    const start = (operation: () => Promise<unknown>) => {
+      const running = operation()
+      // It can reject before `allSettled` listens.
+      running.catch(() => undefined)
+      started.push(running)
+    }
+    try {
+      await whileHolding(
+        'SELECT id FROM users WHERE id = $1 FOR UPDATE',
+        [SENIOR_ID],
+        async (release) => {
+          start(first)
+          await untilQueued(1)
+          start(second)
+          await untilQueued(2)
+          await release()
+        },
+      )
+    } finally {
+      // After a queue timeout too: `clean()` must not meet a proposal that still runs.
+      await Promise.allSettled(started)
+    }
+    return Promise.allSettled(started)
   }
 
   async function clean(): Promise<void> {
@@ -102,9 +113,11 @@ describe.skipIf(!hasDatabaseUrl())('proposeSeniorShareChangeInTx under its own l
   })
 
   afterAll(async () => {
-    if (db) await clean()
-    await pool?.end()
-    await raw?.end()
+    try {
+      if (db) await clean()
+    } finally {
+      await Promise.all([pool?.end(), raw?.end()])
+    }
   })
 
   it('two proposals at once: both succeed and the later one is the only live one', async () => {
