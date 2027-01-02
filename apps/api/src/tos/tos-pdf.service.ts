@@ -13,6 +13,8 @@
  * The markdown-to-PDF rendering mirrors `ContractPdfService.generateContractPdf`
  * for the body section only — letterhead + body, that's it.
  */
+import { setImmediate } from 'node:timers/promises'
+
 import { Injectable } from '@nestjs/common'
 import { rgb, type PDFDocument, type PDFFont, type PDFPage, type Color } from 'pdf-lib'
 
@@ -107,6 +109,7 @@ export class TosPdfService {
     const lines = bodyMarkdown.split('\n')
 
     for (const rawLine of lines) {
+      await setImmediate() // one line per event-loop turn: see generateContractPdf
       const line = rawLine.replace(/\s+$/, '')
 
       // Blank line → paragraph gap

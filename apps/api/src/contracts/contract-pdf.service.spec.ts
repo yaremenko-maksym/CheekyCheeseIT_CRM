@@ -119,6 +119,33 @@ describe('ContractPdfService', () => {
     expect(doc.getPageCount()).toBeGreaterThan(1)
   })
 
+  it.each([
+    ['paragraphs', Array.from({ length: 20 }, (_, i) => `Абзац ${i}`).join('\n\n')],
+    [
+      'rows of one table',
+      [
+        '| UA | EN |',
+        '| --- | --- |',
+        ...Array.from({ length: 20 }, (_, i) => `| Р ${i} | R |`),
+      ].join('\n'),
+    ],
+  ])('lets other requests run between %s', async (_name, bodyMarkdown) => {
+    let turn = 0
+    let handle: NodeJS.Immediate = setImmediate(function tick() {
+      turn++
+      handle = setImmediate(tick)
+    })
+    const turns = new Set<number>()
+    const spy = vi.spyOn(pdfGen, 'drawText').mockImplementation(() => void turns.add(turn))
+    try {
+      await service.generateContractPdf(makeParams({ bodyMarkdown }))
+    } finally {
+      clearImmediate(handle)
+      spy.mockRestore()
+    }
+    expect(turns.size).toBeGreaterThanOrEqual(20)
+  })
+
   it('renders Cyrillic body without throwing', async () => {
     await expect(
       service.generateContractPdf(

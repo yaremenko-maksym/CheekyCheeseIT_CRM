@@ -6,6 +6,8 @@
  * collaborator is a `drawText` port passed in by the caller, so there is no DI
  * edge and no hidden state.
  */
+import { setImmediate } from 'node:timers/promises'
+
 import type { PDFDocument, PDFFont, PDFPage, Color } from 'pdf-lib'
 
 import type { PdfGenerationService } from '../common/pdf/pdf-generation.service'
@@ -132,10 +134,10 @@ export function parseInlineBold(line: string): Run[] {
  * character-by-character so long IBAN/wallet/URL strings never overflow.
  *
  * Determinism: all metrics are derived from PDFFont.widthOfTextAtSize
- * (synchronous, font-dependent, no Date.now/random). Same input → same
+ * (font-dependent, no Date.now/random). Same input → same
  * character positions → same output bytes.
  */
-export function renderTableBlock(
+export async function renderTableBlock(
   pdfGen: TextDrawer,
   pdfDoc: PDFDocument,
   cursor: Cursor,
@@ -146,7 +148,7 @@ export function renderTableBlock(
     textColor: Color
     mutedColor: Color
   },
-): void {
+): Promise<void> {
   const { regularFont, boldFont, textColor } = opts
   const lineHeight = BODY_SIZE * 1.3
 
@@ -154,6 +156,7 @@ export function renderTableBlock(
   let headerDone = false
 
   for (const rawRow of rows) {
+    await setImmediate() // one row per event-loop turn: see generateContractPdf
     const cells = parseCells(rawRow)
 
     // Skip separator rows.

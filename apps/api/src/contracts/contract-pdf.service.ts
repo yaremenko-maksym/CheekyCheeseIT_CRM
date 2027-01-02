@@ -35,6 +35,8 @@
  * pipe-table row (`isTableRow`). This drives both the `---` → separator
  * upgrade and the bilingual signature block.
  */
+import { setImmediate } from 'node:timers/promises'
+
 import { Injectable } from '@nestjs/common'
 import { rgb } from 'pdf-lib'
 
@@ -282,8 +284,11 @@ export class ContractPdfService {
     }
 
     for (const chunk of chunks) {
+      // Text layout is CPU-bound (about a second per contract). Done in one turn, it stops every
+      // other request of the API, so each line and each table row gets its own event-loop turn.
+      await setImmediate()
       if (chunk.kind === 'table') {
-        renderTableBlock(this.pdfGen, pdfDoc, cursor, chunk.rows, {
+        await renderTableBlock(this.pdfGen, pdfDoc, cursor, chunk.rows, {
           regularFont,
           boldFont,
           textColor,
