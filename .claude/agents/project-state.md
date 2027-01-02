@@ -27,13 +27,13 @@ Single source of truth for the **factual state of the project**: phases, migrati
 - [x] **PHASE 7**: Profiles (`/profile`, `/profile/$userId`, telegram+phone, **photo S3** via `avatarDocumentId`) + Legend **per-project** (#150 + #164: `legends` with projectId UNIQUE + `legend_entries` journal; RBAC: the related ADMIN/HR/JUNIOR see/edit it, the subject is excluded)
 - [x] **Contracts + Onboarding** (outside the original 9-phase plan): `contract_templates`, `employee_contracts`, `signed_contracts`, ToS (`tos_versions`/`tos_acceptances`), a template variables system, a two-column UA|EN PDF, `/onboarding`
 - [x] **DROP role**: payment-routing (`dropSharePercent`, `payout_requests`, `pending_obligations`)
-- [x] **PHASE 8**: **"Company account" (USDT ERC-20)** ✅ closed — a single wallet; incoming verification by a link to a tx (etherscan + a block progress bar, idempotent by `txHash`); ADMIN dividends; salary/expense/admin-income + drop-payout via the company account. **NOT on-chain** (smart contracts cancelled by the owner 2026-06-17). PR #249–#265 (+ #277 throttle). Details — §1.1
+- [x] **PHASE 8**: payouts verified by a link to a USDT transfer (Etherscan, idempotent by `txHash`) ✅ closed. **NOT on-chain** (smart contracts cancelled by the owner 2026-06-17). PR #249–#265 (+ #277 throttle). The shared company account and the ADMIN dividends built here were removed in 2026-12 (#1677, #1689). Details — §1.1
 - [ ] **PHASE 9**: Dashboard — partly stale (per-role dashboards are already at the root `/` #223); redefine = a generic ADMIN/SENIOR dashboard (#231 MED-defer) + cross-role analytics. See ADR 2026-06-17 Part 3(c)
-- [x] **VACANCY SOURCING — store (r5 Phase 1)** ✅ closed 2026-10-21, on production. External vacancy sourcing → relevance → autosubmit; the store half is built, the collection half is not. Details — §1.2
+- [x] **VACANCY SOURCING** ✅ on production: the store (closed 2026-10-21), collection from the job sources, the HR queue and the admin sources page. Details — §1.2 and §1.3
 - [ ] **PHASE 9**: Dashboard — see the line above this block; unchanged by the vacancy epic.
-- **Current focus (snapshot 2026-11-15, replacing the 2026-11-14 one):** the vacancy-sourcing epic, now at **r5 Phase 8 (rollout)**. Phase 7 closed (#1323, #1324, #1330, #1331). Phase 8: runbook `docs/runbooks/vacancy-sourcing.md` + measurement log + human-only items 8–11 written; activation (8.2) waits on the owner decision brief in `.claude/tasks/task-vacancy-8-rollout.md`; nothing is enabled. The first read-only production check (8.3, 2026-11-14) found **schema drift** (six `manual-staged/` files unapplied while the code reads their columns; backlog 434). Owner approved the prod DDL; #1333 promoted the files through `deploy.yml` and its deploy succeeded (2026-11-15), #1338 fits the CIC builds in the ssh window. The production re-check (runbook §13.1) is still open and needs owner-permitted read-only SSH. Details — §1.2 (Phase 7 table there is historical). The **Claude Design** migration status stays unverified.
+- **Vacancy rollout:** Phases 7 and 8 shipped and the sources collect on production (§1.3). The schema drift found on 2026-11-14 (backlog 434) was closed in code by #1333 and #1338. No record shows that the production re-check in `docs/runbooks/vacancy-sourcing.md` §13.1 was run. The **Claude Design** migration status stays unverified.
 
-### 1.2. VACANCY SOURCING — store shipped, collection not (r5 Phase 1, closed 2026-10-21)
+### 1.2. VACANCY SOURCING — the store and the queue (r5)
 
 > Plan and design: `docs/superpowers/plans/2026-10-10-vacancy-sourcing-plan.r5.md` and its `-design.r5.md`
 > sibling. The `2026-10-04` pair is **superseded** by r5 and kept only for task-number traceability.
@@ -49,36 +49,32 @@ in `packages/shared/src/schemas/job-sourcing.ts` with its own api-errors module.
 expiry the rows are **deleted**; free-text reasons are prevented at input rather than redacted after.
 The legal memo recording the erasure analysis is `docs/legal/2026-10-17-job-queue-actions-erasure.md`.
 
-**What is NOT built, stated so nobody infers otherwise from "Phase 1 closed":**
+**Limits and history of the store:**
 
-- **No collection.** No provider fetches anything into this store yet; Phase 2 (provider kit) is in
-  progress elsewhere. Nothing writes to the queue tables, which is why several hardening items below
-  are deferrable.
-- **Erasure of a person from the audit log is NOT discharged** — legal memo §8 item 3. A redaction
-  cannot append its required `REASON_REDACTED` evidence row, because the enum value and two CHECK
-  branches do not exist, so `crm_retention_redact_action_reason` fails closed with `42501`. Deliberate:
-  a grant is justified by a failing run, not by a trigger covering for it. Task 1.4b.
-- **`job_queue_actions.created_at` is writer-settable**, and the live purge makes that load-bearing —
-  the trigger's own two-year bound reads the same untrusted column. Must land before the first writer
-  to that table. Backlog 263.
+- **Collection runs on production** (§1.3).
+- **Erasing free text from the audit log is a database operation.** `crm_retention_redact_action_reason`
+  replaces a reason and appends the `REASON_REDACTED` evidence row with the id of the person who asked for it.
+  `deploy.yml` applies its DDL. No API endpoint calls it. Legal memo §8 item 3.
+- **`job_queue_actions.created_at` is set by the database**: the trigger `trg_job_queue_actions_created_at_now`
+  overwrites whatever the writer sends, so the two-year purge can trust the column (backlog 263, closed).
 - **Task 1.1 was never executed as its own increment**; its contents arrived with Task 1.2 and were
   reconciled after the fact (19 findings, 6 fixed in #1063, 13 routed to the tasks that produce or
-  consume the shapes). The three external-URL guards are kept in step **by hand** — backlog 261.
+  consume the shapes). One shared corpus, `external-url-corpus.ts`, now tests the three external-URL guards
+  (#1729, backlog 261, closed).
 
-**Phase 7 — the queue UI (status 2026-11-09).**
+**Phase 7 — the queue UI, all merged.**
 
-| Task                  | State                                   | Where                                                                                                                       |
-| --------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 7.2 list              | merged                                  | #1272 (`f00b1e44`)                                                                                                          |
-| 7.2b infinite scroll  | merged                                  | #1276 (`ec03d6fb`)                                                                                                          |
-| 7.2c chips            | merged                                  | #1283 (`a0dfe24e`)                                                                                                          |
-| 7.2d senior filter    | merged                                  | #1282 (`4da1e29f`)                                                                                                          |
-| 7.3 card              | in review                               | #1302                                                                                                                       |
-| 7.3b card API fields  | proposed; owner decision pending (A2)   | backlog item 396; recommended right after 7.4                                                                               |
-| 7.4 actions + i18n    | not started                             | `.claude/tasks/task-vacancy-7-4-actions.md`                                                                                 |
-| 7.5 ADMIN source      | not started (Design Tier 2)             | plan r5                                                                                                                     |
-| 7.6 E2E               | not started (incl. 320 px overflow)     | plan r5                                                                                                                     |
-| Phase 8               | not started                             | 8.1 runbook · 8.2 owner + DevOps activation · 8.3 post-deploy checks                                                        |
+| Task                     | Where                                     |
+| ------------------------ | ----------------------------------------- |
+| 7.2 list                 | #1272                                     |
+| 7.2b infinite scroll     | #1276                                     |
+| 7.2c chips               | #1283                                     |
+| 7.2d senior filter       | #1282                                     |
+| 7.3 card                 | #1302                                     |
+| 7.3b card API fields     | #1313, #1337 (backlog 396, closed)        |
+| 7.4 actions + i18n       | #1306                                     |
+| 7.5 ADMIN sources page   | #1442                                     |
+| 7.6 E2E, 320 px included | #1324, `apps/e2e/tests/job-queue.spec.ts` |
 
 **Owner constraint still binding:** external GET requests to job sites, for measurement or scraping,
 need the owner's explicit go-ahead in chat first. None have been made (superseded 2026-11-19: owner go-ahead for connect-all, see §1.3).
@@ -112,24 +108,28 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
   first seen); 30 days when only sources that can never show a closure still list the vacancy.
   For a record that several sources share, its owner decides which limit applies.
-- **Owner decisions 2026-11-21 (tasks in flight):**
-  - HTML sources run **4 times a day** (task sources-15).
-  - SmartRecruiters host budget **10 requests a minute** (task sources-15).
+- **Owner decisions 2026-11-21 (all merged):**
+  - HTML sources run **4 times a day** (sources-15, #1449).
+  - SmartRecruiters host budget **10 requests a minute** (sources-15, #1449).
   - A **structured salary field** (min / max / currency / period), filled from structured sources only, no
-    free-text parsing (task sources-17).
+    free-text parsing (sources-17, #1451).
   - **Cross-source dedup**: normalized title + company within 14 days, the ATS copy wins; Ashby keyed by
-    job id (task sources-18).
+    job id (sources-18, #1452).
   - Hardening of the sitemap core (robots.txt checked in code, no redirects, 410 on a detail page, one
-    request report per fetch, a linear Next Level Jobs apply-button scan) is task sources-16 (Master A1).
+    request report per fetch, a linear Next Level Jobs apply-button scan): sources-16, #1450.
 
-### 1.1. PHASE 8 — implemented ✅ (REDEFINED 2026-06-17; smart contracts cancelled)
+### 1.1. PHASE 8 — payouts by transfer link ✅ (smart contracts cancelled 2026-06-17; company account removed 2026-12)
 
 > The full roadmap + safety-gates + open questions — ADR `docs/architecture/2026-06-17-planning-audit-roadmap.md` (Part 3b, Part 5).
 
 - **NOT on-chain.** No Solidity / Hardhat / mainnet deploy / external audit / multisig. Risk M (not H).
-- **Company account:** a single wallet (USDT ERC-20) to which SENIORs and DROPs transfer money.
-- **Incoming confirmation:** the sender sends a **link to the transaction** → the backend verifies it via `etherscan.service.ts` (already exists). Confirmed (≥ the block threshold) → credit; pending → a **block-resolution progress bar** in the UI. Idempotent by `txHash`.
-- **One transfer, one settlement** (`consumed_tx_hashes`): a payout, a salary and a company deposit each need a
+- **No shared company account.** The UI went in #1677 and the writes in #1689. SENIORs and DROPs send the company's
+  share to the personal wallet of the single ADMIN (`resolveSoleAdmin`). Old `COMPANY_DEPOSIT`,
+  `DIVIDEND_TO_ADMIN` and `DIVIDEND_TAX` rows stay readable and nothing writes new ones.
+- **Payout confirmation:** the payer sends a **link to the transaction** and the backend verifies it through
+  `etherscan.service.ts`. A payout counts only when the recipient matches and the transfer has at least
+  `PAYOUT_CONFIRMATION_THRESHOLD` block confirmations (default 12). Idempotent by `txHash`.
+- **One transfer, one settlement** (`consumed_tx_hashes`): a payout and a salary each need a
   transfer that no other record holds. Incomes are the exception (owner decision 2026-12-27, #1721): two or more
   incomes may name one transfer and none is refused. An income of a SENIOR or a DROP, an expense, an admin
   transfer, a manager payout and a paid owed share never claim their transfer. Whatever the kinds, two live records
@@ -140,8 +140,7 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   warning, the payout does. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
   A tronscan.org link counts too (`extractTransferHash`, 64 hex without 0x): its transfer is claimed and marked,
   never verified on-chain. The typed hash of a payout or a salary stays 0x-only.
-- **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
-- **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
+- **Safety:** no auto-credit without confirmed; a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 
 ---
 
