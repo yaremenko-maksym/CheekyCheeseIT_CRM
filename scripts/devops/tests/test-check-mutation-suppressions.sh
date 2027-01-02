@@ -180,14 +180,16 @@ for after in 'elsewhere()' '{ a: 1 }' '...rest,' '(x) => x' '<br />' ': 1'; do
 done
 
 # A block comment between the directive and the next code is skipped like a `//` one.
-for after in '/* note */' '/* note */ }' $'/* two\n  lines */\n  }'; do
+for after in '/* note */' '/* note */ }' $'/* two\n  lines */\n  }' '/* a */ /* b */ }' \
+  $'/* note */ // more\n  }' $'/* never closed\n  run()' $'/* two\r\n  lines */\r\n  }\r'; do
   n=$((n + 1))
   assert_red "a directive above \"$after\" binds to nothing" \
     --contains "FAIL  src/thing.tsx:2" \
     --contains "binds to nothing" \
     -- node "$GUARD" "$(new_unbound_case "unbound-$n" "$after")"
 done
-for after in '/* note */ run()' $'/* two\n  lines */\n  run()'; do
+for after in '/* note */ run()' $'/* two\n  lines */\n  run()' '/* a */ /* b */ run()' \
+  $'/* two\r\n  lines */\r\n  run()\r'; do
   n=$((n + 1))
   assert_green "control: a directive above \"$after\" is accepted" \
     --contains "1 suppression(s)" \

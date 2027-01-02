@@ -124,22 +124,28 @@ function listFiles(root) {
  * `...` spread is not a chain link.
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
-const SKIPPED_RE = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*/
 const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
 function directiveBinding(lines, index, at, inBlock) {
-  let start = index + 1
-  let rest = ''
-  if (inBlock) {
-    const closes = (i) => lines[i].indexOf('*/', i === index ? at : 0)
-    const end = lines.findIndex((_, i) => i >= index && closes(i) !== -1)
-    if (end === -1) return 'unbound'
-    start = end + 1
-    rest = lines[end].slice(closes(end) + 2)
+  let i = index
+  let code = inBlock ? lines[i].slice(at) : ''
+  let inComment = inBlock
+  for (;;) {
+    if (inComment) {
+      const end = code.indexOf('*/')
+      inComment = end === -1
+      code = inComment ? '' : code.slice(end + 2)
+    }
+    code = code.trimStart()
+    if (code.startsWith('/*')) {
+      inComment = true
+      code = code.slice(2)
+    } else if (code === '' || code.startsWith('//')) {
+      if (++i >= lines.length) return 'unbound'
+      code = lines[i]
+    } else break
   }
-  const tail = [rest, ...lines.slice(start)].join('\n').replace(SKIPPED_RE, '')
-  const [code, next = ''] = tail.split('\n', 2)
-  if (code === '' || CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
-  return CHAIN_LINK_RE.test(next) ? 'head' : null
+  if (CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
+  return CHAIN_LINK_RE.test(lines[i + 1] ?? '') ? 'head' : null
 }
 
 // Unbound directives that were on main when the check arrived: the file and how the comment

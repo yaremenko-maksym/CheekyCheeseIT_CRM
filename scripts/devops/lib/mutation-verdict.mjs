@@ -99,10 +99,8 @@ export function reportVerdict({
   // for these mutants, which is worse than an ordinary NoCoverage entry (that
   // one at least means "expected — an integration-only path", see
   // mutation-gate-integration-specs.md); a ToolFailure entry means the gate
-  // itself could not do its job on code that DOES have tests. Not red,
-  // though — see the "does not block" reasoning in mutation-gate.mjs's header: the
-  // defect is in the runner's per-mutant test-file resolution, not in the
-  // changed code, and reds belong to the code.
+  // itself could not do its job on code that DOES have tests. Red once the
+  // isolated re-run confirms it (toolFailureExitCode() below).
   if (allToolFailures.length > 0) {
     lines.push(
       '',
@@ -246,7 +244,7 @@ export function reportVerdict({
         `::warning::${multi.length} suppression directive(s) cover MORE THAN ONE mutant each. ` +
           `A single "// Stryker disable next-line <mutator>" silences EVERY mutant that mutator ` +
           `produces on that line, not just the one you were looking at. This has under-counted ` +
-          `by a factor of 4-8x on this repo before (see groupSuppressions() in mutation-gate.mjs) ` +
+          `by a factor of 4-8x on this repo before (see groupSuppressions() in lib/mutation-report.mjs) ` +
           `— the number above is read from Stryker's report, not reasoned about.`,
       )
     }
