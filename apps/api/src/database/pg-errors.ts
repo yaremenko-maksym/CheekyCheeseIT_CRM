@@ -330,6 +330,14 @@ export function describeDbError(err: unknown): string | null {
   return fragment(sqlstate, pg, message, statement)
 }
 
+/**
+ * What a log line may say about any caught error: the database fragment, or only the error's name.
+ * Never `err.message`: a storage or driver message can carry an object key or personal data.
+ */
+export function safeErrorReason(err: unknown): string {
+  return describeDbError(err) ?? (err instanceof Error ? err.name : 'unknown error')
+}
+
 /** `describeDbError` as a suffix ready to append to a static log message ('' if none). */
 export function dbErrorLogSuffix(err: unknown): string {
   const described = describeDbError(err)

@@ -40,7 +40,9 @@ import {
   encodeResumeMessage,
   type ResumeFailureCode,
 } from '@crm/shared'
+import { extractJsonObject } from '@crm/inference'
 import type { Env } from '../config/env'
+import { safeErrorReason } from '../database/pg-errors'
 import { ResumeAiDailyBudget, nextUtcMidnight } from './resume-ai-daily-budget'
 import type { ExtractedContacts } from './resume-header-extraction'
 
@@ -237,9 +239,7 @@ export class ResumeAiService {
     try {
       reserved = await this.budget.reserveCall(now)
     } catch (err: unknown) {
-      this.logger.error(
-        `Resume AI daily budget unreadable, call refused: ${err instanceof Error ? err.message : 'unknown error'}`,
-      )
+      this.logger.error(`Resume AI daily budget unreadable, call refused: ${safeErrorReason(err)}`)
       return {
         ok: false,
         code: 'MODEL_ERROR',
@@ -265,7 +265,7 @@ export class ResumeAiService {
       await this.budget.releaseCall(now)
     } catch (err: unknown) {
       this.logger.error(
-        `Resume AI daily budget release failed; the call stays counted: ${err instanceof Error ? err.message : 'unknown error'}`,
+        `Resume AI daily budget release failed; the call stays counted: ${safeErrorReason(err)}`,
       )
     }
   }
@@ -442,34 +442,7 @@ function safeJsonParse<T>(raw: string): T | null {
   }
 }
 
-/**
- * Pull the first balanced `{...}` object out of a model response — small
- * models like to wrap JSON in prose or ```json fences even when told not to.
- * Brace counting is string-aware so a `{` inside a value cannot unbalance it.
- */
-export function extractJsonObject(raw: string): string | null {
-  const start = raw.indexOf('{')
-  if (start < 0) return null
-  let depth = 0
-  let inString = false
-  let escaped = false
-  for (let i = start; i < raw.length; i += 1) {
-    const ch = raw[i]
-    if (inString) {
-      if (escaped) escaped = false
-      else if (ch === '\\') escaped = true
-      else if (ch === '"') inString = false
-      continue
-    }
-    if (ch === '"') inString = true
-    else if (ch === '{') depth += 1
-    else if (ch === '}') {
-      depth -= 1
-      if (depth === 0) return raw.slice(start, i + 1)
-    }
-  }
-  return null
-}
+export { extractJsonObject }
 
 /**
  * Best-effort shaping of a loose model object into the canonical content

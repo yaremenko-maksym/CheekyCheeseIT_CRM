@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import { encodeResumeMessage, resolveResumeHeader } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
+import { safeErrorReason } from '../database/pg-errors'
 import { seniorResumes, type SeniorResume, type User } from '../database/schema'
 import type { S3Service } from '../documents/s3.service'
 import { isS3NoSuchKey } from '../documents/s3-not-found.util'
@@ -93,9 +94,7 @@ export class ResumeRenderRuns {
       .where(eq(seniorResumes.id, resumeId))
 
     void this.runRender(resumeId, owner).catch((err: unknown) => {
-      this.logger.error(
-        `Detached resume render crashed for ${resumeId}: ${err instanceof Error ? err.message : 'unknown'}`,
-      )
+      this.logger.error(`Detached resume render crashed for ${resumeId}: ${safeErrorReason(err)}`)
     })
   }
 
@@ -175,9 +174,7 @@ export class ResumeRenderRuns {
       // render failure — the next explicit save re-renders and re-uploads
       // from scratch.
       const message = RENDER_STORAGE_FAILED
-      this.logger.warn(
-        `Resume ${resumeId}: PDF upload failed — ${err instanceof Error ? err.message : 'unknown'}`,
-      )
+      this.logger.warn(`Resume ${resumeId}: PDF upload failed — ${safeErrorReason(err)}`)
       await this.failRender(resumeId, runId, message)
       return
     }

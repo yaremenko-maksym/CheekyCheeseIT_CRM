@@ -10,7 +10,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import { alertPattern } from './__test-helpers__/alert-patterns'
-import { dbErrorLogSuffix, describeDbError, safeErrorStack, strictErrorStack } from './pg-errors'
+import {
+  dbErrorLogSuffix,
+  describeDbError,
+  safeErrorReason,
+  safeErrorStack,
+  strictErrorStack,
+} from './pg-errors'
 
 /** What `pg` throws: a DatabaseError — `code`, `severity`, and the identifier fields. */
 function pgError(code: string, message: string, extra: Record<string, unknown> = {}): Error {
@@ -303,6 +309,25 @@ describe('dbErrorLogSuffix', () => {
   it('is the empty string otherwise', () => {
     expect(dbErrorLogSuffix(new Error('boom'))).toBe('')
     expect(dbErrorLogSuffix('x')).toBe('')
+  })
+})
+
+describe('safeErrorReason', () => {
+  it('names a non-database error by its class and drops its message', () => {
+    const err = new TypeError('DeleteObject failed for senior-resumes/u-1/ivan-petrenko.pdf')
+    expect(safeErrorReason(err)).toBe('TypeError')
+  })
+
+  it('describes a database error without its parameter values', () => {
+    const err = drizzleError(DENIED, 'select 1 where "email" = $1', ['ivan@example.com'])
+    expect(safeErrorReason(err)).toBe(
+      'db_error db_state=42501 db_table=- db_constraint=- db_column=- ' +
+        'db_message=- db_statement="select 1 where \'email\' = $1"',
+    )
+  })
+
+  it('does not quote a thrown value that is no Error', () => {
+    expect(safeErrorReason('senior-resumes/u-1/a.pdf')).toBe('unknown error')
   })
 })
 

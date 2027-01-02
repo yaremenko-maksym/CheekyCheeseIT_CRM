@@ -268,7 +268,7 @@ describe('ResumeAiService', () => {
       expect(decodeResumeMessage(result.message, 'RESUME_ERROR_DETAILS_UNAVAILABLE')).toEqual({
         code: 'RESUME_AI_UNAVAILABLE',
       })
-      expect(error).toHaveBeenCalledWith('Resume AI daily budget unreadable, call refused: db down')
+      expect(error).toHaveBeenCalledWith('Resume AI daily budget unreadable, call refused: Error')
     })
 
     it('CR-M-1: a refusal at 00:00 UTC reports the reset of the day it was refused for', async () => {
@@ -569,7 +569,7 @@ describe('ResumeAiService', () => {
 
         expect(result).toMatchObject({ ok: false, code: 'MODEL_ERROR' })
         expect(error).toHaveBeenCalledWith(
-          'Resume AI daily budget release failed; the call stays counted: db down',
+          'Resume AI daily budget release failed; the call stays counted: Error',
         )
       })
 
