@@ -62,6 +62,17 @@ describe('InterviewAccessPolicyService', () => {
     await expect(policy.assertSeniorHasActiveTeam(SENIOR.id)).resolves.toBeUndefined()
   })
 
+  it('reads through the open transaction it is given', async () => {
+    const findMany = vi.fn().mockResolvedValue([])
+    const limit = vi.fn().mockResolvedValue([{ id: 'membership' }])
+    const select = () => ({ from: () => ({ where: () => ({ limit }) }) })
+    const tx = { select, query: { teamMembers: { findMany } } }
+    const policy = new InterviewAccessPolicyService({} as DatabaseService)
+    await policy.assertSeniorHasActiveTeam(SENIOR.id, { db: tx } as never)
+    expect(await policy.getAccessibleSeniorIds(HR, { db: tx } as never)).toEqual(new Set())
+    expect([limit.mock.calls.length, findMany.mock.calls.length]).toEqual([1, 1])
+  })
+
   it('returns only active SENIOR members and scopes the HR lookup to active memberships', async () => {
     const activeSeniorId = '33333333-3333-4333-8333-333333333333'
     const leftSeniorId = '44444444-4444-4444-8444-444444444444'
@@ -89,7 +100,7 @@ describe('InterviewAccessPolicyService', () => {
     const query = findMany.mock.calls[0]![0] as { where: Parameters<PgDialect['sqlToQuery']>[0] }
     const compiled = new PgDialect().sqlToQuery(query.where)
     expect(compiled.sql.replace(/"/g, '')).toContain('team_members.left_at is null')
-    expect(compiled.params).toContain(HR.id)
+    expect(compiled.params).toEqual([HR.id])
     expect(query).toMatchObject({
       with: {
         team: {
@@ -101,6 +112,15 @@ describe('InterviewAccessPolicyService', () => {
         },
       },
     })
+  })
+
+  it('counts only the teams it is given', async () => {
+    const { policy, findMany } = makePolicy()
+    await policy.getAccessibleSeniorIds(HR, undefined, ['team-1', 'team-2'])
+    const query = findMany.mock.calls[0]![0] as { where: Parameters<PgDialect['sqlToQuery']>[0] }
+    const compiled = new PgDialect().sqlToQuery(query.where)
+    expect(compiled.sql.replace(/"/g, '')).toContain('team_members.team_id in ($2, $3)')
+    expect(compiled.params).toEqual([HR.id, 'team-1', 'team-2'])
   })
 
   it('preserves update semantics for ADMIN, SENIOR ownership/team status, and HR team scope', async () => {

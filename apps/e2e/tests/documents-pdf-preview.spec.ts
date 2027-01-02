@@ -373,7 +373,7 @@ test.describe('PDF preview: everything in the dialog can be reached', () => {
       const error = page.getByRole('alert').filter({
         hasText: assertInCatalog(
           uk,
-          'Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше',
+          'Не вдалося завантажити PDF. Перевірте з’єднання або спробуйте пізніше.',
         ),
       })
       const footer = page.getByTestId('document-detail-footer')

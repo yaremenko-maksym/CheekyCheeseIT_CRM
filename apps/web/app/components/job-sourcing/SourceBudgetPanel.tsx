@@ -49,7 +49,7 @@ function SourceBudgetPanelBody({ collapsible }: { collapsible: boolean }) {
         ...(paused > 0 ? [t`${paused} призупинено`] : []),
         ...(stopped > 0 ? [t`${stopped} зупинено`] : []),
         ...(blocked > 0 ? [t`${blocked} заблоковано`] : []),
-      ].join(' · ')
+      ].join(', ')
     : null
 
   const body = (
@@ -70,7 +70,7 @@ function SourceBudgetPanelBody({ collapsible }: { collapsible: boolean }) {
 
       {isLoading && (
         <p className="mt-3 text-xs text-muted-foreground">
-          <Trans context="job source list">Завантаження…</Trans>
+          <Trans>Завантажуємо джерела</Trans>
         </p>
       )}
 

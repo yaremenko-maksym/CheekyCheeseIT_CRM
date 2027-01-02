@@ -294,10 +294,10 @@ export default defineConfig({
       routesDirectory: './app/routes',
       generatedRouteTree: './app/routeTree.gen.ts',
       // Matched against each file or directory NAME under routes/. Non-route neighbours (tests,
-      // `components/`, PascalCase components, every `.ts` helper) would each warn "does not export
-      // a Route" on every build. So a route file must be a lower-case `.tsx`.
+      // `components/`, PascalCase components, `use-*` hooks, every `.ts` helper) would each warn "does
+      // not export a Route" on every build. So a route file must be a lower-case `.tsx`.
       routeFileIgnorePattern:
-        '^(__tests__|components)$|\\.(test|spec)\\.tsx$|^[A-Z].*\\.tsx$|\\.ts$',
+        '^(__tests__|components)$|\\.(test|spec)\\.tsx$|^([A-Z]|use-).*\\.tsx$|\\.ts$',
       // Auto-split each route's component/loader into its own lazy chunk so the
       // entry graph no longer statically imports all 30 routes (which pulled
       // codemirror/recharts/markdown/etc. into the eager modulepreload set →

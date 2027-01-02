@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Header,
-  HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,

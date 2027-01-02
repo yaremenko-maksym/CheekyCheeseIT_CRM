@@ -29,45 +29,17 @@ import {
   InterviewAccessPolicyService,
   outOfBoardError,
 } from './interview-access-policy.service'
-import { lockExclusiveForManager } from '../common/manager-write-lock'
-import { lockSeniorBoard, type LockedBoardCard } from './senior-board-lock'
+import { lockSessionActor } from '../common/lock-session-actor'
+import {
+  CHANGE_CARD,
+  CREATE_CARD,
+  DELETE_CARD,
+  interviewNotFound,
+  lockBoardForWrite,
+  unseatFormerHr,
+  type BoardWrite,
+} from './board-write-access'
 import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
-
-/**
- * PR #1580 round 3 (SR-M-R3-1): the one lock order of every board writer is the senior's `users`
- * row first, then the board, then the rows written. For a MANAGER the row is taken `FOR UPDATE`
- * with the exclusivity re-check (`lockExclusiveForManager`); `lockSeniorBoard` then takes it
- * `FOR NO KEY UPDATE` (backlog 476; already covered for a MANAGER) and the cards. Every other
- * writer (HR / SENIOR / ADMIN here, the sourcing queue's `lockSeniorRow` before
- * `assertSeniorEligible`) also holds the row before the board, so no two board writers wait on
- * each other in opposite orders.
- * S18-2: the locked senior must still be a SENIOR, as `getManagerSeniorIds` admitted him; otherwise
- * the caller's own pre-check refusal.
- * SR-L-1 (#1746), owner decision 2026-12-27: a move that creates a project from the hire dialog
- * (`createsProject`) refuses an archived senior to every role, as `lockProjectStaff` does for
- * `POST /projects`; read once the senior's row is locked, so it holds until the commit.
- */
-async function lockBoardForWrite(
-  tx: DrizzleTx,
-  actor: SessionUser,
-  seniorId: string,
-  refusal: () => Error,
-  createsProject = false,
-): Promise<LockedBoardCard[]> {
-  const senior = await lockExclusiveForManager(tx, actor, seniorId)
-  if (senior !== undefined && senior.role !== 'SENIOR') throw refusal()
-  const cards = await lockSeniorBoard(tx, seniorId)
-  if (createsProject) {
-    const [row] = await tx
-      .select({ archivedAt: users.archivedAt })
-      .from(users)
-      .where(eq(users.id, seniorId))
-    if (row?.archivedAt) {
-      throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
-    }
-  }
-  return cards
-}
 
 /**
  * Backlog 468: the `archivedBy` write of a stage change. Entering ARCHIVED records the actor,
@@ -99,9 +71,6 @@ export function positionsUpdate(columns: readonly (readonly string[])[]): SQL {
 
 /** `GET /interviews?seniorId=all`: every board the caller's board selector offers, in one answer. */
 export const ALL_SENIOR_BOARDS = 'all'
-
-const notInYourTeams = () => apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
-const interviewNotFound = () => apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
 
 /**
  * Does this interview carry a meeting-recorder auto-match key at all?
@@ -256,14 +225,13 @@ export class InterviewsService {
     return (rows as InterviewWithRelations[]).map((i) => this.mapInterview(i))
   }
 
+  /** The caller's current role, before any answer about a card or a senior. */
+  private async assertCallerMay(write: BoardWrite, currentUser: SessionUser): Promise<void> {
+    await this.db.db.transaction((tx) => lockSessionActor(tx, currentUser, [], write.allowed))
+  }
+
   async create(dto: CreateInterviewDto, currentUser: SessionUser): Promise<InterviewDto> {
-    if (
-      !hasScopedBoards(currentUser.role) &&
-      currentUser.role !== 'SENIOR' &&
-      currentUser.role !== 'ADMIN'
-    ) {
-      throw new ForbiddenException()
-    }
+    await this.assertCallerMay(CREATE_CARD, currentUser)
 
     let seniorId = dto.seniorId
 
@@ -284,11 +252,11 @@ export class InterviewsService {
 
     const hrId = currentUser.role === 'HR' ? currentUser.id : null
 
-    const created = await this.db.db.transaction(async (tx) => {
+    const insertCard = async (tx: DrizzleTx) => {
       // CR6-L-3: the position is computed under the same board lock `move` takes, so a create
       // racing a move reads the move's committed renumbering instead of a stale column.
       // CR-H-2 / SR-M-R3-1: a MANAGER's senior is locked and re-checked first (`lockBoardForWrite`).
-      await lockBoardForWrite(tx, currentUser, seniorId, notInYourTeams)
+      await lockBoardForWrite(tx, this.accessPolicy, currentUser, seniorId, CREATE_CARD)
       // SO6-2: Position = coalesce(max(position), -1) + 1 for HR_SCREEN cards of this senior.
       // `count()` produces duplicate positions when cards were removed without renumbering.
       const maxResult = await tx
@@ -327,7 +295,8 @@ export class InterviewsService {
         )
       }
       return createdRow
-    })
+    }
+    const created = await withDeadlockRetry(() => this.db.db.transaction(insertCard))
 
     const row = (await this.db.db.query.interviews.findFirst({
       where: eq(interviews.id, created.id),
@@ -342,6 +311,7 @@ export class InterviewsService {
     dto: UpdateInterviewDto,
     currentUser: SessionUser,
   ): Promise<InterviewDto> {
+    await this.assertCallerMay(CHANGE_CARD, currentUser)
     const interview = (await this.db.db.query.interviews.findFirst({
       where: eq(interviews.id, id),
       with: { senior: true, hr: true },
@@ -376,13 +346,14 @@ export class InterviewsService {
     if (dto.notesCorpTech !== undefined) updateData.notesCorpTech = dto.notesCorpTech ?? null
     if (dto.notesGeneral !== undefined) updateData.notesGeneral = dto.notesGeneral ?? null
 
-    await this.db.db.transaction(async (tx) => {
+    const writeCard = async (tx: DrizzleTx) => {
       // CR-H-2 / SR-M-R3-1: a MANAGER's senior, still exclusively his, then the board.
       const lockedCards = await lockBoardForWrite(
         tx,
+        this.accessPolicy,
         currentUser,
         interview.seniorId,
-        interviewNotFound,
+        CHANGE_CARD,
       )
       // S19-3: the card was deleted between the read above and the lock: no write, no audit.
       if (!lockedCards.some((card) => card.id === interview.id)) throw interviewNotFound()
@@ -406,7 +377,8 @@ export class InterviewsService {
             updateData.scheduledAt === undefined ? before.scheduledAt : updateData.scheduledAt,
         })
       }
-    })
+    }
+    await withDeadlockRetry(() => this.db.db.transaction(writeCard))
 
     const updated = (await this.db.db.query.interviews.findFirst({
       where: eq(interviews.id, id),
@@ -433,13 +405,14 @@ export class InterviewsService {
   ): Promise<void> {
     await tx.insert(meetingRecorderAuditLog).values({
       action: 'interview-call-changed',
-      actorUserId: actor.id,
+      actorUserId: actor.impersonatorId ?? actor.id,
       interviewId,
       metadata: describeCallKeyChange(before, after),
     })
   }
 
   async move(id: string, dto: MoveInterviewDto, currentUser: SessionUser): Promise<InterviewDto> {
+    await this.assertCallerMay(CHANGE_CARD, currentUser)
     const interview = (await this.db.db.query.interviews.findFirst({
       where: eq(interviews.id, id),
       with: { senior: true, hr: true },
@@ -468,9 +441,10 @@ export class InterviewsService {
       // CR-H-2 / SR-M-R3-1: a MANAGER's senior row first, then the board; it covers the HIRED seed too.
       const lockedCards = await lockBoardForWrite(
         tx,
+        this.accessPolicy,
         currentUser,
         interview.seniorId,
-        interviewNotFound,
+        CHANGE_CARD,
         dto.project !== undefined,
       )
       // SO6-1: compare against interview.id (the row read from DB) rather than the route id as
@@ -498,8 +472,8 @@ export class InterviewsService {
 
       // Update this card; its position is written by the new-column renumbering below.
       // Backlog 468: `archivedBy` is set on entering ARCHIVED and cleared on leaving it; a reorder
-      // inside ARCHIVED keeps the original archiver. `currentUser.id`, the attribution this
-      // service's audit rows use.
+      // inside ARCHIVED keeps the original archiver. The session user, also under impersonation:
+      // `createSubmittedInterviewCard` compares it with the card's senior.
       await tx
         .update(interviews)
         .set({
@@ -567,6 +541,7 @@ export class InterviewsService {
         // Persist the linked project id on the interview row so subsequent
         // HIRED transitions are no-ops for project creation.
         if (projectId !== null) {
+          await unseatFormerHr(tx, projectId)
           await tx
             .update(interviews)
             .set({ createdProjectId: projectId })
@@ -586,12 +561,7 @@ export class InterviewsService {
   async remove(id: string, currentUser: SessionUser): Promise<void> {
     // Owner 2026-12-05 (decision (c) on #1593): a MANAGER never deletes a card — refused before
     // any lookup, so every id answers the same 403. HR keeps its scoped delete.
-    if (
-      currentUser.role === 'MANAGER' ||
-      (currentUser.role !== 'ADMIN' && !hasScopedBoards(currentUser.role))
-    ) {
-      throw new ForbiddenException()
-    }
+    await this.assertCallerMay(DELETE_CARD, currentUser)
 
     const interview = await this.db.db.query.interviews.findFirst({
       where: eq(interviews.id, id),
@@ -608,14 +578,14 @@ export class InterviewsService {
       await this.accessPolicy.assertManagerOwnsBoard(currentUser, interview.seniorId)
     }
 
-    await this.db.db.transaction(async (tx) => {
-      // CR-H-2 / SR-M-R3-1: a MANAGER's senior, still exclusively his, then the board.
-      await lockBoardForWrite(tx, currentUser, interview.seniorId, interviewNotFound)
+    const deleteCard = async (tx: DrizzleTx) => {
+      await lockBoardForWrite(tx, this.accessPolicy, currentUser, interview.seniorId, DELETE_CARD)
       // Backlog 280: the transcripts go with the card. Media objects are removed after
       // commit by RecordingMediaPurgeService.retryPendingPurges (artifacts left `purging`).
-      await purgeInterviewRecordingsInTx(tx, id, currentUser.id)
+      await purgeInterviewRecordingsInTx(tx, id, currentUser.impersonatorId ?? currentUser.id)
       await tx.delete(interviews).where(eq(interviews.id, id))
-    })
+    }
+    await withDeadlockRetry(() => this.db.db.transaction(deleteCard))
   }
 
   /** Allow-list mapper — id/displayName/avatar only, never email/techStack/finance. */

@@ -20,7 +20,13 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 
+import { projectMembers } from '../database/schema'
 import { archivedByChange, InterviewsService } from './interviews.service'
+
+vi.mock(
+  '../common/lock-session-actor',
+  () => import('../common/__test-helpers__/lock-session-actor-stub'),
+)
 
 const ADMIN = {
   id: '0b0a0000-0000-4000-aa00-000000000001',
@@ -576,10 +582,13 @@ describe('InterviewsService.move: the project of a hire', () => {
       updatedAt: new Date('2026-11-19T10:00:00Z'),
     }
     const written: Record<string, unknown>[] = []
+    const deleted: unknown[] = []
     const tx = {
       execute: () => Promise.resolve({ rows: [{ id: card.id, stage: card.stage }] }),
       select: () => ({
         from: () => ({
+          // The HR of the senior's teams: none.
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
           where: () => Promise.resolve([{ archivedAt: null, createdProjectId: null }]),
         }),
       }),
@@ -589,6 +598,10 @@ describe('InterviewsService.move: the project of a hire', () => {
           return { where: () => Promise.resolve() }
         },
       }),
+      delete: (table: unknown) => {
+        deleted.push(table)
+        return { where: () => Promise.resolve() }
+      },
       query: {
         interviews: {
           findMany: () => Promise.resolve([]),
@@ -609,20 +622,22 @@ describe('InterviewsService.move: the project of a hire', () => {
     const accessPolicy = { assertUpdateAccess: () => Promise.resolve() }
     const service = new InterviewsService(db as never, projects as never, accessPolicy as never)
     const result = service.move(card.id, { stage: 'HIRED', position: 0, project: PROJECT }, ADMIN)
-    return { result, tx, card, projects, written }
+    return { result, tx, card, projects, written, deleted }
   }
 
   it('is created once in the same transaction and linked to the card', async () => {
-    const { result, tx, card, projects, written } = hire(null, { id: 'p-1' })
+    const { result, tx, card, projects, written, deleted } = hire(null, { id: 'p-1' })
     await expect(result).resolves.toMatchObject({ createdProjectId: 'p-1' })
     expect(projects.createFromInterview.mock.calls).toEqual([[card, ADMIN, tx, PROJECT]])
     expect(written.at(-1)).toEqual({ createdProjectId: 'p-1' })
+    expect(deleted).toEqual([projectMembers])
   })
 
   it('is never created over a project the card already has', async () => {
-    const { result, projects, written } = hire('p-old', { id: 'p-1' })
+    const { result, projects, written, deleted } = hire('p-old', { id: 'p-1' })
     await expect(result).resolves.toMatchObject({ createdProjectId: 'p-old' })
     expect(projects.createFromInterview).not.toHaveBeenCalled()
     expect(written).toHaveLength(1)
+    expect(deleted).toEqual([])
   })
 })

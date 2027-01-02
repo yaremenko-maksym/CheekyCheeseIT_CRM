@@ -23,7 +23,7 @@
 import { describe, expect, it } from 'vitest'
 import { utf8 } from '../../test/xml-corpus'
 import {
-  cpuMs,
+  fastestMs,
   expectScaling,
   SCALING_TEST_TIMEOUT_MS,
 } from '../structuring/__test-helpers__/scaling'
@@ -248,7 +248,8 @@ describe('R-2: the wall-clock bound is real, and the throughput constant cannot 
     const bytes = utf8(`<r>${element.repeat(ceiling - 1)}</r>`)
     // CPU time, not wall clock: at load ~95 this same parse read 1 099-1 675 ms of wall clock and
     // failed, while the work itself had not changed — the process was simply descheduled.
-    const elapsedMs = cpuMs(() =>
+    // Fastest of a few runs: a neighbour on the same core slows CPU time too (1 143 ms measured once).
+    const elapsedMs = fastestMs(() =>
       port.parseDocument(bytes, { ...DEFAULT_XML_LIMITS, maxBytes: bytes.byteLength }),
     )
 

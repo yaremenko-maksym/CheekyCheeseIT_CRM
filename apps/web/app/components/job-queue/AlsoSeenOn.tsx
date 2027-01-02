@@ -20,7 +20,7 @@ function urlLabel(url: string): string {
 }
 
 /**
- * «Також опубліковано на:» (spec §5.1 item 5): every other source the vacancy was seen on. The
+ * «Також опубліковано на» (spec §5.1 item 5): every other source the vacancy was seen on. The
  * server's list includes the primary source; it is the «Відкрити оригінал» target, so it is left out
  * here and out of the denominator. Rows open through `openOriginalPosting`, never `window.open`.
  */
@@ -52,10 +52,13 @@ export function AlsoSeenOn({
 
   return (
     <section data-testid="job-queue-also-seen" className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">
-        <Trans>Також опубліковано на:</Trans>
+      <h3 className="text-xs font-semibold uppercase leading-5 tracking-wide text-muted-foreground">
+        <Trans>Також опубліковано на</Trans>
       </h3>
-      <ul ref={list} className="flex flex-col divide-y overflow-hidden rounded-lg border">
+      <ul
+        ref={list}
+        className="flex flex-col divide-y overflow-hidden rounded-xl border border-border"
+      >
         {rows.map((row) => {
           const name = sourceLabel(row.sourceType)
           const where = urlLabel(row.url)
@@ -74,7 +77,7 @@ export function AlsoSeenOn({
                   data-testid={testId}
                   // synchronous in the click: a popup blocker allows only a user-gesture open
                   onClick={() => openOriginalPosting(row.url)}
-                  className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:min-h-9"
+                  className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:pointer-fine:min-h-9"
                 >
                   <span className="shrink-0 font-medium">{name}</span>
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">{where}</span>
@@ -84,7 +87,7 @@ export function AlsoSeenOn({
                 // not https: says where it points, but never becomes a control that opens it
                 <span
                   data-testid={testId}
-                  className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-sm text-muted-foreground sm:min-h-9"
+                  className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-sm text-muted-foreground lg:pointer-fine:min-h-9"
                 >
                   <span className="shrink-0">{name}</span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>

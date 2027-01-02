@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { vacancySchema } from '../../../../packages/shared/src/schemas/vacancies'
+import { projectSchema } from '../../../../packages/shared/src/schemas/projects'
 import { API_GLOB, expect, test } from '../fixtures'
 import { assertInCatalog, loadMessages } from '../../fixtures/catalog'
 import { jsonValid } from '../fixtures/route-helpers'
@@ -143,14 +143,14 @@ test.describe('system states', () => {
     asAdmin,
   }) => {
     let broken = true
-    await asAdmin.route(`${API_GLOB}/vacancies**`, (r) =>
+    await asAdmin.route(`${API_GLOB}/projects**`, (r) =>
       broken
         ? r.fulfill({ contentType: 'text/plain', body: 'not the expected answer' })
         : // Not `fallback()`: past the mocks stands the real API, which answers the mocked session
           // with 401, and the app then leaves the page for the login.
-          jsonValid(r, vacancySchema.array(), []),
+          jsonValid(r, projectSchema.array(), []),
     )
-    await asAdmin.goto('/vacancies')
+    await asAdmin.goto('/projects')
     await expect(h1(asAdmin)).toHaveText(assertInCatalog(uk, FAILED))
     await expect(h1(asAdmin)).toBeFocused()
     await expect(asAdmin.getByTestId('app-content')).toBeVisible()
@@ -159,12 +159,12 @@ test.describe('system states', () => {
     await expect(asAdmin).toHaveURL(/\/team$/)
     await expect(asAdmin.getByText(assertInCatalog(uk, FAILED))).toHaveCount(0)
 
-    await asAdmin.goto('/vacancies')
+    await asAdmin.goto('/projects')
     await expect(h1(asAdmin)).toHaveText(assertInCatalog(uk, FAILED))
     broken = false
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
-    await expect(asAdmin.getByText(assertInCatalog(uk, 'Поки немає вакансій'))).toBeVisible()
-    await expect(asAdmin).toHaveURL(/\/vacancies$/)
+    await expect(asAdmin.getByText(assertInCatalog(uk, 'Проєктів поки немає'))).toBeVisible()
+    await expect(asAdmin).toHaveURL(/\/projects$/)
     await expect(asAdmin.getByText(assertInCatalog(uk, FAILED))).toHaveCount(0)
     await expect(asAdmin.getByTestId('app-content')).toBeFocused()
   })

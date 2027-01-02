@@ -6,6 +6,7 @@ import { apiError } from '../common/api-error'
 import { exclusivelyMineIds, getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { teamMembers, users, type Interview } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 
 /**
  * Roles whose interview boards are a senior set (manager-role plan PR 3b): HR — the seniors of
@@ -24,12 +25,15 @@ export function outOfBoardError(role: string, hrError: Error): Error {
   return role === 'MANAGER' ? apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND) : hrError
 }
 
+/** The open transaction of a write, for a check repeated under its locks. */
+type ScopeDb = Pick<DatabaseService, 'db'> | { db: DrizzleTx }
+
 @Injectable()
 export class InterviewAccessPolicyService {
   constructor(private readonly db: DatabaseService) {}
 
-  async assertSeniorHasActiveTeam(seniorId: string): Promise<void> {
-    const row = await this.db.db
+  async assertSeniorHasActiveTeam(seniorId: string, db: ScopeDb = this.db): Promise<void> {
+    const row = await db.db
       .select()
       .from(teamMembers)
       .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
@@ -41,10 +45,19 @@ export class InterviewAccessPolicyService {
     }
   }
 
-  async getAccessibleSeniorIds(currentUser: SessionUser): Promise<Set<string>> {
+  /** `teamIds`: count only these teams of an HR, the ones a write holds. */
+  async getAccessibleSeniorIds(
+    currentUser: SessionUser,
+    db: ScopeDb = this.db,
+    teamIds?: string[],
+  ): Promise<Set<string>> {
     if (currentUser.role === 'MANAGER') return this.getManagerSeniorIds(currentUser.id)
-    const hrTeamMemberships = await this.db.db.query.teamMembers.findMany({
-      where: and(eq(teamMembers.userId, currentUser.id), isNull(teamMembers.leftAt)),
+    const hrTeamMemberships = await db.db.query.teamMembers.findMany({
+      where: and(
+        eq(teamMembers.userId, currentUser.id),
+        isNull(teamMembers.leftAt),
+        teamIds && inArray(teamMembers.teamId, teamIds),
+      ),
       with: { team: { with: { members: { with: { user: true } } } } },
     })
 
