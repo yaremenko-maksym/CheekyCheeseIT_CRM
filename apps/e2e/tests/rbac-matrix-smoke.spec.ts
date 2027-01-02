@@ -37,6 +37,7 @@
  */
 
 import { test, expect, REAL_API_BASE } from './fixtures'
+import { finishAfterTest } from './fixtures/finish-after-test'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -96,7 +97,21 @@ async function createOnboardedDrop(
     email: dropEmail,
     displayName: `RBAC Matrix ${suffix}`,
   })
-  await onboardDropViaAPI(page, { dropId, dropEmail })
+  try {
+    await onboardDropViaAPI(page, { dropId, dropEmail })
+  } catch (error) {
+    // The caller's try/finally starts after this returns; archive the drop here if onboarding fails.
+    await finishAfterTest({ error }, [
+      {
+        label: 'drop cleanup',
+        run: async () => {
+          await loginViaApi(page, SEED_ADMIN_EMAIL)
+          await cleanupDropViaAPI(page, dropId)
+        },
+      },
+    ])
+    throw error
+  }
   return { dropId, dropEmail }
 }
 
@@ -172,15 +187,10 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
     const { dropId, dropEmail } = await createOnboardedDrop(page, uniqueSuffix())
 
     try {
-      // Allowed roles
-      for (const email of [SEED_ADMIN_EMAIL]) {
-        await loginViaApi(page, email)
-        const res = await page.request.get(`${REAL_API}/balances/admin/${MAKSYM_ID}`)
-        expect(
-          rbacPassed(res.status()),
-          `Expected RBAC pass for ${email} on /balances/admin (got ${res.status()})`,
-        ).toBe(true)
-      }
+      // ADMIN reads their own balance: exactly 200.
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const allowed = await page.request.get(`${REAL_API}/balances/admin/${MAKSYM_ID}`)
+      expect(allowed.status(), 'ADMIN on /balances/admin').toBe(200)
 
       // Forbidden roles — the service refuses everyone except the ADMIN viewing their own balance.
       const forbidden: Array<[string, string]> = [
