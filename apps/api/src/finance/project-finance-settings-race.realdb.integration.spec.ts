@@ -7,6 +7,8 @@
  *    takes them the other way round. The two deadlocked and the save answered 500.
  * 3. Two first saves of one project both inserted the settings row: the second answered 500.
  * 4. Two forms opened on the same settings: the second save wrote over the first without a word.
+ * 5. The save decided on the role of the session, not on the one the caller has now.
+ * 6. The save left no audit row, so nobody could tell who changed the share, and from what.
  *
  * INTERLEAVING, no sleeps: the first client parks while it holds its locks. The save starts on the
  * second one, and the spec waits until its backend is blocked on a lock or the call has settled.
@@ -17,7 +19,7 @@
  */
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -29,6 +31,7 @@ import {
   approvals,
   jobDirtyWork,
   notifications,
+  projectAuditLog,
   projectFinanceSettings,
   projects,
   users,
@@ -46,10 +49,18 @@ import { ProjectFinanceSettingsService } from './project-finance-settings.servic
 const ADMIN_ID = '17191000-0000-4000-aa00-000000000001'
 const SENIOR_ID = '17191000-0000-4000-aa00-000000000002'
 const MANAGER_ID = '17191000-0000-4000-aa00-000000000003'
-const USER_IDS = [ADMIN_ID, SENIOR_ID, MANAGER_ID]
+const OPERATOR_ID = '17191000-0000-4000-aa00-000000000004'
+const USER_IDS = [ADMIN_ID, SENIOR_ID, MANAGER_ID, OPERATOR_ID]
 const PROJECT_ID = '17191000-0000-4000-bb00-000000000001'
 
 const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
+const IMPERSONATED = { ...ADMIN, impersonatorId: OPERATOR_ID } as SessionUser
+/** The same two ADMINs the other way round: here the one behind the session has the lower id. */
+const IMPERSONATED_BY_LOWER_ID = {
+  id: OPERATOR_ID,
+  role: 'ADMIN',
+  impersonatorId: ADMIN_ID,
+} as SessionUser
 const SENIOR = { id: SENIOR_ID, role: 'SENIOR' } as SessionUser
 
 type Client = {
@@ -90,6 +101,9 @@ function makeClient(applicationName: string): Client {
   Object.assign(svc, { pool, db })
   return client
 }
+
+/** `FOR ... NOWAIT` on a row another transaction holds. */
+const PG_LOCK_NOT_AVAILABLE = '55P03'
 
 const APP_SECOND = 'crm-17191-second'
 let first: Client
@@ -141,21 +155,30 @@ async function race(
 }
 
 type Settings = Parameters<ProjectFinanceSettingsService['upsertProjectFinanceSettings']>[1]
-const save = (client: Client, data: Settings) =>
-  new ProjectFinanceSettingsService(client.svc).upsertProjectFinanceSettings(
-    PROJECT_ID,
-    data,
-    ADMIN,
-  )
+const save = (client: Client, data: Settings, actor = ADMIN, projectId = PROJECT_ID) =>
+  new ProjectFinanceSettingsService(client.svc).upsertProjectFinanceSettings(projectId, data, actor)
 
 const editProject = (patch: Partial<typeof projects.$inferInsert>) =>
   first.svc.db.transaction((tx) =>
     tx.update(projects).set(patch).where(eq(projects.id, PROJECT_ID)),
   )
+const editUser = (client: Client, id: string, patch: Partial<typeof users.$inferInsert>) =>
+  client.svc.db.transaction((tx) => tx.update(users).set(patch).where(eq(users.id, id)))
 const parked = (write: () => Promise<unknown>) => (park: () => Promise<void>) => {
   first.park = park
   return write()
 }
+/** The first client holds this one row, whatever lock another transaction asks for. */
+const holdRow = (table: string, id: string) =>
+  parked(() =>
+    first.svc.db.transaction((tx) =>
+      tx.execute(sql`SELECT 1 FROM ${sql.identifier(table)} WHERE id = ${id} FOR UPDATE`),
+    ),
+  )
+/** 1 when a role change could take the `users` row right now; it throws 55P03 when it would wait. */
+const lockForRoleChange = async (id: string) =>
+  (await observer.query(`SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, [id]))
+    .rowCount
 
 const projectsService = () => {
   const notify = new NotificationsService(first.svc, { record: () => undefined } as never)
@@ -196,6 +219,23 @@ async function stored() {
   }
 }
 
+/** The audit rows of the project, oldest first. */
+const audited = () =>
+  first.svc.db
+    .select({
+      actorId: projectAuditLog.actorId,
+      action: projectAuditLog.action,
+      changes: projectAuditLog.changes,
+    })
+    .from(projectAuditLog)
+    .where(eq(projectAuditLog.targetId, PROJECT_ID))
+    .orderBy(asc(projectAuditLog.createdAt))
+const shareEdit = (before: number | null, after: number | null, actorId = ADMIN_ID) => ({
+  actorId,
+  action: 'project_edited',
+  changes: { seniorSharePercentOverride: { before, after } },
+})
+
 async function wipe(): Promise<void> {
   const db = first.svc.db
   await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...USER_IDS, PROJECT_ID]))
@@ -227,7 +267,12 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     })
     await first.svc.db
       .insert(users)
-      .values([user(ADMIN_ID, 'ADMIN'), user(SENIOR_ID, 'SENIOR'), user(MANAGER_ID, 'MANAGER')])
+      .values([
+        user(ADMIN_ID, 'ADMIN'),
+        user(SENIOR_ID, 'SENIOR'),
+        user(MANAGER_ID, 'MANAGER'),
+        user(OPERATOR_ID, 'ADMIN'),
+      ])
     await first.svc.db.insert(projects).values({
       id: PROJECT_ID,
       name: 'I17191 project',
@@ -279,6 +324,50 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     expect(await stored()).toMatchObject({ share: null, rows: 0 })
   })
 
+  describe('the caller changes while the save waits', () => {
+    const archived = { archivedAt: new Date('2026-12-01') }
+    const plain = { status: 403, response: { statusCode: 403, message: 'Forbidden' } }
+    const noRights = { status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } }
+
+    it.each([
+      ['an ADMIN who is a MANAGER by now', ADMIN, ADMIN_ID, { role: 'MANAGER' }, plain],
+      ['an ADMIN who is an HR by now', ADMIN, ADMIN_ID, { role: 'HR' }, plain],
+      ['an archived ADMIN', ADMIN, ADMIN_ID, archived, noRights],
+      ['an impersonated ADMIN archived by now', IMPERSONATED, ADMIN_ID, archived, noRights],
+      ['an operator who is an HR by now', IMPERSONATED, OPERATOR_ID, { role: 'HR' }, noRights],
+      ['an archived operator', IMPERSONATED, OPERATOR_ID, archived, noRights],
+    ] as const)('%s: 403, nothing written', async (_l, actor, id, change, reason) => {
+      const raced = await race(
+        parked(() => editUser(first, id, change)),
+        () => save(second, { seniorSharePercentOverride: 40 }, actor),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason } })
+      expect(await stored()).toMatchObject({ share: null, rows: 0 })
+      expect(await audited()).toEqual([])
+    })
+
+    it('a caller without the role gets one answer for a known and an unknown project', async () => {
+      await editUser(first, ADMIN_ID, { role: 'HR' })
+      const unknown = '17191000-0000-4000-bb00-0000000000ff'
+      for (const projectId of [PROJECT_ID, unknown]) {
+        const data = { seniorSharePercentOverride: 40 }
+        await expect(save(second, data, ADMIN, projectId)).rejects.toMatchObject(plain)
+      }
+    })
+
+    it.each([
+      ['the caller', ADMIN, ADMIN_ID],
+      ['the ADMIN behind him', IMPERSONATED, OPERATOR_ID],
+    ] as const)('a role change of %s waits for the save', async (_l, actor, id) => {
+      const raced = await race(
+        parked(() => save(first, { seniorSharePercentOverride: 40 }, actor)),
+        () => editUser(second, id, { role: 'HR' }),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await stored()).toEqual({ share: 40, mirror: 40, rows: 1 })
+    })
+  })
+
   it('a save against the approval of a senior share: no deadlock, both succeed', async () => {
     await save(first, { seniorSharePercentOverride: 20 })
     const { notify, approvalsSvc, audit } = projectsService()
@@ -320,6 +409,8 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     )
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
     expect(await stored()).toEqual({ share: 25, mirror: 25, rows: 1 })
+    // `before` of the second row is what the first save committed while the second one waited.
+    expect(await audited()).toEqual([shareEdit(null, 20), shareEdit(20, 25)])
   })
 
   // A retry after a deadlock hides a wrong order, so the order itself is asked for: while the save
@@ -330,11 +421,7 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
   ])('a save that waits for %s holds no row of the next table', async (_, held, id, next, key) => {
     await save(first, { seniorSharePercentOverride: 20 })
     const raced = await race(
-      parked(() =>
-        first.svc.db.transaction((tx) =>
-          tx.execute(sql`SELECT 1 FROM ${sql.identifier(held)} WHERE id = ${id} FOR UPDATE`),
-        ),
-      ),
+      holdRow(held, id),
       () => save(second, { seniorSharePercentOverride: 25 }),
       async () =>
         (
@@ -344,6 +431,69 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
         ).rowCount,
     )
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' }, seen: 1 })
+  })
+
+  it.each([
+    ['the caller', ADMIN_ID],
+    ['the ADMIN behind him', OPERATOR_ID],
+  ])('a save that waits for the project holds the users row of %s', async (_, id) => {
+    const raced = await race(
+      holdRow('projects', PROJECT_ID),
+      () => save(second, { seniorSharePercentOverride: 25 }, IMPERSONATED),
+      () => lockForRoleChange(id),
+    )
+    expect(raced).toMatchObject({
+      blocked: true,
+      late: { status: 'fulfilled' },
+      seen: PG_LOCK_NOT_AVAILABLE,
+    })
+  })
+
+  // ADMIN_ID is the lower of the two ids, so it is the first lock whoever of them is the caller.
+  it.each([
+    ['after', IMPERSONATED],
+    ['before', IMPERSONATED_BY_LOWER_ID],
+  ])(
+    'the id of the ADMIN behind the session sorts %s the one of the caller: the lower id is locked first',
+    async (_, actor) => {
+      const raced = await race(
+        holdRow('users', ADMIN_ID),
+        () => save(second, { seniorSharePercentOverride: 25 }, actor),
+        () => lockForRoleChange(OPERATOR_ID),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' }, seen: 1 })
+    },
+  )
+
+  describe('who saved the share, and what changed', () => {
+    it.each([
+      ['a plain session: the caller', ADMIN, ADMIN_ID],
+      ['an impersonated one: the ADMIN behind it', IMPERSONATED, OPERATOR_ID],
+      ['the same with the ids the other way round', IMPERSONATED_BY_LOWER_ID, ADMIN_ID],
+    ])('%s is in updated_by and in the audit row', async (_, actor, author) => {
+      await save(first, { seniorSharePercentOverride: 40 }, actor)
+      const rows = await first.svc.db
+        .select({ updatedBy: projectFinanceSettings.updatedBy })
+        .from(projectFinanceSettings)
+        .where(eq(projectFinanceSettings.projectId, PROJECT_ID))
+      expect(rows).toEqual([{ updatedBy: author }])
+      expect(await audited()).toEqual([shareEdit(null, 40, author)])
+    })
+
+    it('a save that leaves the share as it is writes no audit row; null that clears it does', async () => {
+      await save(first, { seniorSharePercentOverride: 40 })
+      await save(first, { seniorSharePercentOverride: 40 })
+      await save(first, {})
+      expect(await audited()).toEqual([shareEdit(null, 40)])
+      await save(first, { seniorSharePercentOverride: null })
+      expect(await audited()).toEqual([shareEdit(null, 40), shareEdit(40, null)])
+    })
+
+    it('a save that runs again after a deadlock leaves one audit row', async () => {
+      second.deadlockOnce = async () => undefined
+      await save(second, { seniorSharePercentOverride: 40 })
+      expect(await audited()).toEqual([shareEdit(null, 40)])
+    })
   })
 
   const STALE = {
