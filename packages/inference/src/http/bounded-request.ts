@@ -67,11 +67,14 @@ function isUrlAllowed(
   return (allowLoopbackHttp || privateHost !== null) && LOOPBACK_HOSTS.has(parsed.hostname)
 }
 
-/** Reads the body, counting bytes; cancels the stream as soon as `maxBytes` is exceeded. */
-async function readBounded(
+/**
+ * Reads the body, counting bytes; cancels the stream as soon as `maxBytes` is exceeded.
+ * Only `signal` ends the read of a stalled stream, so a caller without one must say so.
+ */
+export async function readBounded(
   response: Awaited<ReturnType<FetchLike>>,
   maxBytes: number,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
 ): Promise<BodyRead> {
   const { body } = response
   if (body === null) {
@@ -84,8 +87,8 @@ async function readBounded(
   const reader = body.getReader()
   // Resolves to null on abort; a read step is never null.
   const aborted = new Promise<null>((resolve) => {
-    if (signal.aborted) resolve(null)
-    else signal.addEventListener('abort', () => resolve(null))
+    if (signal?.aborted === true) resolve(null)
+    else signal?.addEventListener('abort', () => resolve(null))
   })
   const decoder = new TextDecoder()
   let received = 0

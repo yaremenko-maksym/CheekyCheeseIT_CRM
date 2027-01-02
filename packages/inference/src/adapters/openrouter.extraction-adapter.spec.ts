@@ -132,6 +132,23 @@ describe('createOpenRouterExtractionAdapter', () => {
     expect(onModelUnavailable).not.toHaveBeenCalled()
   })
 
+  it('maps a 401 to NOT_CONFIGURED, in one call: a refused key is not an outage', async () => {
+    const { impl, requests } = fakeFetch([{ status: 401, body: '{}' }])
+    const onModelUnavailable = vi.fn()
+    const adapter = createOpenRouterExtractionAdapter({
+      apiKey: 'k',
+      resolveModelId: () => 'a/model',
+      onModelUnavailable,
+      fetchImpl: impl,
+    })
+    expect(await adapter.extract({ input: 'x', schema })).toEqual({
+      ok: false,
+      code: 'NOT_CONFIGURED',
+    })
+    expect(requests).toHaveLength(1)
+    expect(onModelUnavailable).not.toHaveBeenCalled()
+  })
+
   it('returns PROVIDER_ERROR on a malformed envelope', async () => {
     const { impl } = fakeFetch([{ status: 200, body: '{"nope":1}' }])
     const adapter = createOpenRouterExtractionAdapter({

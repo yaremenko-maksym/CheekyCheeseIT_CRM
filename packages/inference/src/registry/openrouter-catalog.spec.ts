@@ -24,7 +24,15 @@ describe('fetchOpenRouterCatalog', () => {
       apiKey: 'k',
       fetchImpl: fakeFetch(
         200,
-        { data: [{ id: 'x/y', context_length: 32000, pricing: { prompt: '0.0000002' } }] },
+        {
+          data: [
+            {
+              id: 'x/y',
+              context_length: 32000,
+              pricing: { prompt: '0.0000002', completion: '0.0000006' },
+            },
+          ],
+        },
         capture,
       ),
     })
@@ -33,6 +41,7 @@ describe('fetchOpenRouterCatalog', () => {
     expect(models[0]?.id).toBe('x/y')
     expect(models[0]?.contextTokens).toBe(32000)
     expect(models[0]?.promptPriceUsdPerMTok).toBeCloseTo(0.2, 9)
+    expect(models[0]?.completionPriceUsdPerMTok).toBeCloseTo(0.6, 9)
     expect(capture.url).toBe('https://openrouter.ai/api/v1/models')
     expect(capture.auth).toBe('Bearer k')
   })
@@ -56,6 +65,11 @@ describe('fetchOpenRouterCatalog', () => {
       ok: false,
       code: 'PROVIDER_ERROR',
     }))
+  it('401 -> NOT_CONFIGURED: the key is refused, the provider is up', async () =>
+    expect(await fetchOpenRouterCatalog({ apiKey: 'k', fetchImpl: fakeFetch(401, '{}') })).toEqual({
+      ok: false,
+      code: 'NOT_CONFIGURED',
+    }))
   it('timeout -> TIMEOUT', async () => {
     const hang: FetchLike = (_u, init) =>
       new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('a'))))
@@ -68,9 +82,9 @@ describe('fetchOpenRouterCatalog', () => {
     const r = await fetchOpenRouterCatalog({
       fetchImpl: fakeFetch(200, {
         data: [
-          { id: 'good/m', context_length: 8000, pricing: { prompt: '0.000001' } },
-          { id: 'neg/m', context_length: 8000, pricing: { prompt: '-1' } },
-          { id: 'nan/m', context_length: 8000, pricing: { prompt: 'free' } },
+          { id: 'good/m', context_length: 8000, pricing: { prompt: '0.000001', completion: '0' } },
+          { id: 'neg/m', context_length: 8000, pricing: { prompt: '-1', completion: '0' } },
+          { id: 'nan/m', context_length: 8000, pricing: { prompt: 'free', completion: '0' } },
         ],
       }),
     })
@@ -79,7 +93,11 @@ describe('fetchOpenRouterCatalog', () => {
 })
 
 describe('fetchOpenRouterCatalog hardening', () => {
-  const good = { id: 'g/ok', context_length: 32000, pricing: { prompt: '0.0000002' } }
+  const good = {
+    id: 'g/ok',
+    context_length: 32000,
+    pricing: { prompt: '0.0000002', completion: '0' },
+  }
   const ids = async (data: unknown[], baseUrl?: string) => {
     const r = await fetchOpenRouterCatalog({
       ...(baseUrl !== undefined && { baseUrl }),
@@ -91,7 +109,7 @@ describe('fetchOpenRouterCatalog hardening', () => {
     const mk = (id: string, prompt: unknown) => ({
       id,
       context_length: 32000,
-      pricing: { prompt },
+      pricing: { prompt, completion: '0' },
     })
     expect(
       await ids([
@@ -105,17 +123,38 @@ describe('fetchOpenRouterCatalog hardening', () => {
       ]),
     ).toEqual(['g/ok'])
   })
+  it.each([
+    ['missing', undefined],
+    ['blank', ' '],
+    ['non-numeric', 'abc'],
+    ['negative', '-1'],
+    ['infinite', 'Infinity'],
+    ['a negative number', -1],
+  ])('drops an entry whose completion price is %s', async (_, completion) => {
+    const odd = { ...good, id: 'o/odd', pricing: { prompt: '0', completion } }
+    expect(await ids([odd, good])).toEqual(['g/ok'])
+  })
+  it('reads a completion price sent as a number like one sent as a string', async () => {
+    const r = await fetchOpenRouterCatalog({
+      fetchImpl: fakeFetch(200, {
+        data: [{ ...good, pricing: { prompt: '0', completion: 0.0000005 } }],
+      }),
+    })
+    expect(r.ok ? r.models.map((m) => m.completionPriceUsdPerMTok) : r).toEqual([0.5])
+  })
   it('keeps a legitimately free model (0)', async () => {
-    expect(await ids([{ ...good, id: 'f/free', pricing: { prompt: '0' } }])).toEqual(['f/free'])
+    expect(
+      await ids([{ ...good, id: 'f/free', pricing: { prompt: '0', completion: '0' } }]),
+    ).toEqual(['f/free'])
   })
   it('drops a single malformed entry but keeps the rest', async () => {
     expect(
       await ids([
         good,
         { id: 'b/nopricing', context_length: 32000 },
-        { id: 'b/noctx', pricing: { prompt: '0.1' } },
-        { id: 5, context_length: 1, pricing: { prompt: '0.1' } },
-        { id: 'b/badtype', context_length: 'x', pricing: { prompt: {} } },
+        { id: 'b/noctx', pricing: { prompt: '0.1', completion: '0' } },
+        { id: 5, context_length: 1, pricing: { prompt: '0.1', completion: '0' } },
+        { id: 'b/badtype', context_length: 'x', pricing: { prompt: {}, completion: '0' } },
         null,
         { ...good, id: 'g/ok2' },
       ]),

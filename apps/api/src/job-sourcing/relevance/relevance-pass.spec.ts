@@ -191,9 +191,27 @@ describe('runRelevanceLoop', () => {
     expect(applied).toEqual([])
     expect(failures).toEqual([])
     expect(r).toEqual({ graded: 0, failed: 0, stoppedBy: 'NOT_CONFIGURED' })
-    expect(log.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ event: 'RELEVANCE_SKIPPED', reason: 'NOT_CONFIGURED' }),
-    )
+    expect(log.warn.mock.calls).toEqual([
+      [{ event: 'RELEVANCE_SKIPPED', reason: 'NOT_CONFIGURED', keyRefused: false }],
+    ])
+  })
+
+  it('a refused key: the same stop with no attempt spent, and the log line says so', async () => {
+    const { store, applied, failures } = fakeStore([candidate(1, 2), candidate(2, 2)])
+    const { jev, calls } = fakeJev({
+      kind: 'unavailable',
+      reason: 'NOT_CONFIGURED',
+      keyRefused: true,
+    })
+    const log = fakeLog()
+    const r = await run(store, jev, log)
+    expect(calls).toHaveLength(1)
+    expect(applied).toEqual([])
+    expect(failures).toEqual([])
+    expect(r).toEqual({ graded: 0, failed: 0, stoppedBy: 'NOT_CONFIGURED' })
+    expect(log.warn.mock.calls).toEqual([
+      [{ event: 'RELEVANCE_SKIPPED', reason: 'NOT_CONFIGURED', keyRefused: true }],
+    ])
   })
 
   it('PROVIDER_ERROR: records failures for that chunk and makes no further Jev call in the pass', async () => {

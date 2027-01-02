@@ -1,7 +1,10 @@
 import {
+  DEFAULT_MAX_BYTES,
   DEFAULT_TIMEOUT_MS,
   InferenceClient,
   fetchOpenRouterCatalog,
+  isOpenRouterModerationRefusal,
+  readBounded,
   selectModel,
   type FetchLike,
   type InferenceErrorCode,
@@ -39,6 +42,9 @@ const VACANCY_QUESTION_ID = 'vacancy'
 
 export function classOfInferenceCode(code: InferenceErrorCode): FailureClass {
   switch (code) {
+    // The runner skips a check whose secret is missing, so here it means the provider refused the key.
+    case 'NOT_CONFIGURED':
+      return 'rejected'
     case 'RATE_LIMITED':
       return 'rate_limited'
     case 'TIMEOUT':
@@ -99,7 +105,7 @@ export function judgeResumeExtraction(r: ResumeExtractionResult): CheckResult {
     case 'MODEL_INVALID_JSON':
       return failed('schema_mismatch')
     case 'MODEL_ERROR':
-      return failed('provider_error')
+      return failed(r.keyRefused === true ? 'rejected' : 'provider_error')
     default:
       return failed('unexpected')
   }
@@ -138,7 +144,10 @@ const OPENROUTER_TIMEOUT_MS = 440_000
 const MODEL_CALLS_MS = 2 * DEFAULT_TIMEOUT_MS
 /** Kept free of the limit when a model is started, for the work that is not a call. */
 const DEADLINE_MARGIN_MS = 5_000
-/** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
+/**
+ * OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way.
+ * The exception is a 403 from the moderation of one model (`isOpenRouterModerationRefusal`).
+ */
 const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
 
 /** The start of the correction the production client sends when a JSON reply fit no schema. */
@@ -149,13 +158,13 @@ const vendorOf = (id: string): string => id.replace(/^~/, '').split('/')[0] ?? i
 
 /**
  * The free models the canary may use, in order: production's selector over the listed catalog,
- * restricted to `:free` ids and a zero prompt price. One per vendor (the id part before `/`, a leading
- * `~` ignored), because a vendor throttles its models together and the attempts must not share one
- * limit. Every vendor of the catalogue is picked, with no cap: the list of free models changes often,
+ * restricted to `:free` ids and zero prompt and completion prices. One per vendor (the id part before
+ * `/`, a leading `~` ignored), because a vendor throttles its models together and the attempts must
+ * not share one limit. Every vendor of the catalogue is picked, with no cap: the list of free models changes often,
  * and the check follows it. Fails closed: no free model means no chat call.
  */
 export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
-  let left = catalog.filter((m) => m.id.endsWith(':free'))
+  let left = catalog.filter((m) => m.id.endsWith(':free') && m.completionPriceUsdPerMTok === 0)
   const picked: string[] = []
   for (;;) {
     const next = selectModel(left, {
@@ -182,9 +191,9 @@ function allowDataCollection(body: string): string {
  * client asks again once when the reply does not fit the schema), for one model of every vendor in
  * the catalogue until one answers. Each chat call allows data collection (`allowDataCollection`),
  * which production does not. Production does not use these models, so any failure of one (gone, 4xx,
- * 5xx, rate limited, a reply outside the schema, a network error) gives way to the next. Only a
- * refused key (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other
- * model is asked.
+ * 5xx, rate limited, a 403 from its moderation, a reply outside the schema, a network error) gives
+ * way to the next. Only a refused key (401, 402, any other 403) is `rejected` at once, on the
+ * catalog read or a chat call: no other model is asked.
  * When no model gives a valid reply but at least one answered with a JSON object outside the
  * schema, the provider works: the check is ok, with a note in the log. Otherwise it is red with the
  * last class and one step line per model. The whole attempt is bound by OPENROUTER_TIMEOUT_MS:
@@ -240,14 +249,10 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
           last = failed('timeout', steps)
           break
         }
-        // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
-        const seen = { status: 0, modelGone: false, schemaHint: false }
+        // The client reports a 402, a 403, a 5xx and a missing model as one code: tell them apart here.
+        const seen = { status: 0, moderated: false, schemaHint: false }
         const client = new InferenceClient(config, {
           resolveOpenRouterModelId: () => modelId,
-          onOpenRouterModelUnavailable: async () => {
-            seen.modelGone = true
-            return null
-          },
           fetchImpl: async (url, init) => {
             // The client may ask a model twice: a call with no answer must not keep the first one's status.
             seen.status = 0
@@ -257,7 +262,16 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
               init?.body === undefined ? init : { ...init, body: allowDataCollection(init.body) },
             )
             seen.status = response.status
-            return response
+            if (response.status !== 403) return response
+            // The body can be read once: the client gets the text read here.
+            const read = await readBounded(response, DEFAULT_MAX_BYTES, init?.signal)
+            const text = read.kind === 'text' ? read.text : ''
+            seen.moderated = isOpenRouterModerationRefusal(text)
+            return {
+              status: response.status,
+              body: null,
+              text: async () => text,
+            }
           },
         })
         const res = await client.extraction.extract({
@@ -266,7 +280,7 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
           schema: modelReplySchema,
         })
         if (res.ok) return ok(1)
-        const refused = !seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)
+        const refused = !seen.moderated && REFUSED_KEY_STATUS.has(seen.status)
         const failure = refused ? 'rejected' : classOfInferenceCode(res.code)
         steps.push({ step: modelId, status: seen.status, failure })
         last = failed(failure, steps)

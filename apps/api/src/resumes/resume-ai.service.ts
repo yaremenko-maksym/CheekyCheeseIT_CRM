@@ -118,9 +118,14 @@ export interface ResumeExtractionFailure {
   /** ISO timestamp of the next quota reset — QUOTA_EXCEEDED only. */
   quotaResetsAt: string | null
   tokensUsed: number | null
+  /** Cloudflare refused the token. Read by the provider canary only: never stored, never shown. */
+  keyRefused?: true
 }
 
 export type ResumeExtractionResult = ResumeExtractionSuccess | ResumeExtractionFailure
+
+/** Cloudflare API v4 "Authentication error": also comes with a 403. */
+const CLOUDFLARE_AUTH_ERROR = 10000
 
 const SYSTEM_PROMPT = [
   'You extract the structure of a resume. Answer with ONLY one JSON object, no markdown, no explanations.',
@@ -373,6 +378,9 @@ export class ResumeAiService {
         quotaResetsAt: null,
         tokensUsed: null,
         unbilled: false,
+        ...((res.status === 401 || codes.includes(CLOUDFLARE_AUTH_ERROR)) && {
+          keyRefused: true as const,
+        }),
         ...((res.status === 404 || res.status === 410 || res.status >= 500) && {
           modelGone: true as const,
         }),

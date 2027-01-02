@@ -10,7 +10,8 @@ import { logRelevanceError, RELEVANCE_CRON, runRelevancePass } from './relevance
 /**
  * Queue relevance PR1: the bounded Jev vacancy-senior relevance pass, every 10 minutes (5 minutes
  * after the role-AI pass). One pass grades at most RELEVANCE_PASS_LIMIT opportunities. Jev only:
- * with no JEV_API_KEY the pass stops at its first call (NOT_CONFIGURED) and writes nothing.
+ * with no JEV_API_KEY, or one Jev refuses, the pass stops at that call (NOT_CONFIGURED) and records no
+ * failure.
  *
  * FLAG: `JOB_RELEVANCE_AI_ENABLED`, default OFF (see `config/env.ts`): when off, the tick reads
  * nothing and calls nothing. A tick while a pass still runs is skipped (`running`). Never rethrows

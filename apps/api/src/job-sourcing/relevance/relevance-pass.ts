@@ -89,9 +89,10 @@ export function logRelevanceError(log: RoleAiLog, err: unknown, opportunityId?: 
 /**
  * One bounded pass. Each candidate's gradable pairs (live profile version equal to the match
  * row's) go to Jev in chunks of 50, OUTSIDE any transaction; the store then applies the collected
- * grades once under the opportunity lock. NOT_CONFIGURED stops the pass with no write; a provider
- * code records the chunk's failures and stops the pass; a per-item code records them, and a run of
- * three stops Jev for the pass. Logs carry ids, codes and counts only. Never throws.
+ * grades once under the opportunity lock. NOT_CONFIGURED (no key, or Jev refused it) stops the pass
+ * and records no failure, so it spends no attempt; a provider code records the chunk's failures and
+ * stops the pass; a per-item code records them, and a run of three stops Jev for the pass. Logs carry
+ * ids, codes and counts only. Never throws.
  */
 export async function runRelevanceLoop(p: {
   store: RelevanceStore
@@ -146,7 +147,11 @@ export async function runRelevanceLoop(p: {
           continue
         }
         if (reply.reason === 'NOT_CONFIGURED') {
-          p.log.warn({ event: 'RELEVANCE_SKIPPED', reason: 'NOT_CONFIGURED' })
+          p.log.warn({
+            event: 'RELEVANCE_SKIPPED',
+            reason: 'NOT_CONFIGURED',
+            keyRefused: reply.keyRefused === true,
+          })
           r.stoppedBy = 'NOT_CONFIGURED'
           break
         }

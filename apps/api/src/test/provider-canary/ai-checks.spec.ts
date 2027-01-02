@@ -26,8 +26,18 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
   it('picks a :free model', () => {
     expect(
       pickFreeModels([
-        { id: 'vendor/paid', promptPriceUsdPerMTok: 0.1, contextTokens: ctx },
-        { id: 'vendor/model:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        {
+          id: 'vendor/paid',
+          promptPriceUsdPerMTok: 0.1,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+        {
+          id: 'vendor/model:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
       ]),
     ).toEqual(['vendor/model:free'])
   })
@@ -35,15 +45,37 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
   it('picks every vendor of the catalogue once, with no cap', () => {
     const ids = ['d', 'b', 'a', 'c', 'e', 'f'].map((n) => `vendor-${n}/${n}:free`)
     expect(
-      pickFreeModels(ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx }))),
+      pickFreeModels(
+        ids.map((id) => ({
+          id,
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        })),
+      ),
     ).toEqual(['a', 'b', 'c', 'd', 'e', 'f'].map((n) => `vendor-${n}/${n}:free`))
   })
 
   it('a "~" alias is the same vendor as its plain id: ~z-ai/x:free and z-ai/y:free give one model', () => {
     const picked = pickFreeModels([
-      { id: '~z-ai/x:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
-      { id: 'z-ai/y:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
-      { id: 'liquid/c:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+      {
+        id: '~z-ai/x:free',
+        promptPriceUsdPerMTok: 0,
+        completionPriceUsdPerMTok: 0,
+        contextTokens: ctx,
+      },
+      {
+        id: 'z-ai/y:free',
+        promptPriceUsdPerMTok: 0,
+        completionPriceUsdPerMTok: 0,
+        contextTokens: ctx,
+      },
+      {
+        id: 'liquid/c:free',
+        promptPriceUsdPerMTok: 0,
+        completionPriceUsdPerMTok: 0,
+        contextTokens: ctx,
+      },
     ])
     expect(picked).toHaveLength(2)
     expect(picked).toContain('liquid/c:free')
@@ -53,10 +85,30 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
   it('picks each vendor once: two google models, one liquid, one nvidia give google, liquid, nvidia', () => {
     expect(
       pickFreeModels([
-        { id: 'google/gemma-b:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
-        { id: 'google/gemma-a:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
-        { id: 'liquid/lfm:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
-        { id: 'nvidia/nemo:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        {
+          id: 'google/gemma-b:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+        {
+          id: 'google/gemma-a:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+        {
+          id: 'liquid/lfm:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+        {
+          id: 'nvidia/nemo:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
       ]),
     ).toEqual(['google/gemma-a:free', 'liquid/lfm:free', 'nvidia/nemo:free'])
   })
@@ -64,8 +116,18 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
   it('two vendors that share a first letter are both picked', () => {
     expect(
       pickFreeModels([
-        { id: 'mistral/m:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
-        { id: 'meta/m:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        {
+          id: 'mistral/m:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+        {
+          id: 'meta/m:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
       ]),
     ).toEqual(['meta/m:free', 'mistral/m:free'])
   })
@@ -73,19 +135,53 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
   it('a catalog whose free models are all one vendor picks one id', () => {
     const ids = ['c', 'a', 'b'].map((n) => `vendor/${n}:free`)
     expect(
-      pickFreeModels(ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx }))),
+      pickFreeModels(
+        ids.map((id) => ({
+          id,
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        })),
+      ),
     ).toEqual(['vendor/a:free'])
   })
 
   it('a zero-priced model without the :free suffix is not picked', () => {
     expect(
-      pickFreeModels([{ id: 'vendor/zero', promptPriceUsdPerMTok: 0, contextTokens: ctx }]),
+      pickFreeModels([
+        {
+          id: 'vendor/zero',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+      ]),
     ).toEqual([])
   })
 
   it('a :free id with a non-zero price is not picked', () => {
     expect(
-      pickFreeModels([{ id: 'vendor/odd:free', promptPriceUsdPerMTok: 1, contextTokens: ctx }]),
+      pickFreeModels([
+        {
+          id: 'vendor/odd:free',
+          promptPriceUsdPerMTok: 1,
+          completionPriceUsdPerMTok: 0,
+          contextTokens: ctx,
+        },
+      ]),
+    ).toEqual([])
+  })
+
+  it('a :free id with a non-zero completion price is not picked', () => {
+    expect(
+      pickFreeModels([
+        {
+          id: 'vendor/odd:free',
+          promptPriceUsdPerMTok: 0,
+          completionPriceUsdPerMTok: 1,
+          contextTokens: ctx,
+        },
+      ]),
     ).toEqual([])
   })
 })
@@ -93,8 +189,16 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
 describe('openRouterCheck', () => {
   const catalog = {
     data: [
-      { id: 'vendor/paid', context_length: 200_000, pricing: { prompt: '0.000001' } },
-      { id: 'vendor/model:free', context_length: 200_000, pricing: { prompt: '0' } },
+      {
+        id: 'vendor/paid',
+        context_length: 200_000,
+        pricing: { prompt: '0.000001', completion: '0' },
+      },
+      {
+        id: 'vendor/model:free',
+        context_length: 200_000,
+        pricing: { prompt: '0', completion: '0' },
+      },
     ],
   }
   const chat = (content: string) => ({ choices: [{ message: { content } }] })
@@ -222,7 +326,7 @@ describe('openRouterCheck', () => {
       data: names.map((name) => ({
         id: free(name),
         context_length: 200_000,
-        pricing: { prompt: '0' },
+        pricing: { prompt: '0', completion: '0' },
       })),
     })
     const listed = listOf(['a', 'b', 'c', 'd'])
@@ -371,6 +475,56 @@ describe('openRouterCheck', () => {
         ],
       })
       expect(asked).toEqual([free('a'), free('b')])
+    })
+
+    describe('a 403 that is a moderation refusal of one model, not of the key', () => {
+      const moderated = reply(403, {
+        error: { code: 403, message: 'flagged', metadata: { reasons: ['violence'] } },
+      })
+
+      it('gives way to the next model, which answers: ok', async () => {
+        const { asked, result } = await attempt((m) => (m === free('a') ? moderated : good))
+        expect(result).toEqual({ outcome: 'ok', count: 1 })
+        expect(asked).toEqual([free('a'), free('b')])
+      })
+
+      it('on every model is provider_error, never rejected', async () => {
+        const { asked, result } = await attempt(() => moderated)
+        expect(result).toEqual({
+          outcome: 'failed',
+          failure: 'provider_error',
+          steps: ['a', 'b', 'c', 'd'].map((n) => ({
+            step: free(n),
+            status: 403,
+            failure: 'provider_error',
+          })),
+        })
+        expect(asked).toHaveLength(4)
+      })
+
+      it('a 403 body over the size cap is cut off, not read whole: a refused key', async () => {
+        const chunk = new Uint8Array(1024 * 1024)
+        let chunks = 0
+        let cancelled = false
+        const body = new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            chunks += 1
+            if (chunks > 20) controller.close()
+            else controller.enqueue(chunk)
+          },
+          cancel: () => {
+            cancelled = true
+          },
+        })
+        const { result } = await attempt(() => ({
+          status: 403,
+          body,
+          text: () => new Response(body).text(),
+        }))
+        expect(result).toMatchObject({ outcome: 'failed', failure: 'rejected' })
+        expect(cancelled).toBe(true)
+        expect(chunks).toBeLessThan(6)
+      })
     })
 
     it('a network error on every model is provider_error, with one step line per model', async () => {
@@ -600,7 +754,11 @@ describe('openRouterCheck', () => {
 
   describe('the log lines of a failed check (step, last HTTP status and class, nothing else)', () => {
     const modelsOf = (ids: string[]) => ({
-      data: ids.map((id) => ({ id, context_length: 200_000, pricing: { prompt: '0' } })),
+      data: ids.map((id) => ({
+        id,
+        context_length: 200_000,
+        pricing: { prompt: '0', completion: '0' },
+      })),
     })
     /** Runs the check; `chatReply` answers each chat call by model id. Returns the log lines. */
     const linesOf = async (
@@ -701,6 +859,14 @@ describe('openRouterCheck', () => {
 })
 
 describe('jevCheck', () => {
+  it('a refused key (401) is rejected', async () => {
+    const fetchImpl: FetchLike = async () => reply(401, {})
+    expect(await jevCheck({ fetchImpl }).run({ JEV_API_KEY: 'fake' })).toEqual({
+      outcome: 'failed',
+      failure: 'rejected',
+    })
+  })
+
   it('an answer to the production vacancy question is ok', async () => {
     const fetchImpl: FetchLike = async () =>
       reply(200, {
@@ -729,6 +895,19 @@ describe('jevCheck', () => {
 
 describe('cloudflareCheck', () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['401', 401, '{}', 'rejected'],
+    ['403 with the auth code', 403, '{"errors":[{"code":10000}]}', 'rejected'],
+    ['403 without it', 403, '{"errors":[{"code":5016}]}', 'provider_error'],
+  ])('a %s (%i, %s) is %s', async (_, status, body, failure) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status, text: async () => body })),
+    )
+    const env = { CLOUDFLARE_ACCOUNT_ID: 'fake-account', CLOUDFLARE_AI_TOKEN: 'fake-token' }
+    expect(await cloudflareCheck().run(env)).toEqual({ outcome: 'failed', failure })
+  })
 
   it.each([
     ['two skills', ['TypeScript', 'PostgreSQL']],

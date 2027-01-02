@@ -61,6 +61,9 @@ export function jevRolesRequest(body: ClassifyRolesBody): DecisionRequest {
  * Anything but one `choice` answer to the role question, or a role outside the enum, is INVALID_OUTPUT.
  */
 export function rolesFromJev(result: DecisionResult): RoleAiReply {
+  // A port exists only with a key, so NOT_CONFIGURED here is a refused key.
+  if (!result.ok && result.code === 'NOT_CONFIGURED')
+    return { kind: 'unavailable', reason: result.code, keyRefused: true }
   if (!result.ok) return { kind: 'unavailable', reason: result.code }
   const [a, ...rest] = result.answers
   if (a === undefined || rest.length > 0 || a.kind !== 'choice' || a.id !== JEV_ROLE_QUESTION_ID)
@@ -105,7 +108,10 @@ export async function classifyRolesWithJev(
   }
 }
 
-/** The role classifier the pass asks first (jev-first.md); NOT_CONFIGURED without `JEV_API_KEY` or without ConfigService. */
+/**
+ * The role classifier the pass asks first (jev-first.md); NOT_CONFIGURED without `JEV_API_KEY` or
+ * without ConfigService, or when Jev refuses the key.
+ */
 @Injectable()
 export class JevRoleClassifierClient {
   private readonly port: DecisionPort | undefined

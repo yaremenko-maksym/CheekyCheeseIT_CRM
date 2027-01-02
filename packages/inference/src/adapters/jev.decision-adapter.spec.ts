@@ -167,6 +167,14 @@ describe('createJevDecisionAdapter', () => {
     expect(await c.decide(req)).toEqual({ ok: false, code: 'PROVIDER_ERROR' })
   })
 
+  it('maps a 401 to NOT_CONFIGURED: a refused key is not an outage', async () => {
+    const { fetchImpl } = fakeFetch({}, 401)
+    expect(await createJevDecisionAdapter({ apiKey: 'k', fetchImpl }).decide(req)).toEqual({
+      ok: false,
+      code: 'NOT_CONFIGURED',
+    })
+  })
+
   it('maps an abort to TIMEOUT', async () => {
     const fetchImpl: FetchLike = (_u, init) =>
       new Promise((_, reject) => {

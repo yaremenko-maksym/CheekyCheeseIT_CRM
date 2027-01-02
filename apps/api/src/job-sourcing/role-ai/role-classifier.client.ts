@@ -10,8 +10,13 @@ import {
 import type { Unavailable } from '../../resumes/verification/inference-clients'
 import { stripContacts } from '../structuring/contact-strip'
 
+/**
+ * `keyRefused` marks a NOT_CONFIGURED that Jev itself answered (the key was refused), not a missing
+ * key. For the log only.
+ */
 export type RoleAiReply =
-  { kind: 'ok'; roles: readonly TechnicalRole[]; confidence: number } | Unavailable
+  | { kind: 'ok'; roles: readonly TechnicalRole[]; confidence: number }
+  | (Unavailable & { keyRefused?: true })
 
 export type RoleClassifierInput = {
   title: string

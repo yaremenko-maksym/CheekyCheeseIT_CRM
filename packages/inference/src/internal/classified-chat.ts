@@ -185,6 +185,12 @@ function classifyOpenRouter403(text: string | undefined): ClassifiedChatResult |
   return { ok: false, code: 'AUTH' }
 }
 
+/** True when an OpenRouter 403 body is a moderation refusal of the text, not a refusal of the key. */
+export function isOpenRouterModerationRefusal(text: string): boolean {
+  const classified = classifyOpenRouter403(text)
+  return classified?.ok === false && classified.code === 'REFUSED'
+}
+
 const notFoundEnvelope = z.object({
   error: z.object({ message: z.string().optional(), code: z.unknown().optional() }),
 })

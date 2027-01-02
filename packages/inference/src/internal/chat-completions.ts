@@ -128,6 +128,7 @@ export async function sendChatCompletion(opts: ChatCompletionOptions): Promise<C
     case 'timeout':
       return { ok: false, code: 'TIMEOUT' }
     case 'transport':
+      if (result.status === 401) return { ok: false, code: 'NOT_CONFIGURED' }
       return {
         ok: false,
         code:

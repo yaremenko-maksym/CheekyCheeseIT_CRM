@@ -4,6 +4,7 @@ import {
   CLASSIFIED_CHAT_CODES,
   MAX_PAUSE_MS,
   MAX_REPORTED_TOKENS,
+  isOpenRouterModerationRefusal,
   sendClassifiedChat,
   sendClassifiedChatCompletion,
   type ChatProvider,
@@ -777,5 +778,25 @@ describe('constants and coverage (AC1)', () => {
       sendClassifiedChatCompletion({ ...groq, signal: aborted.signal, fetchImpl: hanging }),
     ])
     expect(results.map((r) => r.code)).toStrictEqual([...CLASSIFIED_CHAT_CODES])
+  })
+})
+
+describe('isOpenRouterModerationRefusal', () => {
+  const body = (message: string, metadata?: unknown) =>
+    JSON.stringify({ error: { code: 403, message, metadata } })
+
+  it.each([
+    ['a moderation refusal (metadata.reasons)', body('flagged', { reasons: ['violence'] }), true],
+    [
+      'a key limit, even with metadata.reasons',
+      body('Key limit exceeded (total limit)', { reasons: ['violence'] }),
+      false,
+    ],
+    ['the error envelope without reasons', body('Forbidden'), false],
+    ['JSON that is not the error envelope', '{}', false],
+    ['a body that is not JSON', '<html>403 Forbidden</html>', false],
+    ['an empty body', '', false],
+  ])('%s', (_, text, expected) => {
+    expect(isOpenRouterModerationRefusal(text)).toBe(expected)
   })
 })

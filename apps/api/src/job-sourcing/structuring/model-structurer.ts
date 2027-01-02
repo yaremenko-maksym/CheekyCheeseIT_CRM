@@ -259,7 +259,8 @@ export class ModelStructurer implements HtmlStructurer {
       }
       const result = settled.value
       if (!result.ok) {
-        // NOT_CONFIGURED: the adapter had no route or key, so nothing was sent.
+        // NOT_CONFIGURED: no route or key, so nothing was sent, or the provider refused the key (401).
+        // A refused request is not billed, so neither counts against the budget.
         sent = result.code !== 'NOT_CONFIGURED'
         if (result.code === 'LIMITS_EXHAUSTED') this.limitsExhausted = true
         return classify(result.code)

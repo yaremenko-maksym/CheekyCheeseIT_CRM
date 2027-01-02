@@ -8,6 +8,7 @@ import { InferenceModelResolverService } from './inference-model-resolver.servic
 const m = (id: string, price: number, ctx = 32000): OpenRouterModel => ({
   id,
   promptPriceUsdPerMTok: price,
+  completionPriceUsdPerMTok: 0,
   contextTokens: ctx,
 })
 

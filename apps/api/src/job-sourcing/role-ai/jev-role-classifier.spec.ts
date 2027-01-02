@@ -183,6 +183,14 @@ describe('rolesFromJev', () => {
     expect(decideRoleAi(rolesFromJev(reply))).toEqual({ kind: 'terminal', terminal })
   })
 
+  it('NOT_CONFIGURED from Jev -> the key was refused, told apart from no key', () => {
+    expect(rolesFromJev({ ok: false, code: 'NOT_CONFIGURED' })).toEqual({
+      kind: 'unavailable',
+      reason: 'NOT_CONFIGURED',
+      keyRefused: true,
+    })
+  })
+
   it('a failed decision -> unavailable with its code', () => {
     expect(rolesFromJev({ ok: false, code: 'RATE_LIMITED' })).toEqual({
       kind: 'unavailable',
