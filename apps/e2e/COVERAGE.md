@@ -24,13 +24,13 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## B. Phase 2 payout cascade
 
-| Sub-area                                                       | Spec                                                                                          | Status |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------ |
-| Drop distribution math ($1000 → 950 / 50, no admin split)      | `drop-distribution.spec.ts`                                                                   | ✅     |
-| Drop distribution edge cases                                   | `drop-distribution-edge.spec.ts`                                                              | ✅     |
-| Phase 2 cascade still works post-Phase 3                       | `phase2-auto-distribution-regression.spec.ts`                                                 | ✅     |
-| Payout cascade writes no PAYOUT_ADMIN rows                     | `payout-admin-projectid-regression.spec.ts`, `senior-project-distribution-regression.spec.ts` | ✅     |
-| SENIOR_INCOME → PAID → exactly 1 aggregated invoice per PAYOUT | `payout-auto-cascade-invoice.spec.ts`                                                         | ✅     |
+| Sub-area                                                       | Spec                                                                                                                         | Status |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Drop distribution math ($1000 → 950 / 50, no admin split)      | `drop-distribution.spec.ts`                                                                                                  | ✅     |
+| Drop distribution edge cases                                   | `drop-distribution-edge.spec.ts`                                                                                             | ✅     |
+| Phase 2 cascade still works post-Phase 3                       | `phase2-auto-distribution-regression.spec.ts`                                                                                | ✅     |
+| Payout cascade writes no PAYOUT_ADMIN rows                     | `payout-admin-projectid-regression.spec.ts`, `senior-project-distribution-regression.spec.ts`                                | ✅     |
+| SENIOR_INCOME → PAID → exactly 1 aggregated invoice per PAYOUT | `invoice-aggregate.spec.ts` (the count); `payout-auto-cascade-invoice.spec.ts` (one PAYOUT and its linked invoice; no count) | ✅     |
 
 ## C. Phase 3 manual confirmPayout
 

@@ -151,7 +151,7 @@ test.describe('Invoice signing — real API', () => {
         await new Promise((res) => setTimeout(res, 500))
       }
 
-      // SeniorB is NOT the counterparty (seniorA is) → 403.
+      // SeniorC is NOT the counterparty (seniorA is) → 403.
       await loginViaApi(page, SEED_EMAILS.seniorC)
       const res = await page.request.post(`${REAL_API}/invoices/${payoutTxId}/sign`, {
         data: {},

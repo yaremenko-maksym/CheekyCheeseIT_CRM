@@ -146,8 +146,9 @@ test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
       const payoutRowRes = await page.request.get(`${REAL_API}/transactions/${payoutTxId}`)
       const payoutRow = (await payoutRowRes.json()) as Record<string, unknown>
       expect(String(confirmed!['notes'])).toMatch(/\bmethod=CASH\b/)
-      // CASH records no on-chain hash.
+      // CASH records no on-chain hash, on the PAYOUT row or the PAYOUT_CONFIRMED row.
       expect(payoutRow['txHash'] ?? null).toBeNull()
+      expect(confirmed!['txHash'] ?? null).toBeNull()
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
