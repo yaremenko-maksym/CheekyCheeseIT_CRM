@@ -177,6 +177,10 @@ msgstr "Немає даних про склад команди"
 msgid "Додати змінну"
 msgstr "Додати змінну"
 
+#: apps/web/app/components/not-found.tsx
+msgid "Помилка 404"
+msgstr "Помилка 404"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть співробітника"
 msgstr "Виберіть співробітника"
@@ -690,6 +694,10 @@ msgstr "Signing secret оновлено"
 msgid "Середньомісячний дохід за весь час роботи компанії."
 msgstr "Середньомісячний дохід за весь час роботи компанії."
 
+#: apps/web/app/routes/login.tsx
+msgid "Цей обліковий запис Google не підходить для входу. Виберіть інший або напишіть адміністратору."
+msgstr "Цей обліковий запис Google не підходить для входу. Виберіть інший або напишіть адміністратору."
+
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Деталі рахунку"
 msgstr "Деталі рахунку"
@@ -722,6 +730,10 @@ msgstr "{0} із {1}"
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 msgid "Очікує рішення"
 msgstr "Очікує рішення"
+
+#: apps/web/app/components/route-error.tsx
+msgid "Не вдалося відкрити сторінку"
+msgstr "Не вдалося відкрити сторінку"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -1141,6 +1153,10 @@ msgstr "Опубл. ({0})"
 msgid "Додано вручну"
 msgstr "Додано вручну"
 
+#: apps/web/app/routes/login.tsx
+msgid "Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче."
+msgstr "Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче."
+
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgctxt "who confirms"
 msgid "дроп"
@@ -1484,6 +1500,14 @@ msgstr "Заповніть на сторінці «<0>Реквізити ком�
 msgid "Великий"
 msgstr "Великий"
 
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка. Спробуйте оновити сторінку."
+msgstr "Сталася непередбачена помилка. Спробуйте оновити сторінку."
+
+#: apps/web/app/components/not-found.tsx
+msgid "Можливо, посилання застаріло або сторінку перемістили."
+msgstr "Можливо, посилання застаріло або сторінку перемістили."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -1748,10 +1772,6 @@ msgstr "Дроп:"
 msgid "Відновити транзакцію?"
 msgstr "Відновити транзакцію?"
 
-#: apps/web/app/routes/login.tsx
-msgid "Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора."
-msgstr "Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора."
-
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
 msgstr "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
@@ -1985,10 +2005,6 @@ msgstr "<0>{entityName}</0> та «<1>{0}</1>» — пов’язана пара
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Профіль"
 msgstr "Профіль"
-
-#: apps/web/app/routes/login.tsx
-msgid "Тільки для співробітників"
-msgstr "Тільки для співробітників"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "Створити проєкт — {seniorName}"
@@ -4990,10 +5006,6 @@ msgstr "Ви винні менеджеру <0>{amount}</0>"
 msgid "Заявку на виплату створено"
 msgstr "Заявку на виплату створено"
 
-#: apps/web/app/components/not-found.tsx
-msgid "Можливо, посилання застаріло або сторінку було переміщено."
-msgstr "Можливо, посилання застаріло або сторінку було переміщено."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Старий файл/посилання буде видалено без можливості відновлення."
 msgstr "Старий файл/посилання буде видалено без можливості відновлення."
@@ -5519,6 +5531,7 @@ msgstr "Немає нових вакансій"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/route-error.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -5952,10 +5965,6 @@ msgstr "+{alsoSeen} на інших джерелах"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "CheekyCheeseIT CRM · {0}"
 msgstr "CheekyCheeseIT CRM · {0}"
-
-#: apps/web/app/routes/login.tsx
-msgid "Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору."
-msgstr "Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору."
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "До {maxSize}, формати: PDF, JPG, PNG, WebP, HEIC"
@@ -6434,6 +6443,7 @@ msgid "Створюємо"
 msgstr "Створюємо"
 
 #: apps/web/app/components/not-found.tsx
+#: apps/web/app/components/shell/TopBar.tsx
 msgid "Сторінку не знайдено"
 msgstr "Сторінку не знайдено"
 
@@ -7161,6 +7171,10 @@ msgstr "Рахунок"
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Сучасний"
 msgstr "Сучасний"
+
+#: apps/web/app/routes/login.tsx
+msgid "Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору."
+msgstr "Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключень Meeting Recorder поки немає"
@@ -9825,10 +9839,6 @@ msgstr "Підтвердження недоступне: воно застарі
 msgid "Посилання на вакансію"
 msgstr "Посилання на вакансію"
 
-#: apps/web/app/routes/login.tsx
-msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
-msgstr "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
-
 #. placeholder {0}: i18n.number(Math.floor(salaryLimit(salaryCurrency)))
 #. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
@@ -9935,10 +9945,6 @@ msgstr "Очікується ваш підпис"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Період"
 msgstr "Період"
-
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -10080,6 +10086,7 @@ msgid "Не вдалося увімкнути."
 msgstr "Не вдалося увімкнути."
 
 #: apps/web/app/components/not-found.tsx
+#: apps/web/app/components/route-error.tsx
 msgid "На головну"
 msgstr "На головну"
 
@@ -10256,6 +10263,10 @@ msgstr "Контроль доходів"
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Частка сеньйора ({seniorPct}%)"
 msgstr "Частка сеньйора ({seniorPct}%)"
+
+#: apps/web/app/routes/login.tsx
+msgid "Посилання не працює. Відкрийте посилання з останнього листа. Якщо листа немає, попросіть адміністратора надіслати запрошення ще раз."
+msgstr "Посилання не працює. Відкрийте посилання з останнього листа. Якщо листа немає, попросіть адміністратора надіслати запрошення ще раз."
 
 #: apps/web/app/hooks/use-user-profile.ts
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
@@ -11995,10 +12006,6 @@ msgstr "Додати акаунт проєкту"
 msgid "Підключення створено"
 msgstr "Підключення створено"
 
-#: apps/web/app/routes/login.tsx
-msgid "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."
-msgstr "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."
-
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Частка партнера"
 msgstr "Частка партнера"
@@ -12056,10 +12063,6 @@ msgstr "Статус відгуку кандидата {0}"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Поточний аватар"
 msgstr "Поточний аватар"
-
-#: apps/web/app/routes/login.tsx
-msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
-msgstr "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Це посилання відкривається без входу в CRM. За QR-кодом на роздруківці будь-хто може перевірити PDF."
@@ -12920,6 +12923,10 @@ msgstr "Назва"
 msgid "Зона перетягування файлу"
 msgstr "Зона перетягування файлу"
 
+#: apps/web/app/routes/login.tsx
+msgid "Увійдіть через Google. Тільки для співробітників."
+msgstr "Увійдіть через Google. Тільки для співробітників."
+
 #: apps/web/app/hooks/use-archive.ts
 msgid "Проєкт відновлено"
 msgstr "Проєкт відновлено"
@@ -13019,6 +13026,10 @@ msgstr "Разом"
 msgid "Усе отримано"
 msgstr "Усе отримано"
 
+#: apps/web/app/routes/login.tsx
+msgid "Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу."
+msgstr "Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу."
+
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Лист"
 msgstr "Лист"
@@ -13045,6 +13056,10 @@ msgstr "Видалити резюме?"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Щільність"
 msgstr "Щільність"
+
+#: apps/web/app/routes/login.tsx
+msgid "Вхід"
+msgstr "Вхід"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт"
@@ -13515,10 +13530,6 @@ msgstr "Документ завантажено"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Чек"
 msgstr "Чек"
-
-#: apps/web/app/routes/login.tsx
-msgid "Увійдіть через Google"
-msgstr "Увійдіть через Google"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Немає перевіреного базового резюме"
@@ -14492,9 +14503,17 @@ msgstr "Кінець не може бути в майбутньому. Якщо 
 msgid "Перетягніть файл сюди або натисніть, щоб обрати"
 msgstr "Перетягніть файл сюди або натисніть, щоб обрати"
 
+#: apps/web/app/components/route-error.tsx
+msgid "Сталася непередбачена помилка. Спробуйте ще раз трохи пізніше."
+msgstr "Сталася непередбачена помилка. Спробуйте ще раз трохи пізніше."
+
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Редагувати кавер-сторі"
 msgstr "Редагувати кавер-сторі"
+
+#: apps/web/app/routes/login.tsx
+msgid "Ця адреса не має доступу до CRM. Якщо це помилка, напишіть адміністратору."
+msgstr "Ця адреса не має доступу до CRM. Якщо це помилка, напишіть адміністратору."
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
@@ -14647,10 +14666,6 @@ msgstr "Увійти"
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Не вдалося завантажити попередній перегляд контракту — зверніться до адміністратора"
 msgstr "Не вдалося завантажити попередній перегляд контракту — зверніться до адміністратора"
-
-#: apps/web/app/routes/login.tsx
-msgid "Ця електронна адреса не має доступу. Зверніться до адміністратора."
-msgstr "Ця електронна адреса не має доступу. Зверніться до адміністратора."
 
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Немає проєктів на підтвердженні"
@@ -16335,10 +16350,6 @@ msgstr "Помилка"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Мовчить"
 msgstr "Мовчить"
-
-#: apps/web/app/routes/login.tsx
-msgid "Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче."
-msgstr "Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не вдалося скопіювати media token"
