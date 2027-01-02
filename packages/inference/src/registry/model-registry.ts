@@ -4,6 +4,7 @@ import type { ExtractionModelGuardrails } from '../contracts/config'
 export type OpenRouterModel = {
   id: string
   promptPriceUsdPerMTok: number
+  completionPriceUsdPerMTok: number
   contextTokens: number
 }
 
@@ -16,18 +17,21 @@ function passesGuardrails(model: OpenRouterModel, g: ExtractionModelGuardrails):
   )
 }
 
+function totalPrice(model: OpenRouterModel): number {
+  return model.promptPriceUsdPerMTok + model.completionPriceUsdPerMTok
+}
+
 function compareCheapestThenId(a: OpenRouterModel, b: OpenRouterModel): number {
-  if (a.promptPriceUsdPerMTok !== b.promptPriceUsdPerMTok) {
-    return a.promptPriceUsdPerMTok - b.promptPriceUsdPerMTok
-  }
+  const byPrice = totalPrice(a) - totalPrice(b)
+  if (byPrice !== 0) return byPrice
   if (a.id < b.id) return -1
   return a.id > b.id ? 1 : 0
 }
 
 /**
- * Picks a model passing BOTH guardrails (price ceiling and minimum context):
+ * Picks a model passing BOTH guardrails (prompt price ceiling and minimum context):
  * the first `preferredModelIds` entry present among qualifiers, else the cheapest
- * qualifier (tie -> lexicographic id). No qualifier -> null; a model failing a
+ * qualifier by prompt plus completion price (tie -> lexicographic id). No qualifier -> null; a model failing a
  * guardrail is never returned.
  */
 export function selectModel(

@@ -2,9 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { selectModel, isModelUnavailable, type OpenRouterModel } from './model-registry'
 
 const catalog: OpenRouterModel[] = [
-  { id: 'cheap/ok', promptPriceUsdPerMTok: 0.2, contextTokens: 32000 },
-  { id: 'pricey/ok', promptPriceUsdPerMTok: 5, contextTokens: 128000 },
-  { id: 'cheap/tiny', promptPriceUsdPerMTok: 0.1, contextTokens: 4000 },
+  {
+    id: 'cheap/ok',
+    promptPriceUsdPerMTok: 0.2,
+    completionPriceUsdPerMTok: 0,
+    contextTokens: 32000,
+  },
+  {
+    id: 'pricey/ok',
+    promptPriceUsdPerMTok: 5,
+    completionPriceUsdPerMTok: 0,
+    contextTokens: 128000,
+  },
+  {
+    id: 'cheap/tiny',
+    promptPriceUsdPerMTok: 0.1,
+    completionPriceUsdPerMTok: 0,
+    contextTokens: 4000,
+  },
 ]
 const guard = { maxPromptPriceUsdPerMTok: 1, minContextTokens: 16000 }
 
@@ -17,28 +32,82 @@ describe('selectModel (guardrailed)', () => {
     ).toBe('cheap/ok'))
   it('prefers a qualifying preferred id over a cheaper qualifying model', () => {
     const c: OpenRouterModel[] = [
-      { id: 'a/cheaper', promptPriceUsdPerMTok: 0.1, contextTokens: 32000 },
-      { id: 'b/preferred', promptPriceUsdPerMTok: 0.9, contextTokens: 32000 },
+      {
+        id: 'a/cheaper',
+        promptPriceUsdPerMTok: 0.1,
+        completionPriceUsdPerMTok: 0,
+        contextTokens: 32000,
+      },
+      {
+        id: 'b/preferred',
+        promptPriceUsdPerMTok: 0.9,
+        completionPriceUsdPerMTok: 0,
+        contextTokens: 32000,
+      },
     ]
     expect(selectModel(c, { ...guard, preferredModelIds: ['b/preferred'] })?.id).toBe('b/preferred')
   })
+  it('counts the completion price: a cheap prompt with a dear completion is not the cheapest', () => {
+    const c: OpenRouterModel[] = [
+      {
+        id: 'a/dear-output',
+        promptPriceUsdPerMTok: 0.1,
+        completionPriceUsdPerMTok: 5,
+        contextTokens: 32000,
+      },
+      {
+        id: 'b/cheap-overall',
+        promptPriceUsdPerMTok: 0.2,
+        completionPriceUsdPerMTok: 0.3,
+        contextTokens: 32000,
+      },
+    ]
+    expect(selectModel(c, guard)?.id).toBe('b/cheap-overall')
+  })
   it('breaks price ties by lexicographic id', () => {
     const c: OpenRouterModel[] = [
-      { id: 'z/m', promptPriceUsdPerMTok: 0.5, contextTokens: 32000 },
-      { id: 'a/m', promptPriceUsdPerMTok: 0.5, contextTokens: 32000 },
+      { id: 'z/m', promptPriceUsdPerMTok: 0.5, completionPriceUsdPerMTok: 0, contextTokens: 32000 },
+      { id: 'a/m', promptPriceUsdPerMTok: 0.5, completionPriceUsdPerMTok: 0, contextTokens: 32000 },
     ]
     expect(selectModel(c, guard)?.id).toBe('a/m')
   })
   it('accepts boundary values (price == max, context == min)', () => {
-    const c: OpenRouterModel[] = [{ id: 'b/edge', promptPriceUsdPerMTok: 1, contextTokens: 16000 }]
+    const c: OpenRouterModel[] = [
+      {
+        id: 'b/edge',
+        promptPriceUsdPerMTok: 1,
+        completionPriceUsdPerMTok: 0,
+        contextTokens: 16000,
+      },
+    ]
     expect(selectModel(c, guard)?.id).toBe('b/edge')
   })
   it('NEVER selects a model over the price ceiling or under min context', () => {
     expect(
-      selectModel([{ id: 'x/pricey', promptPriceUsdPerMTok: 9, contextTokens: 200000 }], guard),
+      selectModel(
+        [
+          {
+            id: 'x/pricey',
+            promptPriceUsdPerMTok: 9,
+            completionPriceUsdPerMTok: 0,
+            contextTokens: 200000,
+          },
+        ],
+        guard,
+      ),
     ).toBeNull()
     expect(
-      selectModel([{ id: 'x/tiny', promptPriceUsdPerMTok: 0.01, contextTokens: 2000 }], guard),
+      selectModel(
+        [
+          {
+            id: 'x/tiny',
+            promptPriceUsdPerMTok: 0.01,
+            completionPriceUsdPerMTok: 0,
+            contextTokens: 2000,
+          },
+        ],
+        guard,
+      ),
     ).toBeNull()
   })
   it('never selects a failing preferred id', () =>

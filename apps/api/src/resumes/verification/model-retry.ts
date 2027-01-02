@@ -112,8 +112,8 @@ async function decideOnce(
 
 /**
  * One Jev decision request, retried once after `JEV_RETRY_DELAY_MS` on `RATE_LIMITED`, `TIMEOUT`,
- * `PROVIDER_ERROR` or a thrown port. Never throws. A second failure, or a first one the deadline has
- * no room to retry, logs one line (codes only).
+ * `PROVIDER_ERROR` or a thrown port. Never throws. A second failure, a first one the deadline has no
+ * room to retry, or a missing or refused key (`NOT_CONFIGURED`) logs one line (codes only).
  */
 export async function decideRetrying(
   port: DecisionPort,
@@ -123,7 +123,10 @@ export async function decideRetrying(
   budgetLeftMs: () => number = () => Number.POSITIVE_INFINITY,
 ): Promise<DecisionResult | DecisionFailure> {
   const first = await decideOnce(port, req)
-  if (!first.retry) return first.result
+  if (!first.retry) {
+    const { result } = first
+    return result.ok || result.code !== 'NOT_CONFIGURED' ? result : unavailable(result, 1)
+  }
   if (budgetLeftMs() < JEV_RETRY_COST_MS) return unavailable(first.result, 1)
   await sleep(JEV_RETRY_DELAY_MS)
   const { result } = await decideOnce(port, req)

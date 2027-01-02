@@ -183,7 +183,7 @@ export function createJevDecisionAdapter(cfg: JevDecisionConfig): DecisionPort {
         case 'timeout':
           return { ok: false, code: 'TIMEOUT' }
         case 'transport':
-          return { ok: false, code: 'PROVIDER_ERROR' }
+          return { ok: false, code: result.status === 401 ? 'NOT_CONFIGURED' : 'PROVIDER_ERROR' }
         case 'ok': {
           let json: unknown
           try {

@@ -250,6 +250,7 @@ describe('decideRetrying', () => {
   })
 
   it('a final code never reads the budget', async () => {
+    warn()
     const decide = vi.fn<DecisionPort['decide']>().mockResolvedValue({
       ok: false,
       code: 'NOT_CONFIGURED',
@@ -306,7 +307,28 @@ describe('decideRetrying', () => {
     await expect(p).resolves.toEqual({ ok: false, code: 'unknown' })
   })
 
-  it.each(['INVALID_OUTPUT', 'NOT_CONFIGURED', 'LIMITS_EXHAUSTED'] as const)(
+  it('NOT_CONFIGURED (a missing or refused key) is returned at once, no retry, with one log line', async () => {
+    const log = warn()
+    const decide = vi
+      .fn<DecisionPort['decide']>()
+      .mockResolvedValue({ ok: false, code: 'NOT_CONFIGURED' })
+    const p = decideRetrying({ decide }, req)
+    expect(await settledWithin(p, 0)).toBe(true)
+    await expect(p).resolves.toEqual({ ok: false, code: 'NOT_CONFIGURED' })
+    expect(decide).toHaveBeenCalledTimes(1)
+    expect(log.mock.calls).toEqual([
+      [
+        JSON.stringify({
+          event: 'jev_decision_unavailable',
+          provider: 'jev',
+          cause: 'NOT_CONFIGURED',
+          attempts: 1,
+        }),
+      ],
+    ])
+  })
+
+  it.each(['INVALID_OUTPUT', 'LIMITS_EXHAUSTED'] as const)(
     '%s is returned at once, no retry, no log',
     async (code) => {
       const log = warn()

@@ -1,4 +1,5 @@
 export const INFERENCE_ERROR_CODES = [
+  /** No key or endpoint is set, or the provider refused the key (HTTP 401): the operator must act. */
   'NOT_CONFIGURED',
   'PROVIDER_ERROR',
   'INVALID_OUTPUT',
