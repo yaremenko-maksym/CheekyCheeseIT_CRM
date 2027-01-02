@@ -1309,6 +1309,13 @@ MANY="$(printf '&>f %.0s' $(seq 2000))"
 in_10_cpu_seconds() { (ulimit -t 10; run_hook "$@"); }
 assert_red "2,000 redirections are read in 10 s of CPU time" --contains 'FOREIGN-WORKTREE' \
   -- in_10_cpu_seconds "$MINE" "x $MANY; rm -rf $OTHER/x"
+# A long word without a slash was read again from each of its characters (2.6 s for 2,000 of these).
+MANY="$(printf -- '-a=%.0s' $(seq 20000))"
+assert_red "a word of 60,000 characters is read in 10 s of CPU time" --contains 'FOREIGN-WORKTREE' \
+  -- in_10_cpu_seconds "$MINE" "rm $MANY; rm -rf $OTHER/x"
+# Each `cd` can fail, so a chain of them gives two directories per step (2^40 here).
+assert_red "forty cd in a row are read in 10 s of CPU time" --contains 'FOREIGN-WORKTREE' \
+  -- in_10_cpu_seconds "$MINE" "$(printf 'cd d%s; ' $(seq 40)) rm -rf $OTHER/x"
 # Thirty different replacement words must not multiply the work (2^30 words would hang the hook).
 MANY="ls $S"
 for i in $(seq 10 39); do MANY="$MANY | xargs -I r$i"; done
@@ -1490,6 +1497,36 @@ done
 assert_red "171: ...and is judged from there: a step back into the other tree is refused" \
   --contains 'FOREIGN-WORKTREE' \
   -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "cd $H2_WT/agent-$H2_SELF && rm $H2_WT/agent-b9b9b9b9b9b9b9b9/x"
+H2_OWN="$H2_WT/agent-$H2_SELF"
+H2_SIB=agent-b9b9b9b9b9b9b9b9
+for c in "rm -rf ../$H2_SIB/x" "cd ../$H2_SIB && rm -rf x" "cd ../$H2_SIB && ls" "git -C ../$H2_SIB status" \
+         "git status; cd -; git commit -am x" "cd - && ls" "cd \"\$OLDPWD\" && ls" "rm \"\$OLDPWD/x\"" "cd ~- && ls" \
+         "cd .. && cd $H2_SIB && git status" "cd \"\$D\" && ls" "(cd ../$H2_SIB && ls)" "bash -c 'cd ../$H2_SIB && ls'" \
+         "echo \$(cd ../$H2_SIB && git stash)" "cd apps && git -C ../../$H2_SIB commit -m x" "git --git-dir=../$H2_SIB/.git log"; do
+  assert_red "171: a command that enters my tree and then goes back: $c -> BLOCK" \
+    --contains 'FOREIGN-' -- run_h2 "$H2_SELF" "$H2_WT/$H2_SIB" "cd $H2_OWN && $c"
+done
+# The same paths from my own tree: they spell no `.claude/worktrees/`, so they are resolved.
+for c in "rm -rf ../$H2_SIB/x" "cd ../$H2_SIB && rm -rf x" "cd .. && rm -rf $H2_SIB" "git -C ../$H2_SIB commit -m x" \
+         "rm -rf ../agent-b9*" "rm -rf ../*" "echo x > ../$H2_SIB/x" "cd ../$H2_SIB && git reset --hard" "rm -rf ../../worktrees" \
+         "cd ../$H2_SIB; git checkout ." "(cd apps && ls); rm ../$H2_SIB/x" \
+         "(cd ../$H2_SIB && rm x)" "cd apps; F=(\$(ls)); (ls; ls)& wait; cd ../..; rm $H2_SIB/x" "cp apps/x.ts ../$H2_SIB/apps/" "sed -i '' s/a/b/ ../$H2_SIB/x.ts"; do
+  assert_red "a relative path from my own tree into another agent's: $c -> BLOCK" \
+    --contains 'FOREIGN-WORKTREE' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
+done
+for c in "cd .. && ls" "ls ../$H2_SIB" "git -C ../$H2_SIB log -1" "rm apps/../x.ts" "cd apps && rm ../x.ts" \
+         "cd apps && git -C .. commit -m x" "rm -rf apps/*" "cd apps && echo x > y; cd .. && git add y" \
+         "git diff HEAD..origin/main > /tmp/d.txt" "cp ../$H2_SIB/x.ts apps/x.ts" "cd - && ls" \
+         "sed -i '' '/CREATE \${DB} x/d' apps/x.ts" "sed -i '' '/a*b/d' \$D/x.ts" \
+         "cd apps/api; ls; cd ../..; rm -rf dist" "cd apps; F=(\$(ls)); (ls; ls)& wait; cd ..; rm x" \
+         "(cd ../$H2_SIB && ls); rm x" "(cd apps && rm ../x); rm y"; do
+  assert_green "a relative path that stays in my tree, or a read: $c" \
+    --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
+done
+for c in "cd ../t3-other && rm x" "rm -rf ../t3-other/apps" "git -C ../t3-other commit -am x"; do
+  assert_red "a relative path from a T3 worktree into another: $c -> BLOCK" \
+    --contains 'FOREIGN-WORKTREE' -- run_h2 "" "$T3_CWD" "$c"
+done
 assert_green "171: an agent dispatched with cwd= into an existing tree has no tree of its own" \
   --not-contains '"decision": "block"' -- run_h2 d0d0d0d0d0d0d0d0 "$H2_WT/agent-b9b9b9b9b9b9b9b9" "ls && pnpm test"
 assert_green "171: an agent in its own tree passes" \
@@ -1499,9 +1536,10 @@ assert_green "171: the main thread in an agent's tree passes" \
 
 # 400: a read-only agent writing by shell into the checkout it shares with its dispatcher.
 H2_PROJECT="$FAKE_REPO"
-for H2_TYPE in code-reviewer security-reviewer copy-reviewer spec-reviewer Explore Plan; do
+for H2_TYPE in code-reviewer security-reviewer copy-reviewer spec-reviewer silent-failure-hunter Explore Plan \
+               pr-review-toolkit:code-reviewer x:y:security-reviewer; do
   assert_red "400: $H2_TYPE writes a file into the shared checkout -> BLOCK" \
-    --contains 'READONLY-WRITE' --contains "$H2_TYPE" -- run_h2 agent-R "$FAKE_REPO" "echo x > apps/x.ts"
+    --contains 'READONLY-WRITE' --contains "${H2_TYPE##*:}" -- run_h2 agent-R "$FAKE_REPO" "echo x > apps/x.ts"
 done
 H2_TYPE=code-reviewer
 for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x.ts" "rm apps/x.ts" \
@@ -1534,6 +1572,28 @@ for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x
   assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
+# A glob is judged by the folder before it, and a `cd` counts only for what `&&` joins to it.
+for c in "rm -rf *" "rm -rf apps/*" "rm apps/*.ts" "sed -i '' s/a/b/ apps/*.ts" "chmod +x *" "mv apps/*.ts /tmp/" \
+         "touch apps/{a,b}.ts" "rm -rf ../*" "rm -rf .." "rm -rf ./apps/?" "rm apps/\$f" "cd apps && rm *.ts" \
+         "cd /nope; echo x > apps/x" "cd /tmp & echo x > apps/x" "cd /tmp || echo x > apps/x" "cd /tmp | echo x > apps/x" \
+         "cd /tmp"$'\n'"echo x > apps/x" "cd /tmp && ls; echo x > apps/x" "! cd /tmp && echo x > apps/x" \
+         "echo x > /FAKE/Repo/cheekycheeseit_crm/apps/x" "rm /fake/repo/CHEEKYCHEESEIT_CRM/apps/x" \
+         "[[ a ]] > apps/f" "(( 1 )) > apps/f" "echo [[ > apps/f ]]" "[[ \$(echo x > apps/f) ]]" "echo \"[[ \" > apps/f \" ]]\"" \
+         "[[ a > b ]] && echo x > apps/f" "(( n > 3 )) || echo x > apps/f" "[[ a ]] && cat > apps/f && [[ b ]]"; do
+  assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
+    --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
+for c in "git push" "git push origin HEAD" "git branch -D x" "git branch -d x" "git branch -m a b" "git branch -M b" "git branch new" \
+         "git branch -f x HEAD" "git branch --unset-upstream" "git branch -u origin/x" "git tag v1" "git tag -d v1" "git tag -a v1 -m x" \
+         "git config user.name x" "git config --unset user.name" "git config --global user.name x" "git config set a.b c" \
+         "git config -e" "git config --add a.b c" "git worktree add apps/co" "git worktree add -b x ./co origin/main" \
+         "git diff --output=apps/x" "git diff --output apps/x" "git log --output=x" "git archive -o x.tar HEAD" "git format-patch -1" \
+         "git fetch origin main:main" "git fetch origin +main:refs/heads/main" "git submodule update --init" "git commit -m -h" \
+         "git commit -m --help" "git remote add x https://e.x/y" "git notes add -m x" "git bundle create x.bundle HEAD" \
+         "git -C apps push"; do
+  assert_red "400: a reviewer changes refs, config or files through git: $c -> BLOCK" \
+    --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
 assert_red "400: a reviewer in its scratch checkout aiming at a T3 worktree -> BLOCK" \
   --contains 'READONLY-WRITE' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "echo x > $T3_CWD/x.ts"
 for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.ts $MY_SESSION/scratchpad/x.ts" \
@@ -1558,14 +1618,58 @@ for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.t
   assert_green "400: a reviewer's read, scratch write or variable target (stated gap): $c" \
     --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
+for c in "[[ a > b ]]" "[[ 3 > 2 ]] && echo y" "(( n > 3 ))" "(( n > 3 )) && ls" "while (( n > 3 )); do ls; done" \
+         "if [[ \"\$a\" > \"\$b\" ]]; then echo y; fi" "ls && [[ b > a ]] || echo n" "[[ a > b && c > d ]]" \
+         "git branch" "git branch --show-current" "git branch -a" "git branch -r --contains HEAD" "git branch --list 'x*'" \
+         "git branch --merged main" "git branch -vv" "git tag" "git tag -l 'v*'" "git tag --points-at HEAD" \
+         "git config --get user.name" "git config user.name" "git config -l" "git config get user.name" \
+         "git remote -v" "git remote get-url origin" "git fetch origin main" "git fetch origin pull/1/head:refs/pr/1" \
+         "git fetch https://e.x/o/r.git main" "git fetch git@e.x:o/r.git main" "git commit --help" "git push -h" "git push --dry-run" \
+         "git submodule status" "git diff --output=$MY_SESSION/scratchpad/d" "git archive -o $MY_SESSION/scratchpad/x.tar HEAD" \
+         "git worktree list" "git bundle verify x" "cd /tmp && rm -rf x/*" "rm -rf $MY_SESSION/scratchpad/*" "ls apps/*" \
+         "git grep -n x -- 'apps/*.ts'" "cd $MY_SESSION/scratchpad && echo x > a && git -C co-R commit -am x" "cd apps && ls .."; do
+  assert_green "400: a reviewer compares, lists or writes to scratch: $c" \
+    --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
 assert_green "400: a reviewer given its own worktree writes there" --not-contains '"decision": "block"' \
   -- run_h2 "$H2_SELF" "$FAKE_REPO/.claude/worktrees/agent-$H2_SELF" "echo x > x.ts && git commit -am x"
+H2_TYPE=x:coder
+assert_green "400: a prefixed writer's role is not gated by it" \
+  --not-contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "echo x > apps/x.ts"
 H2_TYPE=coder
 assert_green "400: a writer's role is not gated by it" \
   --not-contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "echo x > apps/x.ts"
 H2_TYPE=code-reviewer
 assert_green "400: the main thread started as that role (--agent) is not gated by it" \
   --not-contains 'READONLY-WRITE' -- run_h2 "" "$T3_CWD" "echo x > apps/x.ts"
+# The main checkout is found through git when CLAUDE_PROJECT_DIR is unset or names a T3 worktree.
+# The fixture is outside /tmp/claude-*: a scratch root would count as the agent's own.
+H2_TYPE=code-reviewer
+H2_MAIN="$(mktemp -d)/repo"
+H2_T3="$(dirname "$H2_MAIN")/.t3/worktrees/repo/t3-a"
+git init -q "$H2_MAIN" && mkdir "$H2_MAIN/apps" &&
+  git -C "$H2_MAIN" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init &&
+  git -C "$H2_MAIN" worktree add -q --detach "$H2_T3"
+if [ ! -f "$H2_T3/.git" ]; then
+  echo "FATAL: the fixture (a T3 worktree of $H2_MAIN) was not created"
+  exit 1
+fi
+H2_PROJECT=""
+for c in "echo x > apps/x" "rm -rf *" "git commit -m x"; do
+  for d in "$H2_MAIN" "$H2_MAIN/apps"; do
+    assert_red "400: no project directory, a reviewer in the main checkout (${d##*/}): $c -> BLOCK" \
+      --contains 'READONLY-WRITE' -- run_h2 agent-R "$d" "$c"
+  done
+done
+H2_PROJECT="$H2_T3"
+for c in "echo x > $H2_MAIN/apps/x" "git -C $H2_MAIN commit -m x" "cd $H2_MAIN && rm apps/x"; do
+  assert_red "400: the project directory is a T3 worktree, a reviewer writes to the main checkout: $c -> BLOCK" \
+    --contains 'READONLY-WRITE' -- run_h2 agent-R "$H2_T3" "$c"
+done
+H2_TYPE=coder
+assert_red "312: ...and a writer moves the main checkout's HEAD -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$H2_T3" "git -C $H2_MAIN checkout x"
+rm -rf "$(dirname "$H2_MAIN")"
 H2_TYPE=""
 H2_PROJECT=""
 

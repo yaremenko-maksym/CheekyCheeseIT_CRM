@@ -123,10 +123,13 @@
 #                    delegate_task children (no agent_id).
 #   FOREIGN-CWD      any command of an agent resumed in another agent's worktree while its
 #                    own `agent-<id>` tree is on disk (171). Silent when that tree is gone,
-#                    for an explicit `Agent(cwd=...)`, and after `cd <own tree> &&`.
-#   READONLY-WRITE   a reviewer, Explore or Plan writing into a checkout it shares, by a
-#                    redirect, a file command, git or `gh pr checkout` (400). Silent for a target held in a
-#                    variable, a program that writes files itself, and delegate_task
+#                    for an explicit `Agent(cwd=...)`, and after `cd <own tree> &&`, unless
+#                    the command then goes back (`cd ../agent-<other>`, `cd -`, `cd "$D"`).
+#   READONLY-WRITE   a reviewer, silent-failure-hunter, Explore or Plan (also as
+#                    `<plugin>:<role>`) writing into a checkout it shares, by a redirect, a
+#                    file command, git or `gh pr checkout` (400). A glob is judged by the
+#                    folder before it. Silent for a target that starts with a variable, a
+#                    program that writes files itself, `| xargs rm`, and delegate_task
 #                    children (no agent_type).
 #   JUNCTION-FOREIGN / WORKTREE-JUNCTION  `mklink /J|/D`, `New-Item -ItemType
 #                    Junction|SymbolicLink` (also inside `cmd /c`, `powershell -c`)
@@ -145,6 +148,7 @@
 #   the same behind a wrapper: `find <other> -type f | xargs rm`
 #   `find <other> -delete` and `find <other> -exec rm {} \;`
 #   `cd <other worktree> && <mutating command>`
+#   a relative path that leads there: `rm ../agent-OTHER/f`, `git -C ../agent-OTHER reset`
 #   `>`/`>>` redirect into another worktree or into the shared checkout
 #   mutating git subcommands (checkout/restore/reset/clean/stash/...) aimed at
 #     another worktree
@@ -164,9 +168,8 @@
 #   2. Code this hook cannot see: a command held in a variable (`C=...; eval "$C"`),
 #      a file (`./cleanup.sh`), a python/node one-liner that unlinks files. The
 #      literal code of `eval`, `bash -c`, `trap` and `ssh` IS read.
-#   3. Relative traversal that never spells the marker path:
-#      `cd <my worktree> && rm ../agent-OTHER/f` — the `.claude/worktrees/<seg>`
-#      literal is what identifies a foreign tree.
+#   3. A directory the text does not name: `cd "$D" && rm -rf x`. It can be any
+#      directory, and most of the time it is the agent's own.
 #   4. `xargs -I {} rm {}` when nothing on the line names a foreign tree: the
 #      paths arrive on stdin. A spelled path (`xargs -I {} rm <other>/{}`) is judged.
 #   5. Symlinks pointing out of the worktree; paths reached through `$TMPDIR`
@@ -321,14 +324,14 @@ fi
 # READONLY-WRITE every command of a read-only role (backlog 171, 400).
 TREE_ID=$(printf '%s' "$CWD" | sed -nE 's#^.*/\.claude/worktrees/agent-([A-Za-z0-9]{8,}).*$#\1#p')
 case "$AGENT_ID" in "$TREE_ID"*) TREE_ID='' ;; esac
-case "$AGENT_TYPE" in
-  code-reviewer | security-reviewer | copy-reviewer | spec-reviewer | Explore | Plan) READ_ONLY=1 ;;
+case "${AGENT_TYPE##*:}" in
+  code-reviewer | security-reviewer | copy-reviewer | spec-reviewer | silent-failure-hunter | Explore | Plan) READ_ONLY=1 ;;
   *) READ_ONLY='' ;;
 esac
 [ -n "$AGENT_ID" ] && [ -n "$TREE_ID$READ_ONLY" ] ||
   echo "$CWD" | grep -qiE '\.t3/worktrees/' ||
   printf '%s' "$CMD" | LC_ALL=C tr -d "'\"\\\\" |
-  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM|checkout|switch|reset|restore|branch|mklink|junction|symboliclink' ||
+  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM|checkout|switch|reset|restore|branch|mklink|junction|symboliclink|\.\.' ||
   printf '%s' "$CMD" | LC_ALL=C grep -q '[$`\*?{[]' || exit 0
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

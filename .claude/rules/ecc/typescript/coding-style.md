@@ -150,15 +150,6 @@ interface User {
 }
 
 declare function riskyOperation(userId: string): Promise<User>
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message
-  }
-
-  return 'Unexpected error'
-}
-
 declare const logger: { error(message: string): void }
 declare function errorName(err: unknown): string // apps/api/src/common/error-name.ts
 
@@ -167,8 +158,9 @@ async function loadUser(userId: string): Promise<User> {
     const result = await riskyOperation(userId)
     return result
   } catch (error: unknown) {
-    logger.error(`Operation failed: ${errorName(error)}`) // never the error itself: security.md
-    throw new Error(getErrorMessage(error))
+    // The caught message can quote a row, an address or a key, so neither line repeats it: security.md
+    logger.error(`Loading the user failed: ${errorName(error)}`)
+    throw new Error('Could not load the user')
   }
 }
 ```
