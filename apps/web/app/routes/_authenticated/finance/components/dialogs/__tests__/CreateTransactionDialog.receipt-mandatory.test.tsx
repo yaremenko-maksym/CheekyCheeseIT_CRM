@@ -161,6 +161,27 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
   })
 
+  it('a look at File and back keeps the typed link', async () => {
+    renderDialog()
+    clickTypeCard('create-transaction-type-expense')
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120' } })
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/expense.pdf' },
+    })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-file'))
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
+    const [payload] = createExpenseMock.mock.calls[0] as [Record<string, unknown>]
+    expect(payload).toMatchObject({ receiptExternalUrl: 'https://example.com/expense.pdf' })
+  })
+
   it('another currency removes the error of the old receipt rule', async () => {
     renderDialog()
     clickTypeCard('create-transaction-type-expense')

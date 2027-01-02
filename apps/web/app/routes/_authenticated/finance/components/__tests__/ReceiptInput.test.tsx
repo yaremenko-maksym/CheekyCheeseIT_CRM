@@ -534,6 +534,44 @@ describe('ReceiptInput — the error under the field', () => {
     expect(screen.getByRole('button', { name: 'Замінити' })).toHaveClass('max-lg:text-xs')
   })
 
+  describe('the link after a look at File', () => {
+    const LINK = 'https://files.example/old.pdf'
+    const tab = (mode: 'file' | 'url') =>
+      fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
+    const pick = () =>
+      fireEvent.change(screen.getByTestId('receipt-input-file'), {
+        target: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] },
+      })
+
+    it('comes back after a file was attached', async () => {
+      renderField({ state: { ...emptyReceiptState(), mode: 'url', externalUrl: LINK } })
+      tab('file')
+      pick()
+      await waitFor(() => expect(screen.getByTestId('receipt-input-mode-url')).toBeEnabled())
+      tab('url')
+      expect(field()).toHaveValue(LINK)
+    })
+
+    it('comes back after the attached file was taken off', async () => {
+      renderField({ state: { ...emptyReceiptState(), mode: 'url', externalUrl: LINK } })
+      tab('file')
+      pick()
+      await waitFor(() => expect(screen.getByTestId('receipt-input-mode-url')).toBeEnabled())
+      fireEvent.click(screen.getByLabelText('Видалити файл'))
+      tab('url')
+      expect(field()).toHaveValue(LINK)
+    })
+
+    it('comes back when the currency leaves only the link field', () => {
+      renderHarness()
+      tab('url')
+      type(LINK)
+      tab('file')
+      fireEvent.click(screen.getByTestId('toggle-explorer'))
+      expect(field()).toHaveValue(LINK)
+    })
+  })
+
   it('without an error the file button is plain', () => {
     renderField({ state: emptyReceiptState() })
     const button = screen.getByRole('button', { name: /^Натисніть, щоб вибрати файл/ })

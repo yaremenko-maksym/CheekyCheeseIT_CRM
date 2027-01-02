@@ -59,6 +59,8 @@ export interface ReceiptState {
   mimeType: string
   /** The document taken off with its own button, as opposed to a mode switch. */
   clearedDocumentId?: string | null
+  /** The link to show again when the user comes back from the file mode. */
+  lastUrl?: string | undefined
 }
 
 export function emptyReceiptState(): ReceiptState {
@@ -135,8 +137,8 @@ interface ReceiptInputProps {
    * (no tab-toggle, no «Файл» option) with an explorer-specific hint below
    * the input. Used for USDT-currency transactions, which require a
    * blockchain-explorer link (not a file). If `state.mode === 'file'` at the
-   * moment this flips to true, the component auto-resets to an empty
-   * url-mode state (see the effect below) — it never leaves an invalid
+   * moment this flips to true, the component switches to the url mode and
+   * drops the file (see the effect below) — it never leaves an invalid
    * file-chosen state hidden behind a currency switch.
    */
   explorerOnly?: boolean
@@ -222,26 +224,14 @@ export function ReceiptInput({
   }, [state])
 
   // task-receipts-frontend: when explorerOnly flips true while the user has
-  // a file selected, auto-normalize to an empty url-mode state — a file
+  // a file selected, auto-normalize to the url mode without it — a file
   // chosen under a non-USDT currency is never left silently attached once
   // the currency switches to USDT. Narrow trigger (only `explorerOnly`, not
   // the whole `state`) mirrors the existing resolvedUrl effect above.
   useEffect(() => {
     if (!urlOnly) return
-    cancelPick()
-    if (state.mode === 'file') {
-      if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(state.previewUrl)
-      }
-      onChange({
-        mode: 'url',
-        documentId: null,
-        externalUrl: '',
-        fileName: '',
-        previewUrl: null,
-        mimeType: '',
-      })
-    }
+    if (state.mode === 'file') switchToUrl()
+    else cancelPick()
     // Trigger by urlOnly only (pattern mirrors the resolvedUrl effect below —
     // `state`/`onChange` are read but intentionally not in the dep array).
   }, [urlOnly])
@@ -273,7 +263,7 @@ export function ReceiptInput({
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange(emptyReceiptState())
+    onChange({ ...emptyReceiptState(), lastUrl: state.externalUrl })
   }
 
   function switchToUrl() {
@@ -281,14 +271,7 @@ export function ReceiptInput({
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange({
-      mode: 'url',
-      documentId: null,
-      externalUrl: '',
-      fileName: '',
-      previewUrl: null,
-      mimeType: '',
-    })
+    onChange({ ...emptyReceiptState(), mode: 'url', externalUrl: state.lastUrl ?? '' })
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -309,6 +292,7 @@ export function ReceiptInput({
       fileName: file.name,
       previewUrl: null,
       mimeType: file.type,
+      lastUrl: state.lastUrl,
     }
     emit(picked)
     // Local preview while the upload is in flight; a PDF has none. Images go
@@ -357,6 +341,7 @@ export function ReceiptInput({
         fileName: doc.originalName ?? doc.name,
         previewUrl: null, // will be populated via downloadQuery → useEffect
         mimeType: doc.mimeType,
+        lastUrl: picked.lastUrl,
       }
       // Settled, still owned: a parent that replaces it resets the status to idle (#1391).
       ownStateRef.current = uploaded
@@ -386,7 +371,11 @@ export function ReceiptInput({
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange({ ...emptyReceiptState(), clearedDocumentId: state.documentId })
+    onChange({
+      ...emptyReceiptState(),
+      clearedDocumentId: state.documentId,
+      lastUrl: state.lastUrl,
+    })
   }
 
   // Busy covers the preview decode too, so a second pick cannot race the first.
@@ -435,7 +424,7 @@ export function ReceiptInput({
               key={mode}
               type="button"
               onClick={() => {
-                // A switch empties the receipt; a press on the open tab is not a switch.
+                // A switch drops the file; a press on the open tab is not a switch.
                 if (mode === state.mode) return
                 if (mode === 'file') switchToFile()
                 else switchToUrl()

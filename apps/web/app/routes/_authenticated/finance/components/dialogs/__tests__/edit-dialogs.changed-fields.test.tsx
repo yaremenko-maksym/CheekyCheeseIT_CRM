@@ -476,6 +476,42 @@ describe.each(EDITS)(
       expect(await saved(send, button)).toStrictEqual({})
     })
 
+    it('a look at File and back keeps the stored link', async () => {
+      open(Dialog, ROW)
+      tab('file')
+      tab('url')
+      expect(linkField()).toHaveValue('https://files.example/old.pdf')
+      expect(await saved(send, button)).toStrictEqual({})
+    })
+
+    it('a look at File and back keeps the typed link', async () => {
+      open(Dialog, ROW)
+      type(linkField(), 'https://files.example/mine.pdf')
+      tab('file')
+      tab('url')
+      expect(await saved(send, button)).toStrictEqual({
+        receiptDocumentId: null,
+        receiptExternalUrl: 'https://files.example/mine.pdf',
+      })
+    })
+
+    it('a link emptied by hand stays empty after a look at File', () => {
+      open(Dialog, ROW)
+      type(linkField(), '')
+      tab('file')
+      tab('url')
+      expect(linkField()).toHaveValue('')
+    })
+
+    it('a link does not follow into the next row', () => {
+      const show = open(Dialog, ROW)
+      tab('file')
+      show(null)
+      show({ ...WITH_FILE, id: 'tx-2' })
+      tab('url')
+      expect(linkField()).toHaveValue('')
+    })
+
     it('not after the stored file was taken off with its own button', async () => {
       open(Dialog, WITH_FILE)
       fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
