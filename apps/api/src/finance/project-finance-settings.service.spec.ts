@@ -25,12 +25,15 @@ function makeDb(opts: {
   project?: Record<string, unknown> | Array<Record<string, unknown>> | undefined
   existing?: unknown
   readBack?: unknown
+  /** The locked row of the caller; an active ADMIN by default. */
+  caller?: { role: SessionUser['role']; archivedAt: Date | null }
 }) {
   const readBackFindFirst = vi.fn(async () => opts.readBack ?? null)
   const steps: string[] = []
   const txFindFirst = vi.fn(async () => opts.existing)
   const setCalls: Array<{ table: string; values: unknown }> = []
   const insertCalls: Array<{ table: string; values: unknown }> = []
+  const auditRows: unknown[] = []
   // One row, or one row per attempt (the last one repeats).
   const attempts = Array.isArray(opts.project) ? opts.project : [opts.project]
   const lockedProject = () => {
@@ -46,7 +49,9 @@ function makeDb(opts: {
           for: async (strength: string) => {
             expect(where).toBeDefined()
             steps.push(`lock ${getTableName(table)} ${strength}`)
-            return getTableName(table) === 'projects' ? lockedProject() : []
+            return getTableName(table) === 'projects'
+              ? lockedProject()
+              : [opts.caller ?? { role: 'ADMIN', archivedAt: null }]
           },
         }),
       }),
@@ -61,7 +66,8 @@ function makeDb(opts: {
     }),
     insert: (table: never) => ({
       values: async (values: unknown) => {
-        insertCalls.push({ table: getTableName(table), values })
+        if (getTableName(table) === 'project_audit_log') auditRows.push(values)
+        else insertCalls.push({ table: getTableName(table), values })
         steps.push(`insert ${getTableName(table)}`)
       },
     }),
@@ -77,6 +83,7 @@ function makeDb(opts: {
     db,
     setCalls,
     insertCalls,
+    auditRows,
     transaction,
     readBackFindFirst,
     txFindFirst,
@@ -84,7 +91,7 @@ function makeDb(opts: {
   }
 }
 /** Both locks and nothing after them. */
-const LOCKS_ONLY = ['lock users key share', 'lock projects no key update']
+const LOCKS_ONLY = ['lock users share', 'lock projects no key update']
 
 describe('ProjectFinanceSettingsService role gate', () => {
   for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const) {
@@ -101,6 +108,25 @@ describe('ProjectFinanceSettingsService role gate', () => {
       expect(readBackFindFirst).not.toHaveBeenCalled()
     })
   }
+
+  it.each([
+    ['has another role', { role: 'MANAGER', archivedAt: null }, { message: 'Forbidden' }],
+    [
+      'is archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-12-01') },
+      { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+    ],
+  ] as const)(
+    'an ADMIN who %s by the time of the lock: 403 before the project is read',
+    async (_l, caller, response) => {
+      const { db, steps } = makeDb({ project: undefined, caller })
+      const svc = new ProjectFinanceSettingsService(db as never)
+      await expect(
+        svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 10 }, user('ADMIN')),
+      ).rejects.toMatchObject({ status: 403, response })
+      expect(steps).toEqual(['lock users share'])
+    },
+  )
 
   it('upsert on a missing project is 404 PROJECT_NOT_FOUND for ADMIN', async () => {
     const { db, steps } = makeDb({ project: undefined })
@@ -137,6 +163,14 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     })
     expect((insertCalls[0]!.values as { updatedAt: unknown }).updatedAt).toBeInstanceOf(Date)
     expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 30 } }])
+  })
+
+  it('stores the ADMIN behind an impersonated session as the author', async () => {
+    const { db, insertCalls } = makeDb({ project: { status: 'ACTIVE' }, existing: undefined })
+    const svc = new ProjectFinanceSettingsService(db as never)
+    const actor = { ...user('ADMIN'), impersonatorId: 'operator' }
+    await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 30 }, actor)
+    expect(insertCalls[0]?.values).toMatchObject({ updatedBy: 'operator' })
   })
 
   it('updates (no insert) when a row exists', async () => {
@@ -201,6 +235,39 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
   })
 })
 
+describe('the audit row of a saved share', () => {
+  const saveOn30 = async (share: number | null | undefined, impersonatorId?: string) => {
+    const { db, auditRows } = makeDb({
+      project: { seniorSharePercentOverride: 30 },
+      existing: { projectId: 'p1' },
+    })
+    await new ProjectFinanceSettingsService(db as never).upsertProjectFinanceSettings(
+      'p1',
+      { seniorSharePercentOverride: share },
+      { ...user('ADMIN'), impersonatorId },
+    )
+    return auditRows
+  }
+
+  it.each([
+    ['another share', 20, undefined, 'ADMIN-1'],
+    ['a cleared share', null, undefined, 'ADMIN-1'],
+    ['an impersonated session', 20, 'operator', 'operator'],
+  ])('%s: the stored and the new value, and the real operator', async (_, after, by, actorId) => {
+    const changes = { seniorSharePercentOverride: { before: 30, after } }
+    expect(await saveOn30(after, by)).toEqual([
+      { actorId, targetId: 'p1', action: 'project_edited', changes },
+    ])
+  })
+
+  it.each([
+    ['the stored share', 30],
+    ['no share', undefined],
+  ])('%s in the form: no row', async (_, share) => {
+    expect(await saveOn30(share)).toEqual([])
+  })
+})
+
 describe('ProjectFinanceSettingsService lookups are scoped by a where clause', () => {
   it('the read-back and the in-transaction existing-row lookup each pass a where', async () => {
     const { db, readBackFindFirst, txFindFirst } = makeDb({
@@ -228,7 +295,12 @@ describe('upsertProjectFinanceSettings against another write of the project', ()
       const { db, steps } = makeDb({ project: { status: 'ACTIVE' }, existing })
       const svc = new ProjectFinanceSettingsService(db as never)
       await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 5 }, user('ADMIN'))
-      expect(steps).toEqual([...LOCKS_ONLY, `${write} project_finance_settings`, 'update projects'])
+      expect(steps).toEqual([
+        ...LOCKS_ONLY,
+        `${write} project_finance_settings`,
+        'update projects',
+        'insert project_audit_log',
+      ])
     }
   })
 

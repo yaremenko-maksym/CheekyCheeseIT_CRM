@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronUp, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
@@ -6,6 +6,7 @@ import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
 import { useChangeGuard } from '@/hooks/use-press-guard'
+import { useQuietList } from '@/hooks/use-quiet-list'
 import {
   ANNOUNCE_DELAY_MS,
   dismissFeedback,
@@ -13,6 +14,8 @@ import {
   type FeedbackEntry,
 } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { closedByPress } from '@/lib/closed-message'
+import { isOwnPress } from '@/lib/own-press'
 import { SHELL_CONTENT_ID } from './shell-ids'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -39,6 +42,18 @@ export function UploadIndicator() {
   useUndoShortcut(toasts)
   const [live, announce] = useAnnouncer()
 
+  // What leaves lets the rest move, maybe under the finger that pressed it, and a new upload at the
+  // base lifts the messages. A new message stands on top and moves nothing.
+  const { hush, guard } = useQuietList()
+  const uploadIds = useUploads().map((entry) => entry.id)
+  const ids = [...toasts.map((entry) => entry.id), ...uploadIds]
+  const shownIds = useRef(ids)
+  useLayoutEffect(() => {
+    const left = shownIds.current.some((id) => !ids.includes(id))
+    if (left || uploadIds.some((id) => !shownIds.current.includes(id))) hush()
+    shownIds.current = ids
+  })
+
   // Each toast is announced once, when it becomes visible (a queued snackbar only when it shows).
   const announced = useRef(new Set<string>())
   useEffect(() => {
@@ -51,11 +66,13 @@ export function UploadIndicator() {
 
   return createPortal(
     <div
+      {...guard}
       data-testid="floating-stack"
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
         'inset-x-4 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
-        'sm:inset-x-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:items-end sm:max-lg:bottom-[calc(88px+var(--safe-bottom))]',
+        // `--dock-inset`: a panel docked at the right edge, set by `SidePanel` while it stands there.
+        'sm:left-6 sm:right-[calc(24px+var(--dock-inset,0px))] sm:bottom-[calc(24px+var(--safe-bottom))] sm:items-end sm:max-lg:bottom-[calc(88px+var(--safe-bottom))]',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
@@ -113,6 +130,8 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
       if (isEditable(e.target)) return
       e.preventDefault()
+      // A held shortcut is one press, not one for each message.
+      if (e.repeat) return
       dismissFeedback(id)
       action.run()
     }
@@ -154,6 +173,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
         : document.getElementById(SHELL_CONTENT_ID)
       back?.focus()
     }
+    closedByPress()
     dismissFeedback(entry.id)
     run.run()
   }
@@ -190,7 +210,9 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       {action ? (
         <button
           type="button"
-          onClick={(e) => runAction(action, e.currentTarget)}
+          onClick={(event) => {
+            if (isOwnPress(event)) runAction(action, event.currentTarget)
+          }}
           className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
         >
           {i18n._(action.label)}

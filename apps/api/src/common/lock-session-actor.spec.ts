@@ -63,6 +63,12 @@ describe('lockSessionActor', () => {
     expect(locks).toEqual(['u-3 no key update', 'u-5 update'])
   })
 
+  it('keeps the share lock of a caller who is one of the others under a weaker one', async () => {
+    const { tx, locks } = double({ 'u-5': live('MANAGER') })
+    await lockSessionActor(tx, manager, [['u-5', 'key share']], allowed)
+    expect(locks).toEqual(['u-5 share'])
+  })
+
   const archived = { archivedAt: new Date('2026-06-01') }
   const noRights = 'FORBIDDEN_INSUFFICIENT_ROLE'
   it.each([

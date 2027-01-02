@@ -308,5 +308,5 @@ describe('«Відкрити» and the focus', () => {
 it('reads as English too', async () => {
   await loadCatalog('en')
   show({ ...SHARE, waitingFor: ['Anna Kit'] })
-  expect(meta()).toHaveTextContent(/^Proposed by Ihor Demo3 days agoShareWas26%Becomes31%$/)
+  expect(meta()).toHaveTextContent(/^Proposed by Ihor Demo3 days agoShareBefore26%After31%$/)
 })

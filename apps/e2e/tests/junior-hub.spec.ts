@@ -427,10 +427,13 @@ test.describe('AC1 — JUNIOR hub /project', () => {
       await page.evaluate(() => document.fonts.ready.then(() => undefined))
       for (const width of [320, 375, 768, 1024]) {
         await page.setViewportSize({ width, height: 900 })
-        const wide = await page
-          .getByTestId('junior-hub')
-          .evaluate((el) => el.scrollWidth - el.clientWidth)
-        expect(wide, `${count} projects at ${width}`).toBeLessThanOrEqual(0)
+        // The shell changes its layout for a new width a frame or two after the window does.
+        await expect
+          .poll(
+            () => page.getByTestId('junior-hub').evaluate((el) => el.scrollWidth - el.clientWidth),
+            `${count} projects at ${width}`,
+          )
+          .toBeLessThanOrEqual(0)
       }
     }
   })

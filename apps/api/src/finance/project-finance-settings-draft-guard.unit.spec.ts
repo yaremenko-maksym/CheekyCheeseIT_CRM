@@ -29,8 +29,12 @@ function makeDb(project: { status: 'DRAFT' | 'ACTIVE' | 'REJECTED' }) {
       },
       transaction: (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
-          // Both locks (the user row, then the project) answer with the project of the case.
-          select: () => ({ from: () => ({ where: () => ({ for: async () => [project] }) }) }),
+          // Both locks (the user row, then the project) answer with this one row.
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: async () => [{ role: 'ADMIN', archivedAt: null, ...project }] }),
+            }),
+          }),
           query: { projectFinanceSettings: { findFirst: async () => null } },
           // Sentinel: the write tests assert this IS reached — it never needs to
           // resolve for real.
