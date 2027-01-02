@@ -49,6 +49,18 @@ describe('DropBalanceCard (self-view)', () => {
   it('shows a loading skeleton', () => {
     renderCard({ summary: undefined, isLoading: true, isError: false, onRetry: vi.fn() })
     expect(screen.queryByTestId('drop-balance-card')).not.toBeInTheDocument()
+    expect(screen.getByTestId('drop-balance-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('drop-balance-skeleton')).toBeInTheDocument()
+  })
+
+  it('covers the figures only while they load', () => {
+    renderCard({ summary: makeSummary(), isLoading: false, isError: false, onRetry: vi.fn() })
+    expect(screen.queryByTestId('drop-balance-skeleton')).not.toBeInTheDocument()
+  })
+
+  it('figures that could not be read again are not shown as today’s', () => {
+    renderCard({ summary: makeSummary(), isLoading: false, isError: true, onRetry: vi.fn() })
+    expect(screen.getByText('Помилка завантаження балансу')).toBeInTheDocument()
   })
 
   it('shows an error state with a retry button', () => {
@@ -109,12 +121,12 @@ describe('DropBalanceCard (self-view)', () => {
       expect(screen.getByTestId('drop-balance-pending-obligation-count')).toHaveTextContent(
         '1 зобов’язання',
       )
-      // MUT-1 (fix-round 2): exact-text (not substring) — pins the `{' · '}`
+      // MUT-1 (fix-round 2): exact-text (not substring) — pins the `{' '}`
       // JSX-whitespace separator between "Очікує виплати" and the count; a
       // mutant collapsing it to `{""}` would run the words together and
       // every substring-only assertion above would still pass.
       expect(screen.getByTestId('drop-balance-pending-obligation-count').textContent).toBe(
-        'Очікує виплати · 1 зобов’язання',
+        'Очікує виплати 1 зобов’язання',
       )
 
       rerender(

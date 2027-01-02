@@ -463,7 +463,7 @@ describe('floating corner placement and order', () => {
       'gap-2',
       'left-3',
       'right-20',
-      'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
+      'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+var(--docked-action-height,0px)+16px)]',
       'sm:left-auto',
       'sm:right-6',
       'sm:bottom-[calc(24px+var(--safe-bottom))]',
@@ -690,4 +690,15 @@ describe('upload pill details', () => {
     expect(pillButton()).not.toHaveAttribute('aria-controls')
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
+})
+
+it('the pill of the creates on their way stands in the same corner', () => {
+  render(
+    <I18nTestProvider>
+      <UploadIndicator money={<b data-testid="money">Зберігаємо</b>} />
+    </I18nTestProvider>,
+  )
+  expect(screen.getByTestId('money').compareDocumentPosition(liveRegion())).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  )
 })

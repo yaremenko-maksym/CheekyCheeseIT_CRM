@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { RetryButton } from '@/components/RetryButton'
@@ -18,7 +19,7 @@ export function CashPartiesLoadError({
 }: {
   message: ReactNode
   onRetry: () => void
-  /** The query is loading again. The button says so and is not disabled: that would drop the focus. */
+  /** The query is loading again. The button shows it and is not disabled: that would drop the focus. */
   retrying: boolean | undefined
   testId: string
 }) {
@@ -26,13 +27,26 @@ export function CashPartiesLoadError({
     <Alert variant="destructive" data-testid={testId}>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         {message}
-        <RetryButton size="sm" className="max-lg:min-h-11" onClick={onRetry}>
-          {retrying ? (
-            <Trans context="loading data">Завантаження…</Trans>
-          ) : (
-            <Trans>Спробувати ще раз</Trans>
-          )}
+        <RetryButton
+          size="sm"
+          className="px-5 max-lg:min-h-11 pointer-coarse:h-11"
+          aria-busy={retrying}
+          onClick={onRetry}
+        >
+          {/* As in `WriteButton`: the spinner stands beside the label, so the label never moves. */}
+          <span className="relative">
+            {retrying && (
+              <Loader2
+                className="absolute top-1/2 -left-4 -mt-1.5 size-3! animate-spin"
+                aria-hidden
+              />
+            )}
+            <Trans>Повторити</Trans>
+          </span>
         </RetryButton>
+        <span aria-live="polite" className="sr-only">
+          {retrying && <Trans>Завантаження</Trans>}
+        </span>
       </AlertDescription>
     </Alert>
   )

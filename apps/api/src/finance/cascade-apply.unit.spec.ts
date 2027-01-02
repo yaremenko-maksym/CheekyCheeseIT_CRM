@@ -560,7 +560,7 @@ describe('AC2: mandatory preview + optimistic lock', () => {
     const svc = makeTransactionsService({ db })
     stubFindOne(svc)
     await expect(svc.adminUpdateTransaction(SOURCE_ID, { amount: 2000 }, ADMIN)).rejects.toThrow(
-      "Changing a paid transaction's amount recalculates shares and obligations — open the preview first",
+      "Changing a paid transaction's amount recalculates shares and obligations, so open the preview first",
     )
   })
 
@@ -2654,7 +2654,7 @@ describe('refusal messages', () => {
         { amount: 2000, cascadeVersion: 'src:stale:2020-01-01T00:00:00.000Z' },
         ADMIN,
       ),
-    ).rejects.toThrow('The data changed after the preview — refresh it and save again')
+    ).rejects.toThrow('The data changed after the preview. Refresh it and save again')
   })
 
   it('the invariant refusal names the reason, and the log carries both figures (task-i18n-stage4-task2 Step 1)', async () => {
@@ -2675,7 +2675,7 @@ describe('refusal messages', () => {
     }
     const message = (caught as Error).message
     expect(message).toBe(
-      "One of the shares doesn't match what was already paid — the edit is blocked until a manual reconciliation",
+      "One of the shares doesn't match what was already paid. The edit is blocked until a manual reconciliation",
     )
     // task-i18n-stage4-task2 Step 1 (COPY-H-api-4): the divergence detail
     // (row id, both figures, the #598 pointer) lives in the log now, not the
@@ -3362,7 +3362,7 @@ describe('paid salary: amount edit recomputes the obligation at the recorded rat
       { amount: '400000.000000', exchangeRate: '0.50000000' },
       500000,
     )
-    await expect(result).rejects.toThrow(/outside the allowed range — check the amount/)
+    await expect(result).rejects.toThrow(/outside the allowed range. Check the amount/)
     expect(ops.filter((o) => o.kind === 'update' || o.kind === 'insert')).toEqual([])
     expect(invoicesService.voidAndReissueInvoiceForAmountEdit).not.toHaveBeenCalled()
   })

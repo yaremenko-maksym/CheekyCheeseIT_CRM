@@ -57,6 +57,7 @@ function renderChanged() {
       reason=""
       onChange={() => {}}
       onReasonChange={() => {}}
+      required={false}
     />,
     { wrapper: I18nTestProvider },
   )

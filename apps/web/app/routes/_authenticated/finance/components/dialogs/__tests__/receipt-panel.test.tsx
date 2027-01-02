@@ -77,7 +77,9 @@ describe('ReceiptPanel — external PDF / http:// (blocked embed → honest card
     expect(document.querySelector('object')).toBeNull()
     expect(document.querySelector('iframe')).toBeNull()
     expect(
-      screen.getByText('Чек зберігається за зовнішнім посиланням — відкриється у новій вкладці'),
+      screen.getByText(
+        'Чек зберігається за зовнішнім посиланням. Воно відкриється у новій вкладці',
+      ),
     ).toBeInTheDocument()
     const links = screen.getAllByRole('link', { name: /відкрити чек|чек зберігається/i })
     // Two links: the external card itself + the bottom "Відкрити чек" link —
@@ -217,7 +219,9 @@ describe('ReceiptPanel — own (presigned) receipts still preview inline (regres
     } as TransactionDto
     render(<ReceiptPanel tx={tx} />)
     expect(screen.getByText('Чек')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Відкрити чек/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Відкрити чек/i })).toHaveClass(
+      'pointer-coarse:min-h-11',
+    )
   })
 
   it('an unrecognised own file type shows "Попередній перегляд недоступний"', () => {

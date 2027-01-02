@@ -72,6 +72,7 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog',
   },
 }))
 
+import { resetRowWrites, trackRowWrite } from '@/routes/_authenticated/finance/row-writes'
 import { SeniorDashboard } from '../SeniorDashboard'
 
 /** `formatMoney`'s uk amount, computed from `Intl`; whitespace as `toHaveTextContent` normalizes it. */
@@ -544,6 +545,23 @@ describe('SeniorDashboard', () => {
       // Only PENDING_PAYMENT payouts appear; PAID is terminal.
       expect(await screen.findByTestId('senior-in-progress-empty')).toBeInTheDocument()
       expect(screen.queryByTestId('senior-in-progress-row-payout-paid')).not.toBeInTheDocument()
+    })
+
+    it('a payment with an unknown result is told on the row and held, until a fresh list', async () => {
+      const row = { id: 'payout-1', type: 'PAYOUT', status: 'PENDING_PAYMENT' } as const
+      resetRowWrites()
+      await trackRowWrite(row, () =>
+        Promise.reject(Object.assign(new Error('x'), { isAxiosError: true })),
+      ).catch(() => undefined)
+      getTransactionsMock.mockResolvedValue([makeTx({ ...row, payoutRequestId: 'pr-1' })])
+      renderDashboard()
+      const pay = await screen.findByTestId('senior-pay-payout-payout-1')
+      expect(screen.getByRole('alert')).toHaveTextContent('Результат невідомий')
+      expect(pay).toHaveAttribute('aria-disabled', 'true')
+      expect(pay).toHaveAccessibleDescription(/результат попередньої дії ще невідомий/)
+      fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
+      expect(pay).not.toHaveAttribute('aria-disabled')
+      resetRowWrites()
     })
   })
 })

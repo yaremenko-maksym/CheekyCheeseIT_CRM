@@ -134,6 +134,7 @@ describe('TransactionRow — attach/replace-receipt icon', () => {
     renderRow({ tx: makeTx({ status: 'VALIDATED' }), role: 'ADMIN', onAttachReceipt })
     const btn = screen.getByTestId(ATTACH_TESTID)
     expect(btn.tagName).toBe('BUTTON')
+    expect(btn).toHaveClass('pointer-coarse:size-11')
     // title/aria-label pin the "attach" (not "replace") wording — canon uk text.
     expect(btn).toHaveAttribute('title', 'Прикріпити чек')
     expect(btn).toHaveAttribute('aria-label', 'Прикріпити чек')
@@ -209,6 +210,7 @@ describe('TransactionRow — canEdit ("Виправити") button', () => {
       currentUserId: AUTHOR_ID,
     })
     expect(screen.getByTestId(`tx-row-edit-${TX_ID}`)).toHaveTextContent('Виправити')
+    expect(screen.getByTestId(`tx-row-edit-${TX_ID}`)).toHaveClass('pointer-coarse:h-11')
   })
 })
 

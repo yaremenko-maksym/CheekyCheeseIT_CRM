@@ -43,6 +43,7 @@ function renderField(over: Partial<React.ComponentProps<typeof TxDateField>> = {
       reason=""
       onChange={onChange}
       onReasonChange={onReasonChange}
+      required={false}
       {...over}
     />,
     { wrapper: I18nTestProvider },
@@ -114,6 +115,13 @@ describe('TxDateField', () => {
     expect(msg).toHaveClass('text-destructive')
   })
 
+  it('a refused day is described by the words of the refusal', () => {
+    renderField({ dateError: 'Дата ще не настала' })
+    expect(screen.getByTestId('admin-edit-tx-date')).toHaveAccessibleDescription(
+      'Дата ще не настала',
+    )
+  })
+
   it('locked: disables the date trigger, shows the note and never the reason field', () => {
     renderField({ value: '2026-08-01', locked: true })
     expect(screen.getByTestId('admin-edit-tx-date')).toBeDisabled()
@@ -146,7 +154,7 @@ describe('TxDateField', () => {
       'id',
       'admin-edit-tx-date-reason-error',
     )
-    expect(input).toHaveClass('min-h-[44px]', 'text-sm')
+    expect(input).toHaveClass('h-12', 'text-base')
   })
 
   it('omits aria-describedby when invalid without a message', () => {
@@ -171,12 +179,27 @@ describe('TxDateField', () => {
       reason: '',
       onChange: vi.fn(),
       onReasonChange: vi.fn(),
+      required: true,
     }
     const { rerender } = render(<TxDateField {...props} />, { wrapper: I18nTestProvider })
     const input = screen.getByTestId('admin-edit-tx-date-reason-input')
     expect(input).not.toHaveFocus()
     rerender(<TxDateField {...props} invalid />)
     expect(input).toHaveFocus()
+  })
+
+  it('says whether the reason is asked for, and why', () => {
+    renderField({ value: '2026-08-01' })
+    const input = screen.getByLabelText('Причина зміни дати (необов’язково)')
+    expect(input).toHaveAttribute('aria-required', 'false')
+    expect(screen.queryByText(/Вкажіть причину/)).toBeNull()
+  })
+
+  it('a day older than the window: the hint describes the field until an error does', () => {
+    renderField({ value: '2026-08-01', required: true })
+    const input = screen.getByLabelText('Причина зміни дати (обов’язково)')
+    expect(input).toHaveAttribute('aria-required', 'true')
+    expect(input).toHaveAccessibleDescription('Дату змінено більш ніж на 31 день. Вкажіть причину.')
   })
 
   it('does not throw when invalid while the reason input is not rendered', () => {

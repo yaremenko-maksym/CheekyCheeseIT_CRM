@@ -1,132 +1,233 @@
 /**
- * PR #1316 QA-M-1 — closing «Нова транзакція» while a receipt photo is still
- * being prepared must not upload it. The preview resolving during the close
- * animation used to start POST /documents and leave an unlinked RECEIPT
- * document (and its S3 object) behind.
+ * PR #1316 QA-M-1, on the receipt block of slice 2: a receipt whose form is left must not go on
+ * uploading, or an unlinked RECEIPT document (and its S3 object) stays behind. A form that is kept
+ * (a draft) keeps its upload.
  */
 import { useState } from 'react'
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { installFakePreviewWorker, pendingReplies } from '@/test/fake-preview-worker'
 
-vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' } }),
+const auth = vi.hoisted(() => ({
+  user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' },
 }))
-
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
+vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
 const post = vi.fn()
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockResolvedValue({ data: [] }),
-    post: (...args: unknown[]) => post(...args),
-    patch: vi.fn().mockResolvedValue({ data: {} }),
+    post: (...args: unknown[]) => post(...args) as unknown,
   },
 }))
+vi.mock('@/lib/image-preview', () => ({
+  createImagePreviewUrl: () => Promise.resolve(null),
+  revokeBlobUrl: () => {},
+}))
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-
+import { setSessionCheck } from '@/lib/session-check'
+import { dismissUpload, useUploads } from '@/lib/upload-queue'
+import { answers, content, http } from '../../../__tests__/draft-fixtures'
+import { getCreateDraft, openDraft, resetCreateDrafts, sendCreate } from '../../../create-drafts'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
 const photo = new File([new Uint8Array(1024)], 'IMG_0001.jpg', { type: 'image/jpeg' })
+const signal = () => (post.mock.calls[0]![2] as { signal: AbortSignal }).signal
+let jobs: ReturnType<typeof useUploads>
+const onClose = vi.fn()
 
-/** A real owner: «Скасувати» flips `open` to false, as the finance page does. */
-function Owner() {
-  const [open, setOpen] = useState(true)
-  return <CreateTransactionDialog open={open} onClose={() => setOpen(false)} />
+function Owner({ start }: { start: boolean }) {
+  const [open, setOpen] = useState(start)
+  jobs = useUploads()
+  return (
+    <CreateTransactionDialog
+      open={open}
+      onClose={() => {
+        onClose()
+        setOpen(false)
+      }}
+    />
+  )
 }
-
-/**
- * happy-dom runs no CSS animations, so Radix Presence would unmount the content
- * the moment `open` turns false and the unmount alone would cancel the pick. On
- * a phone the content stays mounted for its exit animation: give the dialog
- * content a live `animationName` (never ending) so Presence holds it mounted.
- */
-function holdExitAnimation() {
-  const real = window.getComputedStyle.bind(window)
-  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-    if (!(el instanceof HTMLElement) || el.dataset.testid !== 'create-transaction-dialog')
-      return real(el, pseudo)
-    const style = real(el, pseudo)
-    return new Proxy(style, {
-      get(target, prop) {
-        if (prop === 'animationName')
-          return el.getAttribute('data-state') === 'closed' ? 'exit' : 'enter'
-        const value = Reflect.get(target, prop) as unknown
-        return typeof value === 'function' ? value.bind(target) : value
-      },
-    })
-  })
-}
-
-beforeEach(async () => {
-  await loadCatalog('uk')
-  post.mockReset()
-  post.mockReturnValue(new Promise(() => {}))
-  installFakePreviewWorker(photo, 'manual')
-  holdExitAnimation()
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-})
-
-async function closeMidPreview(close: () => void) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+const show = (start = true) => showTree(<Owner start={start} />)
+function showTree(tree: React.ReactElement) {
+  return render(
     <I18nTestProvider>
-      <QueryClientProvider client={qc}>
-        <Owner />
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        {tree}
       </QueryClientProvider>
     </I18nTestProvider>,
   )
-  fireEvent.change(await screen.findByTestId('receipt-input-file'), {
-    target: { files: [photo] },
-  })
-  expect(pendingReplies).toHaveLength(1) // the preview is still decoding
-
-  close()
-  // Still animating out: the content (and ReceiptInput) is mounted.
-  expect(screen.getByTestId('create-transaction-dialog')).toHaveAttribute('data-state', 'closed')
-  await act(async () => {
-    pendingReplies.splice(0).forEach((reply) => reply())
-    await new Promise((r) => setTimeout(r, 0))
-  })
 }
+const pick = async (file = photo) =>
+  fireEvent.change(await screen.findByTestId('receipt-input-file'), { target: { files: [file] } })
 
-describe('CreateTransactionDialog — closing mid-pick (QA-M-1)', () => {
-  it('positive control: resolving the preview without closing uploads the document', async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <Owner />
-        </QueryClientProvider>
-      </I18nTestProvider>,
-    )
-    fireEvent.change(await screen.findByTestId('receipt-input-file'), {
-      target: { files: [photo] },
+beforeEach(async () => {
+  localStorage.clear()
+  resetCreateDrafts()
+  auth.user = { ...auth.user, id: 'admin-1' }
+  await loadCatalog('uk')
+  vi.clearAllMocks()
+  post.mockReturnValue(new Promise(() => {}))
+})
+afterEach(() => act(() => jobs.forEach((job) => dismissUpload(job.id))))
+
+describe('the upload of a receipt whose form is left', () => {
+  it('positive control: a picked file is uploading', async () => {
+    show()
+    await pick()
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(signal().aborted).toBe(false)
+    expect(jobs).toHaveLength(1)
+  })
+
+  it('stops when the person confirms, not before', async () => {
+    show()
+    await pick()
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(signal().aborted).toBe(false)
+    fireEvent.click(await screen.findByTestId('create-transaction-dirty-close-act'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(signal().aborted).toBe(true)
+    expect(jobs).toEqual([])
+  })
+
+  it('goes on in a draft that is only folded, and stops when the draft is discarded', async () => {
+    const server = answers()
+    show(false)
+    let id = ''
+    act(() => void (id = sendCreate('admin-1', content({ type: 'EXPENSE', send: server.send }))))
+    await server.fail(http(400))
+    act(() => openDraft(id))
+    await pick()
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    expect(signal().aborted).toBe(false)
+    act(() => openDraft(id))
+    expect(await screen.findByTestId('receipt-file')).toHaveTextContent('IMG_0001.jpg')
+    fireEvent.click(screen.getByTestId('create-transaction-discard-draft'))
+    fireEvent.click(await screen.findByTestId('create-transaction-discard-act'))
+    expect(signal().aborted).toBe(true)
+  })
+
+  it('stops when another person signs in under the open form', async () => {
+    let render = () => {}
+    function Page() {
+      const [, again] = useState(0)
+      render = () => again((n) => n + 1)
+      return <Owner start />
+    }
+    showTree(<Page />)
+    await pick()
+    auth.user = { ...auth.user, id: 'admin-2' }
+    act(() => render())
+    expect(signal().aborted).toBe(true)
+    expect(jobs).toEqual([])
+    expect(screen.queryByTestId('receipt-file')).not.toBeInTheDocument()
+  })
+
+  it('stops when the page is left', async () => {
+    const view = show()
+    await pick()
+    view.unmount()
+    expect(signal().aborted).toBe(true)
+  })
+
+  it('goes on when the page is left with the receipt in a draft', async () => {
+    const server = answers()
+    const view = show(false)
+    let id = ''
+    act(() => void (id = sendCreate('admin-1', content({ type: 'EXPENSE', send: server.send }))))
+    await server.fail(http(400))
+    act(() => openDraft(id))
+    await pick()
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '77' },
     })
-    expect(pendingReplies).toHaveLength(1) // the preview is still decoding
+    view.unmount()
+    expect(signal().aborted).toBe(false)
+    // What was corrected is in the draft, though nobody pressed «Згорнути».
+    expect(getCreateDraft(id)).toMatchObject({ amount: 77, form: { receipt: { file: photo } } })
+  })
 
-    await act(async () => {
-      pendingReplies.splice(0).forEach((reply) => reply())
-      await new Promise((r) => setTimeout(r, 0))
+  it('a file picked for a create that failed is in the draft and in the next send', async () => {
+    // A resend asks who is signed in; what became of an upload is kept by its file, so it has its own.
+    setSessionCheck({
+      confirmUserId: () => Promise.resolve(auth.user.id),
+      knownUserId: () => auth.user.id,
     })
-
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-  })
-
-  it('«Скасувати» while the preview decodes: the late preview never uploads', async () => {
-    await closeMidPreview(() => fireEvent.click(screen.getByTestId('create-transaction-cancel')))
-    expect(post).not.toHaveBeenCalled()
-  })
-
-  it('Escape (onOpenChange) while the preview decodes: the late preview never uploads', async () => {
-    await closeMidPreview(() =>
-      fireEvent.keyDown(screen.getByTestId('create-transaction-dialog'), { key: 'Escape' }),
+    const file = new File([new Uint8Array(1024)], 'IMG_0002.jpg', { type: 'image/jpeg' })
+    const sent: unknown[] = []
+    post.mockImplementation((url: string, body: unknown) => {
+      if (url !== '/transactions/expense') return Promise.resolve({ data: { id: 'doc-1' } })
+      sent.push(body)
+      return Promise.reject(http(400))
+    })
+    show()
+    fireEvent.click(await screen.findByTestId('create-transaction-kind-trigger'))
+    fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '40' },
+    })
+    await pick(file)
+    await screen.findByText('Чек додано', { selector: 'p:not([role])' })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    const [id] = Object.keys(
+      JSON.parse(localStorage.getItem('crm:new-transaction-sent:admin-1') ?? '{}') as object,
     )
-    expect(post).not.toHaveBeenCalled()
+    await waitFor(() => expect(getCreateDraft(id!)?.phase).toBe('failed'))
+
+    act(() => openDraft(id!))
+    // An uploaded file reads «Чек додано»; its name is the title.
+    expect(await screen.findByTitle('IMG_0002.jpg')).toHaveTextContent('Чек додано')
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).toMatchObject({ receiptDocumentId: 'doc-1' })
+    expect(sent[1]).toEqual(sent[0])
   })
+
+  it('another kind with a receipt keeps the file', async () => {
+    show()
+    fireEvent.click(await screen.findByTestId('create-transaction-kind-trigger'))
+    fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+    await pick()
+    fireEvent.click(screen.getByTestId('create-transaction-kind-trigger'))
+    fireEvent.click(await screen.findByTestId('create-transaction-type-admin_income'))
+    expect(screen.getByTestId('receipt-file')).toHaveTextContent('IMG_0001.jpg')
+    expect(signal().aborted).toBe(false)
+  })
+
+  it.each([
+    ['before it is done', false],
+    ['once it is done', true],
+  ])(
+    'a kind without a receipt drops the file %s, and the next kind starts empty',
+    async (_when, isDone) => {
+      if (isDone) post.mockResolvedValue({ data: { id: 'doc-1' } })
+      show()
+      fireEvent.click(await screen.findByTestId('create-transaction-kind-trigger'))
+      fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+      await pick()
+      if (isDone) await screen.findByText('Чек додано', { selector: 'p:not([role])' })
+      fireEvent.click(screen.getByTestId('create-transaction-kind-trigger'))
+      fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+      expect(screen.queryByTestId('receipt-block')).not.toBeInTheDocument()
+      expect(signal().aborted).toBe(true)
+      expect(jobs).toEqual([])
+      fireEvent.click(screen.getByTestId('create-transaction-kind-trigger'))
+      fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+      expect(screen.getByTestId('receipt-pick')).toBeInTheDocument()
+      expect(screen.queryByTestId('receipt-file')).not.toBeInTheDocument()
+    },
+  )
 })

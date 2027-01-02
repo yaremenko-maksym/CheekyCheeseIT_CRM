@@ -19,6 +19,17 @@ interface DropBalanceCardProps {
   variant?: 'compact' | 'full'
 }
 
+/** Stands in for the figures that are not here yet, so the grey card is as high as the real one. */
+// Stryker disable next-line ObjectLiteral: nobody sees these figures, the grey card covers them.
+const NO_FIGURES: DropSelfSummaryDto = {
+  balance: 0,
+  dropSharePercent: 0,
+  pendingIncomesCount: 0,
+  debtToCompany: 0,
+  pendingObligationAmount: 0,
+  pendingObligationCount: 0,
+}
+
 export function DropBalanceCard({
   summary,
   isLoading,
@@ -30,11 +41,7 @@ export function DropBalanceCard({
   const locale = useLocale()
   const fmtUsd = (value: number) => formatMoney(value, 'USD', locale)
 
-  if (isLoading) {
-    return <Skeleton className="h-32 w-full rounded-lg" />
-  }
-
-  if (isError || !summary) {
+  if (!isLoading && (isError || !summary)) {
     return (
       <Card className="border-border/40 bg-card" data-testid="drop-balance-card">
         <CardContent className="flex flex-col items-center justify-center gap-2 py-8">
@@ -56,17 +63,22 @@ export function DropBalanceCard({
     debtToCompany,
     pendingObligationAmount,
     pendingObligationCount,
-  } = summary
+  } = summary ?? NO_FIGURES
   const hasDebt = debtToCompany > 0
   const hasPendingObligation = pendingObligationAmount > 0
 
   return (
     <TooltipProvider>
       <Card
-        className="border-border/40 bg-card"
-        data-testid="drop-balance-card"
+        // Stryker disable next-line LogicalOperator,ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
+        className={cn('relative border-border/40 bg-card', isLoading && '*:not-first:invisible')}
+        data-testid={isLoading ? 'drop-balance-loading' : 'drop-balance-card'}
         aria-label={t`Мій баланс`}
+        aria-busy={isLoading}
       >
+        {isLoading && (
+          <Skeleton data-testid="drop-balance-skeleton" className="absolute inset-0 rounded-lg" />
+        )}
         <CardHeader className="pb-2 pt-4 px-5">
           <div className="flex items-center gap-2">
             <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -107,13 +119,15 @@ export function DropBalanceCard({
                     {fmtUsd(pendingObligationAmount)}
                   </p>
                   <p
-                    className="text-xs text-muted-foreground mt-0.5"
+                    className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground"
                     data-testid="drop-balance-pending-obligation-count"
                   >
-                    <Trans>Очікує виплати</Trans>
+                    <span>
+                      <Trans>Очікує виплати</Trans>
+                    </span>
                     {pendingObligationCount > 0 ? (
-                      <>
-                        {' · '}
+                      <span>
+                        {' '}
                         <Plural
                           value={pendingObligationCount}
                           one="# зобов’язання"
@@ -121,15 +135,15 @@ export function DropBalanceCard({
                           many="# зобов’язань"
                           other="# зобов’язання"
                         />
-                      </>
+                      </span>
                     ) : null}
                   </p>
                 </div>
               </TooltipTrigger>
               <TooltipContent side="bottom">
                 <Trans>
-                  Компанія вже нарахувала вам цю суму, але ще не перерахувала — окремо від
-                  «Виплачено» вище
+                  Компанія вже нарахувала вам цю суму, але ще не перерахувала. Її немає у
+                  «Виплачено» вище.
                 </Trans>
               </TooltipContent>
             </Tooltip>
@@ -138,7 +152,7 @@ export function DropBalanceCard({
           <Separator />
 
           {/* Metrics row */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-start justify-between gap-2">
             {/* Ставка */}
             <div className="flex flex-col items-center gap-0.5 flex-1">
               <div className="flex items-center gap-1">
@@ -191,7 +205,7 @@ export function DropBalanceCard({
                       {fmtUsd(debtToCompany)}
                     </span>
                   </div>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-center text-xs text-muted-foreground">
                     <Trans>Ви маєте сплатити компанії</Trans>
                   </span>
                 </div>

@@ -26,19 +26,19 @@ describe('ExpenseCategoryField', () => {
     expect(screen.getByTestId('create-transaction-error-category')).toHaveTextContent(
       'Вкажіть категорію витрати',
     )
+    expect(input).toHaveAccessibleDescription('Вкажіть категорію витрати')
   })
 
   it('without an error the input is valid and has no destructive border', () => {
     const input = renderField()
     expect(input).not.toHaveClass('border-destructive')
     expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(input).not.toHaveAttribute('aria-describedby')
     expect(screen.queryByTestId('create-transaction-error-category')).not.toBeInTheDocument()
   })
 
-  it('overrides the base text-base size with text-sm', () => {
-    const input = renderField()
-    expect(input).toHaveClass('h-9', 'text-sm')
-    expect(input).not.toHaveClass('text-base')
+  it('is a 48 px field with 16 px text: iOS does not zoom into it', () => {
+    expect(renderField()).toHaveClass('h-12', 'text-base')
   })
 
   it('the visible «Категорія» label names the input', () => {

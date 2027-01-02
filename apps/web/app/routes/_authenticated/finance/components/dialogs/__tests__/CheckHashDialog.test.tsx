@@ -6,7 +6,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const inspectOnChainHash = vi.fn()
@@ -30,7 +30,7 @@ const WARN_LIVE =
   'За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге'
 const WARN_DELETED = 'Запис видалено, хеш можна звільнити'
 const FREE = 'Цей хеш вільний'
-const FORMAT = 'Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї'
+const FORMAT = 'Хеш транзакції: 64 hex з 0x на початку (у Tron без 0x) або посилання на неї'
 
 function claim(referent: object = {}, extra: object = {}) {
   return {
@@ -149,7 +149,7 @@ describe('CheckHashDialog — lookup field', () => {
       `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}{Enter}`,
     )
     expect(input()).toHaveAccessibleDescription(
-      'Посилання вказує на два перекази — вставте посилання лише на один',
+      'Посилання вказує на два перекази. Вставте посилання лише на один',
     )
     expect(inspectOnChainHash).not.toHaveBeenCalled()
   })
@@ -186,8 +186,9 @@ describe('CheckHashDialog — lookup field', () => {
     const next = deferred<unknown>()
     inspectOnChainHash.mockReturnValueOnce(next.promise)
     await user.click(find())
-    expect(find()).toBeDisabled()
-    expect(find()).toHaveTextContent('Шукаємо…')
+    expect(find()).toHaveAttribute('aria-busy', 'true')
+    expect(find()).toHaveTextContent('Знайти')
+    expect(screen.getAllByTestId('write-live')[0]).toHaveTextContent('Шукаємо')
     expect(result()).toBeEmptyDOMElement()
     expectNoClaimControls()
 
@@ -469,8 +470,8 @@ describe('CheckHashDialog — release', () => {
     await lookUp(claim())
     await user.type(reasonInput(), 'because')
     await user.click(releaseButton())
-    expect(releaseButton()).toBeDisabled()
-    expect(releaseButton()).toHaveTextContent('Звільнення…')
+    expect(releaseButton()).toHaveAttribute('aria-busy', 'true')
+    expect(releaseButton()).toHaveTextContent('Звільнити хеш')
     expect(input()).toBeDisabled()
     expect(find()).toBeDisabled()
     expect(find()).toHaveTextContent('Знайти')
@@ -587,6 +588,23 @@ describe('CheckHashDialog — closing', () => {
     setOpen(true)
     expect(result()).toBeEmptyDOMElement()
     expectNoClaimControls()
+  })
+
+  it('without a connection a release fails at once and is never sent later', async () => {
+    releaseOnChainHash.mockRejectedValue(new Error('Network Error'))
+    await lookUp(claim())
+    await user.type(reasonInput(), 'because')
+    onlineManager.setOnline(false)
+    try {
+      await user.click(releaseButton())
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      const before = releaseOnChainHash.mock.calls.length
+      await act(async () => onlineManager.setOnline(true))
+      expect(releaseOnChainHash).toHaveBeenCalledTimes(before)
+      expect(toast.success).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('a release that finishes after closing still reports, and the next opening is empty', async () => {

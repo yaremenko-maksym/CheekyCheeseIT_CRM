@@ -61,6 +61,52 @@ assert_green "chunkFiles: widely imported files (outside components/ and routes/
 import { chunkFiles } from '$GUARD'
 console.log(JSON.stringify(chunkFiles($FILES, 4)[0].map((f) => f.rel)))"
 
+# ── heavy files: pieces with legs of their own ────────────────────────────────
+
+HEAVY="$GUARD_DIR/lib/mutation-heavy-files.mjs"
+
+# Stryker takes a mutant only when it lies inside one range: the pieces must hold every changed
+# line once, and the cut must be a line that starts a top-level function.
+assert_green "cutFile: the pieces hold every changed line once, cut at the named line only" \
+  --contains '[["a.ts:2-3"],["a.ts:4-5","a.ts:7-9"]]' \
+  --contains 'GONE [["a.ts:2-5","a.ts:7-9"]]' \
+  --contains 'ONE_SIDE [["a.ts:7-9"]]' \
+  -- node --input-type=module -e "
+import { cutFile } from '$HEAVY'
+const src = ['const a = 1', 'const b = 2', '', 'function c() {', '  a', '}', '', 'd', 'e'].join('\n')
+const cut = (patterns, line) => JSON.stringify(cutFile({ rel: 'a.ts', patterns, lines: 7 }, [line], src).map((p) => p.patterns))
+console.log(cut(['a.ts:2-5', 'a.ts:7-9'], 'function c() {'))
+console.log('GONE ' + cut(['a.ts:2-5', 'a.ts:7-9'], 'function gone() {'))
+console.log('ONE_SIDE ' + cut(['a.ts:7-9'], 'function c() {'))"
+
+assert_red "cutFile: a cut line inside a function is refused, its mutants would be lost" \
+  --contains 'not a cut line' \
+  -- node --input-type=module -e "
+import { cutFile } from '$HEAVY'
+cutFile({ rel: 'a.ts', patterns: ['a.ts:1-3'], lines: 3 }, ['  const b = 2'], 'function a() {\n  const b = 2\n}')"
+
+# The real file: red when its cut line is renamed, so that the list follows the code.
+assert_green "the heavy web file is cut in 2, and the other chunks are those of the plain split" \
+  --contains 'HEAVY_OK 15 chunks' \
+  -- node --input-type=module -e "
+import { readFileSync } from 'node:fs'
+import { chunkFiles } from '$GUARD'
+import { chunkWithHeavyFiles } from '$HEAVY'
+const rel = 'app/hooks/use-quiet-start.ts'
+const size = readFileSync('$REPO_ROOT/apps/web/' + rel, 'utf8').trimEnd().split('\n').length
+const files = [...$FILES, { rel, lines: size }].map((f) => ({ ...f, patterns: [f.rel + ':1-' + f.lines] }))
+const web = { name: '@crm/web', dir: 'apps/web' }
+const chunks = chunkWithHeavyFiles(web, files, 15, chunkFiles)
+const plain = chunkFiles(files, 13).map((c) => c.filter((f) => f.rel !== rel))
+const pieces = chunks.slice(13).map((c) => c.map((f) => f.patterns.join()).join())
+const [, cut] = /:1-(\d+)\$/.exec(pieces[0]) ?? []
+const ok = chunks.length === 15 && JSON.stringify(chunks.slice(0, 13)) === JSON.stringify(plain) &&
+  pieces.length === 2 && pieces[1] === rel + ':' + (Number(cut) + 1) + '-' + size
+const light = files.filter((f) => f.rel !== rel)
+const same = JSON.stringify(chunkWithHeavyFiles(web, light, 15, chunkFiles)) === JSON.stringify(chunkFiles(light, 15))
+console.log((ok && same ? 'HEAVY_OK ' : 'HEAVY_BAD ') + chunks.length + ' chunks; ' + pieces.join(' | '))
+process.exit(ok && same ? 0 : 1)"
+
 # ── the real entry point, stub Stryker ────────────────────────────────────────
 
 ROOT="$(guard_test_workspace)"
@@ -142,6 +188,23 @@ done
 assert_red "MUTATION_CHUNK with --full fails the gate" \
   --contains 'work with --changed only' -- run_chunk 1/4 --full
 
+# A heavy file in the diff: its pieces are the last chunks of the real gate.
+mkdir -p "$ROOT/apps/web/app/hooks"
+printf 'const a = 1\n\nfunction watchClosedBoxes() {\n  return a\n}\n' >"$ROOT/apps/web/app/hooks/use-quiet-start.ts"
+g add apps
+g commit -qm heavy
+STUB=survivor
+assert_red "a heavy file: the last chunk but one mutates its first piece only" \
+  --contains 'files per chunk: 0 / 2 / 1 / 1' \
+  --contains 'mutate app/hooks/use-quiet-start.ts:1-2' \
+  --not-contains 'use-quiet-start.ts:3-5' \
+  -- run_chunk 3/4 --changed
+assert_red "a heavy file: the last chunk mutates its second piece only" \
+  --contains 'mutate app/hooks/use-quiet-start.ts:3-5' \
+  --not-contains 'use-quiet-start.ts:1-2' \
+  -- run_chunk 4/4 --changed
+STUB=
+
 # ── ci.yml wiring ─────────────────────────────────────────────────────────────
 
 CI="$REPO_ROOT/.github/workflows/ci.yml"
@@ -157,12 +220,12 @@ const slugs = new Set(legs.map((m) => m[1]))
 console.log('web chunks: ' + got)
 process.exit(legs.length > 1 && got === want && slugs.size === legs.length ? 0 : 1)" "$1"
 }
-assert_green "ci.yml has every web chunk 1/N..N/N" --contains 'web chunks: 1/4' -- check_chunks "$CI"
+assert_green "ci.yml has every web chunk 1/N..N/N" --contains 'web chunks: 1/15 2/15 3/15 4/15 5/15 6/15 7/15 8/15 9/15 10/15 11/15 12/15 13/15 14/15 15/15' -- check_chunks "$CI"
 assert_green "ci.yml: the web initial-run limit reaches the chunks only" \
   --contains '${{ matrix.package.chunk && matrix.web_dry_run_minutes || ' \
   -- grep 'MUTATION_DRY_RUN_TIMEOUT_MINUTES:' "$CI"
-grep -v "chunk: '3/4'" "$CI" >"$ROOT/missing.yml"
-assert_red "a missing web chunk is caught" --contains '1/4 2/4 4/4' -- check_chunks "$ROOT/missing.yml"
+grep -v "chunk: '3/15'" "$CI" >"$ROOT/missing.yml"
+assert_red "a missing web chunk is caught" --contains 'web chunks: 1/15 2/15 4/15 5/15 6/15 7/15 8/15 9/15 10/15 11/15 12/15 13/15 14/15 15/15' -- check_chunks "$ROOT/missing.yml"
 
 # The run script of the `Plan this chunk` step, outside a PR: says why, and marks the chunk empty.
 awk '/^      - name: Plan this chunk$/{step=1} step && /^        run: \|/{run=1; next} run && !/^          /{exit} run{print substr($0, 11)}' \

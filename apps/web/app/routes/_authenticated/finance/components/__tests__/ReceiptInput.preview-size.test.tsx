@@ -164,7 +164,7 @@ describe('ReceiptInput — async preview races (task-1316-fix1 item 1)', () => {
     expect(post).not.toHaveBeenCalled()
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:bounded-preview')
     expect(screen.queryByAltText('Прев’ю чека')).toBeNull()
-    expect(screen.getByPlaceholderText('https://etherscan.io/tx/0x...')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('https://etherscan.io/tx/0x')).toBeInTheDocument()
   })
 
   it('1b/1c: unmount during the decode — no upload, the preview URL is revoked', async () => {

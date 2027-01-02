@@ -3,6 +3,7 @@ import { type MockUser } from './mock-data'
 import { API_RE, jsonOk, jsonValid } from './route-helpers'
 import { adminSummarySchema } from '../../../../packages/shared/src/schemas/admin'
 import { cashPartiesResponseSchema } from '../../../../packages/shared/src/schemas/finance/cash-parties'
+import { cascadeEditPreviewResponseSchema } from '../../../../packages/shared/src/schemas/edit-cascade/schemas'
 import { salaryPartsResponseSchema } from '../../../../packages/shared/src/schemas/finance/income'
 import { salaryRecipientsResponseSchema } from '../../../../packages/shared/src/schemas/finance/salary-recipients'
 import {
@@ -64,6 +65,17 @@ export const MOCK_PAYOUT_REQUEST = {
   updatedAt: '2026-05-01T10:00:00.000Z',
 }
 
+/** The rates of the forms; `over` is for the cases about the day the rate was taken from. */
+export async function mockExchangeRate(
+  page: Page,
+  over: { date?: string; rateDate?: string; stale?: boolean } = {},
+) {
+  // nbu-currency.service getRates answers an API-local ExchangeRateResult; no @crm/shared schema.
+  await page.route(new RegExp(`${API_RE}/finance/exchange-rate(\\?.*)?$`), (r) =>
+    jsonOk(r, { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-05-10', ...over }),
+  )
+}
+
 export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
   // Every transaction write answers `findOne` (loadTransactionForViewer → mapTx), a TransactionDto.
@@ -80,6 +92,26 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
     if (r.request().method() === 'POST')
       return jsonValid(r, transactionSchema, MOCK_TRANSACTION, 201)
     return jsonValid(r, transactionSchema, MOCK_TRANSACTION)
+  })
+  // The edit form asks this while an amount is typed. Unanswered, it meets the real API, whose 401
+  // ends the mocked session.
+  await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)/edit-preview(\\?.*)?$`), (r) => {
+    const amount = Number(new URL(r.request().url()).searchParams.get('amount'))
+    return jsonValid(r, cascadeEditPreviewResponseSchema, {
+      editable: true,
+      blockedReason: null,
+      plan: {
+        sourceId: MOCK_TRANSACTION.id,
+        sourceAmountChanged: true,
+        oldSourceAmount: Number(MOCK_TRANSACTION.amount),
+        newSourceAmount: amount,
+        sourceCurrency: MOCK_TRANSACTION.currency,
+        derivatives: [],
+        sourceWarnings: [],
+        sourcePaymentFact: null,
+      },
+      version: 'v1',
+    })
   })
   // No bare POST /transactions exists in the API, so only the list is mocked.
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
@@ -235,10 +267,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
       parts: [],
     }),
   )
-  // nbu-currency.service getRates answers an API-local ExchangeRateResult; no @crm/shared schema.
-  await page.route(new RegExp(`${API_RE}/finance/exchange-rate(\\?.*)?$`), (r) =>
-    jsonOk(r, { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-05-10' }),
-  )
+  await mockExchangeRate(page)
   // Manager finance parity: ConfirmPayoutDialog (every role) and the MANAGER party pickers read
   // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the sole seed ADMIN
   // (company account removal S2: one active ADMIN, as on prod after #1640).

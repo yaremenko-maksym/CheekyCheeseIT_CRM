@@ -435,8 +435,9 @@ async function main() {
   if (only.length > 0) plan = plan.filter((p) => only.includes(p.pkg.name))
 
   if (chunk) {
+    const { chunkWithHeavyFiles } = await import('./lib/mutation-heavy-files.mjs')
     plan = plan.flatMap(({ pkg, byFile }) => {
-      const chunks = chunkFiles(byFile, chunk.n)
+      const chunks = chunkWithHeavyFiles(pkg, byFile, chunk.n, chunkFiles)
       const mine = chunks[chunk.k - 1]
       console.log(
         `mutation-gate: chunk ${chunkRaw} — ${pkg.name}: ${mine.length} of ${byFile.length} ` +

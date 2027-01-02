@@ -21,6 +21,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // ── Mutable auth role ────────────────────────────────────────────────────────
 let currentRole = 'ADMIN'
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
     user: { id: 'admin-1', role: currentRole, displayName: 'Admin User' },
@@ -70,6 +74,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 // ── Component ────────────────────────────────────────────────────────────────
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 // The salary month is now two selects (month name + year), not a native month input.
 function expectSalaryMonth(month: string, year: string) {
@@ -78,6 +83,7 @@ function expectSalaryMonth(month: string, year: string) {
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
 })
 
@@ -86,10 +92,6 @@ function renderDialog() {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-function clickTypeCard(testId: string) {
-  fireEvent.click(screen.getByTestId(testId))
-}
-
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 describe('CreateTransactionDialog — SALARY no longer has a funding selector', () => {
@@ -99,7 +101,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
 
   it('SALARY does NOT show the funding-source section (chosen at pay time)', () => {
     renderDialog()
-    clickTypeCard('create-transaction-type-salary')
+    pickKind('salary')
     expect(
       screen.queryByTestId('create-transaction-funding-source-section'),
     ).not.toBeInTheDocument()
@@ -107,7 +109,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
 
   it('SALARY shows no company balance hint and no payer-admin selector', () => {
     renderDialog()
-    clickTypeCard('create-transaction-type-salary')
+    pickKind('salary')
     expect(screen.queryByTestId('create-transaction-company-balance-hint')).not.toBeInTheDocument()
     expect(screen.queryByTestId('create-transaction-payer-admin-section')).not.toBeInTheDocument()
     expect(screen.queryByTestId('create-transaction-funding-personal')).not.toBeInTheDocument()
@@ -115,7 +117,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
 
   it('SALARY still shows the receiver + month fields (neutral reminder)', () => {
     renderDialog()
-    clickTypeCard('create-transaction-type-salary')
+    pickKind('salary')
     expect(screen.getByTestId('create-transaction-receiver-trigger')).toBeInTheDocument()
   })
 
@@ -125,7 +127,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
 
     try {
       renderDialog()
-      clickTypeCard('create-transaction-type-salary')
+      pickKind('salary')
       expectSalaryMonth('Грудень', '2025')
     } finally {
       vi.useRealTimers()
@@ -140,7 +142,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
 
     try {
       renderDialog()
-      clickTypeCard('create-transaction-type-salary')
+      pickKind('salary')
       expectSalaryMonth('Жовтень', '2026')
     } finally {
       vi.useRealTimers()
@@ -153,7 +155,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
 
     try {
       renderDialog()
-      clickTypeCard('create-transaction-type-salary')
+      pickKind('salary')
       expectSalaryMonth('Лютий', '2026')
     } finally {
       vi.useRealTimers()
@@ -171,7 +173,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
     )
 
     expect(screen.getByTestId('create-transaction-dialog-title')).toHaveTextContent(
-      'Додати частину зарплати',
+      'Частина зарплати',
     )
     expectSalaryMonth('Квітень', '2026')
     expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveTextContent(
@@ -194,6 +196,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
     fireEvent.change(amountInput, { target: { value: '250' } })
     expect(amountInput).toHaveValue('250')
 
+    rerender(<CreateTransactionDialog open={false} onClose={() => {}} />)
     rerender(
       <CreateTransactionDialog
         open
@@ -224,6 +227,7 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
       screen.getAllByRole('combobox').map((el) => el.textContent?.trim() ?? '')
     await waitFor(() => expect(currencyTexts()).toContain('EUR'))
 
+    rerender(<CreateTransactionDialog open={false} onClose={() => {}} />)
     rerender(
       <CreateTransactionDialog
         open
@@ -247,7 +251,7 @@ describe('CreateTransactionDialog — EXPENSE has no funding-source section', ()
 
   it('EXPENSE shows no funding-source toggle and no company balance hint', () => {
     renderDialog()
-    clickTypeCard('create-transaction-type-expense')
+    pickKind('expense')
     expect(
       screen.queryByTestId('create-transaction-funding-source-section'),
     ).not.toBeInTheDocument()
@@ -299,7 +303,7 @@ describe('CreateTransactionDialog — funding source not shown for non-admin typ
   it('MANAGER_PAYOUT does NOT show funding-source section', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    clickTypeCard('create-transaction-type-manager_payout')
+    pickKind('manager_payout')
     expect(
       screen.queryByTestId('create-transaction-funding-source-section'),
     ).not.toBeInTheDocument()

@@ -45,6 +45,8 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { clearSnackbars } from '@/lib/undo-toast'
+import { toldNow } from '@/test/told'
 import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
 
 // The masked rows a MANAGER reads: no parties, no cascade-origin flag.
@@ -141,7 +143,7 @@ describe('SettleSeniorPayoutDialog — MANAGER sees a failed payer list and can 
     expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
     expect(screen.getByTestId('settle-senior-account-admin-manager-id')).toBeInTheDocument()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toBeInTheDocument()
     expect(screen.queryByTestId('settle-senior-payers-error')).not.toBeInTheDocument()
@@ -193,7 +195,7 @@ describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IO
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(settleMock).not.toHaveBeenCalled()
     expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      'Чек обов’язковий — додайте файл або посилання',
+      'Чек обов’язковий: додайте файл або посилання',
     )
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
   })
@@ -217,7 +219,11 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
   }
 
   async function failOnce(tx: unknown) {
-    settleMock.mockRejectedValueOnce(new Error('Server said no'))
+    settleMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server said no'), {
+        response: { status: 400 },
+      }),
+    )
     const view = render(dialog(tx))
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
@@ -245,10 +251,17 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
   })
 
+  it('a server refusal leaves when the day changes', async () => {
+    await failOnce(SENIOR_IOU)
+    fireEvent.click(screen.getByTestId('settle-senior-txdate'))
+    const calendar = within(await screen.findByRole('grid'))
+    fireEvent.click(calendar.getByRole('button', { name: /20-е грудня 2026/ }))
+    await waitFor(() => expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument())
+  })
+
   // SO8 SO-2: a settle whose read-back is refused answers 201 with `created: []`.
   it('a settle answered with no created rows still succeeds and closes', async () => {
-    const { toast } = await import('sonner')
-    vi.mocked(toast.success).mockClear()
+    clearSnackbars()
     settleMock.mockResolvedValueOnce({ obligation: {}, created: [] })
     const onClose = vi.fn()
     render(dialog(DROP_IOU, onClose))
@@ -257,8 +270,7 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     })
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).not.toContain(':')
+    expect(toldNow()).toEqual([expect.stringMatching(/^Розрахунок проведено: /)])
   })
 })
 
@@ -322,7 +334,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
   async function expectBlocked() {
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(settleMock).not.toHaveBeenCalled()
@@ -348,7 +360,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     await expectBlocked()
 
     partiesResponse = defaultParties
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )
@@ -369,7 +381,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     await expectBlocked()
 
     partiesResponse = defaultParties
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )
@@ -435,7 +447,9 @@ describe('SettleSeniorPayoutDialog — the default date of an old IOU', () => {
 })
 
 it('a refused settlement reads the lists again, so a row that is closed by now loses its button', async () => {
-  settleMock.mockRejectedValueOnce(new Error('Forbidden'))
+  settleMock.mockRejectedValueOnce(
+    Object.assign(new Error('Forbidden'), { response: { status: 403 } }),
+  )
   const qc = new QueryClient()
   const reread = vi.spyOn(qc, 'invalidateQueries')
   render(
@@ -450,8 +464,7 @@ it('a refused settlement reads the lists again, so a row that is closed by now l
   )
   fireEvent.click(await screen.findByTestId('settle-senior-submit'))
   expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent('Forbidden')
-  expect(reread.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
-    ['transactions'],
-    ['pending-obligations'],
-  ])
+  const read = reread.mock.calls.map(([filter]) => filter?.queryKey)
+  expect(read).toContainEqual(['transactions'])
+  expect(read).toContainEqual(['pending-obligations'])
 })

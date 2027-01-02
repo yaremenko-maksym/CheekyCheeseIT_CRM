@@ -11,6 +11,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 let currentUser = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
 
 const LIVE = [
@@ -132,6 +136,7 @@ vi.mock('../../../api', () => ({
 import { api } from '@/lib/axios'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { cancelForm, pickKind, pickKindIfOffered } from './pick-kind'
 
 const ARCHIVED_KEY = ['projects', { archived: 'true' }]
 
@@ -171,6 +176,7 @@ const archivedRequests = () =>
   vi.mocked(api.get).mock.calls.filter(([url]) => String(url).includes('archived'))
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   currentUser = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
   live = LIVE
@@ -217,7 +223,9 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
     fireEvent.click(screen.getByRole('combobox', { name: 'Рахунок отримувача' }))
     fireEvent.click(await screen.findByTestId('admin-income-receiver-project-manager'))
 
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     expect(await screen.findByTestId('admin-income-obligation-preview')).toHaveTextContent('130')
     const hash = `https://etherscan.io/tx/0x${'a'.repeat(64)}`
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value: hash } })
@@ -236,7 +244,9 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
     await choose('Old Own FOP (в архіві)')
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
     fireEvent.click(await screen.findByRole('option', { name: 'Admin One' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -254,16 +264,19 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
   it('switching the type away and back clears a chosen archived project', async () => {
     renderDialog()
     await choose('Old USDT (в архіві)')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.queryByTestId('create-transaction-project-trigger')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    pickKind('admin_income')
     expect(trigger()).toHaveTextContent('Виберіть проєкт')
   })
 
   it('cancelling clears a chosen archived project, so the next opening starts empty', async () => {
-    renderDialog()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender } = render(dialog(qc))
     await choose('Old USDT (в архіві)')
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    cancelForm()
+    rerender(dialog(qc, false))
+    rerender(dialog(qc))
     expect(trigger()).toHaveTextContent('Виберіть проєкт')
   })
 
@@ -294,7 +307,7 @@ describe('CreateTransactionDialog: every other role sees the list it saw before 
   it('a MANAGER expense on a project offers no archived one', async () => {
     currentUser = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
     renderDialog((qc) => qc.setQueryData(ARCHIVED_KEY, ARCHIVED))
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(await optionNames('Live USDT')).toEqual([
       'Live Own FOP',
       'Live Foreign FOP',
@@ -307,7 +320,7 @@ describe('CreateTransactionDialog: every other role sees the list it saw before 
     async (scope) => {
       const qc = renderDialog()
       await waitFor(() => expect(qc.getQueryData(ARCHIVED_KEY)).toEqual(ARCHIVED))
-      fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+      pickKind('expense')
       fireEvent.click(screen.getByTestId('create-transaction-expense-scope-trigger'))
       // The scopes an ADMIN has: none of them picks a project.
       expect(await screen.findAllByRole('option')).toHaveLength(2)
@@ -335,7 +348,7 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
     expect(trigger()).toHaveTextContent('Live USDT')
 
     archived = ARCHIVED
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
     expect(trigger()).toHaveTextContent('Live USDT')
     expect(await optionNames('Old USDT (в архіві)')).toContain('Old Own FOP (в архіві)')
@@ -379,7 +392,7 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
     archived = null
     renderDialog()
     await screen.findByTestId(ERROR)
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
   })
 
@@ -411,8 +424,7 @@ describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
     currentUser = { id, role, displayName: 'Tester' }
     live = null
     renderDialog()
-    const typeCard = screen.queryByTestId(`create-transaction-type-${type}`)
-    if (typeCard) fireEvent.click(typeCard)
+    pickKindIfOffered(type)
     // Neither while the list is loading nor after it failed: nobody knows yet what it holds.
     expect(screen.queryByTestId(HINTS)).not.toBeInTheDocument()
     const alert = await screen.findByTestId(ERROR)
@@ -421,7 +433,7 @@ describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
 
     live = LIVE
     vi.mocked(api.get).mockClear()
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
     expect(await optionNames(name)).toContain(name)
     // The archived list did not fail (or is not asked for), so the retry leaves it alone.
@@ -445,7 +457,7 @@ describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
 
     live = LIVE
     archived = ARCHIVED
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(await optionNames('Old USDT (в архіві)')).toContain('Live USDT')
     expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
   })
@@ -461,7 +473,7 @@ describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
     )
     const alert = await screen.findByTestId(ERROR)
     live = LIVE
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(await optionNames('Live USDT')).toEqual(['Live USDT'])
     expect(archivedRequests()).toEqual([])
   })
@@ -480,7 +492,7 @@ describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
       currentUser = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
       live = []
       renderDialog()
-      fireEvent.click(screen.getByTestId(`create-transaction-type-${type}`))
+      pickKind(type)
       expect(screen.queryByTestId(HINTS)).not.toBeInTheDocument()
       expect(await screen.findByTestId(HINTS)).toBeInTheDocument()
     },
@@ -526,8 +538,7 @@ describe('CreateTransactionDialog: the project lists change (#1994)', () => {
     async (role, id, type, name) => {
       currentUser = { id, role, displayName: 'Tester' }
       const qc = renderDialog()
-      const typeCard = screen.queryByTestId(`create-transaction-type-${type}`)
-      if (typeCard) fireEvent.click(typeCard)
+      pickKindIfOffered(type)
       await choose(name)
       expect(trigger()).toHaveTextContent(name)
 

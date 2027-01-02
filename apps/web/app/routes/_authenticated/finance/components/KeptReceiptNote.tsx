@@ -8,7 +8,7 @@ import { Trans } from '@lingui/react/macro'
 export function KeptReceiptNote({ testId }: { testId: string }) {
   return (
     <p className="text-xs text-muted-foreground" data-testid={testId}>
-      <Trans>Чек уже додано — він залишиться без змін. Новий додавати не потрібно.</Trans>
+      <Trans>Чек уже додано, він залишиться без змін. Новий додавати не потрібно.</Trans>
     </p>
   )
 }

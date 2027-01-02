@@ -24,9 +24,9 @@ export function amountTextError(
     const limit = Math.floor(maxAmount)
     if (decimalPlacesOf(Number(point)) > maxDecimals) {
       if (whole > limit) {
-        return msg`Суму «${text}» можна прочитати по-різному. Напишіть суму до ${limit}, де не більше ${maxDecimals} знаків після крапки.`
+        return msg`Суму «${text}» можна прочитати по-різному. Напишіть суму до ${limit}, де не більше ${maxDecimals} знаків після коми.`
       }
-      return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або число, де не більше ${maxDecimals} знаків після крапки.`
+      return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або число, де не більше ${maxDecimals} знаків після коми.`
     }
     const decimal = text.includes(',') ? point.replace('.', ',') : point
     if (whole > limit) {
@@ -34,7 +34,7 @@ export function amountTextError(
     }
     return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або ${decimal}.`
   }
-  return msg`Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.`
+  return msg`Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.`
 }
 
 /** Why the API would refuse this transaction amount, with the limit it breaks; `null` when it is fine. */

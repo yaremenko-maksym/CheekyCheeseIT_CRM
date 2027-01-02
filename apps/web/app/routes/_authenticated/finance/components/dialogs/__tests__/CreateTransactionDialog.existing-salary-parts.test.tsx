@@ -10,11 +10,15 @@
  * receiver that is not a salaried employee; `false` would silently restore the
  * blindness this task exists to remove.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
@@ -41,6 +45,7 @@ vi.mock('../../../api', async (orig) => {
 })
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 const RECEIVER = '11111111-1111-4111-8111-111111111111'
 
@@ -73,6 +78,7 @@ function mountedSalaryPartsQueries(qc: QueryClient): unknown[] {
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   getSalaryPartsMock.mockReset()
   getSalaryPartsMock.mockResolvedValue({
@@ -108,7 +114,7 @@ describe('CreateTransactionDialog — existing salary parts (SR-795-M-1)', () =>
     await screen.findByTestId('create-transaction-existing-salary-parts')
     getSalaryPartsMock.mockClear()
 
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
 
     await waitFor(() =>
       expect(screen.queryByTestId('create-transaction-existing-salary-parts')).toBeNull(),

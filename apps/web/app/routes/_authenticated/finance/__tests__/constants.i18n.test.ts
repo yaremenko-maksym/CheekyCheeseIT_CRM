@@ -27,6 +27,7 @@ import type { CascadeWarning, TransactionType, TransactionStatus } from '@crm/sh
 import {
   TYPE_LABEL_MESSAGES,
   STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   CASCADE_BLOCKED_REASON_OWN_MESSAGES,
   cascadeBlockedReasonMessage,
   cascadeWarningMessage,
@@ -60,7 +61,7 @@ const TYPE_EXPECTED: Record<TransactionType, [uk: string, en: string]> = {
 
 const STATUS_EXPECTED: Record<TransactionStatus, [uk: string, en: string]> = {
   PENDING: ['Очікує валідації', 'Awaiting validation'],
-  VALIDATED: ['Підтверджено', 'Validated'],
+  VALIDATED: ['Валідовано', 'Validated'],
   PENDING_PAYMENT: ['Очікує виплати', 'Awaiting payout'],
   REJECTED: ['Відхилено', 'Rejected'],
   PAID: ['Оплачено', 'Paid'],
@@ -156,20 +157,20 @@ describe('CASCADE_BLOCKED_REASON_OWN_MESSAGES — uk + en', () => {
   it('uk', async () => {
     await loadCatalog('uk')
     expect(i18n._(CASCADE_BLOCKED_REASON_OWN_MESSAGES.PAYOUT_FAMILY)).toBe(
-      'Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією',
+      'Суму виплати підтверджено виконаним переказом. Для виправлення створіть сторнувальну транзакцію.',
     )
     expect(i18n._(CASCADE_BLOCKED_REASON_OWN_MESSAGES.LINKED_TO_PAYOUT_REQUEST)).toBe(
-      'Рядок включено до оформленої заявки на виплату — сума вже увійшла до розрахунку переказу, виправляйте сторнувальною транзакцією',
+      'Входить у заявку на виплату, суму не можна змінити. Для виправлення створіть сторнувальну транзакцію.',
     )
   })
 
   it('en', async () => {
     await loadCatalog('en')
     expect(i18n._(CASCADE_BLOCKED_REASON_OWN_MESSAGES.PAYOUT_FAMILY)).toBe(
-      'This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction',
+      'A completed transfer confirms the payout amount. Create a reversal transaction to correct it.',
     )
     expect(i18n._(CASCADE_BLOCKED_REASON_OWN_MESSAGES.LINKED_TO_PAYOUT_REQUEST)).toBe(
-      'The row is included in a submitted payout request — the amount is already part of the transfer calculation, fix it with a reversing transaction',
+      'Part of a payout request, the amount can’t change. Create a reversal transaction to correct it.',
     )
   })
 })
@@ -181,20 +182,20 @@ describe('CASCADE_BLOCKED_REASON_OWN_MESSAGES — uk + en', () => {
 describe('cascadeBlockedReasonMessage — catalog-backed, uk + en', () => {
   const EXPECTED = {
     SETTLED_AMOUNT_RECORDED: [
-      'За цим рядком уже були виплати — його суму підтверджено фактично переказаним, виправляйте сторнувальною транзакцією',
-      'Payouts have already been made on this row — its amount is backed by what was actually transferred, correct it with a reversing transaction',
+      'За цим рядком уже були виплати. Його суму підтверджено фактично переказаним, виправляйте сторнувальною транзакцією',
+      'Payouts have already been made on this row. Its amount is backed by what was actually transferred, correct it with a reversing transaction',
     ],
     CLOSES_OBLIGATION: [
-      'Цим рядком закрито зобов’язання — його суму зафіксовано в розрахунку, виправляйте сторнувальною транзакцією',
-      'This row closed an obligation — its amount is fixed in the settlement, correct it with a reversing transaction',
+      'Цим рядком закрито зобов’язання. Його суму зафіксовано в розрахунку, виправляйте сторнувальною транзакцією',
+      'This row closed an obligation. Its amount is fixed in the settlement, correct it with a reversing transaction',
     ],
     ONCHAIN_DEPOSIT: [
-      'Суму депозиту звірено з блокчейном — її не можна змінити, розбіжність оформлюйте окремою транзакцією',
-      "The deposit amount has been matched against the blockchain — it can't be changed, record any discrepancy as a separate transaction",
+      'Суму депозиту звірено з блокчейном. Її не можна змінити, розбіжність оформлюйте окремою транзакцією',
+      "The deposit amount has been matched against the blockchain. It can't be changed, record any discrepancy as a separate transaction",
     ],
     PAYMENT_FACT_RECORDED: [
-      'Суму цього платежу зафіксовано разом із курсом переказу — тут її не змінити, виправте сторнувальною транзакцією',
-      "This payment's amount is recorded together with the transfer rate — it can't be changed here, correct it with a reversing transaction",
+      'Суму цього платежу зафіксовано разом із курсом переказу. Тут її не змінити, виправте сторнувальною транзакцією',
+      "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction",
     ],
   } as const
 
@@ -232,7 +233,7 @@ describe('cascadeWarningMessage — code + params rendered per locale', () => {
     await loadCatalog('uk')
     const text = cascadeWarningMessage(overpayment)
     // `\s`: grouping and the currency separator are no-break spaces.
-    expect(text).toMatch(/^Вже виплачено 5\s000,00\sUSDT — перерахована частка 100,50\sUSDT менша/)
+    expect(text).toMatch(/^Вже виплачено 5\s000,00\sUSDT\. Перерахована частка 100,50\sUSDT менша/)
     expect(text).toContain('сума залишиться на рівні виплаченого')
     expect(text).not.toContain('залишається оплаченим')
   })
@@ -242,7 +243,7 @@ describe('cascadeWarningMessage — code + params rendered per locale', () => {
     const text = cascadeWarningMessage(overpayment)
     // `\s`: the formatter joins the amount and the code with a no-break space.
     expect(text).toMatch(
-      /^5,000\.00\sUSDT has already been paid out — the recalculated share of 100\.50\sUSDT/,
+      /^5,000\.00\sUSDT has already been paid out\. The recalculated share of 100\.50\sUSDT/,
     )
     expect(text).toContain('the amount stays at the paid-out level')
   })
@@ -251,11 +252,11 @@ describe('cascadeWarningMessage — code + params rendered per locale', () => {
     await loadCatalog('uk')
     // `\s`: uk groups thousands with a no-break space.
     expect(cascadeWarningMessage(unknownCurrency)).toMatch(
-      /^Валюту вже виплаченої суми \(1\s234,5\) не зафіксовано — порівняти з новою часткою в USDT неможливо$/,
+      /^Валюту вже виплаченої суми \(1\s234,5\) не зафіксовано\. Порівняти з новою часткою в USDT неможливо$/,
     )
     await loadCatalog('en')
     expect(cascadeWarningMessage(unknownCurrency)).toBe(
-      "The currency of the amount already paid out (1,234.5) isn't recorded — it can't be compared with the new share in USDT",
+      "The currency of the amount already paid out (1,234.5) isn't recorded. It can't be compared with the new share in USDT",
     )
   })
 
@@ -288,7 +289,7 @@ describe('cascadeWarningMessage — code + params rendered per locale', () => {
     i18n.activate('zz-scratch')
     try {
       expect(cascadeWarningMessage({ code: 'SIGNED_INVOICE', params: {} })).toBe(
-        'За цим рядком рахунок уже підписано контрагентом — правка не відобразиться в підписаному документі',
+        'За цим рядком рахунок уже підписано контрагентом. Правка не відобразиться в підписаному документі',
       )
     } finally {
       await loadCatalog('uk')
@@ -318,5 +319,25 @@ describe('fmtUsd — locale-aware digit grouping + fixed 2 decimals', () => {
   it('en: comma grouping, dot decimal', async () => {
     await loadCatalog('en')
     expect(fmtUsd('7777', 'USD', rates)).toBe('$7,777.00')
+  })
+})
+
+describe('statusLabelMessage — the word depends on the type (OD-1)', () => {
+  it.each([
+    ['uk', 'Очікує оплати', 'Очікує валідації', 'Очікує валідації або оплати', 'Валідовано'],
+    [
+      'en',
+      'Awaiting payment',
+      'Awaiting validation',
+      'Awaiting validation or payment',
+      'Validated',
+    ],
+  ] as const)('%s', async (locale, salary, income, anyType, validated) => {
+    await loadCatalog(locale)
+    expect(i18n._(statusLabelMessage('PENDING', 'SALARY'))).toBe(salary)
+    expect(i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))).toBe(income)
+    expect(i18n._(statusLabelMessage('PENDING', undefined))).toBe(anyType)
+    expect(i18n._(statusLabelMessage('VALIDATED', 'SALARY'))).toBe(validated)
+    expect(i18n._(statusLabelMessage('VALIDATED', undefined))).toBe(validated)
   })
 })

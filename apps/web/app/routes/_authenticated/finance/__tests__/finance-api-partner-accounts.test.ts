@@ -18,7 +18,7 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
-import { financeApi, partnerAccountsApi } from '../api'
+import { CREATE_TIMEOUT_MS, financeApi, partnerAccountsApi } from '../api'
 
 const ACCOUNT = {
   userId: '00000000-0000-4000-8000-000000000001',
@@ -76,6 +76,27 @@ describe('financeApi.createManagerPayout', () => {
     }
     post.mockResolvedValue({ data: { id: 'tx-1' } })
     await expect(financeApi.createManagerPayout(body)).resolves.toEqual({ id: 'tx-1' })
-    expect(post).toHaveBeenCalledWith('/transactions/manager-payout', body)
+    expect(post).toHaveBeenCalledWith('/transactions/manager-payout', body, {
+      timeout: CREATE_TIMEOUT_MS,
+    })
+  })
+
+  // nginx may take 10 s to connect and 60 s to read: an answer it still gives must be heard.
+  it('every create of the sheet ends by itself, later than the proxy does', async () => {
+    expect(CREATE_TIMEOUT_MS).toBeGreaterThan(70_000)
+    post.mockResolvedValue({ data: { id: 'tx-1' } })
+    const creates = [
+      financeApi.createAdminIncome,
+      financeApi.createSeniorIncome,
+      financeApi.createDropIncome,
+      financeApi.declareUsdtProjectIncome,
+      financeApi.createExpense,
+      financeApi.createSalary,
+      financeApi.createManagerPayout,
+    ]
+    for (const create of creates) expect(await create({} as never)).toEqual({ id: 'tx-1' })
+    expect(post.mock.calls.map((call) => call[2])).toEqual(
+      creates.map(() => ({ timeout: CREATE_TIMEOUT_MS })),
+    )
   })
 })

@@ -6,11 +6,11 @@ export function useRateDateNote(rates: ExchangeRates | undefined, requestedDay: 
   const { t } = useLingui()
   if (!rates || rates.rateDate === requestedDay) return null
   if (rates.rateDate) {
-    return t`На ${fmtYyyymmdd(requestedDay)} курс НБУ недоступний — застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
+    return t`На ${fmtYyyymmdd(requestedDay)} курс НБУ недоступний, застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
   }
   // No day at all: the server answered with today's or a built-in rate.
   if (rates.stale) {
-    return t`На ${fmtYyyymmdd(requestedDay)} курс НБУ недоступний — застосовано приблизний курс`
+    return t`На ${fmtYyyymmdd(requestedDay)} курс НБУ недоступний, застосовано приблизний курс`
   }
   return null
 }

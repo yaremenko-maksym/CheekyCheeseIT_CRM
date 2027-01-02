@@ -13,12 +13,15 @@
  * have their own dedicated test files / are out of this diff's scope).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render as rtlRender, screen, type RenderOptions } from '@testing-library/react'
+import { act, render as rtlRender, screen, type RenderOptions } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AdminSummary } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { firstPaintOpacity } from '@/test/motion'
+import { toldNow } from '@/test/told'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { resetRowWrites, trackRowWrite } from '../finance/row-writes'
 
 function render(ui: ReactElement, options?: RenderOptions) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -51,7 +54,8 @@ vi.mock('@/hooks/use-admin-summary', async () => {
 // The three reused finance dialogs and the transactions table each have
 // their own dedicated test files — stub them so this file exercises only
 // AdminDashboard's own render logic (isLoading / isError / KPI grid).
-vi.mock('../finance/components/ActiveTransactionsTable', () => ({
+vi.mock('../finance/components/ActiveTransactionsTable', async (orig) => ({
+  ...(await orig<object>()),
   ActiveTransactionsTable: (props: { transactions: unknown[]; loading: boolean }) => (
     <div
       data-testid="mock-active-transactions-table"
@@ -158,6 +162,31 @@ describe('AdminDashboard (routes/_authenticated/index.tsx)', () => {
     render(<CrmDashboard />)
     expect(screen.getByText('Активні транзакції')).toBeInTheDocument()
     expect(screen.getByTestId('mock-active-transactions-table')).toBeInTheDocument()
+  })
+
+  it('a payment whose answer was lost leaves the list: a message says it', async () => {
+    const row = { id: 'tx-1', type: 'SALARY', status: 'PENDING', amount: '100', currency: 'USD' }
+    const answer = (activeTransactions: unknown[]) =>
+      useAdminSummaryMock.mockReturnValue({
+        data: { ...makeSummary(), activeTransactions },
+        isLoading: false,
+        isError: false,
+        dataUpdatedAt: 1,
+      })
+    answer([row])
+    render(<CrmDashboard />)
+    let fail!: (reason: unknown) => void
+    const write = trackRowWrite(row, () => new Promise((_, reject) => (fail = reject)))
+    await act(async () => {})
+    // The list is read again without the row before the answer is given up.
+    answer([])
+    await act(async () => {
+      fail({ response: { status: 504 } })
+      await write.catch(() => undefined)
+    })
+    expect(toldNow()).toEqual([expect.stringContaining('Транзакції вже немає серед активних')])
+    clearSnackbars()
+    resetRowWrites()
   })
 
   it('hands the loaded transactions to the table, out of its loading state', () => {

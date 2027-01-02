@@ -1,5 +1,5 @@
 /**
- * Backlog 504, on the row, ADMIN only: the action that opens the manager attribution edit.
+ * Backlog 504, in the menu of the row, ADMIN only: the action that opens the manager attribution edit.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -10,22 +10,11 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 const get = vi.fn()
 vi.mock('@/lib/axios', () => ({ api: { get: (...args: unknown[]) => get(...args) } }))
 
-vi.mock('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
-  m: {
-    tr: ({ children, ...props }: Record<string, unknown>) => {
-      const { layout, initial, animate, exit, transition, ...rest } = props
-      void [layout, initial, animate, exit, transition]
-      return <tr {...rest}>{children as React.ReactNode}</tr>
-    },
-  },
-}))
-
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
 }))
 
-import { TransactionRow } from '../TransactionRow'
+import { RowActionMenu } from '../RowActionButtons'
 
 const TX_ID = '22222222-2222-4222-8222-222222222222'
 const JUNIOR = '33333333-3333-4333-8333-333333333333'
@@ -77,34 +66,20 @@ const USERS = [
   { id: HR, displayName: 'HR One', role: 'HR' },
 ]
 
-function renderRow(tx: TransactionDto, role = 'ADMIN', loadedUsers?: typeof USERS) {
+/** The menu of the row, already open. */
+function renderMenu(tx: TransactionDto, role = 'ADMIN', loadedUsers?: typeof USERS) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (loadedUsers) qc.setQueryData(['users-all'], loadedUsers)
   return render(
     <QueryClientProvider client={qc}>
-      <table>
-        <tbody>
-          <TransactionRow
-            tx={tx}
-            role={role}
-            rates={undefined}
-            currentUserId="viewer-1"
-            onValidate={noop}
-            onEdit={noop}
-            onAdminEdit={noop}
-            onDelete={noop}
-            onPaySalary={noop}
-            onAddSalaryPart={noop}
-            onSettleSeniorPayout={noop}
-            onInitiatePayout={noop}
-            onOpenPayoutDetail={noop}
-            onConfirmPayout={noop}
-            onAttachReceipt={noop}
-            onRestore={noop}
-            onEditManagerAttribution={onEditManagerAttribution}
-          />
-        </tbody>
-      </table>
+      <RowActionMenu
+        tx={tx}
+        role={role}
+        currentUserId="viewer-1"
+        onOpen={noop}
+        open
+        onEditManagerAttribution={onEditManagerAttribution}
+      />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -120,41 +95,40 @@ beforeEach(() => {
   get.mockResolvedValue({ data: USERS })
 })
 
-describe('TransactionRow — the manager attribution action', () => {
+describe('the menu of the row — the manager attribution action', () => {
   it('ADMIN opens it for an unpaid junior salary', async () => {
     const tx = makeTx()
-    renderRow(tx)
-    const button = await screen.findByRole('button', { name: 'Змінити менеджера' })
-    expect(button).toHaveAttribute('title', 'Змінити менеджера')
+    renderMenu(tx)
+    const button = await screen.findByRole('menuitem', { name: 'Змінити менеджера' })
     fireEvent.click(button)
     expect(onEditManagerAttribution).toHaveBeenCalledWith(tx)
   })
 
   it('an expense shared with a manager has it without waiting for the users list', () => {
     get.mockReturnValue(new Promise(() => {}))
-    renderRow(makeTx({ type: 'EXPENSE', expenseScope: 'MANAGER_SETTLEMENT', salaryMonth: null }))
+    renderMenu(makeTx({ type: 'EXPENSE', expenseScope: 'MANAGER_SETTLEMENT', salaryMonth: null }))
     expect(screen.getByTestId(ACTION)).toBeInTheDocument()
   })
 
   it('a salary whose receiver the list cannot name keeps it: the API decides', async () => {
     get.mockRejectedValue(new Error('offline'))
-    renderRow(makeTx())
+    renderMenu(makeTx())
     expect(await screen.findByTestId(ACTION)).toBeInTheDocument()
   })
 
   // The list is there from the first render: a row that still waits for it has no action either.
   it('an HR salary has none, a junior salary beside it does', () => {
-    const { unmount } = renderRow(makeTx({ receiverId: HR }), 'ADMIN', USERS)
-    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toBeInTheDocument()
+    const { unmount } = renderMenu(makeTx({ receiverId: HR }), 'ADMIN', USERS)
+    expect(screen.getByTestId(`tx-row-open-${TX_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId(ACTION)).not.toBeInTheDocument()
     unmount()
-    renderRow(makeTx(), 'ADMIN', USERS)
+    renderMenu(makeTx(), 'ADMIN', USERS)
     expect(screen.getByTestId(ACTION)).toBeInTheDocument()
   })
 
   it('a salary has none until the users list has answered', () => {
     get.mockReturnValue(new Promise(() => {}))
-    renderRow(makeTx())
+    renderMenu(makeTx())
     expect(get).toHaveBeenCalledWith('/users')
     expect(screen.queryByTestId(ACTION)).not.toBeInTheDocument()
   })
@@ -167,15 +141,15 @@ describe('TransactionRow — the manager attribution action', () => {
     ['a company expense', { type: 'EXPENSE', expenseScope: 'GENERAL' }],
     ['a row of a former partner period', { adminPeriod: true }],
   ])('%s has none, and the users list is not asked for', (_name, overrides) => {
-    renderRow(makeTx(overrides))
-    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toBeInTheDocument()
+    renderMenu(makeTx(overrides))
+    expect(screen.getByTestId(`tx-row-open-${TX_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId(ACTION)).not.toBeInTheDocument()
     expect(get).not.toHaveBeenCalled()
   })
 
   it.each(['MANAGER', 'SENIOR', 'JUNIOR', 'HR'])('%s has none, even if handed one', (role) => {
-    renderRow(makeTx(), role)
-    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toBeInTheDocument()
+    renderMenu(makeTx(), role)
+    expect(screen.getByTestId(`tx-row-open-${TX_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId(ACTION)).not.toBeInTheDocument()
     expect(get).not.toHaveBeenCalled()
   })

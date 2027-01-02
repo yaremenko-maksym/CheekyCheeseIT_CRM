@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
+import { loadCatalog } from '@/test/i18n'
 import { displayCounterpartyLabel, withLocalizedCompanyLabels } from '../counterparty-label'
+
+beforeAll(() => loadCatalog('uk'))
 
 const LOCALIZED = 'Рахунок компанії'
 
@@ -32,6 +35,20 @@ describe('withLocalizedCompanyLabels', () => {
     )
     expect(out.senderLabel).toBe(LOCALIZED)
     expect(out.receiverLabel).toBe(LOCALIZED)
+  })
+
+  it('names the method of a payout without a sender; a row with a sender keeps its label', () => {
+    const senderOf = (label: string, senderId: string | null = null) =>
+      withLocalizedCompanyLabels(
+        { ...base, type: 'PAYOUT_CONFIRMED', senderId, senderLabel: label } as TransactionDto,
+        LOCALIZED,
+      ).senderLabel
+    expect(senderOf('PAYOUT_METHOD:CRYPTO')).toBe('Виплата в USDT')
+    expect(senderOf('PAYOUT_METHOD:ADMIN_USDT')).toBe('Виплата в USDT (підтверджено вручну)')
+    expect(senderOf('PAYOUT_METHOD:CASH')).toBe('Виплата готівкою')
+    expect(senderOf('PAYOUT_METHOD:NEW')).toBe('Виплата')
+    expect(senderOf('PAYOUT_METHOD:CRYPTO', 'u1')).toBe('PAYOUT_METHOD:CRYPTO')
+    expect(senderOf('COMPANY', 'u1')).toBe(LOCALIZED)
   })
 
   it('never rewrites an EXPENSE category (free text), but still localizes its sender', () => {

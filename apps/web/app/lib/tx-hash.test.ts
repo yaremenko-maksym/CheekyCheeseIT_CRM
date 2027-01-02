@@ -7,7 +7,7 @@ const HEX = 'ab'.repeat(32)
 const HASH = `0x${HEX}`
 const ADDRESS = `0x${'c'.repeat(40)}`
 const TEXT =
-  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+  'Некоректний хеш транзакції. Потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
 const LINK_TEXT = 'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…'
 
 beforeEach(() => loadCatalog('uk'))
@@ -84,7 +84,7 @@ describe('txLinkError', () => {
   })
 
   it('says that a link names two transfers, in a link field and in a hash field', () => {
-    const text = 'Посилання вказує на два перекази — вставте посилання лише на один'
+    const text = 'Посилання вказує на два перекази. Вставте посилання лише на один'
     const two = `https://tronscan.org/#/transaction/${HEX}?x=${'c'.repeat(64)}`
     expect(txLinkError(two)).toBe(text)
     expect(txHashError(two)).toBe(text)

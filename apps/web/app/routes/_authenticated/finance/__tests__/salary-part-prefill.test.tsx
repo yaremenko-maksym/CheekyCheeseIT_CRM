@@ -9,11 +9,13 @@
  *
  * Backlog 504 — the same real path for the manager attribution of an unpaid salary.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
@@ -23,6 +25,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
   return {
     ...real,
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({
@@ -99,8 +102,10 @@ describe('finance page — "Add salary part" prefill (SPEC-L-2)', () => {
 
   it('prefills the NOMINAL currency (USD) of a PAID USDT-settled row, not USDT', async () => {
     renderPage()
-    const button = await screen.findByTestId('tx-row-add-salary-part-tx-paid-usdt-salary')
-    fireEvent.click(button)
+    // The row's actions live in its «…» menu (§6.3).
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('tx-row-menu-tx-paid-usdt-salary'))
+    await user.click(await screen.findByTestId('tx-row-add-salary-part-tx-paid-usdt-salary'))
 
     await waitFor(() => {
       expectSalaryMonth('Вересень', '2026')
@@ -118,10 +123,14 @@ describe('finance page — the manager attribution of a row (backlog 504)', () =
       { ...PAID_USDT_SALARY, id: 'tx-due', status: 'PENDING', salaryMonth: '2026-12' },
     ])
     renderPage()
-    fireEvent.click(await screen.findByTestId('tx-row-manager-attribution-tx-due'))
-    const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
-    expect(dialog).toHaveTextContent('Junior User · грудень 2026 р.')
-    fireEvent.click(screen.getByTestId('manager-attribution-cancel'))
+    // The row's actions live in its «…» menu (§6.3).
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('tx-row-menu-tx-due'))
+    await user.click(await screen.findByTestId('tx-row-manager-attribution-tx-due'))
+    const dialog = await screen.findByRole('dialog', { name: 'Змінити менеджера' })
+    expect(dialog).toHaveTextContent('Junior User, грудень 2026 р.')
+    await afterQuietStart()
+    await user.click(screen.getByTestId('manager-attribution-cancel'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

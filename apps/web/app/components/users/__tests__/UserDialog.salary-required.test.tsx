@@ -255,7 +255,7 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     await user.clear(salaryInput())
     await user.type(salaryInput(), '20.125')
     expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
-      'Напишіть 20125 або число, де не більше 2 знаків після крапки.',
+      'Напишіть 20125 або число, де не більше 2 знаків після коми.',
     )
   })
 

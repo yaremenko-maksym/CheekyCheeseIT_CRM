@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
 import {
   formatMonthLabel,
   type TransactionDto,
   type TransactionManagerAttributionBody,
 } from '@crm/shared'
-import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { FIELD } from '@/components/finance/write-dialog-styles'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { useLoadError } from '@/hooks/use-load-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,16 +29,26 @@ import {
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
 import { fmtAmount } from '../../constants'
+import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  refreshRows,
+  trackRowWrite,
+} from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
+import { RowWriteAlert } from '../RowWriteAlert'
 import { useAllUsers } from '../transaction-row/manager-attribution'
 
 const NO_MANAGER = 'none'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const OPTION = 'text-sm pointer-coarse:min-h-11'
 
 /** A whole percent 0-100, or null when the text is not one. */
 function parsePercent(text: string): number | null {
@@ -64,6 +74,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
+  const tellWritten = useTellWritten()
   const [picked, setPicked] = useState('')
   const [percentText, setPercentText] = useState(String(tx.managerSharePercent ?? ''))
   const [submitted, setSubmitted] = useState(false)
@@ -75,7 +86,8 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   // A settlement always keeps a manager; only a salary may be left without one.
   const canClear = tx.type === 'SALARY'
   // The API takes an active manager only, so a stored one who is not in the list cannot stay chosen.
-  const stored = managers.find((u) => u.id === tx.managerId)?.id
+  // Until the list is here the stored one stands, so the percent has its place at once.
+  const stored = users.isPending ? tx.managerId : managers.find((u) => u.id === tx.managerId)?.id
   const isStoredGone = !!users.data && !!tx.managerId && !stored
   const choice = picked || (stored ?? (canClear && tx.managerId === null ? NO_MANAGER : ''))
   const noManager = choice === NO_MANAGER
@@ -96,46 +108,51 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
     fmtAmount(tx.amount, tx.currency),
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join(', ')
 
   const save = useOneAtATime(
     useMutation({
-      mutationFn: (body: TransactionManagerAttributionBody) =>
-        financeApi.setManagerAttribution(tx.id, body),
-      // On the mutation itself: the outcome is reported even if this form is gone by then.
-      onSuccess: () => {
-        toast.success(t`Менеджера транзакції змінено: ${subject}`)
-        void qc.invalidateQueries({ queryKey: ['transactions'] })
+      // Run even offline, so that `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: {
+        tx: TransactionDto
+        body: TransactionManagerAttributionBody
+        isCurrent: () => boolean
+      }) =>
+        trackRowWrite(sent.tx, () => financeApi.setManagerAttribution(sent.tx.id, sent.body), {
+          attribution: sent.body,
+          form: { action: 'attribution', rows: [sent.tx], isCurrent: sent.isCurrent },
+        }),
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, onClose),
+      onSuccess: (_data, sent) => {
+        tellWritten('managerChanged', sent.tx)
+        refreshRows(qc)
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) onClose()
       },
-      onError: (err) => toast.error(getApiErrorMessage(err, t`Не вдалося змінити менеджера`)),
     }),
   )
+  const startWrite = useFormSession(tx.id, save.reset)
 
   const submit = () => {
     setSubmitted(true)
     if (!choice || (!noManager && percent === null)) {
-      focusFirstInvalidInDialog()
+      focusRefusedField()
       return
     }
-    save.mutate(
-      noManager
+    save.mutate({
+      tx,
+      body: noManager
         ? { managerId: null, managerSharePercent: null }
         : { managerId: choice, managerSharePercent: percent },
-      // Per call, so it runs only while the form that sent the request is still open.
-      {
-        onSuccess: onClose,
-        // The disabled button dropped the focus out of the window.
-        // Stryker disable next-line OptionalChaining: this runs only while the form is mounted, and the form is inside the window
-        onError: () => document.querySelector<HTMLElement>('[role="dialog"]')?.focus(),
-      },
-    )
+      isCurrent: startWrite(),
+    })
   }
 
   return (
     // Without a trigger the dialog only ever asks to close.
     <Dialog open onOpenChange={onClose}>
-      <CrmDialogContent maxWidth="sm:max-w-md" data-testid="manager-attribution-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-md" data-testid="manager-attribution-dialog">
         <CrmDialogHeader>
           <DialogTitle className="text-base">
             <Trans>Змінити менеджера</Trans>
@@ -160,17 +177,20 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
               />
             ) : (
               <div className="space-y-1.5">
-                <Label htmlFor="manager-attribution-manager" className="text-xs">
+                <Label
+                  htmlFor="manager-attribution-manager"
+                  className="text-xs text-muted-foreground"
+                >
                   <Trans>Менеджер</Trans>
                 </Label>
                 <Select
-                  value={choice}
+                  value={users.isPending ? '' : choice}
                   onValueChange={setPicked}
                   disabled={users.isPending || save.isPending}
                 >
                   <SelectTrigger
                     id="manager-attribution-manager"
-                    className={cn('max-lg:min-h-11', managerError && 'border-destructive')}
+                    className={cn(FIELD, managerError && 'border-destructive')}
                     aria-invalid={managerError}
                     aria-describedby={
                       managerError ? 'manager-attribution-manager-error' : undefined
@@ -179,22 +199,18 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                   >
                     <SelectValue
                       placeholder={
-                        users.isPending ? (
-                          <Trans context="loading data">Завантаження…</Trans>
-                        ) : (
-                          t`Виберіть менеджера`
-                        )
+                        users.isPending ? t`Завантажуємо менеджерів` : t`Виберіть менеджера`
                       }
                     />
                   </SelectTrigger>
                   <SelectContent>
                     {canClear && (
-                      <SelectItem value={NO_MANAGER} className="max-lg:min-h-11">
+                      <SelectItem value={NO_MANAGER} className={OPTION}>
                         <Trans>Без менеджера</Trans>
                       </SelectItem>
                     )}
                     {managers.map((u) => (
-                      <SelectItem key={u.id} value={u.id} className="max-lg:min-h-11">
+                      <SelectItem key={u.id} value={u.id} className={OPTION}>
                         {u.displayName}
                       </SelectItem>
                     ))}
@@ -224,7 +240,10 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
 
             {choice && !noManager && (
               <div className="space-y-1.5">
-                <Label htmlFor="manager-attribution-percent" className="text-xs">
+                <Label
+                  htmlFor="manager-attribution-percent"
+                  className="text-xs text-muted-foreground"
+                >
                   <Trans>Частка менеджера (%)</Trans>
                 </Label>
                 <Input
@@ -237,7 +256,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                   autoComplete="off"
                   aria-invalid={percentError}
                   aria-describedby="manager-attribution-percent-hint"
-                  className="max-lg:min-h-11"
+                  className={FIELD}
                   data-testid="manager-attribution-percent-input"
                 />
                 <p
@@ -252,26 +271,32 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                 </p>
               </div>
             )}
+            <RowWriteAlert
+              error={save.error}
+              fallback={t`Не вдалося змінити менеджера`}
+              testId="manager-attribution-error"
+            />
           </CrmDialogBody>
-          <CrmDialogFooter>
+          <WriteDialogFooter>
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={onClose}
-              className="max-lg:min-h-11"
               data-testid="manager-attribution-cancel"
             >
               <Trans>Скасувати</Trans>
             </Button>
-            <Button
+            <WriteButton
               type="submit"
-              disabled={!users.data || isUnchanged || save.isPending}
-              className="max-lg:min-h-11"
+              size="sm"
+              disabled={!users.data || isUnchanged}
+              isPending={save.isPending}
               data-testid="manager-attribution-save"
             >
-              {save.isPending ? t`Збереження…` : t`Зберегти`}
-            </Button>
-          </CrmDialogFooter>
+              {t`Зберегти`}
+            </WriteButton>
+          </WriteDialogFooter>
         </form>
       </CrmDialogContent>
     </Dialog>

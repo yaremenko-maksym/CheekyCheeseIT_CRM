@@ -10,11 +10,16 @@ import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
+import { holdExitAnimation } from '@/test/hold-exit-animation'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const ADMIN = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
 const MANAGER = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
 let currentUser = ADMIN
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
 
 /** The one request under test (`failing`) answers through `load`; every other list is empty. */
@@ -42,6 +47,7 @@ import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { FinanceTab } from '@/components/user-profile/tabs/FinanceTab'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 import { FundingSourceFields } from '../FundingSourceFields'
 import { ManagerAttributionDialog } from '../ManagerAttributionDialog'
 import { SalaryMonthGapDialog } from '../SalaryMonthGapDialog'
@@ -219,7 +225,7 @@ async function showFailed({ user, ui, closed, type, endpoint, alert }: Place) {
     <QueryClientProvider client={qc}>{content}</QueryClientProvider>
   )
   const pickType = (card = type) => {
-    if (card) fireEvent.click(screen.getByTestId(`create-transaction-type-${card}`))
+    if (card) pickKind(card)
   }
   const { rerender } = render(page(ui), { wrapper: I18nTestProvider })
   pickType()
@@ -235,7 +241,7 @@ async function showFailed({ user, ui, closed, type, endpoint, alert }: Place) {
 
 async function failThenPress(place: Place) {
   const { box, settle } = await showFailed(place)
-  const button = within(box).getByRole('button', { name: 'Спробувати ще раз' })
+  const button = within(box).getByRole('button', { name: 'Повторити' })
   act(() => button.focus())
   fireEvent.click(button)
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
@@ -267,9 +273,9 @@ describe.each(PLACES)('retry in the load alert: $place', (place) => {
     // A loading row next to the alert would push the button away from under the pointer.
     expect(screen.queryByText(/^Завантажуємо/)).not.toBeInTheDocument()
     // The button stays, so it says that its press was heard.
-    expect(button).toHaveTextContent('Завантаження…')
+    expect(button).toHaveAttribute('aria-busy', 'true')
     await settle.reject()
-    await waitFor(() => expect(button).toHaveTextContent('Спробувати ще раз'))
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'))
     expect(button).toBeInTheDocument()
     expect(button).toHaveFocus()
   })
@@ -296,23 +302,6 @@ describe.each(PLACES)('a failure of an earlier opening: $place', (place) => {
 })
 
 describe('a dialog that fades out', () => {
-  /** Radix keeps closed content mounted for its exit animation; the test DOM runs no CSS. */
-  function holdExitAnimation() {
-    const real = window.getComputedStyle.bind(window)
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-      const style = real(el, pseudo)
-      if (el.getAttribute('role') !== 'dialog') return style
-      return new Proxy(style, {
-        get: (target, key) => {
-          if (key === 'animationName')
-            return el.getAttribute('data-state') === 'closed' ? 'exit' : 'enter'
-          const value: unknown = Reflect.get(target, key, target)
-          return typeof value === 'function' ? value.bind(target) : value
-        },
-      })
-    })
-  }
-
   function Owner() {
     const [open, setOpen] = useState(true)
     return <CreateTransactionDialog open={open} onClose={() => setOpen(false)} />

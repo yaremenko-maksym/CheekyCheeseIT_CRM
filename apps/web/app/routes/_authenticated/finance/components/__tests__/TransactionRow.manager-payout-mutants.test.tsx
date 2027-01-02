@@ -150,7 +150,7 @@ describe('TransactionRow — MANAGER_PAYOUT receiver fallback (mutants)', () => 
     renderRow(makeTx(), 'MANAGER')
     const row = screen.getByTestId(ROW_ID)
     expect(within(row).getByText('CheekyCheeseIT')).toBeInTheDocument()
-    expect(within(row).getAllByText('—').length).toBeGreaterThan(0)
+    expect(within(row).getAllByText('Не вказано').length).toBeGreaterThan(0)
   })
 
   it('shows no payee line on a MANAGER_PAYOUT row even with a receiver name', () => {

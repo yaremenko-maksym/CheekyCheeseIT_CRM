@@ -79,7 +79,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
   const profile = { to: '/profile' as const }
 
   return (
-    <aside data-testid="tablet-rail" className={RAIL_CLASS}>
+    <aside data-testid="tablet-rail" data-shell-nav="rail" className={RAIL_CLASS}>
       <BrandMark className="mb-3 h-8 w-8 shrink-0 text-primary" />
       {quickAdd ? <div className="mb-3 shrink-0">{quickAdd}</div> : null}
       <nav aria-label={t`Основна навігація`} className="flex min-h-0 w-full flex-1 flex-col">

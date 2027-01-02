@@ -21,6 +21,8 @@ import type { Page } from '@playwright/test'
 import {
   test,
   expect,
+  openRowDetail,
+  openRowMenu,
   REAL_API_BASE,
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -91,6 +93,7 @@ test.describe('Payout to the sole ADMIN wallet (company account removal S2)', ()
       // ── 2. The SENIOR's payout card shows the ADMIN wallet ───────────────
       await loginViaApi(page, SEED_EMAILS.seniorA)
       await page.goto('/finance')
+      await openRowMenu(page, payoutTxId)
       await page.getByTestId(`row-pay-payout-${payoutTxId}`).click()
       const dialog = page.getByTestId('payout-detail-dialog')
       await expect(dialog).toBeVisible()
@@ -130,12 +133,12 @@ test.describe('Payout to the sole ADMIN wallet (company account removal S2)', ()
         receiverId: MAKSYM_ID,
       })
 
-      // The list renders the method marker as copy and names the ADMIN as receiver.
+      // The row names the ADMIN as receiver; its detail renders the method marker as copy.
       await page.goto('/finance')
-      const row = page.getByTestId(`tx-row-${confirmed[0]!.id}`)
-      await expect(row).toBeVisible()
-      await expect(row).toContainText('Виплата в USDT (підтверджено вручну)')
-      await expect(row).toContainText('Maksym Yaremenko')
+      await expect(page.getByTestId(`tx-row-${confirmed[0]!.id}`)).toContainText('Maksym Yaremenko')
+      const detail = await openRowDetail(page, confirmed[0]!.id)
+      await expect(detail).toContainText('Виплата в USDT (підтверджено вручну)')
+      await expect(detail).toContainText('Maksym Yaremenko')
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)

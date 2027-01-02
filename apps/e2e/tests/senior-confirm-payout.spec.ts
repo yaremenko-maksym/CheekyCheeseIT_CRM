@@ -26,7 +26,7 @@
  * for the senior — the SENIOR is a seed user, just delete the project).
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -43,6 +43,7 @@ import {
   VALID_USDT_WALLET,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { savedMessage } from '../fixtures/money-text'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
@@ -102,7 +103,8 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // payout off page 1. The table's own search matches the project name, and the suffix makes
       // that name unique, so the filter leaves only this test's rows.
       await page.goto('/finance')
-      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill(projectName)
+      await page.getByLabel(assertInCatalog(uk, 'Пошук транзакцій')).fill(projectName)
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
@@ -120,12 +122,12 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       await expect(submit).toBeEnabled()
       await submit.click()
 
-      // Manual CASH-confirm to an individual admin (Maksym), not the company
-      // account — the `t\`Оплату підтверджено\`` branch of
-      // ConfirmPayoutDialog's onSuccess.
-      await expect(page.getByText(assertInCatalog(uk, 'Оплату підтверджено'))).toBeVisible({
-        timeout: 10_000,
-      })
+      // The message says what was confirmed and how much.
+      await expect(savedMessage(page, uk, 'Оплату підтверджено', payoutAmount, 'USDT')).toBeVisible(
+        {
+          timeout: 10_000,
+        },
+      )
 
       // ── DB asserts ───────────────────────────────────────────────────
       const updatedPayout = await getTransactionViaAPI(page, payoutTx.id)
@@ -219,6 +221,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // No search filter needed: the API scopes a MANAGER's list to his own snapshot, and this
       // manager is created by this test, so only this project's rows reach his table.
       await page.goto('/finance')
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
@@ -231,9 +234,11 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       const submit = page.getByTestId('confirm-payout-submit')
       await expect(submit).toBeEnabled()
       await submit.click()
-      await expect(page.getByText(assertInCatalog(uk, 'Оплату підтверджено'))).toBeVisible({
-        timeout: 10_000,
-      })
+      await expect(savedMessage(page, uk, 'Оплату підтверджено', payoutAmount, 'USDT')).toBeVisible(
+        {
+          timeout: 10_000,
+        },
+      )
 
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       const updatedPayout = await getTransactionViaAPI(page, payoutTx.id)

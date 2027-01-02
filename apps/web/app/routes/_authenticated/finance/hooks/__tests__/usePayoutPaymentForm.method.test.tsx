@@ -3,7 +3,7 @@
  *
  * The company account is removed from the manual-confirm UI: methods are CASH and
  * ADMIN_USDT only, default ADMIN_USDT (owner decision: payouts go to the single
- * ADMIN's personal USDT wallet). `useMutation` is mocked so `mutate()` runs the
+ * ADMIN's personal USDT wallet). `useMutation` is mocked so a submit runs the
  * real mutationFn and the full `manualConfirmPayout` body can be pinned.
  */
 import { act, renderHook } from '@testing-library/react'
@@ -24,15 +24,12 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
     useMutation: ({
       mutationFn,
-      onMutate,
       onSuccess,
     }: {
-      mutationFn: () => Promise<unknown>
-      onMutate?: () => unknown
+      mutationFn: (sent: unknown) => Promise<unknown>
       onSuccess?: () => void
     }) => ({
-      mutateAsync: () => mutationFn(),
-      onMutate,
+      mutateAsync: mutationFn,
       onSuccess,
       isPending: false,
       error: null,
@@ -143,14 +140,15 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
 
   it('onSuccess invalidates the payout queries (no company account) and shows the PAID toast', () => {
     const { result } = renderForm()
-    const { onMutate, onSuccess } = result.current.manualMutation as unknown as {
-      onMutate: () => unknown
-      onSuccess: (data: unknown, variables: unknown, sent: unknown) => void
+    const { onSuccess } = result.current.manualMutation as unknown as {
+      onSuccess: (data: unknown, sent: unknown) => void
     }
-    act(() => onSuccess(undefined, undefined, onMutate()))
+    act(() => onSuccess(undefined, { id: 'payout-1', isCurrent: () => true }))
     expect(invalidateQueriesMock.mock.calls.map((c) => c[0])).toEqual([
       { queryKey: ['transactions'] },
       { queryKey: ['transaction'] },
+      { queryKey: ['drop'] },
+      { queryKey: ['admin', 'summary'] },
       { queryKey: ['profile-transactions'] },
       { queryKey: ['profile-total-earned'] },
       { queryKey: ['payout-requests'] },

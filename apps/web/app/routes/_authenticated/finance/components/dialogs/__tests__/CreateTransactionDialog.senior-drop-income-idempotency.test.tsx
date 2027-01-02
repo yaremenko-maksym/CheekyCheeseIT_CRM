@@ -18,10 +18,15 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { setSessionCheck } from '@/lib/session-check'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 let currentRole = 'SENIOR'
 let currentUserId = 'senior-1'
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
     user: { id: currentUserId, role: currentRole, displayName: 'Tester' },
@@ -79,6 +84,7 @@ import { CreateTransactionDialog } from '../CreateTransactionDialog'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
 })
 
@@ -96,7 +102,9 @@ function renderDialog() {
 async function fillAndSubmit(projectName: string, amount: string) {
   fireEvent.click(await screen.findByTestId('create-transaction-project-trigger'))
   fireEvent.click(await screen.findByText(projectName))
-  fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: amount } })
+  fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+    target: { value: amount },
+  })
   fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
   fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
     target: { value: 'https://example.com/receipt.png' },
@@ -158,7 +166,9 @@ describe('CreateTransactionDialog — SALARY idempotencyKey', () => {
       </I18nTestProvider>,
     )
 
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
 
     await waitFor(() => expect(createSalaryMock).toHaveBeenCalledTimes(1))
@@ -167,7 +177,9 @@ describe('CreateTransactionDialog — SALARY idempotencyKey', () => {
     expect(payload.idempotencyKey).toMatch(UUID_RE)
   })
 
-  it('reuses the same UUID when the same salary intent is retried after an error', async () => {
+  it('reuses the same UUID when a salary without an answer is sent again', async () => {
+    const asked = () => 'admin-1'
+    setSessionCheck({ knownUserId: asked, confirmUserId: () => Promise.resolve(asked()) })
     currentRole = 'ADMIN'
     currentUserId = 'admin-1'
     createSalaryMock
@@ -191,7 +203,9 @@ describe('CreateTransactionDialog — SALARY idempotencyKey', () => {
       </I18nTestProvider>,
     )
 
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createSalaryMock).toHaveBeenCalledTimes(1))
 

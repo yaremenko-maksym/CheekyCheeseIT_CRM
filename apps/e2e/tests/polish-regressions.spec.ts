@@ -118,40 +118,43 @@ async function mockTxList(page: Page, rows: object[]) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// AC1 — money format ($ in table, source currency + USD in detail)
+// AC1 — money format (a USDT amount carries its code, in the table and in the detail)
 // ═══════════════════════════════════════════════════════════════════════════
 
 test.describe('AC1 — money format', () => {
-  test('table renders the USD amount with a $ prefix, NOT the ₮ glyph', async ({ asAdmin }) => {
+  test('table renders a USDT amount with its code, NOT the ₮ glyph', async ({ asAdmin }) => {
     await mockTxList(asAdmin, [TX_USDT_SENIOR])
     await asAdmin.goto('/finance')
 
     const row = asAdmin.getByTestId(`tx-row-${TX_USDT_SENIOR.id}`)
     await expect(row).toBeVisible()
-    // task-i18n-stage3d-pr1: `fmtUsd`'s digit grouping/decimal separator
-    // became locale-aware (was hardcoded en-US) — uk renders «$7 777,00»
-    // (NBSP thousands, comma decimal), not «$7,777.00». USDT is pegged 1:1
-    // so the source value passes straight through to the USD column.
-    await expect(row.getByText(/\$7[\s ]?777,00/)).toBeVisible()
+    // Finance list v2: a USDT amount keeps its own currency code (USDT is 1:1 with USD, so there
+    // is no converted figure). `\s` covers the NBSP the uk locale puts between thousands.
+    await expect(row.getByText(/^\+7\s777,00\sUSDT$/)).toBeVisible()
     // The legacy ad-hoc Tugrik «₮» symbol must be gone everywhere on the page.
     await expect(asAdmin.getByText(/₮/)).toHaveCount(0)
   })
 
-  test('detail dialog shows BOTH the USD figure and the source currency line', async ({
-    asAdmin,
-  }) => {
+  test('detail dialog shows the USDT amount with its code', async ({ asAdmin }) => {
     await mockTxList(asAdmin, [TX_USDT_SENIOR])
     await asAdmin.goto('/finance')
     await asAdmin.getByTestId(`tx-row-${TX_USDT_SENIOR.id}`).click()
 
     const dialog = asAdmin.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    // Big figure = USD-converted (uk-locale formatting, see the table test above).
-    await expect(dialog.getByText(/\$7[\s ]?777,00/)).toBeVisible()
-    // Subline = original currency via the shared ru-RU formatter → thin-space
-    // thousands + comma decimal + «USDT» suffix. The char class tolerates the
-    // exact separator (NBSP / narrow-NBSP / space) the locale emits.
-    await expect(dialog.getByText(/7[\s  ]?777,00\s*USDT/)).toBeVisible()
+    await expect(dialog.getByTestId('detail-amount')).toHaveText(/^\+7\s777,00\sUSDT$/)
+    // USDT is 1:1 with USD: no converted figure, and never the Tugrik glyph.
+    await expect(dialog.getByText(/\$|₮/)).toHaveCount(0)
+  })
+
+  test('the phone list shows the USDT amount with its code', async ({ asAdmin }) => {
+    await asAdmin.setViewportSize({ width: 375, height: 800 })
+    await mockTxList(asAdmin, [TX_USDT_SENIOR])
+    await asAdmin.goto('/finance')
+
+    const row = asAdmin.getByTestId('finance-list-row')
+    await expect(row.getByText(/^\+7\s777,00\sUSDT$/)).toBeVisible()
+    await expect(asAdmin.getByText(/₮/)).toHaveCount(0)
   })
 })
 

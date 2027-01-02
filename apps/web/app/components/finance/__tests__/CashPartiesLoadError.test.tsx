@@ -33,7 +33,7 @@ function Form({ field, dialogBusy = false }: { field: Field; dialogBusy?: boolea
   )
 }
 
-const RETRY = { name: 'Спробувати ще раз' }
+const RETRY = { name: 'Повторити' }
 
 /** Shows the failed field with the focus on `from`, then what `next` makes of it. */
 async function leave(next: { field: Field; dialogBusy?: boolean }, from?: string) {
@@ -71,7 +71,19 @@ describe('CashPartiesLoadError', () => {
 
   it('says that the retry runs without disabling the button', () => {
     render(alert(true), { wrapper: I18nTestProvider })
-    expect(screen.getByRole('button', { name: 'Завантаження…' })).toBeEnabled()
+    const retry = screen.getByRole('button', RETRY)
+    expect(retry).toBeEnabled()
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toContainHTML('animate-spin')
+    expect(screen.getByText('Завантаження')).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('says nothing of a retry before one runs', () => {
+    render(alert(false), { wrapper: I18nTestProvider })
+    const retry = screen.getByRole('button', RETRY)
+    expect(retry).toHaveAttribute('aria-busy', 'false')
+    expect(retry).not.toContainHTML('animate-spin')
+    expect(screen.queryByText('Завантаження')).not.toBeInTheDocument()
   })
 
   it('gives the focus to the first enabled control of the field, enabled in the same update', async () => {

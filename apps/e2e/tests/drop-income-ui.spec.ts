@@ -92,7 +92,7 @@ test.describe('Drop income — UI flow on /profile (AC6)', () => {
 
       // Fill amount — AmountCurrencyInput renders type=number with placeholder
       // "0.00" by default (CreateTransactionDialog passes no override).
-      await dialog.getByPlaceholder('0.00').fill(String(incomeAmount))
+      await dialog.getByTestId('amount-currency-amount-input').fill(String(incomeAmount))
 
       // Attach a receipt URL (DROP_INCOME requires receipt — same XOR rule
       // as SENIOR_INCOME). Switch ReceiptInput to «Ссылка» mode and fill

@@ -30,8 +30,10 @@ import {
   uniqueExplorerTxUrl,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { pickKind } from '../fixtures/pick-kind'
 import { buildMinimalPdf } from '../fixtures/minimal-pdf'
 import type { MockUser } from './fixtures/mock-data'
+import { openRowMenu } from './fixtures/row-menu'
 
 const MANAGER = {
   ...USERS.junior,
@@ -458,7 +460,7 @@ test.describe('MANAGER role: salary of a junior with no project (real API)', () 
         await page.goto('/finance')
         await page.getByTestId('finance-create-transaction-button').click()
         const dialog = page.getByTestId('create-transaction-dialog')
-        await dialog.getByTestId('create-transaction-type-salary').click()
+        await pickKind(dialog, 'salary')
         await dialog.getByTestId('create-transaction-receiver-trigger').click()
         await page.getByRole('option', { name: juniorName }).click()
         await dialog.getByTestId('amount-currency-amount-input').fill('700')
@@ -475,6 +477,7 @@ test.describe('MANAGER role: salary of a junior with no project (real API)', () 
       })
 
       await test.step('UI: he pays it from his own pocket', async () => {
+        await openRowMenu(page, salaryId)
         await page.getByTestId(`tx-row-pay-salary-${salaryId}`).click()
         const dialog = page.getByTestId('pay-salary-dialog')
         await expect(dialog.getByTestId(`pay-salary-account-admin-${mgr.id}`)).toContainText(
@@ -483,6 +486,7 @@ test.describe('MANAGER role: salary of a junior with no project (real API)', () 
         await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
         await dialog.getByTestId('pay-salary-submit').click()
         await expect(dialog).toBeHidden()
+        await openRowMenu(page, salaryId)
         await expect(page.getByTestId(`tx-row-pay-salary-${salaryId}`)).toHaveCount(0)
       })
 

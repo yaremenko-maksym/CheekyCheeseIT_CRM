@@ -6,7 +6,7 @@ import { MANAGER_FIRST_WRITABLE_MONTH, type UserOption } from '../dialogs/create
 /**
  * The rows `PATCH /transactions/:id/manager-attribution` takes, as far as the row itself tells: an
  * unpaid SALARY after the legacy months, or an expense shared with a manager. That the salary is a
- * junior's is not on the row, so `ManagerAttributionAction` reads it from the users list.
+ * junior's is not on the row, so the menu item reads it from the users list (`JuniorSalaryOnly`).
  */
 export function isManagerAttributionRow(tx: TransactionDto): boolean {
   if (tx.type === 'EXPENSE') return tx.expenseScope === 'MANAGER_SETTLEMENT'
@@ -19,9 +19,10 @@ export function isManagerAttributionRow(tx: TransactionDto): boolean {
 }
 
 /** The active users: the query the other finance dialogs keep under the same key. */
-export function useAllUsers() {
+export function useAllUsers(enabled = true) {
   return useQuery<UserOption[]>({
     queryKey: ['users-all'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
+    enabled,
   })
 }

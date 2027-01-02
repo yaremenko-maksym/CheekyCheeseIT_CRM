@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { TYPE_COLORS } from '../constants'
+import { STATUS_COLORS, TYPE_COLORS } from '../constants'
+
+describe('STATUS_COLORS', () => {
+  it.each(Object.entries(STATUS_COLORS))('%s has a full badge palette', (_status, classes) => {
+    expect(classes).toMatch(/^bg-\S+ text-\S+ border-\S+$/)
+  })
+})
 
 describe('TYPE_COLORS', () => {
   // An empty class leaves a type badge with no palette: every type needs bg, text and border.

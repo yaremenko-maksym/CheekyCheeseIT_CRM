@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { compareTxByAmount, compareTxByDate, type TxSortable } from '../sort'
-import { DEFAULT_PAGE_SIZE } from '../hooks/usePaginatedFilter'
+import { compareTxByDate, type TxSortable } from '../sort'
+import { DEFAULT_PAGE_SIZE } from '../finance-search'
 
 // Minimal factory — only fields used by the comparator.
 const tx = (overrides: Partial<TxSortable>): TxSortable => ({
@@ -145,7 +145,7 @@ describe('compareTxByDate', () => {
 
   describe('pagination regressions (task-finance-sort-date-and-jump)', () => {
     // Both tests below sort a page-worth-exceeding list and slice the FIRST
-    // page exactly like `usePaginatedFilter` does, to catch a "correct
+    // page exactly like `applyFinanceSearch` does, to catch a "correct
     // comparator, wrong result once paginated" class of bug directly — a
     // pure two-row comparator test cannot see a page boundary.
 
@@ -230,23 +230,5 @@ describe('compareTxByDate', () => {
       expect(list[0]).toBe(datedMidnight)
       expect(list[1]).toBe(undatedEarly)
     })
-  })
-})
-
-describe('compareTxByAmount', () => {
-  it('sorts numerically by amount (DESC)', () => {
-    const small = tx({ amount: '100' })
-    const big = tx({ amount: '9999.99' })
-    const list = [small, big].sort((a, b) => compareTxByAmount(a, b, 'desc'))
-    expect(list[0]).toBe(big)
-    expect(list[1]).toBe(small)
-  })
-
-  it('sorts numerically by amount (ASC)', () => {
-    const small = tx({ amount: '100' })
-    const big = tx({ amount: '9999.99' })
-    const list = [big, small].sort((a, b) => compareTxByAmount(a, b, 'asc'))
-    expect(list[0]).toBe(small)
-    expect(list[1]).toBe(big)
   })
 })

@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import type { Locale } from '@crm/shared'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -35,6 +36,12 @@ export function parseStrictAmount(value: string): number {
 export function parseWholeNumber(value: string): number {
   const text = value.trim()
   return /^\d+$/.test(text) ? Number(text) : NaN
+}
+
+/** A computed amount as the text a person would type in this language: «58,00» in uk, `58.00` in en. */
+export function amountInputText(amount: number, locale: Locale): string {
+  const text = amount.toFixed(2)
+  return locale === 'uk' ? text.replace('.', ',') : text
 }
 
 /** A stored amount as text that `parseStrictAmount` reads back as the same number: 45.125 needs a fourth decimal. */

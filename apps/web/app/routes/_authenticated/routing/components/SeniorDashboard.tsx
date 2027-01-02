@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { KpiCard } from '@/routes/_authenticated/finance/components/KpiCards'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import { CompanySharePayoutStrip } from '@/routes/_authenticated/finance/components/CompanySharePayoutStrip'
+import { useSettleRowWrites } from '@/routes/_authenticated/finance/row-writes'
 import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal'
 import { SENIOR_SUMMARY_QUERY_KEY, useSeniorSummary } from '@/hooks/use-senior-summary'
 import { EarningsStatsBlock } from './EarningsStatsBlock'
@@ -66,11 +67,18 @@ export function SeniorDashboard() {
   // uses (['transactions']). The backend `findAll` restricts a SENIOR to rows
   // where they are sender/receiver, so this can never surface another senior's
   // transactions. NOT in the persist allow-list → never written to disk.
-  const { data: transactions = [], isLoading: txLoading } = useQuery({
+  const {
+    // Stryker disable next-line ArrayDeclaration: a string is no row of any list.
+    data: transactions = [],
+    isLoading: txLoading,
+    dataUpdatedAt,
+  } = useQuery({
     queryKey: ['transactions'],
     queryFn: () => financeApi.getTransactions(),
     staleTime: 30_000,
   })
+  const { showSkeleton: isStripGrey } = useRoutePending(txLoading)
+  useSettleRowWrites(transactions, dataUpdatedAt)
 
   // task-company-share-cta. Owned here (not inside InProgressPanel) so the
   // SAME modal instance serves BOTH the CTA strip and InProgressPanel's
@@ -124,9 +132,8 @@ export function SeniorDashboard() {
             долгом. Не зависит от summary isLoading/isError — своя проверка. */}
         <CompanySharePayoutStrip
           transactions={transactions}
-          isLoading={txLoading}
+          isLoading={isStripGrey}
           currentUserId={user?.id ?? ''}
-          userSeniorSharePercent={user?.seniorSharePercent}
           onOpen={() => openPayout([])}
         />
         {pending && !showSkeleton ? null : pending ? (

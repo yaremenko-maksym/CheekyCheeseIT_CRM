@@ -135,7 +135,7 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
     expect(amount0).toContain('1 500,00 USD')
     // The localized status wording the finance table uses, not the raw code.
     expect(rows[0]).toHaveTextContent('Оплачено')
-    expect(rows[1]).toHaveTextContent('Очікує валідації')
+    expect(rows[1]).toHaveTextContent('Очікує оплати')
     const amount1 = (rows[1]!.textContent ?? '').replace(/\s+/g, ' ')
     expect(amount1).toContain('250,50 EUR')
     expect(getSalaryPartsMock).toHaveBeenCalledWith(RECEIVER, '2026-09')
@@ -366,7 +366,7 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
           notes: null,
         },
         // A legacy row with no business date — the separator lives inside the
-        // date's guard, so this must not open with a dangling `·`.
+        // date's guard, so this must not open with a dangling comma.
         {
           id: 'p2',
           amount: 1000,
@@ -389,17 +389,8 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
     // once, so removing any one separator fails it. The rendered text is the
     // artifact that was wrong — layout spacing is invisible to it, which is why
     // the assertion is on characters and not on classes.
-    expect(dated).toBe('30.09.2026·1 000,00 USD·Очікує валідації·Внесено вручну')
-    expect(dateless).toBe('1 000,00 USD·Очікує валідації·Внесено вручну')
-
-    // The three collisions this replaces, named so they cannot come back
-    // unnoticed: a date fused to an amount reads as one wrong number.
-    expect(dated).not.toContain('30.09.261')
-    expect(dated).not.toContain('USDОчікує')
-    expect(dated).not.toContain('валідаціїВнесено')
-    // COPY-M-4: and the origin is never a BARE adverb in the final slot, which
-    // reads as a qualifier of the validation however it is spaced.
-    expect(dated).not.toMatch(/·вручну$/)
+    expect(dated).toBe('30.09.2026, Внесено вручну, Очікує оплати, 1 000,00 USD')
+    expect(dateless).toBe('Внесено вручну, Очікує оплати, 1 000,00 USD')
     expect(dated).not.toMatch(/·автоматично$/)
   })
 

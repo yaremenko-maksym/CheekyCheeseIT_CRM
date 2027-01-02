@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { format, max, min, parseISO, type Locale as DateFnsLocale } from 'date-fns'
 import { uk, enGB } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
-import { formatDate, type Locale } from '@crm/shared'
+import { formatDate, kyivToday, type Locale } from '@crm/shared'
 import { Calendar } from './calendar'
 import { Button } from './button'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
@@ -18,11 +18,14 @@ const DATE_FNS_LOCALE: Record<Locale, DateFnsLocale> = { uk, en: enGB }
 
 interface DatePickerFieldProps {
   value: string // "YYYY-MM-DD"
+  /** Shown instead of the formatted date (a row that says «Сьогодні»). */
+  valueLabel?: ReactNode
   onChange: (v: string) => void
   placeholder?: string
   className?: string
   disabled?: boolean
   id?: string
+  'aria-label'?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
   // task-drop-payout-currency (owner addendum, 2026-08): optional bounds,
@@ -34,20 +37,25 @@ interface DatePickerFieldProps {
   // the operator sees the restriction in the calendar itself.
   minDate?: string
   maxDate?: string
+  /** Off where today is never the answer, such as a birthday. */
+  hasToday?: boolean
   'data-testid'?: string
 }
 
 export function DatePickerField({
   value,
+  valueLabel,
   onChange,
   placeholder,
   className,
   disabled,
   id,
+  'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy,
   'aria-invalid': ariaInvalid,
   minDate,
   maxDate,
+  hasToday = true,
   'data-testid': dataTestId,
 }: DatePickerFieldProps) {
   const { t } = useLingui()
@@ -56,6 +64,8 @@ export function DatePickerField({
   const effectivePlaceholder = placeholder ?? t`Виберіть дату`
   const [open, setOpen] = useState(false)
   const selected = value ? parseISO(value) : undefined
+  // The business day, as the server counts it, not the one of the device.
+  const today = kyivToday()
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -64,6 +74,7 @@ export function DatePickerField({
           id={id}
           variant="outline"
           disabled={disabled}
+          aria-label={ariaLabel}
           aria-describedby={ariaDescribedBy}
           aria-invalid={ariaInvalid}
           onMouseDown={keepFieldFocus}
@@ -76,14 +87,15 @@ export function DatePickerField({
         >
           <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
           <span className="truncate">
-            {selected ? formatDate(selected, locale, 'dayMonthYear') : effectivePlaceholder}
+            {valueLabel ??
+              (selected ? formatDate(selected, locale, 'dayMonthYear') : effectivePlaceholder)}
           </span>
         </Button>
       </PopoverTrigger>
       {/* Collision-aware: on a short viewport (<= ~500px high) the 6-week grid would be clipped, so it
           is capped to the space Radix reports as available and scrolls inside. */}
       <PopoverContent
-        className="w-auto p-0 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
+        className="w-auto p-0 max-h-[var(--radix-popover-content-available-height)] scroll-pb-14 overflow-y-auto"
         align="start"
         // 4, not 8: the 44 px mobile grid is 310 px wide with its border, 320 px leaves 5 a side
         collisionPadding={4}
@@ -136,6 +148,22 @@ export function DatePickerField({
           initialFocus
           locale={dateFnsLocale}
         />
+        {hasToday && (
+          // On a low screen the days scroll under it.
+          <div className="sticky bottom-0 z-10 border-t border-border bg-popover p-1">
+            <Button
+              variant="ghost"
+              className="w-full pointer-coarse:h-11"
+              disabled={(!!minDate && today < minDate) || (!!maxDate && today > maxDate)}
+              onClick={() => {
+                onChange(today)
+                setOpen(false)
+              }}
+            >
+              {t`Сьогодні`}
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )

@@ -112,4 +112,9 @@ console.log(r.warning)
 process.exit(r.value === 20 && r.warning && r.warning.includes('not-a-number') ? 0 : 1)
 "
 
+# Measured 29:04 on a shared runner (runbook, "Web chunks"), so 30 left no reserve.
+assert_green "ci.yml gives the web chunks 45 minutes for the initial run" \
+  --contains 'web_dry_run_minutes: [45]' \
+  -- grep 'web_dry_run_minutes: ' "$REPO_ROOT/.github/workflows/ci.yml"
+
 guard_test_summary "test-mutation-gate-dry-run-timeout.sh"

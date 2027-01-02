@@ -45,7 +45,10 @@ async function financeCreateDialog(page: Page): Promise<Page> {
   await mockRolePages(page, 'ADMIN')
   await openRolePage(page, 'ADMIN', '/finance')
   await page.getByTestId('finance-create-transaction-button').click()
-  await expect(page.getByTestId('create-transaction-type-expense')).toBeVisible()
+  const sheet = page.getByTestId('create-transaction-dialog')
+  await expect(sheet.getByTestId('create-transaction-kind-trigger')).toBeVisible()
+  await expect(sheet.getByTestId('receipt-block')).toBeVisible()
+  await expect(sheet.getByTestId('create-transaction-submit')).toBeVisible()
   return page
 }
 

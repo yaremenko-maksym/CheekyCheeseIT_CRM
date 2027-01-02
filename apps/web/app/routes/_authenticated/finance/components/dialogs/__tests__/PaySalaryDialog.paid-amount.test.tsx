@@ -30,6 +30,7 @@ import {
   expectAmountSent,
   expectHalfTypedAmountRefused,
 } from '@/test/enter-amount'
+import { afterQuietStart } from '@/test/quiet-start'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
@@ -110,7 +111,7 @@ const TX_USD = {
 } as never
 
 // 30 000 UAH ÷ 41.50 = 722.891566… → the field is prefilled to 2 decimals.
-const EXPECTED_USDT = '722.89'
+const EXPECTED_USDT = '722,89'
 
 // task-i18n-stage3a (Task 1) blast-radius: `PaySalaryDialog` renders the
 // shared `AmountCurrencyInput` (`components/ui/`), which now calls
@@ -210,7 +211,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
         fireEvent.click(await screen.findByRole('option', { name: to }))
       }
       await pick('USDT', 'UAH')
-      await waitFor(() => expect(amountInput().value).toBe('30000.00'))
+      await waitFor(() => expect(amountInput().value).toBe('30000,00'))
       await pick('UAH', 'USDT')
       await waitFor(() => expect(amountInput().value).toBe(''))
     } finally {
@@ -266,9 +267,9 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
   it.each([
     [
       { rateDate: '20260731' },
-      'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+      'На 05.08.2026 курс НБУ недоступний, застосовано курс за 31.07.2026',
     ],
-    [{ stale: true }, 'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс'],
+    [{ stale: true }, 'На 05.08.2026 курс НБУ недоступний, застосовано приблизний курс'],
     [{ rateDate: '20260805' }, null],
   ])('the payout day has the rate %j: the note is %s', async (extra, note) => {
     const get = vi.mocked(api.get)
@@ -283,7 +284,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
       fireEvent.change(screen.getByTestId('pay-salary-txdate'), {
         target: { value: '2026-08-05' },
       })
-      await waitFor(() => expect(amountInput().value).toBe('750.00'))
+      await waitFor(() => expect(amountInput().value).toBe('750,00'))
       expect(screen.queryByTestId('pay-salary-rate-date-note')?.textContent ?? null).toBe(note)
     } finally {
       get.mockImplementation(served)
@@ -353,7 +354,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
         target: { value: '2026-08-05' },
       })
       // 30 000 UAH ÷ 40.00
-      await waitFor(() => expect(amountInput().value).toBe('750.00'))
+      await waitFor(() => expect(amountInput().value).toBe('750,00'))
     } finally {
       get.mockImplementation(served)
     }
@@ -361,7 +362,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
 
   it('omits the conversion row when paying a USD obligation in USDT (1:1 relabel)', async () => {
     renderDialog(TX_USD)
-    await waitFor(() => expect(amountInput().value).toBe('500.00'))
+    await waitFor(() => expect(amountInput().value).toBe('500,00'))
     expect(screen.queryByTestId('pay-salary-expected-amount')).not.toBeInTheDocument()
   })
 })
@@ -413,6 +414,7 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     await fillPayment()
+    await afterQuietStart()
     await expectHalfTypedAmountRefused(
       amountInput(),
       screen.getByTestId('pay-salary-submit'),
@@ -441,6 +443,17 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('offers the suggestion only while the field shows another figure', async () => {
+    renderDialog()
+    const offer = () => screen.queryByTestId('pay-salary-reset-amount')
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    expect(offer()).not.toBeInTheDocument()
+    fireEvent.change(amountInput(), { target: { value: '700' } })
+    expect(offer()).toBeInTheDocument()
+    fireEvent.change(amountInput(), { target: { value: EXPECTED_USDT } })
+    expect(offer()).not.toBeInTheDocument()
   })
 
   it('can restore the suggestion after a manual edit', async () => {
@@ -500,7 +513,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    expect(await screen.findByText('Оберіть рахунок, з якого оплачено')).toBeInTheDocument()
+    expect(await screen.findByText('Виберіть рахунок, з якого оплачено')).toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-amount-error')).not.toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
@@ -544,7 +557,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
-      'знаків після крапки',
+      'знаків після коми',
     )
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
@@ -572,6 +585,17 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(screen.getByTestId('pay-salary-error-receipt')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('marks the payers only when the payment was tried without one', async () => {
+    renderDialog()
+    const payer = await screen.findByTestId('pay-salary-account-admin-maksym-id')
+    expect(payer).not.toHaveAttribute('data-invalid')
+    const pay = screen.getByRole('button', { name: 'Позначити як оплачено' })
+    fireEvent.click(pay)
+    expect(payer).toHaveAttribute('data-invalid', 'true')
+    fireEvent.click(payer)
+    expect(payer).not.toHaveAttribute('data-invalid')
   })
 
   it('blocks an empty amount', async () => {

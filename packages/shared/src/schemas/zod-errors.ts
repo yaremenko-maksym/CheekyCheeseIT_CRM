@@ -172,19 +172,19 @@ export type ZodErrorCode = (typeof ZOD_ERROR_CODES)[number]
 export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   TRANSACTION_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.TRANSACTION_AMOUNT_TOO_SMALL',
-    message: 'Сума занадто мала — мінімум 0.000001',
+    message: 'Сума занадто мала. Найменша сума 0,000001',
   },
   TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.TRANSACTION_AMOUNT_TOO_MANY_DECIMALS',
-    message: 'Не більше 6 знаків після крапки — інакше суму буде округлено',
+    message: 'Не більше 6 знаків після коми. Інакше суму буде округлено',
   },
   SALARY_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_SMALL',
-    message: 'Сума занадто мала — мінімум 0.01',
+    message: 'Сума занадто мала. Мінімум 0,01',
   },
   SALARY_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS',
-    message: 'Не більше 2 знаків після крапки — інакше суму буде округлено',
+    message: 'Не більше 2 знаків після коми. Інакше суму буде округлено',
   },
   AMOUNT_NOT_A_NUMBER: /* i18n */ {
     id: 'zod-error.AMOUNT_NOT_A_NUMBER',
@@ -206,7 +206,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     // by this task; fix-round 3, COPY-L-14). «квитанція» would introduce a
     // second term for the same object the moment that label migrates, so
     // the label's migration should pick «Чек» as its first word too.
-    message: 'Чек обов’язковий — додайте файл або посилання',
+    message: 'Чек обов’язковий: додайте файл або посилання',
   },
   RECEIPT_BOTH_NOT_ALLOWED: /* i18n */ {
     id: 'zod-error.RECEIPT_BOTH_NOT_ALLOWED',
@@ -251,7 +251,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TX_HASH_FORMAT: /* i18n */ {
     id: 'zod-error.TX_HASH_FORMAT',
-    message: 'Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї',
+    message: 'Хеш транзакції: 64 hex з 0x на початку (у Tron без 0x) або посилання на неї',
   },
   TX_HASH_FORMAT_OR_EMPTY: /* i18n */ {
     id: 'zod-error.TX_HASH_FORMAT_OR_EMPTY',
@@ -259,7 +259,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TX_LINK_TWO_TRANSFERS: /* i18n */ {
     id: 'zod-error.TX_LINK_TWO_TRANSFERS',
-    message: 'Посилання вказує на два перекази — вставте посилання лише на один',
+    message: 'Посилання вказує на два перекази. Вставте посилання лише на один',
   },
   DATE_FORMAT_YYYYMMDD: /* i18n */ {
     id: 'zod-error.DATE_FORMAT_YYYYMMDD',
@@ -307,7 +307,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   USDT_ONLY_FOR_SENIOR_ADMIN: /* i18n */ {
     id: 'zod-error.USDT_ONLY_FOR_SENIOR_ADMIN',
-    message: 'Сеньйор і адмін отримують лише на USDT ERC-20',
+    message: 'Сеньйор і адміністратор отримують виплати лише в USDT ERC-20',
   },
   USDT_WALLET_REQUIRED: /* i18n */ {
     id: 'zod-error.USDT_WALLET_REQUIRED',
@@ -565,14 +565,14 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
  * дословно (`zod-errors.spec.ts` закрепляет это инвариантным тестом).
  */
 export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
-  TRANSACTION_AMOUNT_TOO_SMALL: 'Amount is too small — minimum 0.000001',
-  TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: 'No more than 6 decimals — otherwise the amount is rounded',
-  SALARY_AMOUNT_TOO_SMALL: 'Amount is too small — minimum 0.01',
+  TRANSACTION_AMOUNT_TOO_SMALL: 'Amount is too small. The minimum is 0.000001',
+  TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: 'No more than 6 decimals. Otherwise the amount is rounded',
+  SALARY_AMOUNT_TOO_SMALL: 'Amount is too small. The minimum is 0.01',
   SALARY_AMOUNT_TOO_MANY_DECIMALS: 'No more than 2 decimals — otherwise the amount is rounded',
   AMOUNT_NOT_A_NUMBER: 'Enter the amount as a number — e.g. 1000.50',
   AMOUNT_MUST_BE_POSITIVE: 'Amount must be greater than zero',
   TRANSACTION_AMOUNT_EXCEEDS_MAX: 'Amount cannot exceed 500,000',
-  RECEIPT_REQUIRED: 'A receipt is required — attach a file or a link',
+  RECEIPT_REQUIRED: 'A receipt is required: attach a file or a link',
   RECEIPT_BOTH_NOT_ALLOWED: 'The receipt is either an uploaded file or a link, not both',
   RECEIPT_USDT_LINK_ONLY: 'For USDT, attach a transaction link, not a file',
   RECEIPT_USDT_LINK_REQUIRED:
@@ -584,7 +584,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   TX_HASH_MIN_LENGTH: 'Transaction hash or link — at least 10 characters',
   TX_HASH_FORMAT: 'Transaction hash: 64 hex with 0x in front (no 0x on Tron), or a link to it',
   TX_HASH_FORMAT_OR_EMPTY: 'Transaction hash: 0x + 64 hex — or an Etherscan link',
-  TX_LINK_TWO_TRANSFERS: 'The link names two transfers — paste a link that names only one',
+  TX_LINK_TWO_TRANSFERS: 'The link names two transfers. Paste a link that names only one',
   DATE_FORMAT_YYYYMMDD: 'The date must be in YYYY-MM-DD format',
   DATE_NOT_IN_FUTURE: 'The transaction date cannot be in the future',
   DATE_YEAR_OUT_OF_RANGE: 'Enter a year between 2020 and 2100',

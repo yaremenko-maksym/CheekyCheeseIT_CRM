@@ -35,7 +35,7 @@
  *     this feature (design-spec §6.1); covered by `documents-pr*.spec.ts`.
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import type { Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
@@ -54,6 +54,7 @@ import {
   listTransactionsByProjectViaAPI,
   uniqueExplorerTxUrl,
 } from './fixtures'
+import { pickKind } from '../fixtures/pick-kind'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -138,13 +139,13 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
     await page.getByTestId('finance-create-transaction-button').click()
     const dialog = page.getByTestId('create-transaction-dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-admin_income').click()
+    await pickKind(dialog, 'admin_income')
 
     // ADMIN_INCOME requires a project — pick any (receipt is the only thing
     // deliberately left empty).
     await dialog.getByTestId('create-transaction-project-trigger').click()
     await page.getByRole('option').first().click()
-    await dialog.getByPlaceholder('0.00').fill('123')
+    await dialog.getByTestId('amount-currency-amount-input').fill('123')
 
     await dialog.getByTestId('create-transaction-submit').click()
     await expect(dialog.getByTestId('create-transaction-error-receipt')).toBeVisible()
@@ -158,8 +159,8 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
     await page.getByTestId('finance-create-transaction-button').click()
     const dialog = page.getByTestId('create-transaction-dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-expense').click()
-    await dialog.getByPlaceholder('0.00').fill('50')
+    await pickKind(dialog, 'expense')
+    await dialog.getByTestId('amount-currency-amount-input').fill('50')
 
     await dialog.getByTestId('create-transaction-submit').click()
     await expect(dialog.getByTestId('create-transaction-error-receipt')).toBeVisible()
@@ -176,8 +177,8 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
     // ADMIN_TRANSFER is no longer offered on create (owner 2026-12-12); MANAGER_PAYOUT is the
     // remaining free-currency receipt flow. Validation reports every field at once, so the
     // receipt error shows even with no manager picked.
-    await dialog.getByTestId('create-transaction-type-manager_payout').click()
-    await dialog.getByPlaceholder('0.00').fill('10')
+    await pickKind(dialog, 'manager_payout')
+    await dialog.getByTestId('amount-currency-amount-input').fill('10')
 
     await dialog.getByTestId('create-transaction-submit').click()
     await expect(dialog.getByTestId('create-transaction-error-receipt')).toBeVisible()
@@ -217,7 +218,7 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
       // Maksym — the sole active ADMIN; the company account receiver is gone (S1)
       // and the seed Kostya is a MANAGER, not a cash party (S2).
       await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
-      await dialog.getByPlaceholder('0.00').fill('100')
+      await dialog.getByTestId('amount-currency-amount-input').fill('100')
 
       // A USDT-payment project is ALWAYS explorer-only — the file tab must not even render.
       await expect(dialog.getByTestId('receipt-input-mode-file')).not.toBeAttached()
@@ -253,7 +254,7 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
 
       await dialog.getByTestId('create-transaction-project-trigger').click()
       await page.getByRole('option').first().click()
-      await dialog.getByPlaceholder('0.00').fill('750')
+      await dialog.getByTestId('amount-currency-amount-input').fill('750')
 
       await dialog.getByTestId('create-transaction-submit').click()
       await expect(dialog.getByTestId('create-transaction-error-receipt')).toBeVisible()
@@ -275,12 +276,12 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
     await page.getByTestId('finance-create-transaction-button').click()
     const dialog = page.getByTestId('create-transaction-dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-salary').click()
+    await pickKind(dialog, 'salary')
 
     // Receiver select — pick the first eligible employee.
     await dialog.getByTestId('create-transaction-receiver-trigger').click()
     await page.getByRole('option').first().click()
-    await dialog.getByPlaceholder('0.00').fill('900')
+    await dialog.getByTestId('amount-currency-amount-input').fill('900')
     // No receipt input at all for SALARY.
     await expect(dialog.getByTestId('receipt-input-url-field')).not.toBeAttached()
 
@@ -315,7 +316,7 @@ test.describe('Transaction receipts — создание с чеком (не-USD
     await page.getByTestId('finance-create-transaction-button').click()
     const dialog = page.getByTestId('create-transaction-dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-admin_income').click()
+    await pickKind(dialog, 'admin_income')
 
     await dialog.getByTestId('create-transaction-project-trigger').click()
     await page.getByRole('option').first().click()
@@ -324,7 +325,7 @@ test.describe('Transaction receipts — создание с чеком (не-USD
     // sorts first (self is one of the options).
     await dialog.getByTestId('admin-income-receiver-trigger').click()
     await page.getByRole('option').first().click()
-    await dialog.getByPlaceholder('0.00').fill('321')
+    await dialog.getByTestId('amount-currency-amount-input').fill('321')
 
     // Default receipt mode is 'file' — upload directly (no tab click needed).
     const uploadRes = page.waitForResponse(
@@ -346,8 +347,8 @@ test.describe('Transaction receipts — создание с чеком (не-USD
     await page.getByTestId('finance-create-transaction-button').click()
     const dialog = page.getByTestId('create-transaction-dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-expense').click()
-    await dialog.getByPlaceholder('0.00').fill('75')
+    await pickKind(dialog, 'expense')
+    await dialog.getByTestId('amount-currency-amount-input').fill('75')
     // fix-round PR #734 (FIX-UX-H-1): the category field now defaults to
     // EMPTY (no raw Russian pre-fill) — the server rejects an empty
     // `category` (zod `.min(1)`), so an explicit pick is required for the
@@ -399,11 +400,14 @@ test.describe('Transaction receipts — USDT explorer-only', () => {
       // Maksym — the sole active ADMIN; the company account receiver is gone (S1)
       // and the seed Kostya is a MANAGER, not a cash party (S2).
       await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
-      await dialog.getByPlaceholder('0.00').fill('100')
+      await dialog.getByTestId('amount-currency-amount-input').fill('100')
 
-      // Explorer hint is shown; the tab toggle is absent (already asserted in
+      // The field asks for a transaction link; the file toggle is absent (already asserted in
       // the block test above) — here we exercise the NON-allowlist rejection.
-      await expect(dialog.getByTestId('receipt-input-explorer-hint')).toBeVisible()
+      const messages = await loadMessages('uk')
+      await expect(
+        dialog.getByLabel(assertInCatalog(messages, 'Посилання на транзакцію, лише для USDT')),
+      ).toBeVisible()
       await dialog.getByTestId('receipt-input-url-field').fill('https://example.com/tx/0xabc')
 
       await dialog.getByTestId('create-transaction-submit').click()
@@ -453,7 +457,8 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
     await page.goto('/finance')
     const row = page.getByTestId(`tx-row-${salaryTx.id}`)
     await expect(row).toBeVisible()
-    await row.getByTestId(`tx-row-pay-salary-${salaryTx.id}`).click()
+    await openRowMenu(page, salaryTx.id)
+    await page.getByTestId(`tx-row-pay-salary-${salaryTx.id}`).click()
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog).toBeVisible()
@@ -518,7 +523,8 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
       await page.getByRole('searchbox').fill(projectName)
       const row = page.getByTestId(`tx-row-${pendingPayout!.id}`)
       await expect(row).toBeVisible()
-      await row.getByTestId(`tx-row-settle-senior-payout-${pendingPayout!.id}`).click()
+      await openRowMenu(page, pendingPayout!.id)
+      await page.getByTestId(`tx-row-settle-senior-payout-${pendingPayout!.id}`).click()
 
       const dialog = page.getByTestId('settle-senior-dialog')
       await expect(dialog).toBeVisible()
@@ -566,7 +572,8 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     await expect(row).toBeVisible()
 
     // First attach — no confirm dialog (no existing receipt yet).
-    await row.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
+    await openRowMenu(page, salaryTx.id)
+    await page.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
     const sheet = page.getByTestId('attach-receipt-sheet')
     await expect(sheet).toBeVisible()
     await expect(sheet.getByText(assertInCatalog(uk, 'Прикріпити чек'))).toBeVisible()
@@ -576,10 +583,14 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
       .fill('https://drive.example.com/attach-1.pdf')
     await sheet.getByTestId('attach-receipt-sheet-submit').click()
     await expect(sheet).not.toBeVisible()
-    await expect(page.getByText(assertInCatalog(uk, 'Чек прикріплено'))).toBeVisible()
+    // The visible toast is a group named by its text; the live region repeats the text for screen readers.
+    await expect(
+      page.getByRole('group', { name: /^Чек прикріплено\. Зарплата .*500/ }),
+    ).toBeVisible()
 
     // Second click — now a REPLACE (existing receipt) → confirm dialog gate.
-    await row.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
+    await openRowMenu(page, salaryTx.id)
+    await page.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
     const sheet2 = page.getByTestId('attach-receipt-sheet')
     await expect(sheet2).toBeVisible()
     // The heading: the hint under the form names the same action in its text.
@@ -592,11 +603,11 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
       .fill('https://drive.example.com/attach-2.pdf')
     await sheet2.getByTestId('attach-receipt-sheet-submit').click()
 
-    const confirm = page.getByTestId('attach-receipt-confirm-replace')
+    const confirm = page.getByTestId('attach-receipt-confirm')
     await expect(confirm).toBeVisible()
-    await confirm.getByTestId('attach-receipt-confirm-submit').click()
+    await confirm.getByTestId('attach-receipt-confirm-act').click()
     await expect(confirm).not.toBeVisible()
-    await expect(page.getByText(assertInCatalog(uk, 'Чек замінено'))).toBeVisible()
+    await expect(page.getByRole('group', { name: /^Чек замінено\. Зарплата .*500/ })).toBeVisible()
   })
 
   // Note: `canAttachReceipt` allows the author on ANY non-PAID row regardless
@@ -759,10 +770,8 @@ test.describe('Transaction receipts — регрессия истории', () =
     await expect(
       page.getByRole('heading', { name: assertInCatalog(uk, 'Деталі транзакції') }),
     ).toBeVisible()
-    await expect(page.getByTestId('receipt-panel-empty')).toBeVisible()
-    await expect(page.getByText(assertInCatalog(uk, 'Немає прикріпленого чека'))).toBeVisible()
     // Privileged viewer (ADMIN) + no receipt yet → the attach entry-point is
-    // offered, proving the empty-state doesn't dead-end the flow.
-    await expect(page.getByTestId('detail-attach-receipt')).toBeVisible()
+    // the empty state itself, so it doesn't dead-end the flow.
+    await expect(page.getByTestId('row-action-receipt')).toBeVisible()
   })
 })

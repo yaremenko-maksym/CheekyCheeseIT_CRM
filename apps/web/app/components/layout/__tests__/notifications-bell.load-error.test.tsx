@@ -43,7 +43,7 @@ it('a failed first load is an error, and the retry shows the answer', async () =
   )
   expect(screen.queryByTestId('notifications-empty')).toBeNull()
 
-  await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
   expect(await screen.findByTestId('notifications-empty')).toBeInTheDocument()
   expect(screen.queryByTestId('notifications-load-error')).toBeNull()
 })
@@ -63,12 +63,12 @@ it('a retry that fails again keeps the error and the focus', async () => {
     .mockRejectedValueOnce(new Error('Network Error'))
     .mockReturnValueOnce(new Promise((_, reject) => (fail = () => reject(new Error('again')))))
   await openBell()
-  await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
 
-  expect(await screen.findByRole('button', { name: 'Завантаження…' })).toHaveFocus()
+  expect(await screen.findByRole('button', { name: 'Повторити', busy: true })).toHaveFocus()
   expect(screen.getByTestId('notifications-load-error')).toBeInTheDocument()
   fail()
-  expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toHaveFocus()
+  expect(await screen.findByRole('button', { name: 'Повторити' })).toHaveFocus()
 })
 
 it('a failed refresh keeps the answer that is already there', async () => {
@@ -155,8 +155,8 @@ it('after a failed onboarding status the retry asks for the status, then the lis
   await userEvent.click(screen.getByTestId('notifications-bell-trigger'))
   expect(screen.queryByTestId('notifications-empty')).toBeNull()
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
-  expect(await screen.findByRole('button', { name: 'Завантаження…' })).toHaveFocus()
+  await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
+  expect(await screen.findByRole('button', { name: 'Повторити', busy: true })).toHaveFocus()
   expect(askStatus).toHaveBeenCalledTimes(2)
   expect(askOther).toHaveBeenCalledTimes(1)
   expect(api.get).not.toHaveBeenCalled()

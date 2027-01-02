@@ -32,7 +32,7 @@ import { TransactionRow } from './TransactionRow'
  * / `currencyEnum`), so they assign straight through with no cast — and the real
  * transaction currency is shown identically to the Финансы page.
  */
-function toTransactionDto(t: AdminActiveTransaction): TransactionDto {
+export function toTransactionDto(t: AdminActiveTransaction): TransactionDto {
   return {
     id: t.id,
     type: t.type,
@@ -145,7 +145,7 @@ export function ActiveTransactionsTable({
 
   return (
     <div className="overflow-x-auto" data-testid="admin-active-tx-table">
-      <table className="w-full">
+      <table className="w-full max-xl:[&_td]:px-2 max-xl:[&_th]:px-2 max-lg:[&_td]:px-1 max-lg:[&_td:nth-child(-n+3)]:text-[13px] max-lg:[&_th]:px-1 max-lg:[&_td:first-child]:pl-2 max-lg:[&_th:first-child]:pl-2 max-lg:[&_td:last-child]:px-0 max-lg:[&_td:last-child_button]:px-1">
         <thead>
           <tr className="border-b border-border text-xs text-muted-foreground">
             <th className="py-3 px-4 text-left font-medium">{t`Тип`}</th>

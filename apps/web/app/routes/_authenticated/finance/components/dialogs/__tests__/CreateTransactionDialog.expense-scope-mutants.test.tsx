@@ -9,6 +9,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { ReceiptState } from '../../ReceiptInput'
 import { useCreateTransactionValidator } from '../create-transaction/useCreateTransactionValidator'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin User' } }),
 }))
@@ -37,6 +41,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/axios'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 const USERS = [
   { id: 'admin-1', displayName: 'Admin User', role: 'ADMIN' },
@@ -57,6 +62,7 @@ const PROJECTS = [
 ]
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   vi.mocked(useQuery)
     .mockReset()
@@ -84,11 +90,11 @@ beforeEach(async () => {
 
 function openExpense() {
   render(<CreateTransactionDialog open onClose={() => {}} />, { wrapper: I18nTestProvider })
-  fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+  pickKind('expense')
 }
 
 function fillValidExpense() {
-  fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '40' } })
+  fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '40' } })
   fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
     target: { value: 'Комісія банку' },
   })
@@ -101,9 +107,9 @@ function fillValidExpense() {
 describe('CreateTransactionDialog — EXPENSE-only fields', () => {
   it('a non-EXPENSE type shows no expense scope picker', () => {
     render(<CreateTransactionDialog open onClose={() => {}} />, { wrapper: I18nTestProvider })
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    pickKind('admin_income')
     expect(screen.queryByTestId('create-transaction-expense-scope-trigger')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.getByTestId('create-transaction-expense-scope-trigger')).toBeInTheDocument()
   })
 
@@ -150,6 +156,8 @@ function validate(over: Partial<Args>): Record<string, string> {
     receiverId: '',
     expenseScope: 'GENERAL',
     category: 'Банк',
+    projectsLoading: false,
+    usersLoading: false,
     lacksBackdateReason: false,
     ...over,
   }

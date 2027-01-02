@@ -4,7 +4,7 @@
  * himself by default or names an active ADMIN from `/finance/cash-parties` as the payer. Every
  * payment is ADMIN_PERSONAL (the company account is gone).
  */
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -61,8 +61,11 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import type { TransactionDto } from '@crm/shared'
+import { getApiErrorMessage } from '@/lib/axios-utils'
+import { setSessionCheck } from '@/lib/session-check'
+import { resetRowFailures, useRowFailures } from '../../../row-failures'
+import { resetRowWrites } from '../../../row-writes'
 import { PaySalaryDialog } from '../PaySalaryDialog'
-import { txName } from '../../../utils/late-answer'
 // SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
 import { MANAGER_DTO as DTO } from '../../__tests__/__fixtures__/manager-mapped-dtos'
 
@@ -152,7 +155,14 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
 
   // QA-LOW-4 (fix round 5): closing the dialog clears the server error of the row it showed.
   it('opens the next row without the previous row’s server error', async () => {
-    paySalaryMock.mockRejectedValueOnce(new Error('Server said no'))
+    paySalaryMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server said no'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Server said no' },
+        },
+      }),
+    )
     const view = renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
@@ -163,6 +173,24 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     view.rerender(dialog(DTO.manualSalary))
     await screen.findByTestId('pay-salary-account-admin-manager-id')
     expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
+  })
+
+  it('a salary paid in the meantime: he is told that it is not awaiting payment', async () => {
+    const response = {
+      status: 400,
+      data: { statusCode: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING', message: 'x' },
+    }
+    // `lib/axios` puts the text of the code into the message of the error.
+    const refusal = new Error(getApiErrorMessage({ response }))
+    paySalaryMock.mockRejectedValueOnce(Object.assign(refusal, { response }))
+    renderDialog()
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent(
+      'Транзакція не в статусі очікування',
+    )
   })
 
   // QA-LOW-1 (fix round 9): a row that keeps its receipt pays in the default currency, no error.
@@ -265,7 +293,7 @@ describe('PaySalaryDialog — MANAGER sees a failed payer list and can retry (MQ
     // "Я" stays selectable while the list fails.
     expect(screen.getByTestId('pay-salary-account-admin-manager-id')).toBeInTheDocument()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-payers-error')).not.toBeInTheDocument()
@@ -387,7 +415,7 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
 
   // QA1926-L-3
   it('clears the server refusal of the old day when the day changes', async () => {
-    paySalaryMock.mockRejectedValueOnce(new Error('Too old'))
+    paySalaryMock.mockRejectedValueOnce(refused('Too old'))
     await openOldRow()
     pickDay(daysAgo(40))
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
@@ -396,10 +424,19 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     await waitFor(() => expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument())
   })
 
+  /** An answer of the server; a plain error would be no answer. */
+  const refused = (text: string) => Object.assign(new Error(text), { response: { status: 403 } })
+
   /** Row A is sent; the day changes in the form on the screen; only then A is refused. */
   async function refuseAfterDayChange(over: 'the same row' | 'another row') {
     const toastError = vi.spyOn(toast, 'error').mockReturnValue('')
     onTestFinished(() => toastError.mockRestore())
+    resetRowWrites()
+    resetRowFailures()
+    setSessionCheck({
+      knownUserId: () => currentUser.id,
+      confirmUserId: () => Promise.resolve(currentUser.id),
+    })
     let refuse!: (error: Error) => void
     paySalaryMock.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
     const rowA = { ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` }
@@ -421,7 +458,7 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
       rerender(page(rowB))
     }
     pickDay(daysAgo(3))
-    await act(async () => refuse(new Error('Row A refused')))
+    await act(async () => refuse(refused('Row A refused')))
     return { toastError, rowA }
   }
 
@@ -431,11 +468,11 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
-  it('keeps the late refusal of another row in a toast when the day of this one changes', async () => {
+  it('keeps the late refusal of another row with that row when the day of this one changes', async () => {
     const { toastError, rowA } = await refuseAfterDayChange('another row')
-    expect(toastError).toHaveBeenCalledExactlyOnceWith('Row A refused', {
-      description: txName(rowA),
-    })
+    const { result } = renderHook(() => useRowFailures())
+    expect(result.current.map(({ rows }) => rows)).toEqual([[rowA]])
+    expect(toastError).not.toHaveBeenCalled()
     expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
   })
 
@@ -515,7 +552,7 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     await waitFor(() => expect(date).toHaveValue('2099-04-05'))
     const submit = screen.getByTestId('pay-salary-submit')
     expect(submit).toBeDisabled()
-    expect(submit).toHaveAccessibleDescription(/^Найраніша доступна дата — .*2099/)
+    expect(submit).toHaveAccessibleDescription(/^Найраніша доступна дата: .*2099/)
   })
 
   it('lets a MANAGER submit once that day has come', async () => {
@@ -559,8 +596,9 @@ describe('PaySalaryDialog — any other role gets no default payer', () => {
       target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -589,7 +627,7 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
 
   async function expectBlocked() {
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -616,7 +654,7 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     await expectBlocked()
 
     partiesResponse = defaultParties
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )

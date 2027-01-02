@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom'
+import { afterAll, afterEach } from 'vitest'
 import { configure } from '@testing-library/dom'
 import { i18n } from '@lingui/core'
 
@@ -64,3 +65,24 @@ if (animationProto) {
     return originalCancel.call(this)
   }
 }
+
+/*
+ * One document serves every case of a file, and `use-quiet-start.ts` listens on it for the key that
+ * closed a box: Enter of one case would be the held Enter of the next. Any other key ends that.
+ */
+afterEach(() => {
+  globalThis.document?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+  wasHeld ||= !!globalThis.document?.documentElement.hasAttribute('data-presses-held')
+})
+
+/*
+ * `hold-presses.ts` lets the page go by a timer. The document of a file is taken away right after its
+ * last case, so a file that held the page waits for that timer first (`QUIET_MS`, in real time: a
+ * case may have left the fake timers on).
+ */
+const HOLD_MS = 500
+const realSetTimeout = globalThis.setTimeout
+let wasHeld = false
+afterAll(async () => {
+  if (wasHeld) await new Promise((resolve) => realSetTimeout(resolve, HOLD_MS))
+})

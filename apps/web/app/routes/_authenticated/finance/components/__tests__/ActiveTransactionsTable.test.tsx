@@ -14,7 +14,7 @@
  * the component renders without a router (same pattern as the TransactionRow
  * tests).
  */
-import { describe, expect, it, vi, beforeAll } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render as rtlRender, screen, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
@@ -33,29 +33,19 @@ function render(ui: ReactElement): RenderResult {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
 
-vi.mock('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
-  m: new Proxy(
-    {},
-    {
-      get:
-        (_t, tag: string) =>
-        ({ children, ...props }: Record<string, unknown>) => {
-          const Tag = tag as keyof React.JSX.IntrinsicElements
-          const { layout, initial, animate, exit, transition, ...rest } = props as Record<
-            string,
-            unknown
-          >
-          void layout
-          void initial
-          void animate
-          void exit
-          void transition
-          return <Tag {...rest}>{children as React.ReactNode}</Tag>
-        },
-    },
-  ),
-}))
+vi.mock('motion/react', () => {
+  const plain = (Tag: keyof React.JSX.IntrinsicElements) =>
+    function Plain({ children, ...props }: Record<string, unknown>) {
+      const { layout, initial, animate, exit, transition, ...rest } = props
+      void [layout, initial, animate, exit, transition]
+      return <Tag {...rest}>{children as React.ReactNode}</Tag>
+    }
+  return {
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+    // One component for good: a new one at each read would mount the row again at every render.
+    m: { tr: plain('tr') },
+  }
+})
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
@@ -64,6 +54,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 import { ActiveTransactionsTable } from '../ActiveTransactionsTable'
+import { resetRowWrites, trackRowWrite } from '../../row-writes'
 
 const PAYOUT_ID = 'aa111111-1111-4111-8111-111111111111'
 const PAYOUT_REQUEST_ID = 'bb222222-2222-4222-8222-222222222222'
@@ -195,5 +186,38 @@ describe('ActiveTransactionsTable — dashboard action routing (#280)', () => {
     expect(screen.getByText('Дата')).toBeInTheDocument()
     expect(screen.getByText('Статус')).toBeInTheDocument()
     expect(screen.getByText('Дії')).toBeInTheDocument()
+  })
+})
+
+describe('a payment with an unknown result (QA-M-3)', () => {
+  const lost = Object.assign(new Error('x'), { isAxiosError: true })
+  beforeEach(async () => {
+    resetRowWrites()
+    await trackRowWrite({ id: PAYOUT_ID, status: 'PENDING_PAYMENT' }, () =>
+      Promise.reject(lost),
+    ).catch(() => undefined)
+  })
+  afterEach(() => resetRowWrites())
+
+  it('the row says it, and its payment is held until the person has seen it', async () => {
+    const onConfirmPayout = vi.fn()
+    render(
+      <ActiveTransactionsTable
+        transactions={[makeRow()]}
+        loading={false}
+        onConfirmPayout={onConfirmPayout}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Результат невідомий')
+    const pay = screen.getByTestId(`confirm-payout-button-${PAYOUT_ID}`)
+    expect(pay).toHaveAttribute('aria-disabled', 'true')
+    expect(pay).toHaveAccessibleDescription('Недоступно: результат попередньої дії ще невідомий')
+    await userEvent.click(pay)
+    expect(onConfirmPayout).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.click(pay)
+    expect(onConfirmPayout).toHaveBeenCalledTimes(1)
   })
 })

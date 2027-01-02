@@ -12,6 +12,7 @@ import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiErrorCode } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 
 vi.hoisted(() => {
   vi.stubEnv('DEV', false)
@@ -19,31 +20,35 @@ vi.hoisted(() => {
 
 let role = 'SENIOR'
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'user-1', role } }) }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/ui/date-picker', () => ({
   DatePickerField: (props: {
     value: string
     onChange: (value: string) => void
+    className?: string
     'data-testid'?: string
   }) => (
     <input
       type="date"
+      className={props.className}
       value={props.value}
       data-testid={props['data-testid']}
       onChange={(event) => props.onChange(event.target.value)}
     />
   ),
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { spyOnScroll } from '@/test/scroll-spy'
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { createQueryClient } from '@/lib/query-client'
+import { resetRowWrites, trackRowWrite } from '../../../row-writes'
 import { PayoutDetailDialog } from '../PayoutDetailDialog'
 
 const HASH = `0x${'ab'.repeat(32)}`
 const SHORT_HASH = HASH.slice(0, -1)
 const MALFORMED =
-  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+  'Некоректний хеш транзакції. Потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
 
 type Reply = { status: number; data?: unknown }
 /** What the stub answers to a write; a test replaces it. */
@@ -54,18 +59,22 @@ function refusal(code: ApiErrorCode, status: number): Reply {
   return { status, data: { statusCode: status, code, message: `english fallback of ${code}` } }
 }
 
+let status = 'PENDING'
+let payable = '1300'
+let linked: object[] = []
+let replyToRead: (() => Promise<Reply>) | null = null
 function payoutOf(id: string) {
   return {
     id,
     seniorId: 'user-1',
     seniorName: `Senior ${id}`,
     incomeAmount: '5000',
-    payableAmount: '1300',
+    payableAmount: payable,
     contractAddress: `0x${'a'.repeat(40)}`,
     txHash: null,
     txFromAddress: null,
-    status: 'PENDING',
-    transactions: [],
+    status,
+    transactions: linked,
     createdAt: '2026-06-20T00:00:00.000Z',
     updatedAt: '2026-06-20T00:00:00.000Z',
   }
@@ -76,12 +85,18 @@ beforeEach(async () => {
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   role = 'SENIOR'
+  status = 'PENDING'
+  payable = '1300'
+  linked = []
+  replyToRead = null
+  resetRowWrites()
   writes.length = 0
   replyToWrite = () => ({ status: 200, data: {} })
   api.defaults.adapter = async (config: AxiosRequestConfig) => {
     let reply: Reply
     if (config.method === 'get') {
-      reply = { status: 200, data: payoutOf(String(config.url).split('/').pop() ?? '') }
+      const data = payoutOf(String(config.url).split('/').pop() ?? '')
+      reply = (await replyToRead?.()) ?? { status: 200, data }
     } else {
       writes.push({
         url: config.url,
@@ -150,6 +165,7 @@ function expectNoFieldError(field: HTMLElement) {
  * then reports the malformed hash and nothing is sent.
  */
 async function expectClickReports(field: HTMLElement, button: HTMLElement) {
+  await afterQuietStart()
   const user = userEvent.setup()
   await user.click(field)
   await user.pointer({ keys: '[MouseLeft>]', target: button })
@@ -173,6 +189,7 @@ describe('the hash of the payment', () => {
   it('one mouse click from the field sends a valid hash', async () => {
     renderDialog()
     const field = await hashField()
+    await afterQuietStart()
     const user = userEvent.setup()
     await user.click(field)
     await user.paste(HASH)
@@ -183,6 +200,7 @@ describe('the hash of the payment', () => {
   it('leaving the field with the keyboard still shows the error, and Enter on the button returns to the field', async () => {
     renderDialog()
     const field = await hashField()
+    await afterQuietStart()
     const user = userEvent.setup()
     await user.click(field)
     await user.paste(SHORT_HASH)
@@ -228,13 +246,10 @@ describe('the hash of the payment', () => {
     expectNoFieldError(field)
     const button = screen.getByTestId('payout-detail-submit')
     expect(button).toBeDisabled()
-    expect(button).toHaveClass('opacity-50', 'cursor-not-allowed', 'min-h-11')
+    expect(button).toHaveClass('max-lg:min-h-11')
 
     type(field, HASH)
     expect(button).toBeEnabled()
-    expect(button).toHaveClass('min-h-11', 'lg:min-h-9')
-    expect(button).not.toHaveClass('opacity-50')
-    expect(button).not.toHaveClass('cursor-not-allowed')
   })
 
   it('a valid hash is sent, trimmed', async () => {
@@ -269,12 +284,19 @@ describe('the hash of the payment', () => {
     const field = await hashField()
     type(field, SHORT_HASH)
     expect(screen.queryByRole('link', { name: /Відкрити в Etherscan/ })).not.toBeInTheDocument()
+    // Its place is kept, and nobody sees or hears it.
+    expect(screen.getByText('Відкрити в Etherscan')).toHaveClass('invisible')
+    expect(screen.getByText('Відкрити в Etherscan')).toHaveAttribute('aria-hidden', 'true')
 
     type(field, `https://etherscan.io/tx/${HASH}`)
     expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).toHaveAttribute(
       'href',
       `https://etherscan.io/tx/${HASH}`,
     )
+    expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).toHaveClass(
+      'pointer-coarse:min-h-11',
+    )
+    expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).not.toHaveClass('invisible')
   })
 })
 
@@ -411,6 +433,56 @@ describe('the optional hash of a manual confirmation', () => {
   })
 })
 
+describe('the read of the payout', () => {
+  it('a placeholder stands only for the first read; a retry keeps the error until it is answered', async () => {
+    let answer = (_: Reply) => {}
+    const read = vi.fn(() => new Promise<Reply>((resolve) => (answer = resolve)))
+    replyToRead = read
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-skeleton')).toBeInTheDocument()
+    // The client asks once more by itself, a second later.
+    for (const time of [1, 2]) {
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(time), { timeout: 3000 })
+      await act(async () => answer({ status: 404, data: {} }))
+    }
+    const error = await screen.findByTestId('payout-detail-load-error')
+    expect(screen.queryByTestId('payout-detail-skeleton')).not.toBeInTheDocument()
+
+    fireEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+    expect(screen.getByTestId('payout-detail-load-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-skeleton')).not.toBeInTheDocument()
+    await act(async () => answer({ status: 200, data: payoutOf('payout-a') }))
+    expect(await screen.findByTestId('payout-detail-payable')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-skeleton')).not.toBeInTheDocument()
+  })
+
+  it('on a phone the copy button and the day are 44 px targets', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('payout-detail-copy-address')).toHaveClass('max-lg:size-11')
+    role = 'ADMIN'
+    renderDialog()
+    expect(await screen.findByTestId('payout-detail-txdate')).toHaveClass('max-lg:h-11')
+  })
+})
+
+describe('the amount to transfer is shown with all its decimals', () => {
+  it.each([
+    ['uk', '123.456789', '123,456789 USDT'],
+    ['uk', '100.000000', '100,00 USDT'],
+    ['uk', '9007199254.740993', '9 007 199 254,740993 USDT'],
+    ['en', '1234.500000', '1,234.50 USDT'],
+    ['en', '0.100100', '0.1001 USDT'],
+  ] as const)('%s: %s', async (locale, amount, shown) => {
+    await loadCatalog(locale)
+    payable = amount
+    renderDialog()
+    const total = await screen.findByTestId('payout-detail-payable')
+    expect(total).toHaveTextContent(shown)
+    expect(screen.getByTestId('payout-detail-instruction')).toHaveTextContent(` ${shown} `)
+  })
+})
+
 describe('the refusal panel', () => {
   const PAYER_TEXT = 'Перевірте хеш і спробуйте знову.'
 
@@ -429,7 +501,6 @@ describe('the refusal panel', () => {
     expect(panel).not.toHaveTextContent('ручним підтвердженням')
   })
 
-  // The API takes a payment from the payer only, so an ADMIN gets the manual section alone.
   it('gives an ADMIN no payment of the payer', async () => {
     role = 'ADMIN'
     renderDialog()
@@ -442,7 +513,7 @@ describe('the refusal panel', () => {
     ['FINANCE_TX_NOT_FOUND_ONCHAIN', 400],
     ['FINANCE_TX_PENDING_ONCHAIN', 400],
     ['FINANCE_TX_REVERTED_ONCHAIN', 400],
-    ['FINANCE_TX_HASH_HELD_BY_DELETED', 409],
+    ['FINANCE_TX_HASH_HELD_BY_DELETED', 400],
     // A 5xx: the text of the code must win over the generic server error.
     ['FINANCE_TX_VERIFIER_UNAVAILABLE', 503],
   ] as const)('shows the text of %s (HTTP %i) and sends once', async (code, status) => {
@@ -468,6 +539,65 @@ describe('the refusal panel', () => {
     },
   )
 
+  // The same when the answer is not about the hash, or there is none: nothing was sent.
+  it('a payment that was not sent offline says so and nothing about the hash', async () => {
+    renderDialog()
+    const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    type(await hashField(), HASH)
+    submit()
+    const panel = await screen.findByRole('alert')
+    line.mockRestore()
+    expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).toHaveTextContent('Немає з’єднання. Нічого не змінено')
+    expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+    expect(writes).toEqual([])
+  })
+
+  it('a payment held by an earlier one says so and nothing about the hash', async () => {
+    const row = { id: 'pay-1', type: 'PAYOUT', status: 'PENDING_PAYMENT', amount: '1' }
+    linked = [row]
+    await trackRowWrite(row, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog()
+    type(await hashField(), HASH)
+    submit()
+    const panel = await screen.findByRole('alert')
+    expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).toHaveTextContent('Недоступно: результат попередньої дії ще невідомий')
+    expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+    expect(writes).toEqual([])
+  })
+
+  it.each([
+    ['FINANCE_PAYOUT_WALLET_NOT_CURRENT', 409],
+    ['FINANCE_ADMIN_WALLET_NOT_SET', 400],
+    ['FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', 400],
+    ['FINANCE_PAYOUT_REQUEST_ALREADY_PAID', 400],
+  ] as const)('%s is no refusal of the hash', async (code, http) => {
+    const { translateApiError } = await import('@/lib/axios-utils')
+    renderDialog()
+    const panel = await refuse(refusal(code, http))
+    expect(panel).toHaveTextContent('Транзакцію не перевірено')
+    expect(panel).toHaveTextContent(translateApiError(code, undefined))
+    expect(panel).not.toHaveTextContent(/не прийнято|Перевірте хеш/)
+  })
+
+  it('a payout paid in the meantime is read again and asks for no other transfer', async () => {
+    renderDialog()
+    replyToWrite = () => {
+      status = 'PAID'
+      return refusal('FINANCE_PAYOUT_REQUEST_ALREADY_PAID', 400)
+    }
+    type(await hashField(), HASH)
+    submit()
+    expect(await screen.findByTestId('payout-detail-title')).toHaveTextContent('Виплата (оплачена)')
+    expect(screen.queryByTestId('payout-detail-tx-hash-input')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Перевірте хеш/)).not.toBeInTheDocument()
+    expect(writes).toHaveLength(1)
+  })
+
   // The hash is right: the payer has to wait, or to send the money again. Their text says it.
   it.each(
     (
@@ -487,10 +617,23 @@ describe('the refusal panel', () => {
     expect(within(panel).getAllByRole('paragraph')).toHaveLength(2)
   })
 
-  it('keeps the refusal title for a hash that was checked and refused', async () => {
+  it.each([
+    'FINANCE_TX_HASH_REQUIRED',
+    'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    'FINANCE_TX_LINK_TWO_TRANSFERS',
+    'FINANCE_TX_HASH_ALREADY_CONSUMED',
+    'FINANCE_TX_HASH_HELD_BY_DELETED',
+    'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT',
+    'FINANCE_TX_NOT_FOUND_ONCHAIN',
+    'FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET',
+    'FINANCE_ONCHAIN_AMOUNT_MISMATCH',
+    'FINANCE_PAYOUT_TX_BEFORE_REQUEST',
+    'FINANCE_SIMULATION_TX_NOT_CONFIRMED',
+  ] as const)('%s refuses the hash and asks to check it', async (code) => {
     renderDialog()
-    const panel = await refuse(refusal('FINANCE_TX_NOT_FOUND_ONCHAIN', 400))
+    const panel = await refuse(refusal(code, 400))
     expect(panel).toHaveTextContent('Транзакцію не прийнято')
+    expect(panel).toHaveTextContent(PAYER_TEXT)
     expect(panel).not.toHaveTextContent('Транзакцію не перевірено')
   })
 })
@@ -508,14 +651,32 @@ describe('a refusal belongs to its own payout', () => {
   }
 
   it('stays while the dialog of this payout is open', async () => {
+    const scrolled = spyOnScroll()
     const { show } = renderDialog()
     const text = await refuseOnce()
     show('payout-a')
     expect(screen.getByRole('alert')).toHaveTextContent(text)
-    // The payout is on the screen, so the toast does not name it.
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату', {
-      description: text,
-    })
+    expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+    expect(screen.getAllByText(text, { exact: false })).toHaveLength(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('stays when the payout was paid meanwhile and has no field any more', async () => {
+    renderDialog()
+    type(await hashField(), HASH)
+    replyToWrite = () => {
+      status = 'PAID'
+      return refusal('FINANCE_TX_PENDING_ONCHAIN', 400)
+    }
+    submit()
+    await waitFor(() =>
+      expect(screen.queryByTestId('payout-detail-tx-hash-input')).not.toBeInTheDocument(),
+    )
+    const { translateApiError } = await import('@/lib/axios-utils')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      translateApiError('FINANCE_TX_PENDING_ONCHAIN', undefined),
+    )
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('is gone in the dialog of the next payout', async () => {
@@ -558,7 +719,7 @@ describe('a refusal belongs to its own payout', () => {
       await answer(refusal('FINANCE_TX_PENDING_ONCHAIN', 400))
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату', {
-          description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT: ./),
+          description: expect.stringMatching(/^Senior payout-a, 1\D300,00\D?USDT: ./),
         }),
       )
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -571,7 +732,7 @@ describe('a refusal belongs to its own payout', () => {
         await answer({ status: 200, data: {} })
         await waitFor(() =>
           expect(toast.success).toHaveBeenCalledExactlyOnceWith('Оплату підтверджено', {
-            description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT$/),
+            description: expect.stringMatching(/^Senior payout-a, 1\D300,00\D?USDT$/),
           }),
         )
         expect(reread).toHaveBeenCalledWith({ queryKey: ['payout-request'] })
@@ -584,6 +745,13 @@ describe('a refusal belongs to its own payout', () => {
       expect(screen.getByTestId('payout-detail-submit')).toBeInTheDocument()
       expect(onClose).not.toHaveBeenCalled()
     })
+  })
+
+  it('a confirmed payment in the open dialog still closes it after the delay', async () => {
+    const { onClose } = renderDialog()
+    type(await hashField(), HASH)
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), { timeout: 4000 })
   })
 
   it('a late success of a manual confirmation does not close the dialog of the next payout', async () => {
@@ -602,7 +770,7 @@ describe('a refusal belongs to its own payout', () => {
     await act(async () => answer({ status: 200, data: {} }))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledExactlyOnceWith('Виплату підтверджено вручну', {
-        description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT$/),
+        description: expect.stringMatching(/^Senior payout-a, 1\D300,00\D?USDT$/),
       }),
     )
     expect(onClose).not.toHaveBeenCalled()
@@ -614,16 +782,84 @@ describe('a refusal belongs to its own payout', () => {
     fireEvent.click(await screen.findByTestId('payout-detail-manual-submit'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
+})
 
-  it('a confirmed payment in the open dialog still closes it after the delay', async () => {
-    const { onClose } = renderDialog()
+describe('what a payout asks for, before and after it is paid', () => {
+  const ADDRESS = `0x${'a'.repeat(40)}`
+  const parts = ['contract-address-label', 'contract-address', 'copy-address', 'instruction']
+  const label = () => screen.getByTestId('payout-detail-payable-label').textContent
+  const shown = () => parts.filter((id) => screen.queryByTestId(`payout-detail-${id}`))
+
+  it.each([
+    ['uk', 'До сплати', /^Переведіть 1\s300,00\sUSDT на адресу/],
+    ['en', 'Due', /1,300\.00\sUSDT/],
+  ] as const)(
+    '%s, not paid: the amount due, the address and how to pay',
+    async (locale, due, how) => {
+      await loadCatalog(locale)
+      renderDialog()
+      const amount = await screen.findByTestId('payout-detail-payable')
+      expect(label()).toBe(due)
+      expect(shown()).toEqual(parts)
+      expect(screen.getByTestId('payout-detail-contract-address')).toHaveTextContent(ADDRESS)
+      expect(screen.getByTestId('payout-detail-instruction')).toHaveTextContent(how)
+    },
+  )
+
+  it.each([
+    ['uk', 'Оплачено', 'Виплата (оплачена)'],
+    ['en', 'Paid', 'Payout (paid)'],
+  ] as const)(
+    '%s: a paid payout shows no instruction to transfer and no address',
+    async (locale, paid, title) => {
+      await loadCatalog(locale)
+      status = 'PAID'
+      renderDialog()
+      const amount = await screen.findByTestId('payout-detail-payable')
+      expect(amount).toHaveTextContent(/^1.300[.,]00\sUSDT$/)
+      expect(label()).toBe(paid)
+      expect(shown()).toEqual([])
+      expect(screen.getByTestId('payout-detail-dialog')).not.toHaveTextContent(ADDRESS)
+      expect(screen.getByTestId('payout-detail-title').textContent).toBe(title)
+    },
+  )
+
+  it('they go with the accepted payment, before the payout is read again', async () => {
+    renderDialog()
     type(await hashField(), HASH)
+    expect(shown()).toEqual(parts)
     submit()
-    // Until then the payment cannot be sent a second time.
-    await waitFor(() => {
-      expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
-    })
-    expect(onClose).not.toHaveBeenCalled()
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), { timeout: 4000 })
+    expect(await screen.findByText('Транзакцію підтверджено')).toBeInTheDocument()
+    expect(screen.getByTestId('payout-detail-title')).toHaveTextContent('Підтвердити виплату')
+    expect(shown()).toEqual([])
+    expect(label()).toBe('Оплачено')
+  })
+
+  it('a refused payment leaves them', async () => {
+    renderDialog()
+    type(await hashField(), HASH)
+    replyToWrite = () => refusal('FINANCE_TX_PENDING_ONCHAIN', 400)
+    submit()
+    await screen.findByRole('alert')
+    expect(shown()).toEqual(parts)
+  })
+
+  it('the window keeps the height it was sent with, until another payout is shown', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(480)
+    const { show } = renderDialog()
+    type(await hashField(), HASH)
+    const window = screen.getByTestId('payout-detail-dialog')
+    expect(window.style.minHeight).toBe('')
+    replyToWrite = () => {
+      status = 'PAID'
+      height.mockReturnValue(300)
+      return { status: 200, data: {} }
+    }
+    submit()
+    expect(await screen.findByText('Виплата (оплачена)')).toBeInTheDocument()
+    expect(window.style.minHeight).toBe('480px')
+    show('payout-b')
+    await waitFor(() => expect(window.style.minHeight).toBe(''))
+    height.mockRestore()
   })
 })

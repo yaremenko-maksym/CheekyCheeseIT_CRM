@@ -28,6 +28,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 import { Pagination } from '../Pagination'
+import { TransactionList } from '../TransactionList'
 import { TransactionRow } from '../TransactionRow'
 
 const OTHER_ID = '33333333-3333-4333-8333-333333333333'
@@ -87,12 +88,36 @@ describe('finance table touch targets below 1024 px', () => {
     }
   })
 
+  // The list takes the place of the table there.
+  it('every control over the table is a full touch target below 1024 px', () => {
+    render(
+      <TransactionList
+        transactions={[TX]}
+        loading={false}
+        error={false}
+        onRetry={vi.fn()}
+        role="ADMIN"
+        rates={undefined}
+        currentUserId={OTHER_ID}
+        search={{ type: 'SENIOR_INCOME', q: 'atlas' }}
+        onSearchChange={vi.fn()}
+        onDetail={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByRole('searchbox')).toHaveClass('h-12')
+    const list = screen.getByTestId('finance-list-row')
+    const controls = screen.getAllByRole('button').filter((button) => !list.contains(button))
+    expect(controls.length).toBeGreaterThan(3)
+    for (const control of controls) expect(control.className).toMatch(/(^| )(h|size|min-h)-11( |$)/)
+  })
+
   it('every page button', () => {
     render(<Pagination page={2} totalPages={4} totalItems={80} pageSize={20} onPage={vi.fn()} />, {
       wrapper: I18nTestProvider,
     })
     const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(8)
+    expect(buttons).toHaveLength(2)
     // eslint-disable-next-line testing-library/no-node-access -- the classes sit on the wrapper of the buttons
     for (const button of buttons) expect(button.parentElement).toHaveClass(...BUTTON_CLASSES)
   })

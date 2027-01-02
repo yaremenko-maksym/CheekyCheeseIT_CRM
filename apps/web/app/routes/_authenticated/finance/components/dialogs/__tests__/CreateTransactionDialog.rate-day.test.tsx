@@ -8,6 +8,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN', displayName: 'Tester' } }),
 }))
@@ -52,6 +56,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 
 import { api } from '@/lib/axios'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 const RATE = { usdUah: '40.00', usdtUah: '40.00', eurUah: '44.00', date: '' }
 const inDays = (days: number) =>
@@ -67,13 +72,13 @@ async function openForm(type: 'salary' | 'admin_income', day: string) {
       </QueryClientProvider>
     </I18nTestProvider>,
   )
-  fireEvent.click(await screen.findByTestId(`create-transaction-type-${type}`))
+  pickKind(type)
   fireEvent.change(screen.getByTestId('tx-date'), { target: { value: day } })
   fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '500' } })
 }
 
 async function pickCurrency(code: string) {
-  fireEvent.click(screen.getByRole('combobox', { name: 'Валюта' }))
+  fireEvent.click(screen.getByRole('combobox', { name: /Валюта/ }))
   fireEvent.click(await screen.findByRole('option', { name: code }))
 }
 
@@ -100,7 +105,7 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
     await openForm('salary', day)
     await pickCurrency('UAH')
 
-    expect(await screen.findByText('1 USD = 40.00 UAH')).toBeInTheDocument()
+    expect(await screen.findByText(/1 USD = 40,00 UAH$/)).toBeInTheDocument()
     expect(note()).toBeNull()
   })
 
@@ -111,12 +116,12 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
     await pickCurrency('UAH')
 
     await waitFor(() => expect(note()).toHaveTextContent('застосовано приблизний курс'))
-    expect(screen.getByText('1 USD = 40.00 UAH')).toBeInTheDocument()
+    expect(screen.getByText(/1 USD = 40,00 UAH$/)).toBeInTheDocument()
 
     // A USD amount is not converted, so there is no rate to explain.
     await pickCurrency('USD')
-    expect(await screen.findByText('1 USD = 1 USD')).toBeInTheDocument()
-    expect(note()).toBeNull()
+    await waitFor(() => expect(note()).toBeNull())
+    expect(screen.queryByText(/1 USD =/)).toBeNull()
 
     await pickCurrency('USDT')
     expect(screen.queryByText(/1 USD =/)).toBeNull()
@@ -138,7 +143,7 @@ describe('CreateTransactionDialog: the rate of the chosen day', () => {
   it('asks for no rate once a USDT project is chosen', async () => {
     await openForm('admin_income', inDays(-3))
     await pickCurrency('UAH')
-    await screen.findByText('1 USD = 99.00 UAH')
+    await screen.findByText(/1 USD = 99,00 UAH$/)
     await pickUsdtProject()
 
     fireEvent.change(screen.getByTestId('tx-date'), { target: { value: inDays(-7) } })

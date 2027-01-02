@@ -15,6 +15,7 @@
 import { test, expect, USERS, API_RE } from './fixtures'
 import type { Page, Route } from '@playwright/test'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
+import { pickKind } from '../fixtures/pick-kind'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -105,7 +106,7 @@ test.describe('SALARY carries no funding source at creation', () => {
     })
 
     const dialog = await openDialog(asAdmin)
-    await dialog.getByTestId('create-transaction-type-salary').click()
+    await pickKind(dialog, 'salary')
 
     // Pick a receiver from the Radix Select dropdown.
     await dialog.getByTestId('create-transaction-receiver-trigger').click()
@@ -147,7 +148,7 @@ test.describe('EXPENSE funding source', () => {
     })
 
     const dialog = await openDialog(asAdmin)
-    await dialog.getByTestId('create-transaction-type-expense').click()
+    await pickKind(dialog, 'expense')
 
     // Same fill path as finance.spec.ts (MANAGER_SETTLEMENT scope needs no project).
     await dialog.getByTestId('create-transaction-expense-scope-trigger').click()

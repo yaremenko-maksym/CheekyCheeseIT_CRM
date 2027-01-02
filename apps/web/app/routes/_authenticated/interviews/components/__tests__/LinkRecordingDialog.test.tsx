@@ -150,7 +150,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
     // The reason for a 5xx is the status-level line — which, on its own, never mentions linking.
     expect(
       screen.getByText(
-        'Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.',
+        'Помилка на нашій стороні. Ми вже знаємо про проблему. Спробуйте трохи пізніше.',
       ),
     ).toBeInTheDocument()
   })

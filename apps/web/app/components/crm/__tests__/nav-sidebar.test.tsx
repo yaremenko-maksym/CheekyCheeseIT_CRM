@@ -357,6 +357,17 @@ describe('collapse-toggle button (MUT-1)', () => {
   })
 })
 
+// `globals.css` takes the left edge of the content from this attribute.
+describe('the width the sidebar reports to the page', () => {
+  it.each([
+    [false, 'wide'],
+    [true, 'narrow'],
+  ])('collapsed=%s is %s', async (collapsed, width) => {
+    renderSidebar({ collapsed })
+    expect(await screen.findByTestId('desktop-sidebar')).toHaveAttribute('data-shell-nav', width)
+  })
+})
+
 describe('nav landmark aria-label (MUT-1)', () => {
   it('the sidebar nav names itself "Основна навігація"', async () => {
     renderSidebar()

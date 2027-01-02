@@ -16,6 +16,18 @@ import { get, set, del } from 'idb-keyval'
 /** The one persisted key; every purge deletes exactly this (see KEY CONTRACT above). */
 export const PERSIST_KEY = 'crm-query-cache'
 
+/**
+ * The finance row-write markers (`routes/_authenticated/finance/row-writes.ts`): tx ids and states
+ * of one user's writes, so they go with the cache on every user switch (SEC-FIN2-L-1).
+ */
+export const ROW_WRITES_STORAGE_KEY = 'crm.finance.row-writes.v1'
+
+/**
+ * The page-kill markers of sent creates (`routes/_authenticated/finance/create-send-markers.ts`):
+ * one key per user id, holding signed amounts. They go on every user switch too.
+ */
+export const SEND_MARKERS_KEY_PREFIX = 'crm:new-transaction-sent:'
+
 /** How long a reload waits for the persisted copy to go before it reloads anyway. */
 export const PURGE_BEFORE_RELOAD_MS = 1500
 
@@ -26,6 +38,9 @@ export const PURGE_BEFORE_RELOAD_MS = 1500
  * account switch never leaves a copy behind, and costs only the offline cache of that page.
  */
 let persistingStopped = false
+
+/** True once a user-switch purge ran: no user-scoped storage may be written again on this page. */
+export const isPersistingStopped = (): boolean => persistingStopped
 
 /**
  * Stops persisting, then deletes the persisted copy before a hard reload (impersonation start /
@@ -39,6 +54,14 @@ let persistingStopped = false
  */
 export function purgePersistedBeforeReload(): Promise<void> {
   persistingStopped = true
+  try {
+    localStorage.removeItem(ROW_WRITES_STORAGE_KEY)
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(SEND_MARKERS_KEY_PREFIX)) localStorage.removeItem(key)
+    }
+  } catch {
+    // storage disabled: nothing was stored either
+  }
   // cleared only once the delete succeeds; a failed or unfinished delete is retried on the next boot
   markPurgePending(true)
   let timer: ReturnType<typeof setTimeout> | undefined

@@ -18,13 +18,14 @@
  *    person leaves the field.
  */
 import { useState } from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // task-i18n-stage3a (Task 2) — `ReceiptInput` mounts the shared
 // `UploadProgress`/`useUploadDocument`-adjacent surface which now calls
 // `useLingui()`, which needs an `I18nProvider` in the tree.
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { spyOnScroll } from '@/test/scroll-spy'
 
 beforeEach(async () => {
@@ -47,7 +48,7 @@ vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: authRole ? { id: 'u-1', role: authRole } : null }),
 }))
 
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 
 function Harness({ initialExplorerOnly = false }: { initialExplorerOnly?: boolean }) {
   const [state, setState] = useState<ReceiptState>(emptyReceiptState())
@@ -89,14 +90,17 @@ describe('ReceiptInput — explorerOnly rendering', () => {
     expect(screen.getByText('Чек / підтвердження')).toBeInTheDocument()
     // Empty-state picker CTA (both lines) — also unasserted before this wave.
     expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
-    expect(screen.getByText('JPG, PNG, PDF — до 10 МБ')).toBeInTheDocument()
+    expect(screen.getByText('JPG, PNG або PDF до 10 МБ')).toBeInTheDocument()
   })
 
   it('explorerOnly=true: tab-toggle is entirely absent, only the url field + hint render', () => {
     renderHarness(true)
     expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
     expect(screen.queryByTestId('receipt-input-mode-url')).not.toBeInTheDocument()
-    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    // What a link of a transaction looks like.
+    expect(screen.getByPlaceholderText('https://etherscan.io/tx/0x')).toBe(
+      screen.getByTestId('receipt-input-url-field'),
+    )
     expect(screen.getByTestId('receipt-input-explorer-hint')).toHaveTextContent(
       'Посилання на blockchain-explorer (etherscan.io, tronscan.org, bscscan.com та ін.)',
     )
@@ -111,9 +115,17 @@ describe('ReceiptInput — explorerOnly rendering', () => {
 
   it('typing an explorer url in explorerOnly mode updates the field value', () => {
     renderHarness(true)
-    const field = screen.getByTestId('receipt-input-url-field')
+    const field = screen.getByRole('textbox', { name: 'Посилання на транзакцію' })
     fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
     expect(field).toHaveValue('https://etherscan.io/tx/0xabc')
+  })
+
+  it('the link field of a plain receipt names itself', () => {
+    renderHarness(false)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(screen.getByRole('textbox', { name: 'Посилання на чек' })).toBe(
+      screen.getByTestId('receipt-input-url-field'),
+    )
   })
 
   it('error prop renders a destructive ring on the url input', () => {
@@ -368,8 +380,18 @@ describe('ReceiptInput — the error under the field', () => {
   const field = () => screen.getByTestId('receipt-input-url-field')
   const type = (value: string) => fireEvent.change(field(), { target: { value } })
 
+  it('a missing file: a refused submit moves the focus to the button that picks one', () => {
+    renderField({ state: emptyReceiptState() })
+    expect(focusFirstInvalid(document.body)).toBe(false)
+    cleanup()
+    renderField({ state: emptyReceiptState(), error: 'Прикріпіть чек' })
+    expect(focusFirstInvalid(document.body)).toBe(true)
+    expect(screen.getByRole('button', { description: 'Прикріпіть чек' })).toHaveFocus()
+  })
+
   it('a malformed transaction link is reported when the field is left, not while typing', () => {
     renderField()
+    expect(field()).toHaveAttribute('placeholder', 'https://')
     expect(field()).toHaveAttribute('aria-invalid', 'false')
     expect(field()).not.toHaveAttribute('aria-describedby')
     type(MALFORMED)
@@ -463,5 +485,16 @@ describe('ReceiptInput — the error under the field', () => {
     renderField({ state: emptyReceiptState(), error: 'Додайте чек' })
     expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
     expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Додайте чек')
+  })
+})
+
+describe('receiptFields: the one field of the chosen mode', () => {
+  const both = { ...emptyReceiptState(), documentId: 'doc', externalUrl: 'https://x.test/1' }
+  it.each([
+    ['file', both, 'doc', null],
+    ['url', both, null, 'https://x.test/1'],
+    ['url', { ...both, externalUrl: '' }, null, null],
+  ] as const)('%s', (mode, state, receiptDocumentId, receiptExternalUrl) => {
+    expect(receiptFields({ ...state, mode })).toEqual({ receiptDocumentId, receiptExternalUrl })
   })
 })

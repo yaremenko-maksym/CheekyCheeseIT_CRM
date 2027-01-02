@@ -247,7 +247,7 @@ describe('PullToRefresh', () => {
 
     pull(scroller, 200)
     expect(status.getAttribute('data-phase')).toBe('refreshing')
-    expect(status.textContent).toBe('Оновлення…')
+    expect(status.textContent).toBe('Оновлюємо')
     expect(status.style.height).toBe('50px')
 
     pull(scroller, 200)

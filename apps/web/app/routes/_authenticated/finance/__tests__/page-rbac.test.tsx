@@ -33,6 +33,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
   return {
     ...real,
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => navigateMock,
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({
@@ -120,15 +121,15 @@ it('the payout button of a SENIOR is a full touch target below 1024 px', async (
     type: 'SENIOR_INCOME',
     status: 'VALIDATED',
     payoutRequestId: null,
+    receiverId: 'viewer-1',
   }
   vi.mocked(api.get).mockImplementation((url) =>
     Promise.resolve({ data: url === '/transactions' ? [income] : [] }),
   )
   try {
     renderPage('SENIOR')
-    expect(await screen.findByTestId('finance-initiate-payout-button')).toHaveClass(
-      'max-lg:min-h-11',
-    )
+    // 48 px, and 36 px only from 1024 px on.
+    expect(await screen.findByTestId('company-share-cta-button')).toHaveClass('h-12', 'lg:h-9')
   } finally {
     vi.mocked(api.get).mockResolvedValue({ data: [] })
   }

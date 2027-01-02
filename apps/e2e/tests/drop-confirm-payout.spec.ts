@@ -32,7 +32,7 @@
  * `expectConfirmedRow` need to flip too.
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, openRowDetail, closeRowDetail, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -49,6 +49,7 @@ import {
   getTransactionViaAPI,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { savedMessage } from '../fixtures/money-text'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
@@ -136,6 +137,7 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       // DB, but the Phase 3 button has a unique `confirm-payout-button-<id>`
       // testid so we can target the PAYOUT row directly.
       await page.goto('/finance')
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
@@ -169,13 +171,12 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       await expect(submit).toBeEnabled()
       await submit.click()
 
-      // Success toast appears (sonner toast.success). Manual CASH-confirm to
-      // an individual admin (Maksym), not the company account — this is the
-      // `t\`Оплату підтверджено\`` branch of ConfirmPayoutDialog's onSuccess,
-      // not the company account variant.
-      await expect(page.getByText(assertInCatalog(uk, 'Оплату підтверджено'))).toBeVisible({
-        timeout: 10_000,
-      })
+      // The message says what was confirmed and how much.
+      await expect(savedMessage(page, uk, 'Оплату підтверджено', payoutAmount, 'USDT')).toBeVisible(
+        {
+          timeout: 10_000,
+        },
+      )
 
       // ── Backend asserts (DB via REST) ────────────────────────────────
       // PAYOUT row → PAID + validatedBy/At set.
@@ -225,8 +226,12 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       // ── UI assert: PAYOUT badge «Оплачено», new PAYOUT_CONFIRMED row ─
       const payoutRowAfter = page.getByTestId(`tx-row-${payoutTx.id}`)
       await expect(payoutRowAfter).toBeVisible()
-      await expect(payoutRowAfter).toContainText(/Оплачено/i)
+      // A PAID row draws no status pill; the status reads in the detail.
+      await expect(payoutRowAfter.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, payoutTx.id)).toContainText(/Оплачено/i)
+      await closeRowDetail(page)
       // The Phase 3 button should be gone once the PAYOUT flipped to PAID.
+      await openRowMenu(page, payoutTx.id)
       await expect(page.getByTestId(`confirm-payout-button-${payoutTx.id}`)).toHaveCount(0)
 
       // New confirmed row visible in the table.

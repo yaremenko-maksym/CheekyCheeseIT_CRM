@@ -158,7 +158,7 @@ describe('FinanceTab — a failed list is not an empty list', () => {
     expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
 
     serve(Promise.resolve({ data: [TX] }))
-    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     retry.focus()
     fireEvent.click(retry)
     await waitFor(() => expect(rowProps).toHaveBeenCalled())
@@ -170,7 +170,7 @@ describe('FinanceTab — a failed list is not an empty list', () => {
   it('hides the reset of the filters while the list is loaded again', async () => {
     serve(Promise.reject(new Error('network')))
     renderTab()
-    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'a' } })
     expect(screen.getByRole('button', { name: 'Скинути' })).toBeInTheDocument()
 

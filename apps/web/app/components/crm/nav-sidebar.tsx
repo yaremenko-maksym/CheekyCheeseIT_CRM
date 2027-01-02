@@ -53,7 +53,11 @@ export function NavSidebar({
   const toggleLabel = collapsed ? t`Розгорнути` : t`Згорнути`
 
   return (
-    <aside data-testid="desktop-sidebar" className={sidebarClass(collapsed)}>
+    <aside
+      data-testid="desktop-sidebar"
+      data-shell-nav={collapsed ? 'narrow' : 'wide'}
+      className={sidebarClass(collapsed)}
+    >
       <div
         className={cn(
           // Stryker disable next-line StringLiteral: base header layout classes, present in every state; no behaviour reads them.

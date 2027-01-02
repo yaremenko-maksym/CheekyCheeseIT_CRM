@@ -18,7 +18,7 @@
  *     tablet (768), laptop (1024-1280), large (1440-1920).
  *   - A11y: focus moves into the step-2 container after the transition.
  */
-import { test, expect } from './fixtures'
+import { test, expect, openRowMenu } from './fixtures'
 import { USERS, PROJECTS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
@@ -144,7 +144,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
     await mockPayoutRequests(asSenior)
     await asSenior.goto('/finance')
 
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
     const modal = asSenior.getByTestId('company-share-payout-modal')
     await expect(modal).toBeVisible()
     await expect(modal).toContainText(assertInCatalog(uk, 'Оплата частки CheekyCheeseIT'))
@@ -173,7 +173,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
     await mockPayoutRequests(asSenior)
     await asSenior.goto('/finance')
 
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
     await asSenior.getByTestId('company-share-create-payout').click()
     await expect(asSenior.getByTestId('company-share-step2-content')).toBeVisible()
 
@@ -199,7 +199,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
     })
 
     await asSenior.goto('/finance')
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
     await asSenior.getByTestId('company-share-create-payout').click()
     await expect(asSenior.getByTestId('payout-detail-payable')).toBeVisible()
 
@@ -276,7 +276,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
     )
 
     await asSenior.goto('/finance')
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
     await asSenior.getByTestId('company-share-create-payout').click()
     await expect(asSenior.getByTestId('payout-detail-payable')).toBeVisible()
 
@@ -285,6 +285,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
 
     // The created payout is visible in the table as PENDING_PAYMENT with an
     // «Оплатити» pill — nothing was lost by closing mid-flow.
+    await openRowMenu(asSenior, 'cta-payout-row-1')
     await expect(asSenior.getByTestId(`row-pay-payout-cta-payout-row-1`)).toBeVisible()
     await expect(asSenior.getByTestId(`row-pay-payout-cta-payout-row-1`)).toContainText(
       assertInCatalog(uk, 'Оплатити'),
@@ -334,7 +335,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
     )
 
     await asSenior.goto('/finance')
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
     const submit = asSenior.getByTestId('company-share-create-payout')
     await submit.click()
     // A native disabled <button> does not dispatch click events at all — the
@@ -366,7 +367,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
 
     await asSenior.clock.install()
     await asSenior.goto('/finance')
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
     await asSenior.getByTestId('company-share-create-payout').click()
     await expect(asSenior.getByTestId('payout-detail-payable')).toBeVisible()
 
@@ -418,7 +419,7 @@ test.describe('Company-share payout modal — a refused create is visible', () =
           : r.fallback(),
       )
       await asSenior.goto('/finance')
-      await asSenior.getByTestId('company-share-cta-strip').click()
+      await asSenior.getByTestId('company-share-cta-button').click()
       const create = asSenior.getByTestId('company-share-create-payout')
       await expect(create).toBeInViewport({ ratio: 1 })
       await create.click()
@@ -427,7 +428,7 @@ test.describe('Company-share payout modal — a refused create is visible', () =
       await expect(reason).toHaveText(
         assertInCatalog(
           uk,
-          'Частину транзакцій уже включено до виплати або вони недоступні — оновіть список',
+          'Частину транзакцій уже включено до виплати або вони недоступні. Оновіть список',
         ),
       )
       // An intersection ratio counts the clipping of the scrolling dialog body,
@@ -453,7 +454,7 @@ test.describe('Company-share payout modal — responsive (AC7)', () => {
       )
       expect(bannerOverflow, `banner causes horizontal overflow at ${width}px`).toBe(false)
 
-      await asSenior.getByTestId('company-share-cta-strip').click()
+      await asSenior.getByTestId('company-share-cta-button').click()
       await expect(asSenior.getByTestId('company-share-payout-modal')).toBeVisible()
       const modalOverflow = await asSenior.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -492,7 +493,7 @@ test.describe('Company-share payout modal — responsive (AC7)', () => {
       await mockTransactions(asSenior, [longNameIncome, shortNameIncome])
       await mockPayoutRequests(asSenior)
       await asSenior.goto('/finance')
-      await asSenior.getByTestId('company-share-cta-strip').click()
+      await asSenior.getByTestId('company-share-cta-button').click()
       await expect(asSenior.getByTestId('company-share-payout-modal')).toBeVisible()
       // Let Radix's open transform/zoom animation settle before measuring
       // bounding boxes below — mid-transition `getBoundingClientRect()`
@@ -546,7 +547,7 @@ test.describe('Company-share payout modal — responsive (AC7)', () => {
     await mockTransactions(asSenior, [OUTSTANDING_INCOME])
     await mockPayoutRequests(asSenior)
     await asSenior.goto('/finance')
-    await asSenior.getByTestId('company-share-cta-strip').click()
+    await asSenior.getByTestId('company-share-cta-button').click()
 
     // Read the authoritative CSS box (min-height/height), not
     // getBoundingClientRect — subpixel layout rounding can report e.g.

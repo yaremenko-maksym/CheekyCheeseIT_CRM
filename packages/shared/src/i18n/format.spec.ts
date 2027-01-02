@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   compareNames,
   formatDate,
+  decimalsToTellApart,
   formatMoney,
   formatMonthLabel,
   formatNumber,
   formatRelativeTime,
+  formatTransferAmount,
 } from './format'
 
 describe('format', () => {
@@ -357,5 +359,38 @@ describe('format', () => {
       expect(formatRelativeTime(inMs(2592000), 'en')).toBe(rtfEn.format(1, 'month'))
       expect(formatRelativeTime(inMs(31536000), 'en')).toBe(rtfEn.format(1, 'year'))
     })
+  })
+})
+
+describe('decimalsToTellApart', () => {
+  it.each([
+    [100, 100.5, 2],
+    [100.001, 100.004, 3],
+    // Rounded to two decimals these differ by a cent that is not there.
+    [40.004999, 40.005, 6],
+    [40.005, 40.004999, 6],
+    [100, 100.004, 3],
+    // One text for both, and still a cent between them.
+    [100.0051, 100.0149, 3],
+    [0.1, 0.3, 2],
+    [100, 100.000001, 6],
+    [100, 100.0000001, 6],
+    [100, 100, 2],
+  ])('%s and %s need %i', (a, b, decimals) => {
+    expect(decimalsToTellApart(a, b)).toBe(decimals)
+    expect(formatMoney(a, 'USD', 'en', decimals)).toBe(`${a.toFixed(decimals)}\u00a0USD`)
+  })
+})
+
+describe('formatTransferAmount', () => {
+  it.each([
+    ['uk', '123.456789', '123,456789 USDT'],
+    ['uk', '100.000000', '100,00 USDT'],
+    ['uk', '123456789012.345678', '123 456 789 012,345678 USDT'],
+    ['en', '1234.500000', '1,234.50 USDT'],
+    ['en', '0.100100', '0.1001 USDT'],
+    ['en', '740', '740.00 USDT'],
+  ] as const)('%s: %s is shown with all its decimals', (locale, amount, shown) => {
+    expect(formatTransferAmount(amount, 'USDT', locale)).toBe(shown.replaceAll(' ', '\u00a0'))
   })
 })

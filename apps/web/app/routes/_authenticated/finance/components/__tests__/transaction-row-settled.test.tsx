@@ -121,7 +121,7 @@ describe('TransactionRow — the settle accumulator in the list', () => {
     // that clause: zero owed is not information, it is a line to read and
     // discard. What the test was ACTUALLY guarding — that an overpaid row never
     // renders a negative debt — is unchanged and asserted below.
-    expect(line.textContent).not.toContain('доплате')
+    expect(line.textContent).not.toContain('до сплати')
     expect(line.textContent).not.toContain('-')
     expect(line.textContent).not.toContain('−')
   })
@@ -137,11 +137,8 @@ describe('TransactionRow — the settle accumulator in the list', () => {
     const line = screen.getByTestId(`tx-row-settled-${TX_ID}`)
 
     expect(digitsOf(line.textContent ?? '')).toContain('8000')
-    // Asserted on the SEPARATOR, not on a word: the second clause is what must
-    // disappear, whatever it is called. Checking for a particular noun would
-    // pass vacuously the moment the wording changes — which it just did
-    // (COPY-M-2, «осталось» → «к доплате»).
-    expect(line.textContent).not.toContain('·')
+    // The whole line, so a second clause fails whatever it is called.
+    expect((line.textContent ?? '').replace(/\s/g, ' ')).toMatch(/^Сплачено [\d ,.]+USDT$/)
   })
 
   it('TR-5. money paid in another currency reports the figure but no remainder', () => {

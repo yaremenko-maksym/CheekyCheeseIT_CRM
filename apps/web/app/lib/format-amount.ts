@@ -39,7 +39,7 @@ import { i18n } from '@/lib/i18n'
  * from `useLocale()`, same as `ArchivePendingTransactionsList.tsx` (PR1)
  * already does.
  */
-export function formatAmount(value: string | number, currency: string): string {
+export function formatAmount(value: string | number, currency: string, decimals?: number): string {
   const locale = resolveLocale([i18n.locale])
-  return formatMoney(value, currency as Parameters<typeof formatMoney>[1], locale)
+  return formatMoney(value, currency as Parameters<typeof formatMoney>[1], locale, decimals)
 }

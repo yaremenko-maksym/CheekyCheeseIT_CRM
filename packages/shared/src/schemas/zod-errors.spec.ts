@@ -98,7 +98,10 @@ describe('ZOD_ERROR_MESSAGES', () => {
 describe('numbers baked into ZOD_ERROR_MESSAGES/ZOD_ERROR_FALLBACK_EN pin the live constant', () => {
   it('TRANSACTION_AMOUNT_TOO_SMALL pins MIN_TRANSACTION_AMOUNT', () => {
     const digits = MIN_TRANSACTION_AMOUNT.toFixed(AMOUNT_DECIMAL_PLACES)
-    expect(ZOD_ERROR_MESSAGES.TRANSACTION_AMOUNT_TOO_SMALL.message).toContain(digits)
+    // The uk text writes the decimal comma.
+    expect(ZOD_ERROR_MESSAGES.TRANSACTION_AMOUNT_TOO_SMALL.message).toContain(
+      digits.replace('.', ','),
+    )
     expect(ZOD_ERROR_FALLBACK_EN.TRANSACTION_AMOUNT_TOO_SMALL).toContain(digits)
   })
 
@@ -110,7 +113,8 @@ describe('numbers baked into ZOD_ERROR_MESSAGES/ZOD_ERROR_FALLBACK_EN pin the li
 
   it('SALARY_AMOUNT_TOO_SMALL pins MIN_SALARY_AMOUNT', () => {
     const digits = MIN_SALARY_AMOUNT.toFixed(SALARY_AMOUNT_DECIMAL_PLACES)
-    expect(ZOD_ERROR_MESSAGES.SALARY_AMOUNT_TOO_SMALL.message).toContain(digits)
+    // The uk text writes the decimal comma.
+    expect(ZOD_ERROR_MESSAGES.SALARY_AMOUNT_TOO_SMALL.message).toContain(digits.replace('.', ','))
     expect(ZOD_ERROR_FALLBACK_EN.SALARY_AMOUNT_TOO_SMALL).toContain(digits)
   })
 

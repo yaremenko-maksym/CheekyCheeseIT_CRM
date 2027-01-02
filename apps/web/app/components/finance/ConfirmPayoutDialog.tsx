@@ -11,10 +11,9 @@
  * Errors go through `getApiErrorMessage` (QA-LOW-1, #1689), like the sibling finance dialogs: the
  * API's `code` is translated from the catalog, its English `message` is only a fallback.
  */
-import { useEffect, useState, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Banknote, Gem } from 'lucide-react'
-import { toast } from 'sonner'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Banknote, Gem } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
 import {
@@ -25,10 +24,12 @@ import {
   oldestUnexplainedDay,
   transactionBusinessDay,
 } from '@crm/shared'
-import { useRowMutation } from '@/hooks/use-row-mutation'
 import { Button } from '@/components/ui/button'
+import { HashLink } from './HashLink'
+import { FIELD, FIELD_MONO } from './write-dialog-styles'
+import { WriteButton, WriteDialogFooter } from './WriteDialog'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
-import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { useLoadError } from '@/hooks/use-load-error'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -37,7 +38,6 @@ import {
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -55,6 +55,17 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  isUnknownOutcome,
+  trackRowWrite,
+} from '@/routes/_authenticated/finance/row-writes'
+import {
+  refreshAfterFailedPayout,
+  refreshPayoutQueries,
+} from '@/routes/_authenticated/finance/utils/refresh-payout'
+import { useFormSession } from '@/routes/_authenticated/finance/hooks/useFormSession'
+import { useTellWritten } from '@/routes/_authenticated/finance/hooks/useTellWritten'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
 import { BackdateReasonField } from '@/routes/_authenticated/finance/components/dialogs/BackdateReasonField'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
@@ -62,8 +73,6 @@ import {
   useCashParties,
   useManagerPartyOptions,
 } from '@/routes/_authenticated/finance/hooks/useCashParties'
-import { lateNote } from '@/routes/_authenticated/finance/utils/late-answer'
-import { refreshPayoutQueries } from '@/routes/_authenticated/finance/utils/refresh-payout'
 
 type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
@@ -74,6 +83,7 @@ type ConfirmPayoutDialogProps = {
 export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const { t } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   const [recipientAdminId, setRecipientAdminId] = useState<string>('')
   // AC10 — Phase 4 refactor. Default = crypto (legacy contract); switching
@@ -108,33 +118,41 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [sourceDateKey])
 
-  const mutation = useRowMutation(tx?.id, {
-    mutationFn: async (): Promise<void> => {
-      // `tx` is guaranteed non-null here: `if (!tx) return null` above the
-      // Dialog renders nothing when tx is null, so mutationFn is never called.
-      // The explicit check removes any implicit reliance on `!`-assertion.
-      // Never reaches the user — kept in English, a developer-facing
-      // assertion, not a copy string.
-      if (!tx) {
-        throw new Error('No transaction selected')
-      }
-      await financeApi.confirmPayout(tx.id, {
-        recipientAdminId,
-        method,
-        ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
-        txDate: payoutDate,
-        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
-      })
-    },
-    onSuccess: (_data, row) => {
-      toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
+  // Two clicks in one tick never see the disabled button.
+  const submittingRef = useRef(false)
+  const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: {
+      tx: TransactionDto
+      payload: Parameters<typeof financeApi.confirmPayout>[1]
+      isCurrent: () => boolean
+    }) =>
+      trackRowWrite(sent.tx, () => financeApi.confirmPayout(sent.tx.id, sent.payload), {
+        form: { action: 'confirm', rows: [sent.tx], isCurrent: sent.isCurrent },
+      }),
+    onSuccess: (_data, sent) => {
+      tellWritten('payoutConfirmed', sent.tx)
       refreshPayoutQueries(qc)
-      if (row === 'open') handleClose()
+      if (sent.isCurrent()) handleClose()
     },
-    onError: (err, row) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`), ...lateNote(row, tx))
-      refreshPayoutQueries(qc)
+    // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
+    // shows inline above the primary, from `mutation.error` below.
+    onError: (err, sent) => {
+      refreshAfterFailedPayout(err, qc)
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
     },
+    // Any answer may clear it: once rendered, the pending write of the form on screen disables submit.
+    onSettled: () => {
+      submittingRef.current = false
+    },
+  })
+
+  // SOL4-L-1: a failure belongs to its payout; closing or switching rows clears it.
+  const startWrite = useFormSession(tx?.id, () => {
+    mutation.reset()
+    // The next payout can be confirmed while this one is still on its way.
+    submittingRef.current = false
   })
 
   function handleClose() {
@@ -150,27 +168,38 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const hashField = useCheckedError(txHash, txHashError)
 
   function handleSubmit() {
+    if (!tx || submittingRef.current) return
     const wrongHash = method !== 'CASH' && hashField.check()
     const lacksReason = needsBackdateReason && !backdateReason.trim()
     if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
     if (wrongHash || lacksReason) {
-      focusFirstInvalidInDialog()
+      focusRefusedField()
       return
     }
-    mutation.mutate()
+    submittingRef.current = true
+    mutation.mutate({
+      tx,
+      payload: {
+        recipientAdminId,
+        method,
+        ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
+        txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
+      },
+      isCurrent: startWrite(),
+    })
   }
 
   if (!tx) return null
 
   const senderDisplay =
-    tx.senderName ?? displayCounterpartyLabel(tx.senderLabel, t`Рахунок компанії`) ?? '—'
+    tx.senderName ?? displayCounterpartyLabel(tx.senderLabel, t`Рахунок компанії`) ?? t`Не вказано`
   const amountLabel = fmtAmount(tx.amount, tx.currency)
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
   const onChainHash = extractOnChainTxHash(txHash)
   // Submit gating: a recipient is always required; CRYPTO also needs a txHash.
   // A malformed one keeps the button alive: the click shows the error under the field.
-  const canSubmit =
-    !mutation.isPending && !!recipientAdminId && (method === 'CASH' || txHash.trim() !== '')
+  const canSubmit = !!recipientAdminId && (method === 'CASH' || txHash.trim() !== '')
 
   return (
     <Dialog
@@ -179,14 +208,14 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         if (!v) handleClose()
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-md" data-testid="confirm-payout-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-md" data-testid="confirm-payout-dialog">
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Підтвердити оплату</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
             <Trans>
-              Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції.
+              Підтвердіть ручну виплату партнеру: вкажіть спосіб виплати та хеш транзакції.
             </Trans>
           </DialogDescription>
         </CrmDialogHeader>
@@ -209,7 +238,10 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               <span className="text-muted-foreground">
                 <Trans>Від</Trans>
               </span>
-              <span className="font-medium text-right truncate max-w-44" title={senderDisplay}>
+              <span
+                className="min-w-0 text-right font-medium [overflow-wrap:anywhere]"
+                title={senderDisplay}
+              >
                 {senderDisplay}
               </span>
             </div>
@@ -218,7 +250,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 <span className="text-muted-foreground">
                   <Trans>Проєкт</Trans>
                 </span>
-                <span className="font-medium text-right truncate max-w-44" title={tx.projectName}>
+                <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">
                   {tx.projectName}
                 </span>
               </div>
@@ -236,9 +268,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               onChange={(day) => {
                 setPayoutDate(day)
                 setBackdateReasonError(null)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
               }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
-              className="h-9 text-sm"
+              className={FIELD}
             />
             {sourceDateKey && (
               <p className="text-[11px] text-muted-foreground">
@@ -249,6 +283,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           {needsBackdateReason && (
             <BackdateReasonField
               idPrefix="confirm-payout"
+              look="dialog"
               value={backdateReason}
               onChange={(reason) => {
                 setBackdateReason(reason)
@@ -298,9 +333,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               <SelectTrigger
                 id="confirm-payout-admin-select"
                 data-testid="confirm-payout-admin-select"
-                className="h-9 text-sm"
+                className={FIELD}
               >
-                <SelectValue placeholder={t`— оберіть отримувача —`} />
+                <SelectValue placeholder={t`Виберіть отримувача`} />
               </SelectTrigger>
               <SelectContent>
                 {recipientOptions.map((admin) => (
@@ -356,18 +391,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 autoCorrect="off"
                 spellCheck={false}
                 autoComplete="off"
-                className="h-9 text-xs font-mono"
+                className={FIELD_MONO}
               />
-              {onChainHash && (
-                <a
-                  href={`https://etherscan.io/tx/${onChainHash}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
-                >
-                  <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
+              <HashLink hash={onChainHash} />
               {hashField.error && (
                 <p id="confirm-payout-tx-hash-error" className="text-[11px] text-destructive">
                   {hashField.error}
@@ -391,19 +417,31 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           </div>
         </CrmDialogBody>
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        {/* Outside the scrolling body, beside the buttons: the answer is in view on any screen. */}
+        {mutation.error && !isUnknownOutcome(mutation.error) ? (
+          <p
+            role="alert"
+            data-testid="confirm-payout-error"
+            className="shrink-0 px-6 py-3 text-sm text-destructive"
+          >
+            {getApiErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
+          </p>
+        ) : null}
+
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="confirm-payout-cancel">
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
+          <WriteButton
             onClick={handleSubmit}
+            isPending={mutation.isPending}
             disabled={!canSubmit}
             data-testid="confirm-payout-submit"
             data-track="confirm-payout"
           >
-            {mutation.isPending ? <Trans>Збереження…</Trans> : <Trans>Підтвердити</Trans>}
-          </Button>
-        </CrmDialogFooter>
+            <Trans>Підтвердити</Trans>
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )
@@ -432,14 +470,14 @@ function MethodOption({
       onClick={onSelect}
       data-testid={`confirm-payout-method-${value.toLowerCase()}`}
       className={cn(
-        'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition-colors',
+        'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11',
         active
           ? 'border-primary bg-primary/10 text-foreground'
           : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
       )}
     >
       <span className="shrink-0">{icon}</span>
-      <span className="truncate">{label}</span>
+      <span>{label}</span>
     </button>
   )
 }

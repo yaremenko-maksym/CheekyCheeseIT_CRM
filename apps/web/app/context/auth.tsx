@@ -4,6 +4,7 @@ import type { Query, QueryClient } from '@tanstack/react-query'
 import { del as idbDel } from 'idb-keyval'
 import type { Locale, SessionUser } from '@crm/shared'
 import { api } from '../lib/axios'
+import { setSessionCheck } from '../lib/session-check'
 import {
   PERSIST_KEY,
   purgePersistedBeforeReload,
@@ -17,6 +18,8 @@ import {
   isLocaleConfirmedByUser,
 } from '../lib/i18n'
 import { reportClientError, sanitizeErrorForReport } from '../lib/telemetry/errors'
+import { clearSnackbars } from '../lib/undo-toast'
+import { dropUploads } from '../lib/upload-queue'
 
 interface AuthContextValue {
   user: SessionUser | null
@@ -109,6 +112,9 @@ function watchSessionOwner(
       return
     }
     onSwitch()
+    // What the previous account left in the tab: its files to send again and its undo buttons
+    dropUploads()
+    clearSnackbars()
     // reset, not remove: mounted observers (header, bell) drop the old data and stay subscribed
     const matched = queryClient.getQueryCache().findAll({ predicate: (q) => !isAuthMe(q) })
     notifyManager.batch(() => matched.forEach((q) => q.reset()))
@@ -143,8 +149,8 @@ function watchSessionOwner(
  */
 export function createSessionRevalidator(queryClient: QueryClient) {
   const REUSE_MS = 1000 // hover preload, then click
-  const inflight = new Map<number, Promise<void>>() // checks in flight, by sequence
-  let last: { pathname: string; check: Promise<void>; settledAt: number | null } | null = null
+  const inflight = new Map<number, Promise<boolean>>() // checks in flight, by sequence
+  let last: { pathname: string; check: Promise<unknown>; settledAt: number | null } | null = null
   let asked = 0 // sequence of the newest check
   let rendered = 0 // `asked` when the router last went idle: those navigations are on screen
   let floor = 1 // a check below this sequence is stale: `auth/me` took a newer answer
@@ -164,15 +170,20 @@ export function createSessionRevalidator(queryClient: QueryClient) {
   }
   const newerThan = (mine: number) =>
     [...inflight].filter(([seq]) => seq > mine).map(([, running]) => running)
-  const answer = async (mine: number): Promise<void> => {
+  /** `true` once the server answered: `auth/me` then holds this answer or a newer one. */
+  const answer = async (mine: number): Promise<boolean> => {
     // A request of its own, not a deduped `fetchQuery`: the router pushes the URL before
     // `beforeLoad` settles, so an earlier request may still be in flight under the OLD cookie.
     let current: SessionUser | null
     try {
       current = await fetchMe(REVALIDATE_TIMEOUT_MS)
     } catch {
-      return // network failure or timeout: keep the cache (offline use); the server still enforces access
+      return false // network failure or timeout: keep the cache (offline use); the server still enforces access
     }
+    await land(mine, current)
+    return true
+  }
+  const land = async (mine: number, current: SessionUser | null): Promise<void> => {
     // Checks asked after us (even while we wait) are waited for, so this navigation renders only
     // after the newest answer.
     for (let newer = newerThan(mine); newer.length > 0; newer = newerThan(mine)) {
@@ -190,14 +201,14 @@ export function createSessionRevalidator(queryClient: QueryClient) {
     // after the write: our own switch must not outdate a check asked after ours was sent
     floor = mine + 1
   }
-  const check = async (): Promise<void> => {
-    if (!queryClient.getQueryData<SessionUser | null>(AUTH_ME_KEY)) return
+  const check = async (): Promise<boolean> => {
+    if (!queryClient.getQueryData<SessionUser | null>(AUTH_ME_KEY)) return true // nobody to ask about
     const mine = ++asked
     const running = answer(mine).finally(() => inflight.delete(mine))
     inflight.set(mine, running)
-    await running
+    return running
   }
-  const revalidate = (pathname: string): Promise<void> => {
+  const revalidate = (pathname: string): Promise<unknown> => {
     const fresh = last?.settledAt == null || Date.now() - last.settledAt < REUSE_MS
     if (last && last.pathname === pathname && fresh) return last.check
     const entry: NonNullable<typeof last> = { pathname, check: Promise.resolve(), settledAt: null }
@@ -207,6 +218,21 @@ export function createSessionRevalidator(queryClient: QueryClient) {
     last = entry
     return entry.check
   }
+  const knownUserId = () => {
+    const cached = queryClient.getQueryData<SessionUser | null>(AUTH_ME_KEY)
+    return cached === undefined ? undefined : (cached?.id ?? null)
+  }
+  setSessionCheck({
+    knownUserId,
+    // Asked for a money request, not for a page: always a request of its own, and with the router
+    // idle no `settled()` will follow, so a switch it finds refetches at once.
+    confirmUserId: async () => {
+      const isIdle = asked === rendered
+      const running = check()
+      if (isIdle) rendered = asked
+      return (await running) ? knownUserId() : undefined
+    },
+  })
   return Object.assign(revalidate, { settled })
 }
 

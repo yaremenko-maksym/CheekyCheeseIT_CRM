@@ -3,8 +3,8 @@
  * settlement counts for. The server's refusals are pinned in the api specs; `financeApi` is the
  * boundary here.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -15,9 +15,13 @@ vi.mock('../../../api', () => ({
   financeApi: { setManagerAttribution: (...a: unknown[]) => setManagerAttribution(...a) },
 }))
 vi.mock('@/lib/axios', () => ({ api: { get: (...a: unknown[]) => get(...a) } }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm', role: 'ADMIN' } }) }))
 
-import { toast } from 'sonner'
+import { setSessionCheck } from '@/lib/session-check'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { toldNow } from '@/test/told'
+import { resetRowFailures, useRowFailures } from '../../../row-failures'
+import { getRowWrite, resetRowWrites } from '../../../row-writes'
 import { ManagerAttributionDialog } from '../ManagerAttributionDialog'
 
 const KOSTYA = '00000000-0000-4000-8000-000000000001'
@@ -37,7 +41,7 @@ const SALARY = {
   txDate: '2026-12-01T00:00:00.000Z',
   createdAt: '2026-12-01T08:00:00.000Z',
 } as TransactionDto
-const SALARY_SUBJECT = 'Junior One · грудень 2026 р. · Alpha · 01.12.2026 · 800,00\u00a0USD'
+const SALARY_SUBJECT = 'Junior One, грудень 2026 р., Alpha, 01.12.2026, 800,00\u00a0USD'
 const SETTLEMENT = {
   ...SALARY,
   id: 'tx-b',
@@ -91,8 +95,10 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  vi.mocked(toast.success).mockReset()
-  vi.mocked(toast.error).mockReset()
+  setSessionCheck({ confirmUserId: () => Promise.resolve('adm'), knownUserId: () => 'adm' })
+  clearSnackbars()
+  resetRowWrites()
+  resetRowFailures()
   setManagerAttribution.mockReset().mockResolvedValue({})
   get.mockReset().mockResolvedValue({ data: USERS })
 })
@@ -108,7 +114,7 @@ describe('ManagerAttributionDialog', () => {
     try {
       renderDialog(SALARY)
       const trigger = screen.getByTestId('manager-attribution-manager-trigger')
-      expect(trigger).toHaveTextContent('Loading…')
+      expect(trigger).toHaveTextContent(/^Loading managers$/)
       await waitFor(() => expect(trigger).toBeEnabled())
     } finally {
       await loadCatalog('uk')
@@ -120,12 +126,12 @@ describe('ManagerAttributionDialog', () => {
     const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
     expect(dialog).toHaveTextContent(SALARY_SUBJECT.replace('\u00a0', ' '))
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
-    expect(trigger).toHaveTextContent('Завантаження…')
+    expect(trigger).toHaveTextContent('Завантажуємо менеджерів')
     // An unanswered request is not an empty list.
     expect(screen.queryByText('Активних менеджерів немає')).not.toBeInTheDocument()
     await waitFor(() => expect(trigger).toBeEnabled())
     expect(trigger).toHaveTextContent('Виберіть менеджера')
-    expect(trigger).toHaveClass('max-lg:min-h-11')
+    expect(trigger).toHaveClass('pointer-coarse:h-11')
     expect(screen.queryByText('Активних менеджерів немає')).not.toBeInTheDocument()
     fireEvent.click(trigger)
     const options = await screen.findAllByRole('option')
@@ -138,7 +144,7 @@ describe('ManagerAttributionDialog', () => {
     renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     // The name is not known before the list loads.
-    expect(trigger).toHaveTextContent('Завантаження…')
+    expect(trigger).toHaveTextContent('Завантажуємо менеджерів')
     await waitFor(() => expect(trigger).toHaveTextContent('Kostya'))
     expect(screen.getByTestId(PERCENT)).toHaveValue('26')
     expect(screen.queryByText(GONE)).not.toBeInTheDocument()
@@ -166,6 +172,19 @@ describe('ManagerAttributionDialog', () => {
     fireEvent.change(percent, { target: { value: '26' } })
     await choose('Без менеджера')
     expect(save()).toBeEnabled()
+  })
+
+  it('the stored percent has its place, and nothing to save, before the managers are here', () => {
+    get.mockReturnValue(new Promise(() => {}))
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
+    expect(screen.getByTestId(PERCENT)).toHaveValue('26')
+    expect(save()).toBeDisabled()
+  })
+
+  it('a stored percent of zero is a percent', () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 0 })
+    expect(screen.getByTestId(PERCENT)).toHaveValue('0')
+    expect(save()).toBeDisabled()
   })
 
   it('a stored manager without a percent is asked for one', async () => {
@@ -234,11 +253,10 @@ describe('ManagerAttributionDialog', () => {
       managerId: KOSTYA,
       managerSharePercent: 26,
     })
-    expect(toast.success).toHaveBeenCalledTimes(1)
-    expect(invalidate.mock.calls.map(([f]) => f?.queryKey)).toEqual([
-      ['transactions'],
-      ['finance-summary'],
-    ])
+    expect(toldNow()).toEqual(['Менеджера транзакції змінено: 800,00\u00a0USD, Junior One'])
+    const refreshed = invalidate.mock.calls.map(([f]) => f?.queryKey)
+    expect(refreshed).toContainEqual(['transactions'])
+    expect(refreshed).toContainEqual(['finance-summary'])
   })
 
   it('a salary may be left without a manager: no percent is asked for or sent', async () => {
@@ -257,7 +275,7 @@ describe('ManagerAttributionDialog', () => {
   it('a settlement always keeps a manager, and its date names it', async () => {
     renderDialog(SETTLEMENT)
     // Nothing stands in for the receiver, the month and the project it does not have.
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('09.12.2026 · 800,00\u00a0USD')
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('09.12.2026, 800,00\u00a0USD')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     await waitFor(() => expect(trigger).toBeEnabled())
     fireEvent.click(trigger)
@@ -272,7 +290,7 @@ describe('ManagerAttributionDialog', () => {
     await screen.findByTestId('manager-attribution-load-error')
     expect(save()).toBeDisabled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     fireEvent.change(await screen.findByTestId(PERCENT), { target: { value: '30' } })
     expect(save()).toBeEnabled()
   })
@@ -337,16 +355,21 @@ describe('ManagerAttributionDialog', () => {
       save().click()
       save().click()
     })
-    await waitFor(() => expect(save()).toBeDisabled())
-    expect(save()).toHaveTextContent('Збереження…')
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'true'))
+    // The label, the width and the focus stay; the fields wait.
+    expect(save()).toHaveTextContent(/^Зберегти$/)
+    expect(screen.getByTestId(PERCENT)).toBeDisabled()
+    fireEvent.click(save())
     expect(setManagerAttribution).toHaveBeenCalledTimes(1)
     await act(async () => answer.resolve({}))
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toldNow()).toHaveLength(1)
+    expect(setManagerAttribution).toHaveBeenCalledTimes(1)
   })
 
   it('shows the reason the server gives and stays open', async () => {
     setManagerAttribution.mockRejectedValue({
       response: {
+        status: 400,
         data: { statusCode: 400, code: 'MANAGER_ASSIGN_NOT_A_MANAGER', message: 'Not a manager' },
       },
     })
@@ -358,21 +381,22 @@ describe('ManagerAttributionDialog', () => {
     )
     save().focus()
     fireEvent.click(save())
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Обрана людина не є активним менеджером'),
+    expect(await screen.findByTestId('manager-attribution-error')).toHaveTextContent(
+      'Обрана людина не є активним менеджером',
     )
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId(PERCENT)).toHaveValue('26')
-    // The button is disabled while saving, so the browser would leave the focus on the page body.
-    expect(screen.getByRole('dialog')).toHaveFocus()
+    expect(save()).toHaveFocus()
   })
 
   it('says what failed when the server gives no reason', async () => {
-    setManagerAttribution.mockRejectedValue({})
+    setManagerAttribution.mockRejectedValue({ response: { status: 400 } })
     renderDialog(SALARY)
     await fill('26')
     fireEvent.click(save())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити менеджера'))
+    expect(await screen.findByTestId('manager-attribution-error')).toHaveTextContent(
+      'Не вдалося змінити менеджера',
+    )
   })
 
   it('a late success for row A leaves the form of row B open and empty', async () => {
@@ -388,12 +412,57 @@ describe('ManagerAttributionDialog', () => {
     await act(async () => answer.resolve({}))
 
     // The window shows row B by now, so the message names row A.
-    expect(vi.mocked(toast.success).mock.calls).toEqual([
-      [`Менеджера транзакції змінено: ${SALARY_SUBJECT}`],
-    ])
+    expect(toldNow()).toEqual(['Менеджера транзакції змінено: 800,00\u00a0USD, Junior One'])
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(save()).toBeEnabled()
+  })
+
+  it('offline nothing is sent, and the form keeps what was typed', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => online.mockRestore())
+    const { onClose } = renderDialog(SALARY)
+    await fill('26')
+    fireEvent.click(save())
+    expect(await screen.findByTestId('manager-attribution-error')).toHaveTextContent(
+      'Немає з’єднання. Нічого не змінено, дані у формі залишились.',
+    )
+    expect(setManagerAttribution).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId(PERCENT)).toHaveValue('26')
+  })
+
+  it('a lost answer closes the form without a message and marks the row', async () => {
+    setManagerAttribution.mockRejectedValue({ response: { status: 504 } })
+    const { onClose } = renderDialog(SALARY)
+    await fill('26')
+    fireEvent.click(save())
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toldNow()).toEqual([])
+    // What was sent stays with the marker: only that can be compared later.
+    expect(getRowWrite('tx-a')).toMatchObject({
+      phase: 'unknown',
+      attribution: { managerId: KOSTYA, managerSharePercent: 26 },
+    })
+    // One write at a time: the next form of the row sends nothing.
+    fireEvent.click(save())
+    expect(await screen.findByTestId('manager-attribution-error')).toHaveTextContent(
+      'Недоступно: результат попередньої дії ще невідомий',
+    )
+    expect(setManagerAttribution).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal that comes after the form was closed is kept for the row', async () => {
+    let refuse!: (error: unknown) => void
+    setManagerAttribution.mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    const { show } = renderDialog(SALARY)
+    await fill('26')
+    fireEvent.click(save())
+    await waitFor(() => expect(setManagerAttribution).toHaveBeenCalledTimes(1))
+    show(null)
+    await act(async () => refuse({ response: { status: 400 } }))
+    const { result } = renderHook(() => useRowFailures())
+    expect(result.current).toMatchObject([{ action: 'attribution', rows: [{ id: 'tx-a' }] }])
   })
 
   it('a users list that did not load says so and can be asked again', async () => {
@@ -401,7 +470,7 @@ describe('ManagerAttributionDialog', () => {
     renderDialog(SALARY)
     const alert = await screen.findByTestId('manager-attribution-load-error')
     expect(alert).toHaveTextContent('Не вдалося завантажити менеджерів')
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await choose('Kostya')
     expect(screen.getByTestId(PERCENT)).toBeInTheDocument()
   })

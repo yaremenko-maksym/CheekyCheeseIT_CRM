@@ -178,11 +178,11 @@ describe('getApiErrorMessage / getUserFacingErrorMessage — zodErrorBadRequest 
         data: {
           statusCode: 400,
           code: 'RECEIPT_REQUIRED',
-          message: 'A receipt is required — attach a file or a link',
+          message: 'A receipt is required: attach a file or a link',
         },
       },
     }
-    expect(getApiErrorMessage(err)).toBe('Чек обов’язковий — додайте файл або посилання')
+    expect(getApiErrorMessage(err)).toBe('Чек обов’язковий: додайте файл або посилання')
   })
 
   it('translates a zodErrorBadRequest top-level code through the catalog (getUserFacingErrorMessage)', () => {

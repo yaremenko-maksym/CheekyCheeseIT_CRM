@@ -7,9 +7,9 @@ import type { PartnerAccountDto } from '@crm/shared'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { formatPartnerAmount, partnerStatus } from './partner-format'
 
-const NEGATIVE = msg`Баланс {name} від’ємний ({amount}): менеджер винен компанії. Виплату не заблоковано — перевірте суму.`
-const STALE = msg`Баланс {name} розраховано за приблизним курсом НБУ. Виплату не заблоковано — сума може трохи змінитися.`
-const UNKNOWN = msg`Баланс {name} невідомий — попередній баланс не вдалося розрахувати. Виплату не заблоковано.`
+const NEGATIVE = msg`Баланс {name} від’ємний ({amount}): менеджер винен компанії. Виплату не заблоковано, перевірте суму.`
+const STALE = msg`Баланс {name} розраховано за приблизним курсом НБУ. Виплату не заблоковано, але сума може трохи змінитися.`
+const UNKNOWN = msg`Баланс {name} невідомий: попередній баланс не вдалося розрахувати. Виплату не заблоковано.`
 const FAILED = msg`Не вдалося перевірити баланс {name}. Виплату не заблоковано.`
 
 /**

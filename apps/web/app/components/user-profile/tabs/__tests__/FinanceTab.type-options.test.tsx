@@ -31,6 +31,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Role } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -107,5 +108,24 @@ describe('FinanceTab — TYPE_OPTIONS/STATUS_OPTIONS render with the real label 
     // throwing.
     expect(screen.getByText('Усі типи')).toBeInTheDocument()
     expect(screen.getByText('Усі статуси')).toBeInTheDocument()
+  })
+
+  it.each([
+    [undefined, 'Очікує валідації або оплати'],
+    ['Зарплата', 'Очікує оплати'],
+    ['Дохід сеньйора', 'Очікує валідації'],
+  ])('type %s: the pending status reads «%s»', async (type, pending) => {
+    Element.prototype.hasPointerCapture = () => false
+    Element.prototype.scrollIntoView = () => {}
+    const user = userEvent.setup()
+    renderTab('SENIOR')
+    const [types, statuses] = await screen.findAllByRole('combobox')
+    await waitFor(() => expect(types).toBeEnabled())
+    if (type) {
+      await user.click(types!)
+      await user.click(screen.getByRole('option', { name: type }))
+    }
+    await user.click(statuses!)
+    expect(screen.getByRole('option', { name: pending })).toBeInTheDocument()
   })
 })
