@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
+import { useQuietList } from '@/hooks/use-quiet-list'
 import {
   ANNOUNCE_DELAY_MS,
   dismissFeedback,
@@ -12,6 +13,8 @@ import {
   type FeedbackEntry,
 } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { closedByPress } from '@/lib/closed-message'
+import { isOwnPress } from '@/lib/own-press'
 import { SHELL_CONTENT_ID } from './shell-ids'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -21,6 +24,8 @@ const PILL_FAILED = msg`{n, plural, one {# файл не завантажено}
 const SR_STARTED = msg`{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}`
 const SR_FAILED = msg`{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}`
 const SR_DONE = msg`Файли завантажено`
+
+type Guard = ReturnType<typeof useQuietList>['guard']
 
 const isRunning = (j: UploadJob) => j.state === 'uploading'
 
@@ -36,6 +41,18 @@ export function UploadIndicator() {
   const toasts = useVisibleFeedback()
   useUndoShortcut(toasts)
   const [live, announce] = useAnnouncer()
+
+  // What leaves lets the rest move, maybe under the finger that pressed it, and a new upload at the
+  // base lifts the messages. A new message stands on top and moves nothing.
+  const { hush, guard } = useQuietList()
+  const uploadIds = useUploads().map((entry) => entry.id)
+  const ids = [...toasts.map((entry) => entry.id), ...uploadIds]
+  const shownIds = useRef(ids)
+  useLayoutEffect(() => {
+    const left = shownIds.current.some((id) => !ids.includes(id))
+    if (left || uploadIds.some((id) => !shownIds.current.includes(id))) hush()
+    shownIds.current = ids
+  })
 
   // Each toast is announced once, when it becomes visible (a queued snackbar only when it shows).
   const announced = useRef(new Set<string>())
@@ -53,14 +70,15 @@ export function UploadIndicator() {
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
         'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
-        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        // `--dock-inset`: a panel docked at the right edge, set by `SidePanel` while it stands there.
+        'sm:right-[calc(24px+var(--dock-inset,0px))] sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
       {[...toasts].reverse().map((entry) => (
-        <FeedbackToast key={entry.id} entry={entry} />
+        <FeedbackToast key={entry.id} entry={entry} guard={guard} />
       ))}
-      <UploadPill announce={announce} />
+      <UploadPill announce={announce} guard={guard} />
       {/* The one polite region for the whole corner: mounted empty, so every message is a change
           inside an existing region (a region inserted with its text is not reliably announced). */}
       <span role="status" data-testid="feedback-live" className="sr-only">
@@ -111,6 +129,8 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
       if (isEditable(e.target)) return
       e.preventDefault()
+      // A held shortcut is one press, not one for each message.
+      if (e.repeat) return
       dismissFeedback(id)
       action.run()
     }
@@ -119,7 +139,7 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
   }, [newestUndo])
 }
 
-function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
+function FeedbackToast({ entry, guard }: { entry: FeedbackEntry; guard: Guard }) {
   const { i18n } = useLingui()
   const messageId = useId()
   const pageHidden = usePageHidden()
@@ -150,6 +170,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
         : document.getElementById(SHELL_CONTENT_ID)
       back?.focus()
     }
+    closedByPress()
     dismissFeedback(entry.id)
     run.run()
   }
@@ -157,6 +178,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   return (
     <div
       role="group"
+      data-feedback
+      {...guard}
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -185,7 +208,9 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       {action ? (
         <button
           type="button"
-          onClick={(e) => runAction(action, e.currentTarget)}
+          onClick={(event) => {
+            if (isOwnPress(event)) runAction(action, event.currentTarget)
+          }}
           className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
         >
           {i18n._(action.label)}
@@ -235,7 +260,7 @@ function ProgressRing({ value, label }: { value: number; label: string }) {
   )
 }
 
-function UploadPill({ announce }: { announce: (text: string) => void }) {
+function UploadPill({ announce, guard }: { announce: (text: string) => void; guard: Guard }) {
   const { t, i18n } = useLingui()
   const jobs = useUploads()
   const [open, setOpen] = useState(false)
@@ -254,6 +279,7 @@ function UploadPill({ announce }: { announce: (text: string) => void }) {
       {open ? (
         <ul
           id={listId}
+          {...guard}
           className="flex max-h-[50svh] flex-col overflow-y-auto rounded-[14px] border border-border bg-card shadow-lg"
         >
           {jobs.map((job) => (

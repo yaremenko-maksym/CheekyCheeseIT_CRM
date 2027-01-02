@@ -41,7 +41,7 @@ describe('PossibleDuplicates', () => {
     expect(note).not.toHaveTextContent('Можливий дублікат') // spec §5.8 has the heading only (SPEC-L-2)
     const items = within(note).getAllByRole('listitem')
     expect(items).toHaveLength(2)
-    expect(items[0]).toHaveTextContent('Similar role 1 · Company 1')
+    expect(items[0]).toHaveTextContent('Similar role 1, Company 1')
     expect(items[1]).toHaveTextContent(/^Similar role 2$/)
     expect(within(note).queryByTestId('job-queue-duplicates-shown')).toBeNull()
     // no own-scope submission on either duplicate, so no «already submitted» line (spec §5.8)

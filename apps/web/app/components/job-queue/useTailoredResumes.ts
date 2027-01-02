@@ -12,7 +12,8 @@ import {
 } from '@crm/shared'
 import { QUEUE_WRITE_KEY } from '@/hooks/queue-write-key'
 import { api } from '@/lib/axios'
-import type { QueueScopeSignature } from '@/hooks/use-job-queue'
+import { OfflineWriteError, type QueueScopeSignature } from '@/hooks/use-job-queue'
+import { hasNoAnswer } from '@/lib/axios-utils'
 
 /**
  * Tailored resume plan Task 13 — the data hooks of the per-senior CV + cover letter controls.
@@ -75,6 +76,10 @@ export function useTailoredRows(
         return z.array(tailoredResumeRowSchema).parse(res.data)
       },
       ...READ_ONCE,
+      // The panel mounts its content anew when it docks: that is not a new open of the card. A closed
+      // card drops its rows, so the next open asks again.
+      staleTime: Infinity,
+      gcTime: 1000,
     })),
     combine: (results) =>
       new Map(results.flatMap(({ data }) => data?.map((r) => [r.seniorId, r] as const) ?? [])),
@@ -143,6 +148,11 @@ function useRefreshTailored(scope: QueueScopeSignature) {
   return () => queryClient.invalidateQueries({ queryKey: tailoredScopeKey(scope) })
 }
 
+/** Refused at the press without a connection: nothing is parked and sent later. */
+function assertOnline() {
+  if (!navigator.onLine) throw new OfflineWriteError()
+}
+
 /**
  * Start (or, with `overwrite`, replace) a generation: 202 with the run id. `onAccepted` gets the
  * clock reading of the 202 before the refetch it triggers is sent.
@@ -155,7 +165,10 @@ export function useGenerateTailored(
 ) {
   const refresh = useRefreshTailored(scope)
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
+    networkMode: 'always',
     mutationFn: async (overwrite: boolean) => {
+      assertOnline()
       const res = await api.post<unknown>(seniorPath(opportunityId, seniorId), {
         ...teamParam(scope),
         overwrite,
@@ -167,6 +180,8 @@ export function useGenerateTailored(
       onAccepted(stamp())
       return refresh()
     },
+    // it may have started: the fresh rows say so
+    onError: (error) => (hasNoAnswer(error) ? refresh() : undefined),
   })
 }
 
@@ -178,7 +193,10 @@ export function useEditTailored(
 ) {
   const refresh = useRefreshTailored(scope)
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
+    networkMode: 'always',
     mutationFn: async (body: Omit<TailoredEditRequest, 'teamId'>) => {
+      assertOnline()
       const res = await api.put<unknown>(seniorPath(opportunityId, seniorId), {
         ...teamParam(scope),
         ...body,
@@ -187,6 +205,7 @@ export function useEditTailored(
     },
     mutationKey: QUEUE_WRITE_KEY,
     onSuccess: () => refresh(),
+    onError: (error) => (hasNoAnswer(error) ? refresh() : undefined),
   })
 }
 

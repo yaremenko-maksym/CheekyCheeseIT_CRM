@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 import { test, expect, loginViaApi, REAL_API_BASE, SEED_EMAILS } from './fixtures'
+import { answerable } from '../fixtures/question'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { API_RE } from './fixtures/route-helpers'
 import {
@@ -156,9 +157,11 @@ test.describe('tailored resume controls (mocked)', () => {
     // generate: the stage text, then exactly one download once the run succeeds
     const firstDownload = page.waitForEvent('download', DOWNLOAD)
     await controls
-      .getByRole('button', { name: assertInCatalog(uk, 'Згенерувати CV і лист') })
+      .getByRole('button', { name: assertInCatalog(uk, 'Згенерувати резюме і лист') })
       .click()
-    await expect(controls.getByRole('status')).toContainText(assertInCatalog(uk, 'Адаптуємо CV…'))
+    await expect(controls.getByRole('status')).toContainText(
+      assertInCatalog(uk, 'Адаптуємо резюме'),
+    )
     expect(new URL((await firstDownload).url()).pathname).toBe(PDF_PATH)
     // an HR names no team: the server derives the senior's own team (task-hr-queue-all-teams)
     expect(writes[0]!.postDataJSON()).toEqual({ overwrite: false })
@@ -171,7 +174,9 @@ test.describe('tailored resume controls (mocked)', () => {
     // edit: the PUT carries the edited fields; the new render downloads once more
     await controls.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }).click()
     // the card is a dialog too: name the edit dialog
-    const dialog = page.getByRole('dialog', { name: assertInCatalog(uk, 'Редагувати CV і лист') })
+    const dialog = page.getByRole('dialog', {
+      name: assertInCatalog(uk, 'Редагувати резюме і лист'),
+    })
     await dialog
       .getByLabel(assertInCatalog(uk, 'Підсумок'), { exact: true })
       .fill('Senior frontend engineer.')
@@ -191,9 +196,13 @@ test.describe('tailored resume controls (mocked)', () => {
     await controls.getByRole('button', { name: assertInCatalog(uk, 'Перегенерувати') }).click()
     const confirm = page.getByRole('alertdialog')
     await expect(confirm).toContainText(
-      assertInCatalog(uk, 'Це замінить поточне CV і супровідний лист, разом із вашими правками.'),
+      assertInCatalog(
+        uk,
+        'Це замінить поточне резюме і супровідний лист, разом із вашими правками.',
+      ),
     )
     expect(writes).toHaveLength(2)
+    await answerable(confirm)
     await confirm.getByRole('button', { name: assertInCatalog(uk, 'Замінити') }).click()
     await expect.poll(() => writes.length).toBe(3)
     expect(writes[2]!.postDataJSON()).toEqual({ overwrite: true })
@@ -204,7 +213,7 @@ test.describe('tailored resume controls (mocked)', () => {
     // the settled row downloads nothing more; that the poll stops is proved by the fake-timer unit tests
     await page.clock.runFor(30_000)
     await expect(
-      controls.getByRole('button', { name: assertInCatalog(uk, 'Завантажити CV') }),
+      controls.getByRole('button', { name: assertInCatalog(uk, 'Завантажити резюме') }),
     ).toBeEnabled()
     expect(downloads).toHaveLength(3)
     expect(pdfRequests).toHaveLength(3)

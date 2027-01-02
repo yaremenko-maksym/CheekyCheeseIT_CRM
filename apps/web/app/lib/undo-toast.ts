@@ -27,6 +27,8 @@ export interface FeedbackEntry {
   /** Undo toasts stack and each keeps its full window; plain snackbars show one at a time. */
   kind: 'snackbar' | 'undo'
   message: MessageDescriptor
+  /** The id of the object that was changed: a panel shows the messages of its own object only. */
+  subject?: string | undefined
   action?: { label: MessageDescriptor; run: () => void }
   durationMs: number
 }
@@ -73,6 +75,7 @@ export function snackbar(p: {
  */
 export function undoToast(p: {
   message: MessageDescriptor
+  subject?: string
   undo: () => Promise<void>
   /**
    * A failed undo is caught and handed here, never left unhandled: the caller shows its own
@@ -89,6 +92,7 @@ export function undoToast(p: {
   push({
     kind: 'undo',
     message: p.message,
+    subject: p.subject,
     action: { label: msg`Скасувати`, run: () => void p.undo().catch(onError) },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
   })

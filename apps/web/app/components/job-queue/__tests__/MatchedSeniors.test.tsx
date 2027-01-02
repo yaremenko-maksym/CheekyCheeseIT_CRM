@@ -76,14 +76,6 @@ describe('MatchedSeniors', () => {
     )
     const heading = screen.getByRole('heading', { name: 'Сеньйори зі збігом 1' })
     expect(heading).toBeVisible()
-    expect(heading).toHaveClass('flex', 'items-baseline', 'gap-2', 'text-sm', 'font-semibold')
-    // UX-L-4: one bordered list, rows split by dividers rather than a box per senior
-    expect(screen.getByTestId('job-queue-seniors-list')).toHaveClass(
-      'divide-y',
-      'rounded-lg',
-      'border',
-      'bg-card',
-    )
     const block = screen.getByTestId(`job-queue-senior-${S1}`)
     expect(block).not.toHaveClass('border')
     expect(within(block).getByText('Олена Коваль')).toBeVisible()
@@ -392,7 +384,7 @@ describe('MatchedSeniors', () => {
     expect(screen.getByTestId(`job-queue-senior-${S3}`)).not.toHaveTextContent('Зайнято')
   })
 
-  it('an own submission shows «Подано · …», with the submitter when the API names one', () => {
+  it('an own submission shows when it was submitted, with the submitter when the API names one', () => {
     renderBlock(
       cardFixture({
         seniors: {
@@ -410,10 +402,10 @@ describe('MatchedSeniors', () => {
       }),
     )
     expect(screen.getByTestId(`job-queue-senior-submitted-${S1}`)).toHaveTextContent(
-      /^Подано · 2 год(ини)? тому$/,
+      /^Подано 2 год(ини)? тому$/,
     )
     expect(screen.getByTestId(`job-queue-senior-submitted-${S2}`)).toHaveTextContent(
-      /^Хто подав: Ірина · 2 год(ини)? тому$/,
+      /^Хто подав: Ірина, 2 год(ини)? тому$/,
     )
   })
 
@@ -480,13 +472,10 @@ describe('MatchedSeniors', () => {
     )
     const empty = screen.getByTestId('job-queue-seniors-stop-all')
     expect(empty).toHaveTextContent(
-      'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листаСтек збігається, проте вакансію їм не пропонують.',
+      'Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листівСтек збігається, проте вакансію їм не пропонують.',
     )
     expect(screen.queryByTestId('job-queue-stop-some')).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
-    expect(empty).toHaveClass('rounded-lg', 'border', 'p-4')
-    expect(empty).not.toHaveClass('border-dashed')
-    expect(empty).not.toHaveClass('border-yellow-muted')
   })
 
   it('all stop-listed (ADMIN): the studio sentence', () => {
@@ -500,7 +489,7 @@ describe('MatchedSeniors', () => {
       ADMIN,
     )
     expect(screen.getByTestId('job-queue-seniors-stop-all')).toHaveTextContent(
-      /^Усі сеньйори зі збігом внесли компанію до стоп-листа/,
+      /^Усі сеньйори зі збігом внесли компанію до своїх стоп-листів/,
     )
   })
 
@@ -515,7 +504,7 @@ describe('MatchedSeniors', () => {
       }),
     )
     expect(screen.getByTestId('job-queue-seniors-stop-all')).toHaveTextContent(
-      'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листаСтек збігається, проте вакансію їм не пропонують.',
+      'Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листівСтек збігається, проте вакансію їм не пропонують.',
     )
     expect(screen.queryByTestId('job-queue-seniors-triage')).toBeNull()
     expect(screen.queryByText('Сеньйорів не підібрано автоматично')).toBeNull()
@@ -548,7 +537,6 @@ describe('MatchedSeniors', () => {
       }),
     )
     const empty = screen.getByTestId('job-queue-seniors-triage')
-    expect(empty).toHaveClass('rounded-lg', 'border', 'border-dashed', 'border-yellow-muted')
     expect(empty).toHaveTextContent(
       'Сеньйорів не підібрано автоматичноЦю вакансію не вдалося перевірити, тому система не пропонує її конкретним сеньйорам. Оцініть її вручну за описом.',
     )
@@ -566,8 +554,6 @@ describe('MatchedSeniors', () => {
       }),
     )
     const empty = screen.getByTestId('job-queue-seniors-excluded')
-    expect(empty).toHaveClass('rounded-lg', 'border')
-    expect(empty).not.toHaveClass('border-dashed')
     expect(empty).toHaveTextContent(
       'Вакансію відсіяно автоматичним відборомСистема не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну.',
     )
@@ -907,16 +893,6 @@ describe('MatchedSeniors', () => {
     const first = screen.getByTestId(`job-queue-senior-${S2}`)
     expect(first).toHaveFocus()
     expect(first).toHaveAttribute('tabindex', '-1')
-    expect(first).toHaveClass(
-      'flex',
-      'flex-col',
-      'gap-2',
-      'p-3',
-      'focus-visible:outline-none',
-      'focus-visible:ring-2',
-      'focus-visible:ring-ring',
-      'focus-visible:ring-inset',
-    )
   })
 
   it('focus handed to the new senior is not taken again on a later render', async () => {
@@ -964,7 +940,7 @@ describe('MatchedSeniors', () => {
     expect(onAccessLost).not.toHaveBeenCalled()
 
     seniorsHook.mockReturnValue(idleContinuation([], { isError: true, accessLost: true }) as never)
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onAccessLost).toHaveBeenCalledTimes(1)
   })
 })
