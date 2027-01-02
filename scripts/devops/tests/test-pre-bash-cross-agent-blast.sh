@@ -1349,9 +1349,10 @@ assert_green "a kill on another machine is not a kill of an agent here" --not-co
   -- run_hook "$MINE" "ssh h 'pkill -f node'"
 
 # ── S2/H2 (2026-12-15): SHARED-BRANCH-REF, SHARED-CWD-CHECKOUT, JUNCTION-FOREIGN, 422 ──
-# $1 = agent_id ("" = main thread), $2 = cwd, $3 = command. CLAUDE_PROJECT_DIR is what the
-# harness gives every hook; SHARED-CWD-CHECKOUT reads it, so it is set from $H2_PROJECT here
-# and removed otherwise, never inherited from the shell that runs this suite.
+# $1 = agent_id ("" = main thread), $2 = cwd, $3 = command; $H2_TYPE = agent_type.
+# CLAUDE_PROJECT_DIR is what the harness gives every hook; the shared-checkout predicates read
+# it, so it is set from $H2_PROJECT here and removed otherwise, never inherited from the shell
+# that runs this suite.
 run_h2() {
   local json
   json=$(MSYS2_ARG_CONV_EXCL='*' python3 -c '
@@ -1361,7 +1362,9 @@ d = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": cwd, "session_
      "tool_input": {"command": cmd}}
 if aid:
     d["agent_id"] = aid
-print(json.dumps(d))' "$1" "$2" "$3")
+if sys.argv[4]:
+    d["agent_type"] = sys.argv[4]
+print(json.dumps(d))' "$1" "$2" "$3" "${H2_TYPE:-}")
   if [ -n "${H2_PROJECT:-}" ]; then
     printf '%s' "$json" | CLAUDE_PROJECT_DIR="$H2_PROJECT" CROSS_AGENT_WORKTREE_OWNERS="$OWNERS_LEDGER" bash "$HOOK"
   else
@@ -1456,6 +1459,67 @@ assert_green "312: an isolated agent's checkout in its own tree, by -C, passes" 
   --not-contains '"decision": "block"' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/agent-af64488b37f785454" "git -C $FAKE_REPO/.claude/worktrees/agent-af64488b37f785454/apps checkout feat"
 assert_green "312: an isolated agent's checkout in an unrelated repo outside the project passes" \
   --not-contains '"decision": "block"' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "git -C /fake/other-repo checkout main"
+
+# 171: an agent resumed in the worktree of another agent while its own tree is on disk.
+H2_WT="$H2_SCR/proj/.claude/worktrees"
+H2_SELF=a1b2c3d4e5f60718
+mkdir -p "$H2_WT/agent-$H2_SELF/apps" "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "$H2_WT/agent-c7c7c7c7"
+for c in "rm apps/x.ts" "sed -i '' s/a/b/ x.ts" "git commit -m x" "ls" "pnpm test" "cat x.ts" \
+         "cd apps && ls" "cd \"\$OWN\" && ls" "ls; cd $H2_WT/agent-$H2_SELF"; do
+  assert_red "171: resumed in another agent's tree: $c -> BLOCK" \
+    --contains 'FOREIGN-CWD' --contains "agent-$H2_SELF" -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
+done
+assert_red "171: ...also below that tree's top, and with my tree under the older 8-character slug" \
+  --contains 'FOREIGN-CWD' -- run_h2 c7c7c7c7d8d8d8d8 "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "ls"
+for c in "cd $H2_WT/agent-$H2_SELF && git status" "cd '$H2_WT/agent-$H2_SELF/apps' && ls" \
+         "cd ../agent-$H2_SELF && git status"; do
+  assert_green "171: a command that first enters my own tree passes: $c" \
+    --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
+done
+assert_green "171: an agent dispatched with cwd= into an existing tree has no tree of its own" \
+  --not-contains '"decision": "block"' -- run_h2 d0d0d0d0d0d0d0d0 "$H2_WT/agent-b9b9b9b9b9b9b9b9" "ls && pnpm test"
+assert_green "171: an agent in its own tree passes" \
+  --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_WT/agent-$H2_SELF" "ls && pnpm test"
+assert_green "171: the main thread in an agent's tree passes" \
+  --not-contains '"decision": "block"' -- run_h2 "" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "ls"
+
+# 400: a read-only agent writing by shell into the checkout it shares with its dispatcher.
+H2_PROJECT="$FAKE_REPO"
+for H2_TYPE in code-reviewer security-reviewer copy-reviewer spec-reviewer Explore Plan; do
+  assert_red "400: $H2_TYPE writes a file into the shared checkout -> BLOCK" \
+    --contains 'READONLY-WRITE' --contains "$H2_TYPE" -- run_h2 agent-R "$FAKE_REPO" "echo x > apps/x.ts"
+done
+H2_TYPE=code-reviewer
+for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x.ts" "rm apps/x.ts" \
+         "mv apps/x.ts /tmp/x.ts" "cp /tmp/x.ts apps/x.ts" "touch apps/x.ts" "cd apps && echo x > x.ts" \
+         "echo x > $FAKE_REPO/apps/x.ts" "cd /tmp && echo x > $FAKE_REPO/x.ts" "dd if=/tmp/a of=x.ts" \
+         "find apps -name '*.ts' -delete" "git stash push -u" "git add x.ts" "git commit -m x" \
+         "git merge origin/main" "git apply /tmp/p.diff" "git -C $FAKE_REPO clean -fd" \
+         "git diff > review.diff" "bash -c 'echo x > apps/x.ts'"; do
+  assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
+    --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
+assert_red "400: a reviewer in its scratch checkout aiming at a T3 worktree -> BLOCK" \
+  --contains 'READONLY-WRITE' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "echo x > $T3_CWD/x.ts"
+for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.ts $MY_SESSION/scratchpad/x.ts" \
+         "mkdir -p $MY_SESSION/scratchpad/code-reviewer-1" "pnpm test > /dev/null 2>&1" "git fetch origin main" \
+         "git worktree add --detach $MY_SESSION/scratchpad/co-R abc1234" "git stash list" "git apply --check /tmp/p.diff" \
+         "cd $MY_SESSION/scratchpad/co-R && sed -i '' s/a/b/ x.ts && git commit -am x" \
+         "git -C $MY_SESSION/scratchpad/co-R stash push -u" "grep -rn 'a > b' apps" "echo x > \"\$OUT\"" \
+         "find apps -name '*.ts'" "git log --oneline -3" "sed -n 1,5p apps/x.ts"; do
+  assert_green "400: a reviewer's read, scratch write or variable target (stated gap): $c" \
+    --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
+assert_green "400: a reviewer given its own worktree writes there" --not-contains '"decision": "block"' \
+  -- run_h2 "$H2_SELF" "$FAKE_REPO/.claude/worktrees/agent-$H2_SELF" "echo x > x.ts && git commit -am x"
+H2_TYPE=coder
+assert_green "400: a writer's role is not gated by it" \
+  --not-contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "echo x > apps/x.ts"
+H2_TYPE=code-reviewer
+assert_green "400: the main thread started as that role (--agent) is not gated by it" \
+  --not-contains 'READONLY-WRITE' -- run_h2 "" "$T3_CWD" "echo x > apps/x.ts"
+H2_TYPE=""
+H2_PROJECT=""
 
 # 400: a directory link (junction / directory symlink) into a tree that is not mine. Windows
 # commands, judged here on synthetic payloads (this suite runs on macOS and Linux).

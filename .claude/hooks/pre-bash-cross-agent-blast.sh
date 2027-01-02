@@ -121,6 +121,13 @@
 #                    the project checkout, another worktree (312). Silent for a
 #                    non-literal `cd`/`-C`, a scratch checkout, the main thread, and
 #                    delegate_task children (no agent_id).
+#   FOREIGN-CWD      any command of an agent resumed in another agent's worktree while its
+#                    own `agent-<id>` tree is on disk (171). Silent when that tree is gone,
+#                    for an explicit `Agent(cwd=...)`, and after a literal `cd` into it.
+#   READONLY-WRITE   a reviewer, Explore or Plan writing into a checkout it shares, by a
+#                    redirect, a file command or git (400). Silent for a target held in a
+#                    variable, a program that writes files itself, and delegate_task
+#                    children (no agent_type).
 #   JUNCTION-FOREIGN / WORKTREE-JUNCTION  `mklink /J|/D`, `New-Item -ItemType
 #                    Junction|SymbolicLink` (also inside `cmd /c`, `powershell -c`)
 #                    to a tree that is not mine; removing my own tree while a link in
@@ -238,7 +245,7 @@ INPUT=$(cat)
 # newlines go, as `$(...)` drops them. A field that cannot be encoded gets rc 1 and stays
 # empty; a payload that does not parse prints nothing, so CMD_RC keeps its 1. The rc comes
 # first on its line: Windows python ends the line with CR, and `1<CR>` is no number to `[`.
-CMD='' CMD_RC=1 CWD='' CWD_RC=1 AGENT_ID='' AGENT_ID_RC=1 SESSION_ID='' TOOL_USE_ID=''
+CMD='' CMD_RC=1 CWD='' CWD_RC=1 AGENT_ID='' AGENT_ID_RC=1 SESSION_ID='' TOOL_USE_ID='' AGENT_TYPE=''
 FIELDS=$(printf '%s' "$INPUT" | python3 -I -B -c "
 import json, sys
 # UTF-8 both ways, as in the analyzer: on Windows the locale code page cannot even
@@ -250,7 +257,8 @@ q = chr(39)
 # Ownership keys of the worktree ledger (lib/worktree_ledger.py) are the last two. Optional:
 # an empty value only means nothing is snapshotted or granted by session, never a wider grant.
 for var, path in (('CMD', 'tool_input.command'), ('CWD', 'cwd'), ('AGENT_ID', 'agent_id'),
-                  ('SESSION_ID', 'session_id'), ('TOOL_USE_ID', 'tool_use_id')):
+                  ('SESSION_ID', 'session_id'), ('TOOL_USE_ID', 'tool_use_id'),
+                  ('AGENT_TYPE', 'agent_type')):
     cur = d
     for key in path.split('.'):
         if not isinstance(cur, dict):
@@ -309,7 +317,16 @@ fi
 # The HEAD movers and link makers go to the analyzer too: SHARED-BRANCH-REF,
 # SHARED-CWD-CHECKOUT and JUNCTION-FOREIGN (backlog 143, 312, 400). `/tmp/claude/` is
 # the Git Bash spelling of a Windows scratchpad (backlog 422).
-echo "$CWD" | grep -qiE '\.t3/worktrees/' ||
+# FOREIGN-CWD judges every command of an agent in a tree named after another one, and
+# READONLY-WRITE every command of a read-only role (backlog 171, 400).
+TREE_ID=$(printf '%s' "$CWD" | sed -nE 's#^.*/\.claude/worktrees/agent-([A-Za-z0-9]{8,}).*$#\1#p')
+case "$AGENT_ID" in "$TREE_ID"*) TREE_ID='' ;; esac
+case "$AGENT_TYPE" in
+  code-reviewer | security-reviewer | copy-reviewer | spec-reviewer | Explore | Plan) READ_ONLY=1 ;;
+  *) READ_ONLY='' ;;
+esac
+[ -n "$AGENT_ID" ] && [ -n "$TREE_ID$READ_ONLY" ] ||
+  echo "$CWD" | grep -qiE '\.t3/worktrees/' ||
   printf '%s' "$CMD" | LC_ALL=C tr -d "'\"\\\\" |
   LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM|checkout|switch|reset|restore|branch|mklink|junction|symboliclink' ||
   printf '%s' "$CMD" | LC_ALL=C grep -q '[$`\*?{[]' || exit 0
@@ -322,7 +339,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # refusal of EVERY command. scripts/devops/check-hook-inline-python-size.py keeps
 # every inline -c body of the hooks under that limit.
 REASONS=$(printf '%s' "$CMD" | CWD="$CWD" MSYS2_ENV_CONV_EXCL=CWD AGENT_ID="$AGENT_ID" \
-  SESSION_ID="$SESSION_ID" TOOL_USE_ID="$TOOL_USE_ID" \
+  SESSION_ID="$SESSION_ID" TOOL_USE_ID="$TOOL_USE_ID" AGENT_TYPE="$AGENT_TYPE" \
   PYTHONDONTWRITEBYTECODE=1 CMDSCAN_LIB="$SELF_DIR/lib" \
   python3 -I -B "$SELF_DIR/lib/cross_agent_blast_analyzer.py" 2>/dev/null)
 RC=$?

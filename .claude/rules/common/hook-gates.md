@@ -30,13 +30,15 @@ A rule without observability is not a rule, so each rule of `agent-isolation.md`
 - 2 — the same hook passes read-only types silently (smoke-test case).
 - 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another
   tree has checked out), `SHARED-CWD-CHECKOUT` (an agent moving the HEAD of a tree it shares, such as its
-  dispatcher's) and `JUNCTION-FOREIGN` (a Windows directory link to a tree not yours).
+  dispatcher's), `READONLY-WRITE` (a read-only role writing into a checkout it shares) and `JUNCTION-FOREIGN` (a
+  Windows directory link to a tree not yours).
 - 5 — same hook, `BROADCAST-KILL`.
 - 6 — same hook, `WORKTREE-REMOVE` / `WORKTREE-PRUNE` / `WORKTREE-OPAQUE` (path not literal, ownership
   unverifiable) / `WORKTREE-UNRECORDED` (in the shared scratchpad, no record ties it to you) /
   `WORKTREE-JUNCTION` (your tree still holds a link pointing out of it).
-- 7, 8 — no mechanic: the harness gives no hook for "an agent reads the wrong directory". Only the mandatory
-  `Worktree:` report line makes these two observable.
+- 7, 8 — same hook, `FOREIGN-CWD`, for one case: an agent resumed in another agent's worktree while its own is on
+  disk. When its own tree is gone, or it was thrown into the main checkout, only the mandatory `Worktree:` report
+  line shows it.
 - 9 — no hook: a screenshot taken by agent A does not appear in agent B's directory. On #646 a relative
   Playwright MCP name landed in the root of another agent's worktree, and the MCP accepted only paths under the
   parent session's allowed roots. The repo pins no `--output-dir` for that server, so its output directory is the
@@ -48,8 +50,8 @@ does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remov
 worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
 rationale file.)
 
-Accepted gap (backlog 582): `pre:edit-write:zone-of-write` sees only the edit tools, so no hook refuses a shell
-redirect or `sed -i` that writes to `apps/**` / `packages/**` in a clone.
+Accepted gap (backlog 582): `pre:edit-write:zone-of-write` sees only the edit tools. A shell redirect or `sed -i`
+that writes to `apps/**` / `packages/**` in a clone is refused only for a read-only role (`READONLY-WRITE`).
 
 ### Checking the gates
 
@@ -140,6 +142,16 @@ agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktr
   tree, for every agent; and anything else when the agent has no tree of its own (its cwd is not in its agent
   tree, not in a scratch root, and not outside `CLAUDE_PROJECT_DIR`). The main thread and `delegate_task`
   children (no `agent_id`) are not gated. Not covered: `gh pr checkout`, merge, rebase, pull, stash.
+- **`READONLY-WRITE`** refuses a write by a native `code-reviewer`, `security-reviewer`, `copy-reviewer`,
+  `spec-reviewer`, `Explore` or `Plan` (`agent_type` of the payload, with an `agent_id`) into `CLAUDE_PROJECT_DIR` or
+  another agent's worktree: a redirect, a file command, or a git subcommand of `MUTATING_GIT` (`stash`, `commit`, `merge`, `apply` and the like). A
+  scratch root and the agent's own tree pass, and so does a copy out of the shared tree. Not seen: a target in a
+  variable, a program that writes files itself (`prettier --write`), `delegate_task` children (no `agent_type`). The
+  role list stands in the wrapper's pre-filter and in the analyzer: change both.
+- **`FOREIGN-CWD`** (171) refuses every command of an agent whose cwd is in `.claude/worktrees/agent-<other>` while
+  `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts with
+  a literal `cd` into its own tree passes, so the agent can save its work. An `Agent(cwd=...)` dispatch into an
+  existing tree has no tree of its own and passes.
 - **`JUNCTION-FOREIGN`** refuses `mklink /J|/D` and `New-Item -ItemType Junction|SymbolicLink` whose literal
   target is neither your worktree nor a scratch tree recorded for you, also inside `cmd /c` and
   `powershell -Command`. Not read: the PowerShell tool, `-EncodedCommand`, and a script.

@@ -268,7 +268,7 @@ Screenshots (before / after if Mode D applied cosmetic fixes):
 DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa scripts/devops/start-scratch-stack.sh
 
 # Dev login to check the UI under different roles
-curl -c /tmp/cookies.txt -X POST http://localhost:3011/api/auth/dev-login \
+curl -c "<scratchpad>/<agent-dir>/cookies.txt" -X POST http://localhost:3011/api/auth/dev-login \
   -H 'Content-Type: application/json' \
   -d '{"email":"oleksiy.kovalenko@cheekycheese.dev"}'  # SENIOR
 # ADMIN: SELECT email FROM users WHERE role='ADMIN' LIMIT 1 (mcp__postgres__query)

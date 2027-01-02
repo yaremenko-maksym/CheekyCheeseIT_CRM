@@ -1105,8 +1105,9 @@ mutating = any(is_mutating(n, a) for n, a in toks)
 # quoted, where a backslash escapes the closing quote too.
 
 
-redirect_targets = re.findall(
-    r">>?(?:&?[|!]|&(?![\d-]))?[^\S\n]*([^\s;|&()]+)", "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
+WRITES_TO = re.compile(r">>?(?:&?[|!]|&(?![\d-]))?[^\S\n]*([^\s;|&()]+)")
+redirect_targets = WRITES_TO.findall(
+    "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
 
 # ---- predicate 4: writing the ownership ledger by hand (backlog 423) ---------
 # The ledger and the pending snapshots sit in the session scratchpad, which every
@@ -1349,16 +1350,14 @@ def under(p, top):
     return bool(p and top) and (p == top or p.startswith(top.rstrip("/") + "/"))
 
 
-def git_runs():
-    """(candidate git dirs, subcommand, its args) for every git segment, in order. The dir
-    is `-C <literal>`, else the last literal `cd`/`pushd` before it (`popd` restores), else
-    cwd; None when a non-literal `cd`/`-C`, `cd -` or `--git-dir`/`--work-tree` hides it.
-    cmdscan flattens `( )`, so `(cd a); git x` would read as running in `a`: when the line
-    has a parenthesis, the dir before each `cd` stays a candidate too (refuse if any
-    candidate refuses). Redirect tokens are dropped. Wrappers and assignments
-    (`env X=1 git`, `command git`) are already unwrapped by cmdscan."""
+def placed():
+    """(candidate directories, segment) for every segment but `cd`/`pushd`/`popd`, in order:
+    the last literal `cd`/`pushd` before it (`popd` restores), else cwd; None when a
+    non-literal `cd` or `cd -` hides it. cmdscan flattens `( )`, so `(cd a); git x` would
+    read as running in `a`: when the line has a parenthesis, the dir before each `cd` stays
+    a candidate too (refuse if any candidate refuses)."""
     paren = "(" in cmd or ")" in cmd
-    out, bases, stack = [], [cwd], []
+    bases, stack = [cwd], []
     for g in scanned:
         name = cmd_name(g.name or "")
         if g.depth == 0 and name == "popd":
@@ -1376,7 +1375,17 @@ def git_runs():
                 stack.append(bases)
             bases = list(dict.fromkeys([new] + (bases if paren else [])))
             continue
-        if name != "git":
+        yield bases, g
+
+
+def git_runs():
+    """(candidate git dirs, subcommand, its args) for every git segment, in order. The dir
+    is `-C <literal>`, else the one placed() gives; None when a non-literal `-C` or
+    `--git-dir`/`--work-tree` hides it. Redirect tokens are dropped. Wrappers and assignments
+    (`env X=1 git`, `command git`) are already unwrapped by cmdscan."""
+    out = []
+    for bases, g in placed():
+        if cmd_name(g.name or "") != "git":
             continue
         whole = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
         plain = cmdscan._strip_redirects(g.argv)[0]  # also without the word after `> `
@@ -1531,6 +1540,72 @@ for gdirs, sub, rest in (git_runs() if agent_id else []):
             "<your scratchpad>/<own-name> <sha>`, then `git -C <that path> %s ...`."
             % (sub, shared[0], sub))
         break
+
+
+# ---- predicate 8: an agent resumed in the tree of another agent (backlog 171) ---
+# The harness can resume an isolated agent in a sibling's directory; on #648 a QA agent ran
+# half of its checks there. The state is certain only when my own `agent-<my agent_id>` is
+# on disk beside the one I stand in: an `Agent(cwd=...)` dispatch into an existing tree has
+# none, and stays allowed. Every command is refused, a read too (it would describe the
+# wrong tree), except one that first enters my own tree by a literal `cd`.
+beside = re.match(r"(.*/\.claude/worktrees)/agent-", ctx.cwd) if agent_id and not own_tree else None
+if beside:
+    try:
+        names = os.listdir(wl.native_path(beside.group(1)) or beside.group(1))
+    except OSError:
+        names = []
+    my_trees = [beside.group(1) + "/" + d for d in names
+                if re.fullmatch(r"agent-[A-Za-z0-9]{8,}", d) and agent_id.startswith(d[len("agent-"):])]
+    first = first_token(scanned[0].raw) if scanned else ("", [])
+    enters = first[0] == "cd" and len(first[1]) == 1 and not NONLITERAL.search(first[1][0]) and any(
+        under(tmp_norm(resolve(first[1][0])), t) for t in my_trees)
+    if my_trees and not enters:
+        reasons.append(
+            "FOREIGN-CWD|you run in %s, another agent's worktree, and your own is %s. The harness "
+            "resumed you in the wrong directory (agent-isolation.md rules 7 and 8). Do not go on "
+            "here: stop and report it. To save your work first, start the command with `cd %s && `."
+            % (ctx.cwd, my_trees[0], my_trees[0]))
+
+
+# ---- predicate 9: a read-only agent writing into a tree it shares (backlog 400) --
+# These roles have no Edit or Write, so the shell is their only way to write. They share the
+# dispatcher's directory (agent-isolation.md rule 2) and write only in their scratch
+# directory or their own checkout. A literal target alone is judged. Not seen: a program
+# that writes files itself, and delegate_task children (no agent_type).
+READ_ONLY_AGENTS = {"code-reviewer", "security-reviewer", "copy-reviewer", "spec-reviewer", "Explore", "Plan"}
+DRY_RUN = {"--check", "--stat", "--numstat", "--summary", "--dry-run"}
+
+
+def written_files(g):
+    """The words of a segment that name what it writes. `cp` and its like write only the last one:
+    a copy from the shared tree into the scratch directory is how a reviewer works."""
+    name = cmd_name(g.name or "")
+    args = cmdscan._strip_redirects(list(g.argv))[0]
+    out = [t.strip("\x22\x27") for t in WRITES_TO.findall(unquoted(g.raw))]
+    if name == "git" or not is_mutating(name, args):
+        return out
+    if name == "dd":
+        return out + [a[3:] for a in args if a.startswith("of=")]
+    if name == "find":
+        return out + list(itertools.takewhile(lambda a: not a.startswith("-"), args))
+    words = [w for w in path_words(name, args) if w]
+    return out + (words if name in ("rm", "rmdir", "mv", "tee", "unlink") else words[-1:])
+
+
+if agent_id and os.environ.get("AGENT_TYPE", "") in READ_ONLY_AGENTS:
+    hit = [resolve(w, b) for bases, g in placed() for w in written_files(g) if not NONLITERAL.search(w)
+           for b in bases if b or w.startswith("/")]
+    hit += [d for gdirs, sub, rest in git_runs()
+            if sub in MUTATING_GIT - {"checkout", "switch", "reset", "restore"}  # SHARED-CWD-CHECKOUT
+            and not DRY_RUN & set(rest) and not (sub == "stash" and rest[:1] in (["list"], ["show"]))
+            for d in gdirs if d]
+    hit = [d for d in map(tmp_norm, hit) if not wl.root_of(d) and not under(d, own_tree)
+           and (under(d, project_dir) or re.search(r"/\.(?:claude|t3)/worktrees/", d, re.I))]
+    if hit:
+        reasons.append(
+            "READONLY-WRITE|a %s writes nothing into a checkout it shares, and this command writes "
+            "%s. Write to your scratch directory; to run or change code, make your own checkout "
+            "there (agent-isolation.md rules 2-4)." % (os.environ["AGENT_TYPE"], hit[0]))
 
 
 # ---- predicate 7: a directory link into a tree that is not mine (backlog 400) -
