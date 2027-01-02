@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { errorName } from '../common/error-name'
+import { findErrorCode } from '../database/pg-errors'
 
 // ── Etherscan JSON-RPC response types (BIZ-08 / BIZ-16 direct lookup) ────────
 
@@ -43,42 +45,113 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** The `result` of a well-formed JSON-RPC reply, or `UNAVAILABLE`. */
-const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
+/**
+ * The verifier could not answer. `summary` goes to the log, so it is always our own text, an HTTP
+ * status, an error class or an RPC code: the provider's text can quote the key or an address.
+ */
+class VerifierError extends Error {
+  constructor(
+    readonly reason: VerifierUnavailableReason,
+    readonly summary: string,
+  ) {
+    super(summary)
+  }
+}
 
 /**
  * Extract `result` from a raw JSON body.
+ *   • `status` 0 → throws a `VerifierError`, whatever `result` holds: Etherscan marks its
+ *     own refusals with it, and a JSON-RPC answer has no `status`.
  *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer,
- *     unless the reply also carries a JSON-RPC `error` or a refusal for the request
- *     rate: then nothing was looked up.
- *   • object / array result → returned for the caller to narrow.
- *   • anything else (string error, missing key, non-object body) →
- *     `RPC_UNAVAILABLE` — the verifier could not answer.
+ *     unless the reply also carries a JSON-RPC `error` or the text of a refusal:
+ *     then nothing was looked up.
+ *   • a string that is not a hex quantity (a text error), no result, a body that is
+ *     not an object → throws a `VerifierError`.
+ *   • any other value, a number or a boolean too → returned for the caller to narrow.
  */
-function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
-  if (!isObject(body) || !('result' in body)) return RPC_UNAVAILABLE
-  const result = body['result']
-  if (result === null) {
-    return (body['error'] ?? null) === null && !isRateLimited(body) ? null : RPC_UNAVAILABLE
-  }
-  if (typeof result === 'string' || typeof result === 'number' || typeof result === 'boolean') {
-    // eth_blockNumber legitimately returns a hex STRING; every other call in
-    // this flow returns an object/array, so callers decide per call site.
+function rpcResult(body: unknown): unknown {
+  if (!isObject(body)) throw new VerifierError('PROVIDER_ERROR', 'the body is not an object')
+  const { result, status } = body
+  if (status === '0' || status === 0) throw refusal(body)
+  if (result === null && (body['error'] ?? null) === null && refusedFor(body) === null) return null
+  if (typeof result === 'string' ? HEX_QUANTITY.test(result) : (result ?? null) !== null) {
     return result
   }
-  if (isObject(result) || Array.isArray(result)) return result
-  return RPC_UNAVAILABLE
+  throw refusal(body)
 }
 
-/** A refusal for the request rate. Etherscan sends it as text in `result` or `message`. */
-function isRateLimited(body: unknown): boolean {
-  return (
-    isObject(body) &&
-    [body.result, body.message].some((text) => typeof text === 'string' && /rate limit/i.test(text))
+/** Etherscan puts the text of a refusal in `result` or `message`, JSON-RPC in `error.message`. */
+function says(body: Record<string, unknown>, pattern: RegExp): boolean {
+  const error = isObject(body['error']) ? body['error'] : {}
+  return [body['result'], body['message'], error['message']].some(
+    (text) => typeof text === 'string' && pattern.test(text),
   )
 }
 
+/** The refusals Etherscan documents: https://docs.etherscan.io/common-error-messages */
+function refusedFor(body: Record<string, unknown>): 'RATE_LIMITED' | 'REJECTED' | null {
+  // The limit first: that text can also advise the use of an API key.
+  if (says(body, /rate limit|api limit reached/i)) return 'RATE_LIMITED'
+  if (says(body, /api key|api pro endpoint|not supported for this chain/i)) return 'REJECTED'
+  return null
+}
+
+/** Why a body carries no answer. Its texts are only matched, never kept. */
+function refusal(body: Record<string, unknown>): VerifierError {
+  const reason = refusedFor(body)
+  const { error, result } = body
+  if (reason === null && (error ?? null) === null && result === undefined) {
+    return new VerifierError('PROVIDER_ERROR', 'the body has no result')
+  }
+  const code =
+    isObject(error) && Number.isInteger(error['code']) ? `, RPC error ${String(error['code'])}` : ''
+  return new VerifierError(reason ?? 'PROVIDER_ERROR', `refused in the body${code}`)
+}
+
+/**
+ * A refusal for the request rate, which a repeat after a pause can clear. The text of a spent quota
+ * ("API limit reached") does not match: that one clears only at its reset time.
+ */
+function isRateLimited(body: unknown): boolean {
+  return isObject(body) && says(body, /rate limit/i)
+}
+
 // ── Public result types ───────────────────────────────────────────────────────
+
+/**
+ * Why the check did not happen. For the operator only: to a payer every reason is the same
+ * "not verified", and none of them may ever credit a transfer.
+ *   NO_KEY / NO_WALLET — nothing to ask with, or nothing to compare to.
+ *   REJECTED           — the provider refused the key, its plan or this client (401, 403, a text).
+ *   RATE_LIMITED       — the request rate or the quota is used up.
+ *   TIMEOUT / UNREACHABLE — no answer in time, or no connection.
+ *   PROVIDER_ERROR     — another HTTP or RPC error, or a reply that is not a JSON-RPC reply at all
+ *                        (a page, cut JSON, no `result`): a short outage looks like that.
+ *   MALFORMED          — a wrong answer inside a valid reply.
+ */
+export type VerifierUnavailableReason =
+  | 'NO_KEY'
+  | 'NO_WALLET'
+  | 'REJECTED'
+  | 'RATE_LIMITED'
+  | 'TIMEOUT'
+  | 'UNREACHABLE'
+  | 'PROVIDER_ERROR'
+  | 'MALFORMED'
+
+/**
+ * Why the transfer could not be read as mined and successful. Read it FIRST: when `failure` is
+ * set, `toMatches`, `confirmed` and the amounts describe nothing.
+ *   NOT_FOUND   — the network does not know the hash.
+ *   PENDING     — known, but not in a block yet.
+ *   REVERTED    — executed and refused by the network; no funds moved.
+ *   UNAVAILABLE — the check itself did not happen. Says nothing about the chain.
+ * Absent on a mined, successful transfer, also one to another wallet. Absence is NOT
+ * permission to credit: that stays `toMatches && confirmed`.
+ */
+export type DepositOutcome =
+  | { failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED'; unavailableReason?: never }
+  | { failure: 'UNAVAILABLE'; unavailableReason: VerifierUnavailableReason }
 
 /**
  * Result of verifying a USDT transfer against an expected recipient wallet.
@@ -94,7 +167,9 @@ function isRateLimited(body: unknown): boolean {
  * listings but MUST NOT credit the deposit. Callers should gate on
  * `toMatches && confirmed && onChainSuccess`.
  */
-export interface DepositVerification {
+export type DepositVerification = DepositReading & DepositOutcome
+
+export interface DepositReading {
   // tx exists on-chain as a USDT transfer.
   found: boolean
   // on-chain `to` equals the expected recipient wallet (case-insensitive).
@@ -140,16 +215,6 @@ export interface DepositVerification {
   predatesNotBefore?: true
   // When the block that carried the crediting transfer was mined. Read only with `notBefore`.
   minedAt?: Date
-  // Why the transfer could not be read as mined and successful. Read it FIRST:
-  // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
-  //   NOT_FOUND   — the network does not know the hash.
-  //   PENDING     — known, but not in a block yet.
-  //   REVERTED    — executed and refused by the network; no funds moved.
-  //   UNAVAILABLE — the check itself did not happen (no key, HTTP error, rate
-  //                 limit, malformed answer, timeout). Says nothing about the chain.
-  // Absent on a mined, successful transfer, also one to another wallet. Absence
-  // is NOT permission to credit: that stays `toMatches && confirmed`.
-  failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED' | 'UNAVAILABLE'
   error?: string
 }
 
@@ -187,6 +252,10 @@ const FETCH_TIMEOUT_MS = 10_000
  * and a payout check makes 4, so the next one-second window is enough.
  */
 const RATE_LIMIT_RETRY_MS = 1_100
+
+/** The codes of a failed connection that a log may name. Any other one could be provider text. */
+const NETWORK_CODE =
+  /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ECONNABORTED|EHOSTUNREACH|ENETUNREACH|EPIPE|ETIMEDOUT|UND_ERR_(CONNECT_TIMEOUT|HEADERS_TIMEOUT|SOCKET)|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/
 
 /**
  * Decode an address out of an indexed event topic.
@@ -278,28 +347,19 @@ export class EtherscanService {
 
   // ── Private helpers ─────────────────────────────────────────────────────────
 
-  /** The key travels in the request URL, and both errors and API replies can quote it. */
-  private withoutKey(text: string): string {
-    return text.replaceAll(this.apiKey, '[redacted]')
-  }
-
   /**
    * MED-2 (security-review PR #438) — honest "the verifier could not answer".
    *
-   * Returned whenever an RPC reply does not have the documented shape (rate
-   * limit → `result` is the STRING "Max rate limit reached", API error, garbage
-   * body). Fail-closed exactly like every other negative path — nothing is ever
-   * credited — but the operator now gets a TRUE diagnosis. Before this, a
-   * rate-limited reply flowed on and surfaced as "The transaction was cancelled on
-   * the blockchain (reverted)": a confident, wrong statement about the chain,
-   * delivered precisely when the money path was degraded.
+   * Fail-closed exactly like every other negative path — nothing is ever credited —
+   * but the operator gets a TRUE diagnosis instead of a fake chain fact such as
+   * "reverted", which is what a rate-limited reply once produced.
    */
-  private verifierUnavailable(raw: unknown): DepositVerification {
-    this.logger.error(
-      `Etherscan returned an unexpected RPC payload (verification unavailable): ${this.withoutKey(
-        String(raw),
-      )}`,
-    )
+  private unavailable(
+    reason: VerifierUnavailableReason,
+    summary: string,
+    error: string,
+  ): DepositVerification {
+    this.logger.error(`Etherscan verification unavailable: ${reason} (${summary})`)
     return {
       found: false,
       toMatches: false,
@@ -309,23 +369,38 @@ export class EtherscanService {
       amountUsdt: null,
       amountUsdtMinor: null,
       failure: 'UNAVAILABLE',
-      error: 'Верифікація недоступна: блокчейн-провайдер не відповів коректно, спробуйте пізніше',
+      unavailableReason: reason,
+      error,
     }
   }
 
   /**
    * GET a JSON body; the timeout covers the body too. An HTTP 429 is returned as a body that
-   * `isRateLimited` recognises. Throws on a timeout, a network error, any other non-2xx status
-   * or a body that is not JSON (caller wraps in try/catch).
+   * `isRateLimited` recognises. Throws a `VerifierError` on a timeout, a network error, any other
+   * non-2xx status or a body that is not JSON.
    */
   private async fetchBody(url: string): Promise<unknown> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
     try {
       const res = await fetch(url, { signal: controller.signal })
+      // Not read below, and a large unread body keeps its connection open.
+      if (!res.ok) void res.body?.cancel().catch(() => undefined)
       if (res.status === 429) return { result: 'HTTP 429: rate limit reached' }
-      if (!res.ok) throw new Error(`Etherscan answered HTTP ${res.status}`)
+      if (!res.ok) {
+        const refused = res.status === 401 || res.status === 403
+        throw new VerifierError(refused ? 'REJECTED' : 'PROVIDER_ERROR', `HTTP ${res.status}`)
+      }
       return await res.json()
+    } catch (err) {
+      if (err instanceof VerifierError) throw err
+      if (err instanceof SyntaxError) throw new VerifierError('PROVIDER_ERROR', errorName(err))
+      const code = findErrorCode(err, NETWORK_CODE)
+      const timedOut = controller.signal.aborted || /TIMED?OUT/.test(String(code))
+      throw new VerifierError(
+        timedOut ? 'TIMEOUT' : 'UNREACHABLE',
+        code === null ? errorName(err) : `${errorName(err)} ${code}`,
+      )
     } finally {
       clearTimeout(timer)
     }
@@ -380,14 +455,7 @@ export class EtherscanService {
 
     // ── Step 1: eth_getTransactionByHash ──────────────────────────────────────
     const txResult = await call(`action=eth_getTransactionByHash&txhash=${txHash}`)
-    // MED-2: a string/garbage `result` means the VERIFIER failed (rate limit,
-    // API error) — say so, instead of inventing a chain fact.
-    if (txResult === RPC_UNAVAILABLE || typeof txResult === 'string') {
-      return this.verifierUnavailable(txResult)
-    }
-    const tx = isObject(txResult) ? (txResult as unknown as EtherscanRpcTx) : null
-
-    if (!tx) {
+    if (txResult === null) {
       return {
         found: false,
         toMatches: false,
@@ -396,20 +464,21 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
-        // A number, boolean or list is a malformed answer, not "no such transaction".
-        failure: txResult === null ? 'NOT_FOUND' : 'UNAVAILABLE',
+        failure: 'NOT_FOUND',
         error: 'Транзакция не найдена в блокчейне',
       }
     }
+    // MED-2: anything else is a malformed answer, not "no such transaction".
+    if (!isObject(txResult)) {
+      throw new VerifierError('MALFORMED', 'the transaction is not an object')
+    }
+    const tx = txResult as unknown as EtherscanRpcTx
 
     // tx exists (possibly still in mempool if blockNumber is null)
     const txBlockHex = tx.blockNumber ?? null
 
     // ── Step 2: eth_getTransactionReceipt (AC2 — on-chain success) ───────────
     const receiptResult = await call(`action=eth_getTransactionReceipt&txhash=${txHash}`)
-    if (receiptResult === RPC_UNAVAILABLE || typeof receiptResult === 'string') {
-      return this.verifierUnavailable(receiptResult)
-    }
     const receipt = isObject(receiptResult)
       ? (receiptResult as unknown as EtherscanRpcReceipt)
       : null
@@ -423,7 +492,7 @@ export class EtherscanService {
         (!sameHex(receipt.transactionHash, txHash) ||
           (inBlock && !sameHex(receipt.blockNumber, txBlockHex))))
     ) {
-      return this.verifierUnavailable('the transaction and its receipt do not agree')
+      throw new VerifierError('MALFORMED', 'the transaction and its receipt do not agree')
     }
 
     // receipt is null if tx hasn't been mined yet
@@ -432,8 +501,9 @@ export class EtherscanService {
     if (!onChainSuccess) {
       // REVERTED tells the payer to send the money again, so only an explicit 0x0
       // may say it; any other unexpected status is a malformed answer.
-      const failure =
-        receiptResult === null ? 'PENDING' : receipt?.status === '0x0' ? 'REVERTED' : 'UNAVAILABLE'
+      if (receiptResult !== null && receipt?.status !== '0x0') {
+        throw new VerifierError('MALFORMED', 'the receipt has no known status')
+      }
       // Pending (no receipt) or reverted — cannot credit. Surface confirmations=0.
       // Distinguish "pending mempool" (no receipt) vs "reverted" for the caller.
       // Use conditional spread to satisfy exactOptionalPropertyTypes (no explicit undefined).
@@ -448,7 +518,7 @@ export class EtherscanService {
         amountUsdt: null,
         amountUsdtMinor: null,
         onChainSuccess,
-        failure,
+        failure: receipt === null ? 'PENDING' : 'REVERTED',
         ...(receipt !== null && { error: 'Транзакция отменена на блокчейне (reverted)' }),
       }
     }
@@ -457,12 +527,12 @@ export class EtherscanService {
     // them to `[]` would report a recipient mismatch, blaming the payer for our provider.
     const logs: unknown = receipt.logs
     if (!Array.isArray(logs) || !logs.every((log) => isReceiptLog(log, txHash))) {
-      return this.verifierUnavailable('malformed logs in the receipt')
+      throw new VerifierError('MALFORMED', 'malformed logs in the receipt')
     }
     const incomingLogs = logs.filter((log) => isUsdtTransferTo(log, expectedToAddress))
     // `0x` is valid event data but not an amount.
     if (!incomingLogs.every((log) => HEX_QUANTITY.test(log.data))) {
-      return this.verifierUnavailable('a USDT transfer without an amount')
+      throw new VerifierError('MALFORMED', 'a USDT transfer without an amount')
     }
 
     const toMatches = incomingLogs.length > 0
@@ -500,7 +570,7 @@ export class EtherscanService {
       // as 0xE, hence the shape check (MED-2).
       const headResult = await call('action=eth_blockNumber')
       if (typeof headResult !== 'string' || !HEX_QUANTITY.test(headResult)) {
-        return this.verifierUnavailable(headResult)
+        throw new VerifierError('MALFORMED', 'the head block is not a hex quantity')
       }
       // Ethereum confirmation count: 0 when tx is in the head block (same block),
       // 1 when the next block is mined, etc. Formula: currentHead − txBlock.
@@ -536,7 +606,7 @@ export class EtherscanService {
       if (blockResult === null) return notYetInBlock
       const timestamp = isObject(blockResult) ? blockResult.timestamp : undefined
       if (typeof timestamp !== 'string' || !HEX_QUANTITY.test(timestamp)) {
-        return this.verifierUnavailable(blockResult)
+        throw new VerifierError('MALFORMED', 'the block has no hex timestamp')
       }
       // Equal passes: a transfer in the same second as the request is not older.
       minedAt = new Date(parseInt(timestamp, 16) * 1000)
@@ -616,6 +686,8 @@ export class EtherscanService {
     threshold = 12,
     opts?: VerifyDepositOptions,
   ): Promise<DepositVerification> {
+    const noWallet = () =>
+      this.unavailable('NO_WALLET', 'no expected wallet', 'Гаманець компанії не налаштовано')
     if (!this.apiKey) {
       // security (H1): in PRODUCTION the keyless path must NEVER auto-confirm —
       // otherwise any submitter could get a payout marked PAID without a real
@@ -623,38 +695,17 @@ export class EtherscanService {
       // credited) until a real key verifies it. The keyless auto-confirm exists
       // ONLY for local dev/test of the happy flow.
       if (this.isProduction) {
-        this.logger.error(
-          'ETHERSCAN_API_KEY not set in production — refusing to auto-confirm deposit',
+        return this.unavailable(
+          'NO_KEY',
+          'ETHERSCAN_API_KEY not set in production, refusing to auto-confirm deposit',
+          'Верифікація недоступна: ключ Etherscan не налаштовано',
         )
-        return {
-          found: false,
-          toMatches: false,
-          fromAddress: null,
-          confirmed: false,
-          confirmations: 0,
-          amountUsdt: null,
-          amountUsdtMinor: null,
-          failure: 'UNAVAILABLE',
-          error: 'Верифікація недоступна: ключ Etherscan не налаштовано',
-        }
       }
       this.logger.warn('ETHERSCAN_API_KEY not set — keyless deposit verification (dev/test only)')
       // Dev/test keyless: auto-confirm the happy path, but only when a wallet is
       // actually configured — a null wallet can never "match", preserving the
       // invariant that an unconfigured account never auto-credits.
-      if (!expectedToAddress) {
-        return {
-          found: false,
-          toMatches: false,
-          fromAddress: null,
-          confirmed: false,
-          confirmations: 0,
-          amountUsdt: null,
-          amountUsdtMinor: null,
-          failure: 'UNAVAILABLE',
-          error: 'Гаманець компанії не налаштовано',
-        }
-      }
+      if (!expectedToAddress) return noWallet()
       // Dev stub amount so the keyless happy-path actually credits (the M4 gate
       // requires a positive amount; without it a keyless deposit would sit at
       // N/N "confirming" forever). Real amounts come from the keyed path in
@@ -673,19 +724,7 @@ export class EtherscanService {
       }
     }
 
-    if (!expectedToAddress) {
-      return {
-        found: false,
-        toMatches: false,
-        fromAddress: null,
-        confirmed: false,
-        confirmations: 0,
-        amountUsdt: null,
-        amountUsdtMinor: null,
-        failure: 'UNAVAILABLE',
-        error: 'Гаманець компанії не налаштовано',
-      }
-    }
+    if (!expectedToAddress) return noWallet()
 
     try {
       // BIZ-08 (AC1): use direct txHash lookup — no 10k-window dependency.
@@ -693,18 +732,14 @@ export class EtherscanService {
     } catch (err) {
       // Graceful on fetch error so the progress bar does not hang: caller
       // treats `found:false` as "still pending / retry".
-      this.logger.error(`Etherscan deposit-verify error: ${this.withoutKey(String(err))}`)
-      return {
-        found: false,
-        toMatches: false,
-        fromAddress: null,
-        confirmed: false,
-        confirmations: 0,
-        amountUsdt: null,
-        amountUsdtMinor: null,
-        failure: 'UNAVAILABLE',
-        error: 'Ошибка проверки блокчейна',
-      }
+      // Anything but a `VerifierError` broke while an answer was read: a field of a wrong type.
+      const { reason, summary } =
+        err instanceof VerifierError ? err : new VerifierError('MALFORMED', errorName(err))
+      return this.unavailable(
+        reason,
+        summary,
+        'Верифікація недоступна: блокчейн-провайдер не відповів коректно, спробуйте пізніше',
+      )
     }
   }
 }

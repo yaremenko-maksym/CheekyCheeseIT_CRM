@@ -1,6 +1,10 @@
 import type { ConfigService } from '@nestjs/config'
-import { EtherscanService, type DepositVerification } from '../../finance/etherscan.service'
-import { failed, ok, type CheckResult } from './canary-result'
+import {
+  EtherscanService,
+  type DepositVerification,
+  type VerifierUnavailableReason,
+} from '../../finance/etherscan.service'
+import { failed, ok, type CheckResult, type FailureClass } from './canary-result'
 import type { CanaryCheck, CanaryEnv } from './run-checks'
 
 /**
@@ -21,9 +25,21 @@ function configOf(values: Readonly<Record<string, string>>): ConfigService {
   return { get: (key: string) => values[key] } as unknown as ConfigService
 }
 
+const UNAVAILABLE_CLASS: Record<VerifierUnavailableReason, FailureClass> = {
+  // The runner skips a check without its key, and the wallet is the constant above.
+  NO_KEY: 'unexpected',
+  NO_WALLET: 'unexpected',
+  REJECTED: 'rejected',
+  RATE_LIMITED: 'rate_limited',
+  TIMEOUT: 'timeout',
+  UNREACHABLE: 'unreachable',
+  PROVIDER_ERROR: 'provider_error',
+  MALFORMED: 'schema_mismatch',
+}
+
 /** The verification production runs on a deposit, judged field by field against the known tx. */
 export function judgeDeposit(v: DepositVerification): CheckResult {
-  if (v.failure === 'UNAVAILABLE') return failed('unreachable')
+  if (v.failure === 'UNAVAILABLE') return failed(UNAVAILABLE_CLASS[v.unavailableReason])
   if (v.failure === 'NOT_FOUND' || !v.found) return failed('empty')
   if (v.failure !== undefined) return failed('schema_mismatch')
   const matches =

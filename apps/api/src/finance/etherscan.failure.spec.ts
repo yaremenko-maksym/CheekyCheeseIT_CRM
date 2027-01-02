@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
-import { withDerivedMinorUnits } from './__test-helpers__/etherscan-fake'
+import { type ScriptedVerification, withDerivedMinorUnits } from './__test-helpers__/etherscan-fake'
 import { EtherscanService } from './etherscan.service'
 
 /**
@@ -238,7 +238,7 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     mockReplies(withReply(1, result(value)))
     expect(await verify()).toMatchObject({
       failure: 'UNAVAILABLE',
-      found: true,
+      found: false,
       confirmed: false,
     })
   })
@@ -358,6 +358,297 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
   })
 })
 
+describe('unavailableReason: why the verifier could not answer', () => {
+  const http = (status: number) => () =>
+    Promise.resolve({ ok: false, status, json: () => Promise.resolve({}) })
+  const body = (value: unknown) => () =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(value) })
+  const notOk = (text: string) => body({ status: '0', message: 'NOTOK', result: text })
+  const rpcError = (error: unknown) => body({ jsonrpc: '2.0', error })
+
+  /** Serve `reply` for the call at `index`, the happy answers before it. */
+  async function verifyWith(reply: () => Promise<unknown>, index = 0, notBefore?: Date) {
+    vi.useFakeTimers()
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    let call = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        const i = call++
+        return i < index ? body(HAPPY[i])() : reply()
+      }),
+    )
+    const pending = verify(notBefore)
+    await vi.advanceTimersByTimeAsync(60_000)
+    return { r: await pending, lines: logged.mock.calls.map(([line]) => String(line)) }
+  }
+
+  const PROVIDER_TEXT = `quoted ${SENDER} `.repeat(200)
+
+  /** The texts of https://docs.etherscan.io/common-error-messages, word for word. */
+  const DOCUMENTED = [
+    ['Missing/Invalid API Key', 'REJECTED'],
+    ['Invalid API Key (#err2)', 'REJECTED'],
+    ['Too many invalid api key attempts, please try again later', 'REJECTED'],
+    [
+      'Sorry, it looks like you are trying to access an API Pro endpoint. Contact us to upgrade to API Pro.',
+      'REJECTED',
+    ],
+    [
+      'Free API access is not supported for this chain. Please upgrade your api plan for full chain coverage.',
+      'REJECTED',
+    ],
+    // This text names the key as well: the limit is what it reports.
+    ['Max rate limit reached, please use API Key for higher rate limit', 'RATE_LIMITED'],
+    [
+      'Community Free API limit reached. Resets 2026-06-24 12:00:00 UTC. For higher, uninterrupted limits, please upgrade to API Pro: https://etherscan.io/apis',
+      'RATE_LIMITED',
+    ],
+  ] as const
+
+  describe.each([0, 1, 2])('on call %i', (index) => {
+    it.each<readonly [string, () => Promise<unknown>, string]>([
+      ['HTTP 401', http(401), 'REJECTED'],
+      ['HTTP 403', http(403), 'REJECTED'],
+      ['a refused key as an RPC error', rpcError({ message: 'Invalid API Key' }), 'REJECTED'],
+      ['HTTP 429', http(429), 'RATE_LIMITED'],
+      ['a rate limit as an RPC error', rpcError({ message: 'rate limit' }), 'RATE_LIMITED'],
+      ['HTTP 502', http(502), 'PROVIDER_ERROR'],
+      ['an RPC error', rpcError({ code: -32000, message: PROVIDER_TEXT }), 'PROVIDER_ERROR'],
+      ['a refusal for another reason', notOk(PROVIDER_TEXT), 'PROVIDER_ERROR'],
+      ['a network error', () => Promise.reject(new TypeError(PROVIDER_TEXT)), 'UNREACHABLE'],
+      [
+        'a body that is not JSON',
+        () => Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError('<html>')) }),
+        'PROVIDER_ERROR',
+      ],
+      ['a list for a body', body([PROVIDER_TEXT]), 'PROVIDER_ERROR'],
+      ['a body without a result', body({ jsonrpc: '2.0' }), 'PROVIDER_ERROR'],
+      ['a result of a wrong type', body(result(true)), 'MALFORMED'],
+      ...DOCUMENTED.map(([text, reason]) => [text, notOk(text), reason] as const),
+    ])('%s', async (_label, reply, reason) => {
+      const { r, lines } = await verifyWith(reply, index)
+      expect(r).toMatchObject({
+        failure: 'UNAVAILABLE',
+        unavailableReason: reason,
+        toMatches: false,
+        confirmed: false,
+        amountUsdtMinor: null,
+      })
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(reason)
+      // Nothing the provider sent is repeated.
+      expect(lines[0]).not.toMatch(/quoted|0x|html|API Key/i)
+      expect(lines[0]?.length).toBeLessThan(200)
+    })
+  })
+
+  it.each(DOCUMENTED)(
+    'beside an empty result it is a refusal, not "no such transaction": %s',
+    async (message, reason) => {
+      const { r } = await verifyWith(body({ status: '0', message, result: null }))
+      expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason })
+    },
+  )
+
+  it.each([0, 1])(
+    'the text of a refusal beside an empty result is enough, without a status, on call %i',
+    async (index) => {
+      const { r } = await verifyWith(body({ message: 'Invalid API Key', result: null }), index)
+      expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'REJECTED' })
+    },
+  )
+
+  // Etherscan marks its own errors with `status: '0'`. A JSON-RPC answer has no `status`.
+  describe.each([0, 1])('an empty result on call %i', (index) => {
+    it.each([
+      ['an undocumented text', { status: '0', message: 'NOTOK', result: null }],
+      ['no text', { status: '0', result: null }],
+      ['a numeric status', { status: 0, message: PROVIDER_TEXT, result: null }],
+    ])('with status 0 and %s is a refusal', async (_label, reply) => {
+      const { r, lines } = await verifyWith(body(reply), index)
+      expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'PROVIDER_ERROR' })
+      expect(lines).toEqual([
+        'Etherscan verification unavailable: PROVIDER_ERROR (refused in the body)',
+      ])
+    })
+
+    it('without a status is an answer about the chain', async () => {
+      const { r, lines } = await verifyWith(body({ jsonrpc: '2.0', id: 1, result: null }), index)
+      expect(r.failure).toBe(index === 0 ? 'NOT_FOUND' : 'PENDING')
+      expect(lines).toEqual([])
+    })
+  })
+
+  it('status 0 on the block of the transfer is a refusal, not "not in a block yet"', async () => {
+    mockReplies([...HAPPY, { status: '0', message: 'NOTOK', result: null }])
+    expect(await verify(new Date(5000))).toMatchObject({
+      failure: 'UNAVAILABLE',
+      unavailableReason: 'PROVIDER_ERROR',
+    })
+  })
+
+  it.each([0, 1, 2])('status 0 beside a valid result on call %i credits nothing', async (index) => {
+    const { r } = await verifyWith(body({ ...HAPPY[index], status: '0' }), index)
+    expect(r).toMatchObject({
+      failure: 'UNAVAILABLE',
+      unavailableReason: 'PROVIDER_ERROR',
+      confirmed: false,
+    })
+  })
+
+  const fetchFailed = (cause: unknown) => () =>
+    Promise.reject(new TypeError('fetch failed', { cause }))
+  const coded = (code: unknown) => Object.assign(new Error(PROVIDER_TEXT), { code })
+
+  it.each([
+    ['ENOTFOUND', 'UNREACHABLE'],
+    ['EAI_AGAIN', 'UNREACHABLE'],
+    ['ECONNREFUSED', 'UNREACHABLE'],
+    ['ECONNRESET', 'UNREACHABLE'],
+    ['ECONNABORTED', 'UNREACHABLE'],
+    ['EHOSTUNREACH', 'UNREACHABLE'],
+    ['ENETUNREACH', 'UNREACHABLE'],
+    ['EPIPE', 'UNREACHABLE'],
+    ['UND_ERR_SOCKET', 'UNREACHABLE'],
+    ['CERT_HAS_EXPIRED', 'UNREACHABLE'],
+    ['ERR_TLS_CERT_ALTNAME_INVALID', 'UNREACHABLE'],
+    ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNREACHABLE'],
+    ['ETIMEDOUT', 'TIMEOUT'],
+    ['UND_ERR_CONNECT_TIMEOUT', 'TIMEOUT'],
+    ['UND_ERR_HEADERS_TIMEOUT', 'TIMEOUT'],
+  ])('a failed connection logs its known code: %s is %s', async (code, reason) => {
+    const { r, lines } = await verifyWith(fetchFailed(coded(code)))
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason })
+    expect(lines).toEqual([`Etherscan verification unavailable: ${reason} (TypeError ${code})`])
+  })
+
+  it.each([
+    ['an unknown code', coded('EQUOTED')],
+    ['a code that only ends with a known one', coded('quoted ENOTFOUND')],
+    ['a code that only starts with a known one', coded('ENOTFOUND quoted')],
+    ['a code that is not text', coded(7)],
+    ['no code', new Error(PROVIDER_TEXT)],
+    ['a cause that is not an error', PROVIDER_TEXT],
+  ])('a failed connection with %s logs the class only', async (_label, cause) => {
+    const { lines } = await verifyWith(fetchFailed(cause))
+    expect(lines).toEqual(['Etherscan verification unavailable: UNREACHABLE (TypeError)'])
+  })
+
+  // An unread body keeps its connection open.
+  it.each([429, 403, 502])('the body of an HTTP %i is cancelled', async (status) => {
+    const cancel = vi.fn(() => Promise.reject(new Error(PROVIDER_TEXT)))
+    const { r, lines } = await verifyWith(() =>
+      Promise.resolve({ ok: false, status, body: { cancel } }),
+    )
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    // A failed cancel changes nothing: the 429 is still repeated once.
+    expect(cancel).toHaveBeenCalledTimes(status === 429 ? 2 : 1)
+    expect(lines).toEqual([expect.not.stringContaining('quoted')])
+  })
+
+  it('the body of a successful answer is read, not cancelled', async () => {
+    const replies = HAPPY.map((reply) => new Response(JSON.stringify(reply)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(replies.shift())),
+    )
+    expect(await verify()).toMatchObject({ confirmed: true, amountUsdtMinor: '500000000' })
+  })
+
+  it('no answer within 10 seconds is a TIMEOUT', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          }),
+      ),
+    )
+    const pending = verify()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'TIMEOUT' })
+  })
+
+  // The log line is the only trace of which check refused the answer.
+  it.each<readonly [number, unknown, string, string]>([
+    [0, null, 'PROVIDER_ERROR', 'the body is not an object'],
+    [0, [result(TX)], 'PROVIDER_ERROR', 'the body is not an object'],
+    [0, { jsonrpc: '2.0' }, 'PROVIDER_ERROR', 'the body has no result'],
+    [0, { jsonrpc: '2.0', error: {} }, 'PROVIDER_ERROR', 'refused in the body'],
+    [0, { message: 'Invalid API Key' }, 'REJECTED', 'refused in the body'],
+    [0, result(true), 'MALFORMED', 'the transaction is not an object'],
+    [1, result(true), 'MALFORMED', 'the receipt has no known status'],
+    [1, result({ ...RECEIPT, status: '0x2' }), 'MALFORMED', 'the receipt has no known status'],
+    [
+      1,
+      result({ ...RECEIPT, blockNumber: '0x7c' }),
+      'MALFORMED',
+      'the transaction and its receipt do not agree',
+    ],
+    [1, result({ ...RECEIPT, logs: {} }), 'MALFORMED', 'malformed logs in the receipt'],
+    [
+      1,
+      result({ ...RECEIPT, logs: [{ ...transferTo(WALLET), data: '0x' }] }),
+      'MALFORMED',
+      'a USDT transfer without an amount',
+    ],
+    [2, result(135), 'MALFORMED', 'the head block is not a hex quantity'],
+    [3, result({}), 'MALFORMED', 'the block has no hex timestamp'],
+  ])('call %i answered with %j is %s: %s', async (index, reply, reason, summary) => {
+    const { r, lines } = await verifyWith(body(reply), index, new Date(0))
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason, confirmed: false })
+    expect(lines).toEqual([`Etherscan verification unavailable: ${reason} (${summary})`])
+  })
+
+  it('a field of a wrong type that breaks the reading is MALFORMED', async () => {
+    mockReplies([result({ ...TX, from: 7 }), result(null)])
+    expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'MALFORMED' })
+  })
+
+  it('the JSON-RPC error code is logged, and only when it is an integer', async () => {
+    const coded = await verifyWith(rpcError({ code: -32000, message: 'busy' }))
+    expect(coded.lines).toEqual([expect.stringContaining('-32000')])
+    vi.restoreAllMocks()
+    const text = await verifyWith(rpcError({ code: PROVIDER_TEXT }))
+    expect(text.lines).toEqual([expect.not.stringContaining('quoted')])
+  })
+
+  it.each([
+    [
+      'no key in production',
+      '',
+      'production',
+      WALLET,
+      'NO_KEY',
+      'ETHERSCAN_API_KEY not set in production, refusing to auto-confirm deposit',
+    ],
+    ['no wallet, with a key', 'TEST_KEY', 'test', null, 'NO_WALLET', 'no expected wallet'],
+    ['no wallet, without a key', '', 'test', null, 'NO_WALLET', 'no expected wallet'],
+  ])('%s', async (_label, key, nodeEnv, wallet, reason, summary) => {
+    const service = makeService(key, nodeEnv)
+    // After the constructor, which has its own line for a missing key.
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    const r = await service.verifyDeposit(TX_HASH, wallet, 12)
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason, confirmed: false })
+    expect(logged.mock.calls).toEqual([
+      [`Etherscan verification unavailable: ${reason} (${summary})`],
+    ])
+  })
+
+  it.each([
+    ['confirmed', HAPPY],
+    ['not found', [result(null)]],
+    ['pending', [result(TX), result(null)]],
+    ['reverted', [result(TX), result({ ...RECEIPT, status: '0x0' })]],
+  ])('is absent when the chain answered: %s', async (_label, replies) => {
+    mockReplies(replies)
+    expect(await verify()).not.toHaveProperty('unavailableReason')
+  })
+})
+
 describe('withDerivedMinorUnits carries the failure', () => {
   it('an unscripted hash is NOT_FOUND, as in the real service', () => {
     expect(withDerivedMinorUnits(undefined)).toMatchObject({ found: false, failure: 'NOT_FOUND' })
@@ -366,6 +657,20 @@ describe('withDerivedMinorUnits carries the failure', () => {
   it('passes a scripted failure through and adds none by itself', () => {
     expect(withDerivedMinorUnits({ found: true, failure: 'REVERTED' }).failure).toBe('REVERTED')
     expect(withDerivedMinorUnits({ found: true })).not.toHaveProperty('failure')
+    const refused = { failure: 'UNAVAILABLE', unavailableReason: 'REJECTED' } as const
+    expect(withDerivedMinorUnits(refused)).toMatchObject(refused)
+  })
+
+  it('a reason and UNAVAILABLE are scripted together or not at all', () => {
+    const refusedByTheTypes: ScriptedVerification[] = [
+      // @ts-expect-error a reason needs the failure
+      { unavailableReason: 'REJECTED' },
+      // @ts-expect-error another failure has no reason
+      { failure: 'REVERTED', unavailableReason: 'REJECTED' },
+      // @ts-expect-error UNAVAILABLE needs its reason
+      { failure: 'UNAVAILABLE' },
+    ]
+    expect(refusedByTheTypes).toHaveLength(3)
   })
 
   it('passes a scripted block time through and adds none by itself', () => {
@@ -429,6 +734,7 @@ describe('a rate-limited call is repeated once', () => {
       }),
     ],
     ['a limit in `message`, no result', says({ status: '0', message: 'Max rate limit reached' })],
+    ['a limit as an RPC error', says({ error: { code: -32005, message: 'rate limit' } })],
   ])('%s is a refusal for the rate', async (_label, refusal) => {
     vi.useFakeTimers()
     const calls = mockRefusals({ eth_blockNumber: [refusal] })
@@ -449,7 +755,7 @@ describe('a rate-limited call is repeated once', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
     expect(calls).toEqual(['eth_getTransactionByHash', 'eth_getTransactionByHash'])
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('rate limit'))
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('RATE_LIMITED'))
   })
 
   // `result: null` is also how the chain says "no such transaction" and "not in a block yet".
@@ -498,6 +804,8 @@ describe('a rate-limited call is repeated once', () => {
   it.each([
     ['HTTP 503', { ok: false, status: 503, json: () => LIMITED.json() }],
     ['another refusal', says({ status: '0', message: 'NOTOK', result: 'Invalid API Key' })],
+    // A spent quota: it comes back at the reset time, not in a second.
+    ['a spent quota', says({ status: '0', result: 'Community Free API limit reached. Resets' })],
     ['a body that is not an object', says('Max rate limit reached')],
     ['an empty body', says(null)],
     ['a limit that is not text', says({ result: ['Max rate limit reached'], message: 7 })],

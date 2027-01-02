@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CANARY_TX, etherscanCheck } from './etherscan-check'
+import { runCheck } from './run-checks'
 
 // Global fetch is stubbed in every case: the production EtherscanService runs, no network is used.
 const USDT = '0xdac17f958d2ee523a2206206994597c13d831ec7'
@@ -49,7 +50,10 @@ function chain(opts: { amountMinor?: string; to?: string; status?: string; txFou
 const ENV = { ETHERSCAN_API_KEY: 'fake-etherscan-key' }
 
 describe('etherscanCheck (production EtherscanService, stubbed fetch)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
 
   it('the known public transfer verifies: ok, in at most 3 calls', async () => {
     const fetchStub = chain({})
@@ -78,11 +82,51 @@ describe('etherscanCheck (production EtherscanService, stubbed fetch)', () => {
     expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'failed', failure: 'empty' })
   })
 
-  it('an explorer that answers 5xx is unreachable', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({ ok: false, status: 502, json: async () => ({}) })),
-    )
-    expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'failed', failure: 'unreachable' })
+  const http = (status: number) => async () => ({ ok: false, status, json: async () => ({}) })
+  const page = { ok: true, status: 200, json: () => Promise.reject(new SyntaxError('<html>')) }
+  const says = (body: unknown) => async () => ({ ok: true, status: 200, json: async () => body })
+
+  it.each([
+    ['answers 5xx', http(502), 'provider_error'],
+    ['refuses the key', says({ status: '0', result: 'Invalid API Key' }), 'rejected'],
+    ['is out of quota', http(429), 'rate_limited'],
+    ['cannot be reached', () => Promise.reject(new TypeError('fetch failed')), 'unreachable'],
+    ['sends a page for JSON', () => Promise.resolve(page), 'provider_error'],
+    ['answers in another outer shape', says({}), 'provider_error'],
+    ['gives a wrong answer in a valid reply', says({ result: true }), 'schema_mismatch'],
+  ])('an explorer that %s', async (_label, reply, failure) => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn(reply))
+    const pending = etherscanCheck().run(ENV)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await pending).toEqual({ outcome: 'failed', failure })
+  })
+
+  it('a page for JSON is tried once more by the runner, a wrong answer is not', async () => {
+    // The explorer works again when the runner has waited.
+    const wait = vi.fn(async () => {
+      chain({})
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(page))
+    expect(await runCheck(etherscanCheck(), ENV, wait)).toEqual({ outcome: 'ok', count: 1 })
+    expect(wait).toHaveBeenCalledTimes(1)
+
+    vi.stubGlobal('fetch', vi.fn(says({ result: true })))
+    expect(await runCheck(etherscanCheck(), ENV, wait)).toMatchObject({
+      failure: 'schema_mismatch',
+    })
+    expect(wait).toHaveBeenCalledTimes(1)
+  })
+
+  it('an explorer that does not answer is a timeout', async () => {
+    vi.useFakeTimers()
+    const hang = (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    vi.stubGlobal('fetch', vi.fn(hang))
+    const pending = etherscanCheck().run(ENV)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await pending).toEqual({ outcome: 'failed', failure: 'timeout' })
   })
 })
