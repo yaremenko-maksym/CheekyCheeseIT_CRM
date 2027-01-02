@@ -28,10 +28,10 @@ export function LateLegacyRows({
   people,
 }: {
   rows: LateRow[]
-  /** userId → displayName; an unresolved id renders «—». */
+  /** userId → displayName. */
   people: ReadonlyMap<string, string>
 }) {
-  const { i18n } = useLingui()
+  const { i18n, t } = useLingui()
   const [all, setAll] = useState(false)
   if (rows.length === 0) return null
   const count = rows.length
@@ -44,7 +44,7 @@ export function LateLegacyRows({
     // One transfer between the two partners yields a row per holding: key on both ids.
     id: `${r.transactionId}:${r.userId}`,
     date: formatDate(r.txDate, locale, 'shortYYUtc'),
-    person: people.get(r.userId) ?? '—',
+    person: people.get(r.userId) ?? t`Невідома особа`,
     type:
       r.type in TYPE_LABEL_MESSAGES
         ? i18n._(TYPE_LABEL_MESSAGES[r.type as keyof typeof TYPE_LABEL_MESSAGES])
@@ -79,12 +79,12 @@ export function LateLegacyRows({
             <li key={r.id} className="text-xs">
               <div className="flex justify-between gap-2">
                 <span className="text-foreground">
-                  {r.date} · {r.person}
+                  {r.date}, {r.person}
                 </span>
                 <PartnerBalanceFigure value={r.usd} />
               </div>
               <div className="text-muted-foreground">
-                {r.type} · {r.amount}
+                {r.type}, {r.amount}
               </div>
             </li>
           ))}

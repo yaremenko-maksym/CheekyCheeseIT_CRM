@@ -272,13 +272,57 @@ assert_green "[script] the child receives the script path, --changed and the par
   -- run_gate "$S20" "$NVM_ARGS" -- --max-old-space-size=123
 
 # 11 -- a catchable signal sent to the parent reaches the child (no orphaned Node 22
-# Stryker run). The child signals ITS parent, then waits for the forwarded TERM.
+# Stryker run), also one sent the moment the child exists (backlog 272). The preload makes
+# that moment certain: spawn() does not return before the child has signalled its parent,
+# so a handler installed after spawn() is always too late and the parent dies.
 NVM_SIG="$WS/nvm-sig"
-make_child_nvm "$NVM_SIG" 'trap "echo CHILD-GOT-TERM; exit 9" TERM; kill -TERM $PPID; sleep 5 & wait $!; echo CHILD-NOT-SIGNALLED; exit 0'
+make_child_nvm "$NVM_SIG" 'trap "echo CHILD-GOT-TERM; exit 9" TERM; kill -TERM $PPID; : >"$SIGNALLED"
+n=0; while [ $n -lt 300 ] && kill -0 $PPID 2>/dev/null; do sleep 0.1; n=$((n+1)); done; echo CHILD-NOT-SIGNALLED; exit 0'
+cat >"$WS/slow-spawn.cjs" <<'JS'
+const cp = require('node:child_process')
+const { existsSync } = require('node:fs')
+const { spawn } = cp
+cp.spawn = (...args) => {
+  const child = spawn(...args)
+  const tick = new Int32Array(new SharedArrayBuffer(4))
+  for (let n = 0; !existsSync(process.env.SIGNALLED); n++) {
+    if (n === 3000) throw new Error('slow-spawn: the child never signalled its parent')
+    Atomics.wait(tick, 0, 0, 10)
+  }
+  return child
+}
+require('node:module').syncBuiltinESMExports()
+JS
 assert_red "[script] SIGTERM to the parent is forwarded to the child" \
   --contains "CHILD-GOT-TERM" \
   --not-contains "CHILD-NOT-SIGNALLED" \
-  -- run_gate "$S20" "$NVM_SIG"
+  -- run_gate "$S20" "$NVM_SIG" SIGNALLED="$WS/signalled-new" -- --require="$WS/slow-spawn.cjs"
+
+# 11b -- the same run on a copy with the old order (handlers after spawn) must lose the signal,
+# else case 11 proves nothing.
+OLD_ORDER="$WS/old-order"
+mkdir -p "$OLD_ORDER/scripts/devops"
+cp "$REPO_ROOT/package.json" "$REPO_ROOT/.nvmrc" "$OLD_ORDER/"
+cp "$GUARD_DIR/mutation-gate.mjs" "$OLD_ORDER/scripts/devops/"
+cp -R "$GUARD_DIR/lib" "$OLD_ORDER/scripts/devops/lib"
+cat >"$WS/old-order.py" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding='utf-8').read()
+handlers = "  for (const sig of ['SIGTERM', 'SIGHUP']) process.on(sig, () => child.kill(sig))\n"
+after = "  child.on('error',"
+assert text.count(handlers) == 1 and text.count(after) == 1, 'mutation-node-pin.mjs changed shape'
+text = text.replace(handlers, '').replace(after, handlers + after)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+assert_green "[script] the old-order copy has its signal handlers after spawn()" \
+  -- python3 "$WS/old-order.py" "$OLD_ORDER/scripts/devops/lib/mutation-node-pin.mjs"
+GATE="$OLD_ORDER/scripts/devops/mutation-gate.mjs"
+assert_red "[script] ...and there the signal never reaches the child" \
+  --contains "CHILD-NOT-SIGNALLED" \
+  --not-contains "CHILD-GOT-TERM" \
+  -- run_gate "$S20" "$NVM_SIG" SIGNALLED="$WS/signalled-old" -- --require="$WS/slow-spawn.cjs"
+GATE="$GUARD_DIR/mutation-gate.mjs"
 
 # 12 -- the loop guard on the real script: a preset guard on a wrong running node refuses.
 assert_red "[script] MUTATION_GATE_NODE_PINNED=1 preset on a v20 running node -> refuses, child never runs" \

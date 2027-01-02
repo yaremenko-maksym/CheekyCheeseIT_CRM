@@ -395,8 +395,23 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await expect(item).toBeVisible()
       await expect(item.getByText(`AC3 Drop Confirm Co ${suffix}`)).toBeVisible()
 
-      await item.getByTestId(`project-approval-approve-${projectId}`).click()
+      // One press is one decision, a double press included.
+      const decisions: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith(`/projects/${projectId}/approve`))
+          decisions.push(r.url())
+      })
+      // Offline: nothing is sent, not on reconnect either.
+      const approve = item.getByTestId(`project-approval-approve-${projectId}`)
+      await page.context().setOffline(true)
+      await approve.click()
+      await expect(item.getByText('Немає з’єднання. Нічого не надіслано.')).toBeVisible()
+      await page.context().setOffline(false)
+      await page.waitForTimeout(1000) // a paused decision would go out now
+      expect(decisions).toHaveLength(0)
+      await approve.dblclick()
       await expect(item).not.toBeVisible({ timeout: 10_000 })
+      expect(decisions).toHaveLength(1)
 
       const res = await page.request.get(`${REAL_API}/projects/${projectId}`)
       expect((await res.json()).status).toBe('ACTIVE')

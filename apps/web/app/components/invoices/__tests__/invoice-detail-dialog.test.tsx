@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
+  act,
   render as rtlRender,
   screen,
   fireEvent,
@@ -8,7 +9,7 @@ import {
   type RenderResult,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
@@ -483,6 +484,33 @@ describe('InvoiceDetailDialog', () => {
       expect(mockUseDocumentPreviewUrl).toHaveBeenCalledWith(pendingInvoice.documentId, {
         enabled: true,
       })
+    })
+
+    it('a PDF that never loads gives way to the download link, and a new link gets a new try', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const preview = mockUseDocumentPreviewUrl(undefined)
+      let setUrl!: (url: string | undefined) => void
+      mockUseDocumentPreviewUrl.mockImplementation(() => {
+        const [url, set] = useState<string | undefined>('about:blank#1')
+        setUrl = set
+        return { ...preview, data: url ? { url } : undefined }
+      })
+      try {
+        renderDialog({ invoice: pendingInvoice })
+        await screen.findByTitle('PDF рахунку')
+        act(() => vi.advanceTimersByTime(3000))
+        expect(screen.getByTestId('invoice-pdf-fallback')).toBeInTheDocument()
+
+        act(() => setUrl('about:blank#2'))
+        expect(screen.getByTitle<HTMLIFrameElement>('PDF рахунку').src).toContain('#2')
+        expect(screen.queryByTestId('invoice-pdf-fallback')).not.toBeInTheDocument()
+
+        act(() => setUrl(undefined))
+        expect(screen.getByTestId('invoice-pdf-retry')).toBeInTheDocument()
+      } finally {
+        mockUseDocumentPreviewUrl.mockReset()
+        vi.useRealTimers()
+      }
     })
 
     it('shows the retry fallback (not a broken iframe) when the PDF preview errors', async () => {

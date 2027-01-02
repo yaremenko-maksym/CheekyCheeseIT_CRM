@@ -11,9 +11,10 @@
  * 4. `open=false` never fetches (query stays disabled).
  * 5. Close, another application and unmount stop the load and revoke the file at once.
  * 6. A link request that fails again later leaves the loaded file on the screen.
+ * 7. Offline, a first link request that only waits is an error; a later one is not.
  */
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { useApplicationResumeBlob } from './use-resume-blob'
@@ -292,6 +293,47 @@ describe('useApplicationResumeBlob — reset and release', () => {
 
     rerender(CLOSED)
     expect(result.current.hasError).toBe(false)
+  })
+
+  describe('offline', () => {
+    afterEach(() => onlineManager.setOnline(true))
+
+    it('reports a link that waits for the network, until the network is back', async () => {
+      onlineManager.setOnline(false)
+      fetchMock.mockImplementation(async () => pdf())
+      const { result, rerender } = setup()
+      expect(result.current).toMatchObject({ blobUrl: null, isLoading: false, hasError: true })
+      expect(apiGet).not.toHaveBeenCalled()
+
+      rerender(CLOSED)
+      expect(result.current.hasError).toBe(false)
+
+      rerender(OPEN)
+      act(() => onlineManager.setOnline(true))
+      await waitFor(() => expect(result.current.blobUrl).toBe('blob:1'))
+      expect(result.current.hasError).toBe(false)
+    })
+
+    it('keeps the loaded file when asking for the link again waits', async () => {
+      fetchMock.mockImplementation(async () => pdf())
+      const { result, qc } = setup()
+      await waitFor(() => expect(result.current.blobUrl).toBe('blob:1'))
+
+      onlineManager.setOnline(false)
+      await act(async () => {
+        void qc.refetchQueries()
+        // The query tells its hook about the pause on the next tick.
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(qc.getQueryCache().getAll()[0]?.state.fetchStatus).toBe('paused')
+      expect(result.current).toMatchObject({ blobUrl: 'blob:1', hasError: false })
+    })
+  })
+
+  it('a link that is still loading is not an error', () => {
+    apiGet.mockReturnValue(new Promise(() => undefined))
+    const { result } = setup()
+    expect(result.current).toMatchObject({ isLoading: true, hasError: false })
   })
 
   it('keeps the loaded file when asking for the link again fails', async () => {

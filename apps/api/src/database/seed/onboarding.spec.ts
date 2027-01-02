@@ -131,9 +131,10 @@ it('every seeded contract can be marked ready with the seeded company details', 
     .filter((i) => i.table === schema.employeeContracts)
     .map((i) => i.values as schema.EmployeeContract)
   expect(contracts).toHaveLength(20)
+  const usersById = new Map(SEED_USERS.map((u) => [u.id, u as schema.User]))
 
   for (const contract of contracts) {
-    const user = SEED_USERS.find((u) => u.id === contract.userId) as schema.User
+    const user = usersById.get(contract.userId)!
     const rendered = renderContractSnapshot(
       contract.bodyMarkdown,
       user,
@@ -146,6 +147,18 @@ it('every seeded contract can be marked ready with the seeded company details', 
       assertReadyToOffer({} as DrizzleTx, contract, user, company, 'en'),
     ).resolves.toBeUndefined()
   }
+})
+
+it('every seeded contract past DRAFT freezes the seeded company details', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const company = inserts.find((i) => i.table === schema.companyDetails)!.values
+  const contracts = inserts.filter((i) => i.table === schema.employeeContracts).map((i) => i.values)
+  expect(contracts.map((c) => c['status']).sort()).toEqual([
+    'READY_TO_SIGN',
+    ...Array<string>(19).fill('SIGNED'),
+  ])
+  for (const contract of contracts) expect(contract['companyDetailsSnapshot']).toEqual(company)
 })
 
 it('the JUNIOR contract takes the default of a custom variable from its template', async () => {

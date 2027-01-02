@@ -50,8 +50,12 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const pushed = useIsPushed()
   const standalone = useStandalone()
   const item = navItemForPath(pathname)
-  const title = item ? i18n._(item.label) : ''
-  const group = item?.group ? NAV_GROUPS.find((g) => g.id === item.group) : undefined
+  // The address of an unknown page may still start like a section: the bar must not name it.
+  const notFound = useRouterState({ select: (s) => s.matches.some((m) => m._notFound) })
+  // On the phone and the tablet the state title is in large type right under the bar.
+  const notFoundTitle = variant === 'desktop' ? t`Сторінку не знайдено` : ''
+  const title = notFound ? notFoundTitle : item ? i18n._(item.label) : ''
+  const group = item?.group && !notFound ? NAV_GROUPS.find((g) => g.id === item.group) : undefined
 
   // A pushed screen always has its back chevron. A tab root has none in the browser (Safari
   // draws its own); in the standalone PWA it gets one only when there is history to go back to.

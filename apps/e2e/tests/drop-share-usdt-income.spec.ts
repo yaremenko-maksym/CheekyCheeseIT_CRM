@@ -16,8 +16,8 @@
  *      drop-project, picks the ADMIN receiver (since S2 the sole ADMIN, the
  *      declaring ADMIN himself), submits.
  *   2. The backend atomically books the gross ADMIN_INCOME row + TWO
- *      obligations: SENIOR_PENDING_PAYOUT (company owes the project's
- *      senior) and DROP_PENDING_PAYOUT (company owes the bound drop) —
+ *      obligations: SENIOR_PENDING_PAYOUT (ADMIN owes the project's
+ *      senior) and DROP_PENDING_PAYOUT (ADMIN owes the bound drop) —
  *      both visible on /finance.
  *   3. ADMIN settles EACH obligation via the «Выплатить» UI
  *      action (SettleSeniorPayoutDialog — reused verbatim for both row
