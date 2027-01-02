@@ -134,7 +134,7 @@ describe('CompanySharePayoutStrip', () => {
     const amount = screen.getByTestId('company-share-cta-amount')
     expect(amount).toHaveTextContent('740')
     expect(amount).not.toHaveTextContent('1 000,00 USDT')
-    expect(screen.getByText('Оплатити')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сплатити компанії' })).toBeInTheDocument()
   })
 
   it('counts distinct projects, not distinct transactions', () => {
@@ -167,7 +167,7 @@ describe('CompanySharePayoutStrip', () => {
       />,
       { wrapper: I18nTestProvider },
     )
-    fireEvent.click(screen.getByTestId('company-share-cta-strip'))
+    fireEvent.click(screen.getByRole('button', { name: 'Сплатити компанії' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
@@ -186,7 +186,7 @@ describe('CompanySharePayoutStrip', () => {
       { wrapper: I18nTestProvider },
     )
     expect(screen.getByTestId('company-share-cta-strip')).toHaveTextContent(
-      'Кілька валют — точна сума у вікні',
+      'Кілька валют. Точна сума у вікні оплати',
     )
   })
 })

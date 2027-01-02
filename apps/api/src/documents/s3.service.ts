@@ -20,9 +20,8 @@
  * cache (and were legally cacheable by any intermediate proxy) for a full
  * year regardless of how fast the link itself expired.
  *
- * Presigned URL TTL is 24h (86400s, see DEFAULT_PRESIGN_TTL_SEC). Browser
- * cache + immutable Cache-Control means a single real S3 GET per document
- * per browser session per day.
+ * AVATAR/LOGO links last 24h (see DEFAULT_PRESIGN_TTL_SEC); with the immutable
+ * Cache-Control the browser fetches such an image from S3 once per link.
  *
  * SSE: Controlled by S3_USE_SSE env flag (default false).
  *   S3_USE_SSE=true  — AWS S3: sends ServerSideEncryption: AES256 on every PutObject.
