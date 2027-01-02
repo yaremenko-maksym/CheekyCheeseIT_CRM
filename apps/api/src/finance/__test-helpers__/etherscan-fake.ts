@@ -1,4 +1,4 @@
-import type { DepositVerification } from '../etherscan.service'
+import type { DepositOutcome, DepositReading, DepositVerification } from '../etherscan.service'
 
 /**
  * task-onchain-payment-integrity — shared shaping for the scripted
@@ -18,9 +18,10 @@ import type { DepositVerification } from '../etherscan.service'
  */
 /**
  * What a test writes into its `verifyScript` map: any subset of a verification.
+ * UNAVAILABLE and its reason go together.
  * Unstated fields fall back to the "nothing creditable" default.
  */
-export type ScriptedVerification = Partial<DepositVerification> & { amountUsdt?: number | null }
+export type ScriptedVerification = Partial<DepositReading> & DepositOutcome
 
 export function withDerivedMinorUnits(
   scripted: ScriptedVerification | undefined,
@@ -55,10 +56,7 @@ export function withDerivedMinorUnits(
     ...(scripted.predatesNotBefore && { predatesNotBefore: true as const }),
     ...(scripted.minedAt && { minedAt: scripted.minedAt }),
     ...(scripted.failure === 'UNAVAILABLE'
-      ? {
-          failure: scripted.failure,
-          unavailableReason: scripted.unavailableReason ?? 'PROVIDER_ERROR',
-        }
+      ? { failure: scripted.failure, unavailableReason: scripted.unavailableReason }
       : scripted.failure !== undefined && { failure: scripted.failure }),
     ...(scripted.error !== undefined && { error: scripted.error }),
   }

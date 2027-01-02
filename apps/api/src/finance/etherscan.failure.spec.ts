@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
-import { withDerivedMinorUnits } from './__test-helpers__/etherscan-fake'
+import { type ScriptedVerification, withDerivedMinorUnits } from './__test-helpers__/etherscan-fake'
 import { EtherscanService } from './etherscan.service'
 
 /**
@@ -407,7 +407,7 @@ describe('unavailableReason: why the verifier could not answer', () => {
   ] as const
 
   describe.each([0, 1, 2])('on call %i', (index) => {
-    it.each([
+    it.each<readonly [string, () => Promise<unknown>, string]>([
       ['HTTP 401', http(401), 'REJECTED'],
       ['HTTP 403', http(403), 'REJECTED'],
       ['a refused key as an RPC error', rpcError({ message: 'Invalid API Key' }), 'REJECTED'],
@@ -451,6 +451,44 @@ describe('unavailableReason: why the verifier could not answer', () => {
     },
   )
 
+  // Etherscan marks its own errors with `status: '0'`. A JSON-RPC answer has no `status`.
+  describe.each([0, 1])('an empty result on call %i', (index) => {
+    it.each([
+      ['an undocumented text', { status: '0', message: 'NOTOK', result: null }],
+      ['no text', { status: '0', result: null }],
+      ['a numeric status', { status: 0, message: PROVIDER_TEXT, result: null }],
+    ])('with status 0 and %s is a refusal', async (_label, reply) => {
+      const { r, lines } = await verifyWith(body(reply), index)
+      expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'PROVIDER_ERROR' })
+      expect(lines).toEqual([
+        'Etherscan verification unavailable: PROVIDER_ERROR (refused in the body)',
+      ])
+    })
+
+    it('without a status is an answer about the chain', async () => {
+      const { r, lines } = await verifyWith(body({ jsonrpc: '2.0', id: 1, result: null }), index)
+      expect(r.failure).toBe(index === 0 ? 'NOT_FOUND' : 'PENDING')
+      expect(lines).toEqual([])
+    })
+  })
+
+  it('status 0 on the block of the transfer is a refusal, not "not in a block yet"', async () => {
+    mockReplies([...HAPPY, { status: '0', message: 'NOTOK', result: null }])
+    expect(await verify(new Date(5000))).toMatchObject({
+      failure: 'UNAVAILABLE',
+      unavailableReason: 'PROVIDER_ERROR',
+    })
+  })
+
+  it.each([0, 1, 2])('status 0 beside a valid result on call %i credits nothing', async (index) => {
+    const { r } = await verifyWith(body({ ...HAPPY[index], status: '0' }), index)
+    expect(r).toMatchObject({
+      failure: 'UNAVAILABLE',
+      unavailableReason: 'PROVIDER_ERROR',
+      confirmed: false,
+    })
+  })
+
   const fetchFailed = (cause: unknown) => () =>
     Promise.reject(new TypeError('fetch failed', { cause }))
   const coded = (code: unknown) => Object.assign(new Error(PROVIDER_TEXT), { code })
@@ -460,12 +498,17 @@ describe('unavailableReason: why the verifier could not answer', () => {
     ['EAI_AGAIN', 'UNREACHABLE'],
     ['ECONNREFUSED', 'UNREACHABLE'],
     ['ECONNRESET', 'UNREACHABLE'],
+    ['ECONNABORTED', 'UNREACHABLE'],
+    ['EHOSTUNREACH', 'UNREACHABLE'],
+    ['ENETUNREACH', 'UNREACHABLE'],
+    ['EPIPE', 'UNREACHABLE'],
     ['UND_ERR_SOCKET', 'UNREACHABLE'],
     ['CERT_HAS_EXPIRED', 'UNREACHABLE'],
     ['ERR_TLS_CERT_ALTNAME_INVALID', 'UNREACHABLE'],
     ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNREACHABLE'],
     ['ETIMEDOUT', 'TIMEOUT'],
     ['UND_ERR_CONNECT_TIMEOUT', 'TIMEOUT'],
+    ['UND_ERR_HEADERS_TIMEOUT', 'TIMEOUT'],
   ])('a failed connection logs its known code: %s is %s', async (code, reason) => {
     const { r, lines } = await verifyWith(fetchFailed(coded(code)))
     expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason })
@@ -559,10 +602,20 @@ describe('withDerivedMinorUnits carries the failure', () => {
   it('passes a scripted failure through and adds none by itself', () => {
     expect(withDerivedMinorUnits({ found: true, failure: 'REVERTED' }).failure).toBe('REVERTED')
     expect(withDerivedMinorUnits({ found: true })).not.toHaveProperty('failure')
-    expect(withDerivedMinorUnits({ failure: 'UNAVAILABLE' })).toMatchObject({
-      failure: 'UNAVAILABLE',
-      unavailableReason: 'PROVIDER_ERROR',
-    })
+    const refused = { failure: 'UNAVAILABLE', unavailableReason: 'REJECTED' } as const
+    expect(withDerivedMinorUnits(refused)).toMatchObject(refused)
+  })
+
+  it('a reason and UNAVAILABLE are scripted together or not at all', () => {
+    const refusedByTheTypes: ScriptedVerification[] = [
+      // @ts-expect-error a reason needs the failure
+      { unavailableReason: 'REJECTED' },
+      // @ts-expect-error another failure has no reason
+      { failure: 'REVERTED', unavailableReason: 'REJECTED' },
+      // @ts-expect-error UNAVAILABLE needs its reason
+      { failure: 'UNAVAILABLE' },
+    ]
+    expect(refusedByTheTypes).toHaveLength(3)
   })
 
   it('passes a scripted block time through and adds none by itself', () => {

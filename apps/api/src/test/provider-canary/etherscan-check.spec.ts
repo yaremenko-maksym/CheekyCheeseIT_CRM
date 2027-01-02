@@ -103,9 +103,11 @@ describe('etherscanCheck (production EtherscanService, stubbed fetch)', () => {
   })
 
   it('a page for JSON is tried once more by the runner, a wrong answer is not', async () => {
-    const wait = vi.fn(() => Promise.resolve())
+    // The explorer works again when the runner has waited.
+    const wait = vi.fn(async () => {
+      chain({})
+    })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(page))
-    wait.mockImplementationOnce(async () => void chain({}))
     expect(await runCheck(etherscanCheck(), ENV, wait)).toEqual({ outcome: 'ok', count: 1 })
     expect(wait).toHaveBeenCalledTimes(1)
 

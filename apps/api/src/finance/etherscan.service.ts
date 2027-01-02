@@ -60,6 +60,8 @@ class VerifierError extends Error {
 
 /**
  * Extract `result` from a raw JSON body.
+ *   • `status` 0 → throws a `VerifierError`, whatever `result` holds: Etherscan marks its
+ *     own refusals with it, and a JSON-RPC answer has no `status`.
  *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer,
  *     unless the reply also carries a JSON-RPC `error` or the text of a refusal:
  *     then nothing was looked up.
@@ -69,7 +71,8 @@ class VerifierError extends Error {
  */
 function rpcResult(body: unknown): unknown {
   if (!isObject(body)) throw new VerifierError('PROVIDER_ERROR', 'the body is not an object')
-  const { result } = body
+  const { result, status } = body
+  if (status === '0' || status === 0) throw refusal(body)
   if (result === null && (body['error'] ?? null) === null && refusedFor(body) === null) return null
   if (typeof result === 'string' ? HEX_QUANTITY.test(result) : (result ?? null) !== null) {
     return result
@@ -97,7 +100,7 @@ function refusedFor(body: Record<string, unknown>): 'RATE_LIMITED' | 'REJECTED' 
 function refusal(body: Record<string, unknown>): VerifierError {
   const reason = refusedFor(body)
   const { error, result } = body
-  if (reason === null && (error ?? null) === null && typeof result !== 'string') {
+  if (reason === null && (error ?? null) === null && result === undefined) {
     return new VerifierError('PROVIDER_ERROR', 'the body has no result')
   }
   const code =
@@ -137,6 +140,20 @@ export type VerifierUnavailableReason =
   | 'MALFORMED'
 
 /**
+ * Why the transfer could not be read as mined and successful. Read it FIRST: when `failure` is
+ * set, `toMatches`, `confirmed` and the amounts describe nothing.
+ *   NOT_FOUND   — the network does not know the hash.
+ *   PENDING     — known, but not in a block yet.
+ *   REVERTED    — executed and refused by the network; no funds moved.
+ *   UNAVAILABLE — the check itself did not happen. Says nothing about the chain.
+ * Absent on a mined, successful transfer, also one to another wallet. Absence is NOT
+ * permission to credit: that stays `toMatches && confirmed`.
+ */
+export type DepositOutcome =
+  | { failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED'; unavailableReason?: never }
+  | { failure: 'UNAVAILABLE'; unavailableReason: VerifierUnavailableReason }
+
+/**
  * Result of verifying a USDT transfer against an expected recipient wallet.
  * Since company-account removal S2 the one live use is a payout: the recipient
  * is the sole ADMIN's personal USDT wallet stored on the payout request. Company
@@ -150,25 +167,9 @@ export type VerifierUnavailableReason =
  * listings but MUST NOT credit the deposit. Callers should gate on
  * `toMatches && confirmed && onChainSuccess`.
  */
-export type DepositVerification = DepositReading &
-  (
-    | {
-        // Why the transfer could not be read as mined and successful. Read it FIRST:
-        // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
-        //   NOT_FOUND   — the network does not know the hash.
-        //   PENDING     — known, but not in a block yet.
-        //   REVERTED    — executed and refused by the network; no funds moved.
-        //   UNAVAILABLE — the check itself did not happen (no key, HTTP error, rate
-        //                 limit, malformed answer, timeout). Says nothing about the chain.
-        // Absent on a mined, successful transfer, also one to another wallet. Absence
-        // is NOT permission to credit: that stays `toMatches && confirmed`.
-        failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED'
-        unavailableReason?: never
-      }
-    | { failure: 'UNAVAILABLE'; unavailableReason: VerifierUnavailableReason }
-  )
+export type DepositVerification = DepositReading & DepositOutcome
 
-interface DepositReading {
+export interface DepositReading {
   // tx exists on-chain as a USDT transfer.
   found: boolean
   // on-chain `to` equals the expected recipient wallet (case-insensitive).
@@ -254,7 +255,7 @@ const RATE_LIMIT_RETRY_MS = 1_100
 
 /** The codes of a failed connection that a log may name. Any other one could be provider text. */
 const NETWORK_CODE =
-  /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|UND_ERR_(CONNECT_TIMEOUT|SOCKET)|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/
+  /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ECONNABORTED|EHOSTUNREACH|ENETUNREACH|EPIPE|ETIMEDOUT|UND_ERR_(CONNECT_TIMEOUT|HEADERS_TIMEOUT|SOCKET)|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/
 
 /**
  * Decode an address out of an indexed event topic.
