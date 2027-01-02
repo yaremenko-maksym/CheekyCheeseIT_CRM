@@ -154,7 +154,6 @@ practitioner (UA jurisprudence / inter-jurisdictional law).
 
 - Source lessons (lifted 2026-06-03):
   - `.claude/agents/memory/legal/lessons.md` (2026-05-31 — 4 substantive items #escalation)
-  - `.claude/agents/memory/pm/lessons.md` (`pm-side` items on evasion variant handling)
 - Citations within patterns:
   - Art. 212 of the Criminal Code of Ukraine (tax evasion threshold ₴4.99M)
   - GDPR / EU regulation 2016/679

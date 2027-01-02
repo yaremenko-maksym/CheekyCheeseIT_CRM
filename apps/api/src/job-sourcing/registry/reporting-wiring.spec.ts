@@ -15,6 +15,7 @@ import { createJoobleProvider } from '../providers/sources/jooble.provider'
 import { createReedProvider } from '../providers/sources/reed.provider'
 import { createAdzunaProvider } from '../providers/sources/adzuna.provider'
 import { createCareerjetProvider } from '../providers/sources/careerjet.provider'
+import { JUSTJOIN_SITE } from '../providers/sources/justjoin.provider'
 import { createJSearchProvider } from '../providers/sources/jsearch.provider'
 import { createTheirStackProvider } from '../providers/sources/theirstack.provider'
 import { createWeb3CareerProvider } from '../providers/sources/web3career.provider'
@@ -25,6 +26,11 @@ import { ReportingAdapter } from './registered-adapter'
 import { REPORTING_WIRING } from './reporting-wiring'
 
 // Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+// The gap between robots.txt and the next request is real time in production.
+vi.mock('../providers/html/html-ports', async (original) => ({
+  ...(await original<object>()),
+  realSleep: async () => undefined,
+}))
 vi.mock('../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
 
 /**
@@ -95,14 +101,26 @@ const EXPECTED_MAX_BYTES: Readonly<Record<string, number | undefined>> = {
 }
 
 /**
- * The types whose first request is robots.txt (500 KiB): the spy cannot see their page cap, so the
- * health cap of these is pinned by their own sitemap / listing constants (`provider-facts.ts`).
+ * The types whose first request is robots.txt (500 KiB), with the cap their NEXT request (sitemap or
+ * listing) declares. Hand-written for the same reason as the table above.
  */
-const ROBOTS_FIRST = new Set(
-  Object.entries(EXPECTED_MAX_BYTES)
-    .filter(([, cap]) => cap === 500 * 1024)
-    .map(([type]) => type),
-)
+const ROBOTS_FIRST_PAGE_CAP: Readonly<Record<string, number>> = {
+  DICE_HTML: 4 * MiB,
+  JOBSPRESSO_HTML: 2 * MiB,
+  JUSTJOIN_HTML: 8 * MiB,
+  LANDINGJOBS_HTML: 2 * MiB,
+  LARAJOBS_RSS: 1 * MiB,
+  NEXTLEVELJOBS_HTML: 4 * MiB,
+  NOFLUFF_HTML: 4 * MiB,
+  REACTJOBS_HTML: 2 * MiB,
+  RELOCATEME_HTML: 2 * MiB,
+  REMOTEFIRSTJOBS_HTML: 4 * MiB,
+  REMOTEIO_HTML: 4 * MiB,
+  THEHUB_HTML: 2 * MiB,
+}
+
+/** Allows everything and declares the one sitemap an adapter insists on (JustJoin.it's CDN). */
+const ROBOTS_TXT = `User-agent: *\nAllow: /\nSitemap: ${JUSTJOIN_SITE.sitemapUrl}\n`
 
 const RUN = (sourceType: string): ClaimedRun => ({
   runId: '00000000-0000-4000-8000-0000000000aa',
@@ -121,8 +139,11 @@ interface Seen {
   readonly opts: BoundedFetchOptions
 }
 
-/** One run of the entry's adapter through the production context; the first request is refused. */
-async function firstRequestOf(entry: (typeof manifest.entries)[number]) {
+/**
+ * One run of the entry's adapter through the production context. Every request is refused, except
+ * robots.txt when the caller gives its body.
+ */
+async function firstRequestOf(entry: (typeof manifest.entries)[number], robotsTxt?: string) {
   const provider = ADAPTERS.get(entry.type)!
   const adapter = new ReportingAdapter(provider, REPORTING_WIRING[entry.type])
   const config = provider.parseConfig({ ...entry.config, configVersion: entry.configVersion })
@@ -132,6 +153,7 @@ async function firstRequestOf(entry: (typeof manifest.entries)[number]) {
     {
       transport: async (url, opts) => {
         seen.push({ url, opts })
+        if (robotsTxt !== undefined && url.endsWith('/robots.txt')) return robotsTxt
         throw new Error('wiring-spec: stop')
       },
       recordBan: async () => undefined,
@@ -222,24 +244,23 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
     }
   })
 
-  it('the robots-first exemption from the health-cap check is the known set of 12 sitemap/listing sites', () => {
-    expect([...ROBOTS_FIRST].sort()).toEqual(
-      [
-        'DICE_HTML',
-        'JOBSPRESSO_HTML',
-        'JUSTJOIN_HTML',
-        'LANDINGJOBS_HTML',
-        'LARAJOBS_RSS',
-        'NEXTLEVELJOBS_HTML',
-        'NOFLUFF_HTML',
-        'REACTJOBS_HTML',
-        'RELOCATEME_HTML',
-        'REMOTEFIRSTJOBS_HTML',
-        'REMOTEIO_HTML',
-        'THEHUB_HTML',
-      ].sort(),
-    )
+  it('the robots-first table is exactly the types whose first request is robots.txt', () => {
+    const robotsFirst = Object.entries(EXPECTED_MAX_BYTES)
+      .filter(([, cap]) => cap === 500 * 1024)
+      .map(([type]) => type)
+    expect(Object.keys(ROBOTS_FIRST_PAGE_CAP).sort()).toEqual(robotsFirst.sort())
   })
+
+  it.each(Object.entries(ROBOTS_FIRST_PAGE_CAP))(
+    '%s: past robots.txt it declares its page cap, and the health cap is the larger of it and the detail default',
+    async (type, pageCap) => {
+      const entry = wiredEntries.find((e) => e.type === type)!
+      const { seen } = await firstRequestOf(entry, ROBOTS_TXT)
+      const page = seen.find((s) => !s.url.endsWith('/robots.txt'))
+      expect(page?.opts.maxBytes).toBe(pageCap)
+      expect(declaredCapBytesFor(entry.type)).toBe(Math.max(pageCap, DEFAULT_MAX_BYTES))
+    },
+  )
 
   it('the manifest has entries for the wired types, so the run below is not vacuous', () => {
     expect(wiredEntries.length).toBeGreaterThanOrEqual(30)
@@ -258,15 +279,46 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
         expect(hosts).toContain(new URL(s.url).host)
         expect(s.opts.maxBytes).toBe(EXPECTED_MAX_BYTES[entry.type])
         // The health near-cap reads the same cap the request declares (no second table drifting).
-        // A robots-first type's first request is robots.txt: its page cap is pinned by its own
-        // sitemap / listing constant in `provider-facts.ts`, so only the others compare here.
-        const requestCap = ROBOTS_FIRST.has(entry.type)
-          ? declaredCapBytesFor(entry.type)
-          : (s.opts.maxBytes ?? DEFAULT_MAX_BYTES)
-        expect(declaredCapBytesFor(entry.type), entry.type).toBe(requestCap)
+        // A robots-first type is compared on its next request, in the table test above.
+        if (entry.type in ROBOTS_FIRST_PAGE_CAP) continue
+        expect(declaredCapBytesFor(entry.type), entry.type).toBe(
+          s.opts.maxBytes ?? DEFAULT_MAX_BYTES,
+        )
       }
     },
   )
+
+  describe('a config without the field its host is built from is refused, not guessed', () => {
+    const hostsOf = (type: 'LEVER_ATS' | 'PERSONIO_ATS' | 'RECRUITEE_ATS', fields: object) => {
+      const allowed = REPORTING_WIRING[type]!.allowedHosts as (c: object) => readonly string[]
+      return allowed({ configVersion: 1, namespace: 'ns-x', ...fields })
+    }
+
+    it('reads the board, tld and region of a valid config', () => {
+      expect(hostsOf('LEVER_ATS', { region: 'eu' })).toEqual(['api.eu.lever.co'])
+      expect(hostsOf('PERSONIO_ATS', { board: 'acme', tld: 'com' })).toEqual([
+        'acme.jobs.personio.com',
+      ])
+      expect(hostsOf('RECRUITEE_ATS', { board: 'acme' })).toEqual(['acme.recruitee.com'])
+    })
+
+    it.each([
+      ['RECRUITEE_ATS', {}, 'board'],
+      ['RECRUITEE_ATS', { board: '' }, 'board'],
+      ['RECRUITEE_ATS', { board: 7 }, 'board'],
+      ['PERSONIO_ATS', { tld: 'de' }, 'board'],
+      ['PERSONIO_ATS', { board: 'acme' }, 'tld'],
+      ['LEVER_ATS', {}, 'region'],
+    ] as const)('%s with %j names the missing %s', (type, fields, key) => {
+      expect(() => hostsOf(type, fields)).toThrow(new TypeError(`source config ns-x has no ${key}`))
+    })
+
+    it.each(['mars', 'constructor', 'toString'])('Lever refuses the region %s', (region) => {
+      expect(() => hostsOf('LEVER_ATS', { region })).toThrow(
+        new TypeError(`unknown Lever region ${region}`),
+      )
+    })
+  })
 
   it('a tenant adapter is pinned to the tenant`s own host, never its apex', async () => {
     const byId = (id: string) => manifest.entries.find((e) => e.id === id)!

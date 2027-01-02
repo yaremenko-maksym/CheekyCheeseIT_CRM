@@ -1,34 +1,36 @@
 /**
- * useDocumentBlob — единый fetch presigned URL → Blob → blobURL.
+ * useDocumentBlob: a single fetch presigned URL → Blob → blobURL.
  *
- * Загружает PDF (или любой файл) ОДИН РАЗ при открытии диалога:
- *   1. Запрашивает presigned URL через useDocumentDownloadUrl (staleTime 4h).
- *   2. Fetch presigned URL → Blob через window.fetch (CORS, кешируется SW).
- *   3. Создаёт ObjectURL и возвращает его.
- *   4. Revoke при закрытии диалога / смене документа (нет утечек памяти).
+ * Loads a PDF (or any file) ONCE when the dialog opens:
+ *   1. Requests a presigned URL through useDocumentDownloadUrl. The link stays fresh until 60s
+ *      before it expires (`presignStaleTime`): it lives 30m for sensitive categories, 24h for others.
+ *   2. Fetches presigned URL → Blob with window.fetch (CORS). The SW does not cache `no-store`
+ *      responses, which sensitive documents are.
+ *   3. Creates an ObjectURL and returns it.
+ *   4. Revokes it when the dialog closes or the document changes (no memory leaks).
  *
- * «Скачать» использует тот же blobURL → 0 повторных запросов к S3.
+ * The download button uses the same blobURL → 0 repeated requests to S3.
  *
- * Стратегия in-flight sharing: внутри компонента blobUrl/isLoading/error
- * одиночные, любой потребитель (превью + кнопка скачать) читает общий стейт.
+ * In-flight sharing: blobUrl/isLoading/error are single inside the component, so
+ * every consumer (preview + download button) reads the shared state.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDocumentDownloadUrl } from './use-documents'
 import { useRetryWhenOnline } from './use-retry-when-online'
 
 export interface UseDocumentBlobResult {
-  /** ObjectURL готов для <iframe src> и <a href download>. */
+  /** ObjectURL ready for <iframe src> and <a href download>. */
   blobUrl: string | null
   isLoading: boolean
   hasError: boolean
-  /** Имя файла для атрибута download="" */
+  /** File name for the download="" attribute */
   filename: string
 }
 
 /**
- * @param docId    — id документа (null/undefined = disabled)
- * @param open     — загружать только когда диалог открыт
- * @param originalName — оригинальное имя файла (для download-атрибута)
+ * @param docId    document id (null/undefined = disabled)
+ * @param open     load only while the dialog is open
+ * @param originalName original file name (for the download attribute)
  */
 export function useDocumentBlob(
   docId: string | undefined | null,
@@ -39,14 +41,14 @@ export function useDocumentBlob(
   const [isLoading, setIsLoading] = useState(false)
   const [failedId, setFailedId] = useState<string | null>(null)
 
-  // Храним revoke чтобы вызвать при смене дока или закрытии.
+  // Keep the revoke so it can be called on a document change or on close.
   const revokeRef = useRef<(() => void) | null>(null)
-  // Abort controller для in-flight fetch — отменяем если компонент размонтируется.
+  // Abort controller for the in-flight fetch: aborted if the component unmounts.
   const abortRef = useRef<AbortController | null>(null)
-  // Запомним для какого docId уже загружен blob — не перезапускаем повторно.
+  // The docId whose blob is already loaded, so it is not fetched again.
   const loadedForRef = useRef<string | null>(null)
 
-  // Presigned URL (staleTime 4h — не делаем лишних запросов к API).
+  // Presigned URL: asked for again only when less than 60s of its life is left.
   const urlQuery = useDocumentDownloadUrl(docId ?? undefined, {
     enabled: open && Boolean(docId),
   })
@@ -59,16 +61,26 @@ export function useDocumentBlob(
     revokeRef.current = null
   }, [])
 
+  const release = useCallback(
+    () => {
+      abortRef.current?.abort()
+      revokeCurrent()
+      loadedForRef.current = null
+    },
+    // Stryker disable next-line ArrayDeclaration: revokeCurrent is stable, so any constant list gives the same callback
+    [revokeCurrent],
+  )
+
   const fetchBlob = useCallback(
     async (url: string, id: string) => {
-      // Отменяем предыдущий in-flight
+      // Abort the previous in-flight fetch
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
 
       setIsLoading(true)
       setFailedId(null)
-      // Revoke предыдущий blob перед новой загрузкой
+      // Revoke the previous blob before a new load
       revokeCurrent()
       loadedForRef.current = null
       setLoaded(null)
@@ -76,7 +88,7 @@ export function useDocumentBlob(
       try {
         const response = await fetch(url, {
           signal: controller.signal,
-          // CORS fetch к presigned S3 URL — локальный S3-стенд (dev) ок, prod требует CORS bucket policy.
+          // CORS fetch to the presigned S3 URL: the local S3 stand (dev) is fine, prod needs a CORS bucket policy.
           mode: 'cors',
         })
 
@@ -107,45 +119,34 @@ export function useDocumentBlob(
   )
 
   useEffect(() => {
-    // Не загружаем если диалог закрыт или нет presigned URL
+    // Do not load while the dialog is closed or there is no presigned URL
     if (!open || !presignedUrl || !docId) {
       return
     }
-    // Уже загружено для этого docId — не перезапускаем. loadedForRef
-    // выставляется только после успешной загрузки и сбрасывается в reset-эффекте
-    // вместе с blobUrl, поэтому проверять blobUrl !== null избыточно — и его
-    // отсутствие в deps убирает лишний прогон эффекта после setBlobUrl (code-MED).
+    // Already loaded for this docId: do not restart. loadedForRef is set only
+    // after a successful load. The `release` cleanup clears it, while `loaded` is reset
+    // during render. Reading the ref keeps `loaded` out of deps, which saves an extra
+    // effect run after the load (code-MED).
     if (loadedForRef.current === docId) {
       return
     }
     void fetchBlob(presignedUrl, docId)
   }, [open, presignedUrl, docId, fetchBlob, attempt])
 
-  // Сброс при смене документа или закрытии
-  useEffect(() => {
-    if (!open || !docId) {
-      abortRef.current?.abort()
-      revokeCurrent()
-      setLoaded(null)
-      setIsLoading(false)
-      setFailedId(null)
-      loadedForRef.current = null
-    }
-  }, [open, docId, revokeCurrent])
+  // Closed, or another document: reset the state during render, so no frame shows a file whose
+  // ObjectURL the cleanup below revokes.
+  const activeId = open ? (docId ?? null) : null
+  const [stateForId, setStateForId] = useState(activeId)
+  if (stateForId !== activeId) {
+    setStateForId(activeId)
+    setLoaded(null)
+    setIsLoading(false)
+    setFailedId(null)
+  }
 
-  // Cleanup при размонтировании. abortRef/revokeRef стабильны между рендерами;
-  // алиасим их в локальные const и кладём в deps, чтобы удовлетворить
-  // react-hooks/exhaustive-deps БЕЗ пересоздания эффекта на каждый рендер —
-  // teardown должен выполниться ровно один раз, при unmount (code-MED: readability).
-  const abortRefStable = abortRef
-  const revokeRefStable = revokeRef
-  useEffect(() => {
-    return () => {
-      abortRefStable.current?.abort()
-      revokeRefStable.current?.()
-      revokeRefStable.current = null
-    }
-  }, [abortRefStable, revokeRefStable])
+  // Runs on close, on a document change and on unmount, without waiting for the next link.
+  // A layout effect: a load of the old document cannot finish between the reset and this abort.
+  useLayoutEffect(() => release, [activeId, release])
 
   return {
     // Until the file of another document has loaded, the previous one is not its file, nor is its error.

@@ -50,7 +50,7 @@ export interface InvoiceCardProps {
 // ---------------------------------------------------------------------------
 
 const TYPE_CLASS: Record<InvoiceListItem['type'], string> = {
-  // Blue — SENIOR payout (мы платим контракту с проекта)
+  // Blue — SENIOR payout (we pay the contract out of the project)
   SENIOR_INCOME: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
   // Green — salary
   SALARY: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
@@ -58,7 +58,7 @@ const TYPE_CLASS: Record<InvoiceListItem['type'], string> = {
 
 /**
  * task-i18n-stage3d-pr4 (template G-fin, COPY-L-fin-16). «Рахунок» —
- * canon term, not «інвойс» — `satisfies` without `as const` (урок #707).
+ * canon term, not «інвойс» — `satisfies` without `as const` (lesson from #707).
  */
 const STATUS_LABEL_MESSAGES = {
   PENDING: msg`Очікує підпису`, // en: Awaiting signature

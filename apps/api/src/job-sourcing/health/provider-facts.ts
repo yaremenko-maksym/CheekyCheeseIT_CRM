@@ -19,6 +19,7 @@ import { HN_MAX_BYTES } from '../providers/sources/hn-hiring.provider'
 import { JOBSPRESSO_SITE } from '../providers/sources/jobspresso.provider'
 import { JUSTJOIN_SITE } from '../providers/sources/justjoin.provider'
 import { LANDINGJOBS_SITE } from '../providers/sources/landingjobs.provider'
+import { LARAJOBS_SITE } from '../providers/sources/larajobs.provider'
 import { LEVER_LIMITS } from '../providers/sources/lever.provider'
 import { NEXTLEVELJOBS_SITE } from '../providers/sources/nextleveljobs.provider'
 import { NOFLUFF_LISTING_MAX_BYTES } from '../providers/sources/nofluff.provider'
@@ -27,6 +28,7 @@ import { RECRUITEE_LIMITS } from '../providers/sources/recruitee.provider'
 import { RELOCATEME_SITE } from '../providers/sources/relocateme.provider'
 import { REMOTEFIRSTJOBS_SITE } from '../providers/sources/remotefirstjobs.provider'
 import { REMOTEIO_SITE } from '../providers/sources/remoteio.provider'
+import type { SitemapJsonLdSite } from '../providers/sources/sitemap-jsonld'
 import { SOLIDJOBS_MAX_FEED_BYTES } from '../providers/sources/solidjobs.provider'
 import { THEHUB_SITE } from '../providers/sources/thehub.provider'
 import { WORKABLE_LIMITS } from '../providers/sources/workable.provider'
@@ -120,6 +122,11 @@ export function policyDeadlineFor(type: JobSourceType): Date | null {
   return iso === undefined ? null : new Date(iso)
 }
 
+/** A sitemap site's largest page cap: its sitemap's, or the transport default its detail pages get. */
+export function sitemapSiteCap(site: Pick<SitemapJsonLdSite, 'sitemapLimits'>): number {
+  return Math.max(site.sitemapLimits.maxBytes, DEFAULT_MAX_BYTES)
+}
+
 /**
  * The effective per-request byte cap of each source: the cap its page (feed, listing, sitemap)
  * request declares to the transport, else the transport default (`DEFAULT_MAX_BYTES`, 2 MiB).
@@ -156,19 +163,19 @@ const DECLARED_BYTE_CAPS: Readonly<Record<JobSourceType, number>> = {
   PYTHONORG_RSS: DEFAULT_MAX_BYTES,
   BERLINSTARTUPJOBS_RSS: DEFAULT_MAX_BYTES,
   HELLOWORLD_RSS: DEFAULT_MAX_BYTES,
-  LARAJOBS_RSS: DEFAULT_MAX_BYTES,
-  // Robots-first sources: the listing or sitemap cap, not the 500 KiB robots.txt request.
+  LARAJOBS_RSS: sitemapSiteCap(LARAJOBS_SITE),
+  // Robots-first sources: the largest page cap, not the 500 KiB robots.txt request.
   DICE_HTML: DICE_LISTING_MAX_BYTES,
   NOFLUFF_HTML: NOFLUFF_LISTING_MAX_BYTES,
-  JUSTJOIN_HTML: JUSTJOIN_SITE.sitemapLimits.maxBytes,
-  LANDINGJOBS_HTML: LANDINGJOBS_SITE.sitemapLimits.maxBytes,
-  NEXTLEVELJOBS_HTML: NEXTLEVELJOBS_SITE.sitemapLimits.maxBytes,
-  THEHUB_HTML: THEHUB_SITE.sitemapLimits.maxBytes,
-  RELOCATEME_HTML: RELOCATEME_SITE.sitemapLimits.maxBytes,
-  REACTJOBS_HTML: REACTJOBS_SITE.sitemapLimits.maxBytes,
-  REMOTEIO_HTML: REMOTEIO_SITE.sitemapLimits.maxBytes,
-  REMOTEFIRSTJOBS_HTML: REMOTEFIRSTJOBS_SITE.sitemapLimits.maxBytes,
-  JOBSPRESSO_HTML: JOBSPRESSO_SITE.sitemapLimits.maxBytes,
+  JUSTJOIN_HTML: sitemapSiteCap(JUSTJOIN_SITE),
+  LANDINGJOBS_HTML: sitemapSiteCap(LANDINGJOBS_SITE),
+  NEXTLEVELJOBS_HTML: sitemapSiteCap(NEXTLEVELJOBS_SITE),
+  THEHUB_HTML: sitemapSiteCap(THEHUB_SITE),
+  RELOCATEME_HTML: sitemapSiteCap(RELOCATEME_SITE),
+  REACTJOBS_HTML: sitemapSiteCap(REACTJOBS_SITE),
+  REMOTEIO_HTML: sitemapSiteCap(REMOTEIO_SITE),
+  REMOTEFIRSTJOBS_HTML: sitemapSiteCap(REMOTEFIRSTJOBS_SITE),
+  JOBSPRESSO_HTML: sitemapSiteCap(JOBSPRESSO_SITE),
   // Not wired (no adapter runs it): the transport default.
   WTTJ_HTML: DEFAULT_MAX_BYTES,
   REMOTEOK_API: DEFAULT_MAX_BYTES,

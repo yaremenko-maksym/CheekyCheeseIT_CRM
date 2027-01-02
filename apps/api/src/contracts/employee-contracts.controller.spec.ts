@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import { ZodError } from 'zod'
 import type { SessionUser } from '@crm/shared'

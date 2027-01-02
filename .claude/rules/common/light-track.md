@@ -48,12 +48,16 @@ creep onto the security surface.
 
 ### Fresh worktree without `node_modules` (pre-commit needs `lint-staged` / `prettier`)
 
-- **Cheap route** — only when the worktree's lockfile is identical to the main checkout's: put the main
-  checkout's `node_modules/.bin` on `PATH` for the commit
-  (`PATH=/abs/main/node_modules/.bin:$PATH git commit ...`); the real hook runs against your staged
-  files, no install.
+- **Cheap route** — only when the worktree's lockfile is identical to the main checkout's: copy the husky
+  wrappers (`cp -R /abs/main/.husky/_ .husky/_`) and put the main checkout's `node_modules/.bin` on
+  `PATH` for the commit (`PATH=/abs/main/node_modules/.bin:$PATH git commit ...`). `.husky/_` is
+  generated and ignored: without it git runs no husky hook and says nothing.
 - **Install route** — when the lockfile differs or you need tests / typecheck / build in the worktree:
   `pnpm install --frozen-lockfile` in the worktree.
+
+Either way, check that `git config --get core.hooksPath` prints `.husky/_`. All worktrees share this
+setting, and the relative path resolves in the one that commits. An absolute path runs another tree's
+hooks: report it, and do not edit the shared config.
 
 `git commit --no-verify` is never a route.
 
@@ -72,7 +76,8 @@ When dispatching agents in parallel (Master session):
 
 Dev servers in a worktree/scratchpad start ONLY via `scripts/devops/dev-ttl.sh -- <cmd>` (TTL self-destruct, default 4h); hook `pre:bash:devserver-ttl-gate` blocks a bare `nest start` / `vite` / `pnpm dev` / `node dist/main` there; a launchd reaper every 30 min kills worktree node processes older than 6h or with a removed worktree (install: `scripts/devops/install-devserver-reaper.sh`; dry-run: `REAPER_DRY_RUN=1 scripts/devops/reap-zombie-devservers.sh`).
 
-Manual sweep when needed: `pgrep -f 'worktrees[/]agent-' | xargs kill -9` — specifically `xargs`: in
+The owner's manual sweep (an agent kills only its own PIDs, `agent-isolation.md` rule 5):
+`pgrep -f 'worktrees[/]agent-' | xargs kill -9` — specifically `xargs`: in
 zsh `kill $VAR` does NOT split (fails with "illegal pid" — and this is masked by `2>/dev/null`).
 
 ### Waiting without a limit is mechanically forbidden

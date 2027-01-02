@@ -9,6 +9,7 @@ import { InterviewsService } from './interviews.service'
 import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { interviews, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
+import { waitUntilBlockedBy } from '../finance/__test-helpers__/real-locks'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 /**
@@ -283,7 +284,7 @@ describe.skipIf(!hasDatabaseUrl())(
           .finally(() => {
             settled = true
           })
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await waitUntilBlockedBy(pool, holder)
         expect(settled).toBe(false)
 
         await holder.query('COMMIT')
@@ -333,7 +334,7 @@ describe.skipIf(!hasDatabaseUrl())(
           .finally(() => {
             settled = true
           })
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await waitUntilBlockedBy(pool, holder)
         expect(settled).toBe(false)
 
         await holder.query('COMMIT')
@@ -400,7 +401,7 @@ describe.skipIf(!hasDatabaseUrl())(
           .finally(() => {
             settled = true
           })
-        await new Promise((resolve) => setTimeout(resolve, 500))
+        await waitUntilBlockedBy(pool, holder)
         expect(settled).toBe(false)
 
         await holder.query('COMMIT')

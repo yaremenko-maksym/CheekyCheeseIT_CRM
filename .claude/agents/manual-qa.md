@@ -102,7 +102,7 @@ cleared"; a render reported without one of those two lines is not evidence.
 
 ```bash
 # dev-login (cookie auth, dev only):
-curl -c /tmp/cookies.txt -X POST http://localhost:3011/api/auth/dev-login \
+curl -c "<scratchpad>/<agent-dir>/cookies.txt" -X POST http://localhost:3011/api/auth/dev-login \
   -H 'Content-Type: application/json' -d '{"email":"<seed-email>"}'
 ```
 

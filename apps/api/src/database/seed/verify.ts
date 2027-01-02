@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { verifyJobQueueSeed } from './job-queue'
 import type { SeedCtx } from './shared'
 
@@ -5,9 +6,7 @@ export async function verifySeed({ db }: SeedCtx): Promise<void> {
   // ---- 8. Final verification queries ----
   console.log('\n[8/8] Verification...')
   const userCounts = await db.execute(
-    'SELECT role, count(*) FROM users GROUP BY role ORDER BY role' as unknown as Parameters<
-      typeof db.execute
-    >[0],
+    sql.raw('SELECT role, count(*) FROM users GROUP BY role ORDER BY role'),
   )
   console.log('  Users by role:')
   for (const row of userCounts.rows) {
@@ -17,9 +16,7 @@ export async function verifySeed({ db }: SeedCtx): Promise<void> {
 
   const nullLfnRows = (
     await db.execute(
-      "SELECT count(*) FROM users WHERE legal_full_name IS NULL AND role <> 'ADMIN'" as unknown as Parameters<
-        typeof db.execute
-      >[0],
+      sql.raw("SELECT count(*) FROM users WHERE legal_full_name IS NULL AND role <> 'ADMIN'"),
     )
   ).rows as { count: string }[]
   const nullLfn = nullLfnRows[0]?.count ?? '?'

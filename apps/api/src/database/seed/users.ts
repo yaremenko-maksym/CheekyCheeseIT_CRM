@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import * as schema from '../schema'
 import { SEED_USERS } from './users.data'
 import type { SeedCtx } from './shared'
@@ -20,9 +21,9 @@ export async function seedUsers({ db }: SeedCtx): Promise<void> {
   // seeded into it any more.
   console.log('\n[1/8] Truncating existing data...')
   await db.execute(
-    'TRUNCATE TABLE tos_acceptances, employee_contracts, signed_contracts, tos_versions, contract_templates, notifications, user_audit_log, team_audit_log, project_audit_log, invoice_signatures, pending_obligations, company_account, transactions, payout_requests, project_credentials, legend_entries, legends, project_finance_settings, project_members, projects, interviews, team_members, teams, documents, users RESTART IDENTITY CASCADE' as unknown as Parameters<
-      typeof db.execute
-    >[0],
+    sql.raw(
+      'TRUNCATE TABLE tos_acceptances, employee_contracts, signed_contracts, tos_versions, contract_templates, notifications, user_audit_log, team_audit_log, project_audit_log, invoice_signatures, pending_obligations, company_account, transactions, payout_requests, project_credentials, legend_entries, legends, project_finance_settings, project_members, projects, interviews, team_members, teams, documents, users RESTART IDENTITY CASCADE',
+    ),
   )
   console.log('  ✓ Tables truncated')
 
