@@ -57,6 +57,7 @@ import type { Page } from '@playwright/test'
 import { card, cardSenior, mockJobQueue, MOCK_IDS } from '../fixtures/job-queue'
 import type { QueueCardSenior } from '../fixtures/job-queue'
 import { SENIOR_ROLES, pickRoles } from './fixtures/senior-roles'
+import { softCleanup } from './fixtures/finish-after-test'
 
 /**
  * The state a profile test starts from and restores. Set, never read: a seeded senior holds none
@@ -73,9 +74,11 @@ function uniqueEmail(tag: string): string {
 
 /** Archives a user created by a test, so the next run starts from the same state. */
 async function archiveUserViaApi(page: import('@playwright/test').Page, id: string): Promise<void> {
-  await loginViaApi(page, SEED_ADMIN_EMAIL)
-  const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
-  expect(res.status(), 'cleanup: archive the created senior').toBeLessThan(400)
+  await softCleanup('cleanup: archive the created senior', async () => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+    expect(res.status()).toBeLessThan(400)
+  })
 }
 
 /** The roles the API currently stores for `email`. */
@@ -337,7 +340,7 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
       // (`ProfileEditFields` cancels the pending save, so there is nothing in flight to outrun.)
       expect(await rolesOf(page, id)).toEqual([role])
     } finally {
-      await setRolesViaApi(page, id, BASELINE_ROLES)
+      await softCleanup('restore the seeded roles', () => setRolesViaApi(page, id, BASELINE_ROLES))
     }
   })
 

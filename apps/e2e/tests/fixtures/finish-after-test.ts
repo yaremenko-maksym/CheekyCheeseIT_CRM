@@ -14,6 +14,8 @@
  *   }
  */
 
+import { expect } from '@playwright/test'
+
 export interface TestFailure {
   error: unknown
 }
@@ -53,4 +55,16 @@ export async function finishAfterTest(
   const [onlyError] = stepErrors
   if (stepErrors.length === 1 && onlyError) throw onlyError
   throw new AggregateError(stepErrors, stepReport)
+}
+
+/**
+ * For a cleanup that a `finally` block calls: a throw there replaces the error of the test body.
+ * This records the failure as a soft one, so the test reports both and the next cleanup still runs.
+ */
+export async function softCleanup(label: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run()
+  } catch (error) {
+    expect.soft(messageOf(error), `${label} failed`).toBe('')
+  }
 }

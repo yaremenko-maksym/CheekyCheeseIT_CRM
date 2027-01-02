@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_EMAILS, withThrottleRetry } from './common'
 import { loginViaApi, findUserByEmailViaApi } from './auth'
 import { getUserViaAPI } from './drop'
+import { softCleanup } from '../finish-after-test'
 
 // ---------------------------------------------------------------------------
 // Phase 2 real-API helpers (task-drop-phase2-e2e — AC1)
@@ -35,20 +36,21 @@ export const SEEDED_COMPANY: Partial<Record<string, string>> = {
 
 /**
  * Cleanup for a project that needed a company name of its own: archived projects still exclude
- * their company, so rename it back to the senior's seeded one. Leaves the page as ADMIN.
+ * their company, so rename it back to the senior's seeded one. A failure is soft (`softCleanup`).
+ * Leaves the page as ADMIN.
  */
 export async function releaseCompanyName(page: Page, projectId: string): Promise<void> {
-  await loginViaApi(page, SEED_EMAILS.admin)
-  const url = `${REAL_API_BASE}/api/projects/${projectId}`
-  const found = await page.request.get(url)
-  if (!found.ok()) throw new Error(`releaseCompanyName: GET ${projectId}: HTTP ${found.status()}`)
-  const { seniorId } = (await found.json()) as { seniorId: string }
-  const companyName = SEEDED_COMPANY[(await getUserViaAPI(page, seniorId)).email]
-  if (!companyName) return
-  const res = await page.request.patch(url, { data: { companyName } })
-  if (!res.ok()) {
-    throw new Error(`releaseCompanyName: HTTP ${res.status()} — ${await res.text()}`)
-  }
+  await softCleanup('releaseCompanyName', async () => {
+    await loginViaApi(page, SEED_EMAILS.admin)
+    const url = `${REAL_API_BASE}/api/projects/${projectId}`
+    const found = await page.request.get(url)
+    if (!found.ok()) throw new Error(`GET ${projectId}: HTTP ${found.status()}`)
+    const { seniorId } = (await found.json()) as { seniorId: string }
+    const companyName = SEEDED_COMPANY[(await getUserViaAPI(page, seniorId)).email]
+    if (!companyName) return
+    const res = await page.request.patch(url, { data: { companyName } })
+    if (!res.ok()) throw new Error(`PATCH ${projectId}: HTTP ${res.status()} — ${await res.text()}`)
+  })
 }
 
 /**

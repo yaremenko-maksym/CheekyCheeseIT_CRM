@@ -19,6 +19,7 @@ import {
   loginViaApi,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { softCleanup } from './fixtures/finish-after-test'
 
 /** One run must not collide with the next: every created manager gets its own address. */
 function uniqueEmail(tag: string): string {
@@ -27,9 +28,11 @@ function uniqueEmail(tag: string): string {
 
 /** Archives a user created by a test, so the next run starts from the same state. */
 async function archiveUserViaApi(page: Page, id: string): Promise<void> {
-  await loginViaApi(page, SEED_ADMIN_EMAIL)
-  const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
-  expect(res.status(), 'cleanup: archive the created manager').toBeLessThan(400)
+  await softCleanup('cleanup: archive the created manager', async () => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+    expect(res.status()).toBeLessThan(400)
+  })
 }
 
 async function openCreateAsManager(page: Page, email: string): Promise<void> {

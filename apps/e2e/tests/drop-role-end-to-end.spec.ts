@@ -60,6 +60,7 @@ import {
   onboardDropViaAPI,
   uniqueExplorerTxUrl,
 } from './fixtures'
+import { softCleanup } from './fixtures/finish-after-test'
 
 // task-settle-in-place-e2e: env-aware (was hardcoded to localhost:3001) —
 // mirrors fixtures.ts / pending-settlement.spec.ts so this file is portable
@@ -224,10 +225,13 @@ test.describe('DROP role — end-to-end journey', () => {
       await cleanupDropViaAPI(page, dropId)
 
       // Verify archive cascade — projects of this drop should be archived.
-      const archivedProjects = await getDropProjectsViaAPI(page, dropId).catch(() => [])
-      for (const p of archivedProjects) {
-        expect(p.archivedAt, `project ${p.id} should be archived`).not.toBeNull()
-      }
+      await softCleanup('the archive cascade check', async () => {
+        const projects = await getDropProjectsViaAPI(page, dropId)
+        expect(projects.length, 'the drop project is listed').toBeGreaterThan(0)
+        for (const p of projects) {
+          expect(p.archivedAt, `project ${p.id} should be archived`).not.toBeNull()
+        }
+      })
     }
   })
 })

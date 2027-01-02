@@ -17,6 +17,7 @@ import {
   releaseCompanyName,
 } from '../fixtures'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { softCleanup } from '../fixtures/finish-after-test'
 
 const API = `${REAL_API_BASE}/api`
 
@@ -102,7 +103,9 @@ test.describe('QA-M-40: one hire makes one project (real stack)', () => {
       expect(projects[0]?.rate).toBe(1500)
       expect(hired?.createdProjectId).toBe(projects[0]?.id)
     } finally {
-      for (const p of await projectsOf(page, company)) await releaseCompanyName(page, p.id)
+      await softCleanup('release the hire company', async () => {
+        for (const p of await projectsOf(page, company)) await releaseCompanyName(page, p.id)
+      })
     }
   })
 
