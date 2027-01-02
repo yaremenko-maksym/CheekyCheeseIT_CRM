@@ -266,7 +266,7 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
         await holder.query('BEGIN')
         await holder.query(`SELECT id FROM approvals WHERE subject_id = $1 FOR UPDATE`, [id])
         const both = Promise.all([approve(SENIOR, id), approve(A, id)])
-        await new Promise((r) => setTimeout(r, 150))
+        await waiting(2)
         await holder.query('COMMIT')
         for (const res of await both) ok(res)
       } finally {

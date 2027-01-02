@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Pool, type PoolClient } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { waitUntilBlockedBy } from '../finance/__test-helpers__/real-locks'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { insertBackdatedJobQueueActionAsTableOwner } from './__test-helpers__/backdated-job-queue-action'
 import {
@@ -881,14 +882,7 @@ describe.skipIf(!hasDatabaseUrl())('job queue append-only triggers + R-B retenti
             }),
           )
 
-        // Give T1 time to reach the lock; then let T2 commit.
-        await new Promise((r) => setTimeout(r, 400))
-        const { rows: waiting } = await q(
-          `SELECT count(*)::int AS n FROM pg_stat_activity
-            WHERE wait_event_type = 'Lock' AND state = 'active'
-              AND query ILIKE 'INSERT INTO job_queue_generation_entries%'`,
-        )
-        expect(waiting[0].n).toBeGreaterThan(0) // the guard made the writer wait
+        await waitUntilBlockedBy(pool, t2) // the guard made the writer wait
         await t2.query('COMMIT')
 
         const result = await inserting
@@ -931,13 +925,7 @@ describe.skipIf(!hasDatabaseUrl())('job queue append-only triggers + R-B retenti
           )
           .then(() => true)
 
-        await new Promise((r) => setTimeout(r, 400))
-        const { rows: waiting } = await q(
-          `SELECT count(*)::int AS n FROM pg_stat_activity
-            WHERE wait_event_type = 'Lock' AND state = 'active'
-              AND query ILIKE 'UPDATE job_queue_generations%'`,
-        )
-        expect(waiting[0].n).toBeGreaterThan(0) // the publish is the one that waits
+        await waitUntilBlockedBy(pool, t1) // the publish is the one that waits
 
         await t1.query('COMMIT')
         await publishing
