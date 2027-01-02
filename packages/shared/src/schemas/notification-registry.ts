@@ -1,44 +1,42 @@
 /**
- * Реестр тринадцати типов уведомлений — позиция 6 плана
+ * Registry of the thirteen notification types: item 6 of the plan
  * (`docs/superpowers/specs/2026-09-01-notifications-and-confirmations-design.md`
- * §7) + task-i18n-stage4-task6 (реестр как `MessageDescriptor`, локаль зрителя/
- * получателя, три замороженных типа переведены в структурированную форму).
+ * §7) + task-i18n-stage4-task6 (the registry as `MessageDescriptor`, the locale of the
+ * viewer/recipient, three frozen types moved to the structured form).
  *
- * Правило, из которого всё следует (§7.1): **в записи лежат тип события и
- * идентификаторы объектов; кнопки и подписи выводит клиент по типу.** Готовые
- * кнопки и тексты в базе отвергнуты — правка подписи потребовала бы правки
- * данных, старые уведомления консервировали бы прошлогодние формулировки, а
- * тексты интерфейса расползлись бы по строкам базы, где их не видит ни один
- * текстовый гейт.
+ * The rule everything follows from (§7.1): **a record holds the event type and the object
+ * ids; the client derives buttons and labels from the type.** Ready-made buttons and texts
+ * in the database were rejected: a label edit would need a data edit, old notifications
+ * would keep last year's wording, and interface texts would spread over database rows,
+ * where no text gate sees them.
  *
- * Поэтому ВЕСЬ текст живёт здесь, в одном файле, и рендерится на ЛОКАЛИ
- * читателя/получателя через уже построенный `I18n` (`createI18n(locale)` на
- * сервере, активированный синглтон `apps/web/app/lib/i18n.ts` в браузере) —
- * не хранится готовой строкой ни в одном языке.
+ * So ALL the text lives here, in one file, and is rendered in the LOCALE of the
+ * reader/recipient through an already built `I18n` (`createI18n(locale)` on the server, the
+ * activated singleton `apps/web/app/lib/i18n.ts` in the browser). It is not stored as a
+ * ready string in any language.
  *
- * SR-H-1 (fix-раунд 1, PR #714): `describeNotification`/`notificationActions`/
- * `renderNotification` принимают экземпляр `I18n`, а НЕ `locale` и НЕ зовут
- * `createI18n()` сами. `createI18n()` требует `require()` (см. `catalog.ts`),
- * и вызов ЭТОГО файла из браузера (`notifications-bell.tsx`) тянул `require`
- * в веб-бандл — в браузере такого символа нет, попап падал у любого
- * пользователя с уведомлением. Раз этот файл больше НЕ зовёт `createI18n`
- * нигде, символ вытесняется tree-shaking'ом из веб-сборки целиком.
+ * SR-H-1 (fix round 1, PR #714): `describeNotification`/`notificationActions`/
+ * `renderNotification` take an `I18n` instance, NOT a `locale`, and do NOT call
+ * `createI18n()` themselves. `createI18n()` needs `require()` (see `catalog.ts`), and a call
+ * of THIS file from the browser (`notifications-bell.tsx`) pulled `require` into the web
+ * bundle. The browser has no such symbol, so the popup crashed for every user with a
+ * notification. Since this file no longer calls `createI18n` anywhere, tree-shaking drops
+ * the symbol from the web build.
  *
- * Разделение труда с `notifications.ts`:
- *   - `notifications.ts` — DTO (что лежит в строке и что отдаёт API);
- *   - этот файл — что из этой строки видит человек.
+ * Division of labour with `notifications.ts`:
+ *   - `notifications.ts`: the DTO (what the row holds and what the API returns);
+ *   - this file: what a person sees of that row.
  *
- * Раскрытие (§10). `NOTIFICATION_TITLES` — НЕЙТРАЛЬНЫЕ заголовки без сумм и
- * процентов: именно их производитель кладёт в колонку `title`, и именно они
- * безопасны для письма (позиция 7), которое уходит на личную почту вне нашего
- * контура. Цифры живут в `data` и подставляются `describeNotification` —
- * в приложении показывать их можно, в письме нельзя.
+ * Disclosure (§10). `NOTIFICATION_TITLES` are NEUTRAL titles without amounts and
+ * percentages: these are what a producer puts into the `title` column, and only these are
+ * safe for an email (item 7), which goes to a personal mailbox outside our perimeter. The
+ * figures live in `data` and `describeNotification` fills them in: the app may show them, an
+ * email may not.
  *
- * task-i18n-stage4-task6: `NOTIFICATION_TITLES` (легаси, `Record<…, string>`)
- * остаётся — шесть производителей + `NotificationSettingsTab.tsx` читают его
- * НАПРЯМУЮ и вне периметра этой задачи (см. doc-комментарий на
- * `NOTIFICATION_TITLE_MESSAGES` ниже). Канон показа/рендера — новый экспорт
- * `NOTIFICATION_TITLE_MESSAGES: Record<NewNotificationType, MessageDescriptor>`.
+ * task-i18n-stage4-task6: `NOTIFICATION_TITLES` (legacy, `Record<…, string>`) stays: six
+ * producers + `NotificationSettingsTab.tsx` read it DIRECTLY and are outside that task (see
+ * the doc comment on `NOTIFICATION_TITLE_MESSAGES` below). The canon for display/render is
+ * the new export `NOTIFICATION_TITLE_MESSAGES: Record<NewNotificationType, MessageDescriptor>`.
  */
 
 export {
