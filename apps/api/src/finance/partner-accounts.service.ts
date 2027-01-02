@@ -37,6 +37,28 @@ function oneDayReadAtATime({ nbu, live }: HoldingRates): HoldingRates {
   }
 }
 
+/** One partner takes one pool connection at a time, a former owner two. Four leave part of the pool
+ * (10, shared by the whole API) to other requests. */
+const PARTNERS_AT_ONCE = 4
+
+/** Reads at most `max` items at a time and answers in their order. */
+async function mapAtMost<T, R>(
+  max: number,
+  items: readonly T[],
+  read: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const answers: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      answers[i] = await read(items[i]!)
+    }
+  }
+  await Promise.all(Array.from({ length: max }, worker))
+  return answers
+}
+
 /**
  * Manager-role plan PR 9a (AC 3): partner accounts. RBAC lives here, not only in `@Roles`
  * (RolesGuard is a no-op without it): ADMIN reads every account, a MANAGER only his own, every
@@ -74,21 +96,19 @@ export class PartnerAccountsService {
         .orderBy(asc(users.displayName), asc(users.id)),
     ])
     const deps = partnerAccountDeps(db, rates)
-    // shortcut: every account reads on its own pool connections, batch the reads once the partner
-    // count nears the pool size (10).
-    const [accounts, owners, uncountedRows] = await Promise.all([
-      Promise.all(managers.map((m) => buildPartnerAccount(m, deps, { includeLateRows: true }))),
-      Promise.all(
-        ownerRows.map(async (o) => {
-          const holding = await computeInHand(db, o.id, rates)
-          return {
-            userId: o.id,
-            displayName: o.displayName,
-            holdingAfterCutoff: holding.usd,
-            stale: holding.stale,
-          }
-        }),
-      ),
+    const accounts = await mapAtMost(PARTNERS_AT_ONCE, managers, (m) =>
+      buildPartnerAccount(m, deps, { includeLateRows: true }),
+    )
+    const [owners, uncountedRows] = await Promise.all([
+      mapAtMost(PARTNERS_AT_ONCE, ownerRows, async (o) => {
+        const holding = await computeInHand(db, o.id, rates)
+        return {
+          userId: o.id,
+          displayName: o.displayName,
+          holdingAfterCutoff: holding.usd,
+          stale: holding.stale,
+        }
+      }),
       readUncountedProfitRows(db),
     ])
     return partnerAccountsListSchema.parse({ accounts, owners, uncountedRows })

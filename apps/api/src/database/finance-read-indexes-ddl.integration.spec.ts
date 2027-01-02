@@ -117,6 +117,34 @@ describe.skipIf(!hasDatabaseUrl())('finance read indexes file', () => {
     expect(await indexes()).toEqual(built)
   })
 
+  it('adds the two newer indexes where a deploy already built the three older ones', async () => {
+    await pool.query(`
+      CREATE INDEX idx_payout_requests_senior_id ON payout_requests (senior_id);
+      CREATE INDEX idx_transactions_payout_request_id ON transactions (payout_request_id);
+      CREATE INDEX idx_transactions_recipient_id ON transactions (recipient_id);
+    `)
+    await applyIndexes()
+    expect(warnings).toEqual([])
+    const { rows } = await pool.query<{ name: string; def: string }>(
+      `SELECT indexname AS name, split_part(indexdef, ' USING ', 2) AS def
+         FROM pg_indexes WHERE schemaname = $1 AND indexname LIKE 'idx\\_%' ORDER BY indexname`,
+      [SCHEMA],
+    )
+    expect(rows).toEqual([
+      { name: 'idx_payout_requests_senior_id', def: 'btree (senior_id)' },
+      {
+        name: 'idx_transactions_manager_id',
+        def: 'btree (manager_id) WHERE (manager_id IS NOT NULL)',
+      },
+      { name: 'idx_transactions_payout_request_id', def: 'btree (payout_request_id)' },
+      {
+        name: 'idx_transactions_project_id',
+        def: 'btree (project_id) WHERE (project_id IS NOT NULL)',
+      },
+      { name: 'idx_transactions_recipient_id', def: 'btree (recipient_id)' },
+    ])
+  })
+
   it('enables a disabled salary trigger again', async () => {
     await pool.query(`ALTER TABLE transactions DISABLE TRIGGER ${TRIGGER}`)
     await applyIndexes()

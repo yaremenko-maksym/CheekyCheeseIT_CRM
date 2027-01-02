@@ -33,7 +33,6 @@ const LIVE = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
 const ID_M1 = '00000000-0000-4000-8000-0000000000a1'
 const ID_M2 = '00000000-0000-4000-8000-0000000000a2'
 const ID_OWNER = '00000000-0000-4000-8000-0000000000b1'
-const ID_OWNER_2 = '00000000-0000-4000-8000-0000000000b2'
 const UNCOUNTED = {
   transactionId: '00000000-0000-4000-8000-0000000000c1',
   type: 'DROP_INCOME',
@@ -189,35 +188,45 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     expect(selections[1]).toEqual({ id: users.id, displayName: users.displayName })
   })
 
-  it('reads the partners at the same time and keeps their order, whoever answers first', async () => {
-    const finish = new Map<string, () => void>()
-    const held = (id: string, value: unknown) =>
-      new Promise((resolve) => finish.set(id, () => resolve(value)))
+  it('reads four partners at a time and keeps their order, whoever answers first', async () => {
+    const ids = (kind: string) =>
+      [1, 2, 3, 4, 5, 6].map((n) => `00000000-0000-4000-8000-0000000000${kind}${n}`)
+    const managers = ids('a')
+    const owners = ids('b')
+    const started: string[] = []
+    const open = new Map<string, () => void>()
+    const held = (id: string, value: unknown) => {
+      started.push(id)
+      return new Promise((resolve) => open.set(id, () => resolve(value)))
+    }
     m.buildPartnerAccount.mockImplementation((t: { id: string }) => held(t.id, account(t.id)))
     m.computeInHand.mockImplementation((_db: unknown, id: string) =>
-      held(id, { usd: id === ID_OWNER ? 1 : 2, stale: false }),
+      held(id, { usd: owners.indexOf(id), stale: false }),
     )
     const { svc } = build([
-      [{ id: ID_M1 }, { id: ID_M2 }],
-      [
-        { id: ID_OWNER, displayName: 'A' },
-        { id: ID_OWNER_2, displayName: 'B' },
-      ],
+      managers.map((id) => ({ id })),
+      owners.map((id) => ({ id, displayName: id })),
     ])
+    const settle = () => new Promise(setImmediate)
     const answer = svc.list(viewer('ADMIN', ID_OWNER))
-    await vi.waitFor(() => expect([...finish.keys()]).toEqual([ID_M1, ID_M2, ID_OWNER, ID_OWNER_2]))
-    expect(m.readUncountedProfitRows).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(started).toEqual(managers.slice(0, 4))
 
-    for (const done of [...finish.values()].reverse()) {
-      done()
-      await new Promise(setImmediate)
+    let most = 0
+    while (open.size > 0) {
+      most = Math.max(most, open.size)
+      const [id, finish] = [...open].at(-1)!
+      open.delete(id)
+      finish()
+      await settle()
     }
-    const { accounts, owners } = await answer
-    expect(accounts.map((a) => a.userId)).toEqual([ID_M1, ID_M2])
-    expect(owners.map((o) => [o.userId, o.holdingAfterCutoff])).toEqual([
-      [ID_OWNER, 1],
-      [ID_OWNER_2, 2],
-    ])
+    expect(most).toBe(4)
+    expect(started).toEqual([...managers, ...owners])
+    const list = await answer
+    expect(list.accounts.map((a) => a.userId)).toEqual(managers)
+    expect(list.owners.map((o) => [o.userId, o.holdingAfterCutoff])).toEqual(
+      owners.map((id, i) => [id, i]),
+    )
   })
 
   it('reads NBU days one partner at a time, so a later one finds the days an earlier one stored', async () => {
