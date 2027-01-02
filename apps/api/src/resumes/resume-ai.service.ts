@@ -364,6 +364,7 @@ export class ResumeAiService {
       const codes = workersAiErrors(body)
         .map((e) => e.code)
         .filter((c) => typeof c === 'number')
+        .slice(0, 10)
       this.logger.error(`Workers AI responded ${res.status}: error codes [${codes.join(', ')}]`)
       return {
         ok: false,

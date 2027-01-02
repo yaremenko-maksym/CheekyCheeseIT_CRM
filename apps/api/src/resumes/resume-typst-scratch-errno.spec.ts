@@ -47,4 +47,15 @@ describe('removeScratchDir: the errno in the warning', () => {
   ])('never logs %s', async (_what, code) => {
     expect(await warningFor(code)).toEqual(line('no errno'))
   })
+
+  it.each([null, undefined])('a removal that rejects with %s does not throw', async (reason) => {
+    vi.mocked(rm).mockRejectedValueOnce(reason)
+    const warn = vi.fn()
+
+    await removeScratchDir(DIR, { warn })
+
+    expect(warn.mock.calls).toEqual([
+      ['Failed to remove a resume scratch directory: unknown error (no errno)'],
+    ])
+  })
 })
