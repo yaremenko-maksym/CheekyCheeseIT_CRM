@@ -72,6 +72,13 @@ worth exactly as much attention as a `Survived` entry; treat the gate's
 `#### No coverage` section split (`likely` / `real`) as a triage aid for WHICH
 `NoCoverage` entries to look at first, not as permission to skip the rest.
 
+## Before you call the gate flaky
+
+Compare the survivor sets of two runs on the **same head**: file, line, mutator and replacement of each mutant. The
+same set twice means the tests miss those mutants, so write the tests. A different head mutates different lines, so
+its result proves nothing about flakiness. `NOT VERIFIED` and timeouts have their own sections in
+`scripts/devops/mutation-gate-runbook.md`.
+
 ## What this means in practice, writing a test
 
 1. Business logic that is reachable from a unit test (service methods, guards,

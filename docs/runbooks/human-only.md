@@ -252,11 +252,13 @@ itself goes in as a `deploy.yml` DDL step (item 1). Rotation: replace the key, r
 
 ### 10. Vacancy sourcing: read-only production checks (added 2026-11-14)
 
-**Why a human:** plan Task 8.3 reads production aggregates and the API log; that needs `ssh crm-vps`.
+**Why a human:** plan Task 8.3 reads production aggregates and the API log; that needs production access.
 **Automated:** the queries and the log greps are ready in `docs/runbooks/vacancy-sourcing.md` §13; the build
 fingerprint is public (`GET /api/health`, field `commit`).
-**Human remainder:** either run §13 and paste the output, or grant an agent read-only SSH for that session in the chat.
-The agent then uses a `default_transaction_read_only=on` session and aggregates only.
+**Human remainder:** none for read-only queries. The owner gave standing permission: an agent that has production
+access runs them itself and does not ask per session. It uses a `default_transaction_read_only=on` session, sends only
+`SELECT`, reads aggregates only and keeps production figures out of the repo, PRs and public logs. Every write, DDL
+or restart in production still needs the owner.
 **Where to move:** a read-only database role plus a `workflow_dispatch` job that runs §13.2 and posts the counts. The
 job does not exist yet.
 

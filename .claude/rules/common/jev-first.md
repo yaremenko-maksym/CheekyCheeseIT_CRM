@@ -54,6 +54,11 @@ and long text (header `TypeSafe-Danger-Zone-Long-Context: true`). Verified again
 4. Record the outcome in the task file or PR body as one line:
    `Jev-first: <call> -> Jev | hosted (<why Jev cannot answer it>)`.
 
+## No daily cap on Jev calls
+
+Do not add a daily budget or a call meter for Jev (owner decision). Bound the work of one run instead, as
+`ROLE_AI_PASS_LIMIT` does. The hosted routes keep their own daily caps.
+
 ## When a provider is down
 
 One unavailable provider must not break the whole flow (owner decision).

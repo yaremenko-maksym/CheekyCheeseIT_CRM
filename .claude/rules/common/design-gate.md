@@ -69,7 +69,7 @@ The intensity of involvement is set by tier (below). The designer is ALWAYS invo
   ui-ux-designer looks at how a string looks, copy-reviewer at what it says and whether it says it
   equally well in all five languages. No verdict → `Verdict: BLOCK`.
 - **`merge-approved` — unchanged:** set ONLY by Master / owner on the owner's explicit "merge".
-  The reviewer / any agent does NOT touch `merge-approved` (`.claude/rules/common/git-policy.md`).
+  The reviewer / any agent does NOT touch `merge-approved` (`.claude/agents/contracts.md`).
 - **Images in the PR body.** A PR that changes UI or a mockup in `docs/design/**` has a `## Final design` section, so
   the owner sees the result without opening the repo. Put contact sheets first, then key frames per device class
   (phone / tablet / desktop). Pin each image URL to the head sha and refresh it after a push.
