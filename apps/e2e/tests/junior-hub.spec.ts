@@ -999,7 +999,9 @@ test.describe('Legend — presses that come at once', () => {
       const inside =
         at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height
       expect(inside, `${JSON.stringify(box)} over ${JSON.stringify(at)}`).toBe(false)
-      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+      // On a phone it leaves the place of the round add button free, from 640 px it is centred.
+      const middle = width < 640 ? (12 + width - 80) / 2 : width / 2
+      expect(Math.abs(box.x + box.width / 2 - middle)).toBeLessThanOrEqual(1)
       const words = await message.getByText('Персону збережено').evaluate((el) => {
         const text = el.firstChild!
         return [...text.textContent!.matchAll(/\S+/g)].map(({ 0: word, index }) => {
