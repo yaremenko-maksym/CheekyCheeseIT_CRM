@@ -1467,7 +1467,7 @@ mkdir -p "$H2_WT/agent-$H2_SELF/apps" "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "$H2_
 for c in "rm apps/x.ts" "sed -i '' s/a/b/ x.ts" "git commit -m x" "ls" "pnpm test" "cat x.ts" \
          "cd apps && ls" "cd \"\$OWN\" && ls" "ls; cd $H2_WT/agent-$H2_SELF" \
          "(cd $H2_WT/agent-$H2_SELF && ls); rm x" "cd $H2_WT/agent-$H2_SELF; rm x" \
-         "cd $H2_WT/agent-$H2_SELF/gone && ls; rm x"; do
+         "cd $H2_WT/agent-$H2_SELF/gone && ls; rm x" "cd $H2_WT/agent-$H2_SELF && ls & rm x"; do
   assert_red "171: resumed in another agent's tree: $c -> BLOCK" \
     --contains 'FOREIGN-CWD' --contains "agent-$H2_SELF" -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
 done
@@ -1476,7 +1476,8 @@ assert_red "171: ...also below that tree's top, and with my tree under the older
 for c in "cd $H2_WT/agent-$H2_SELF && git status" "cd '$H2_WT/agent-$H2_SELF/apps' && ls" \
          "cd ../agent-$H2_SELF && git status" \
          "cd $H2_WT/agent-$H2_SELF && sed -i '' s/a/b/ apps/x.ts && git add apps/x.ts && git commit -m \"\$(date)\"" \
-         "cd $H2_WT/agent-$H2_SELF && rm $H2_WT/agent-$H2_SELF/apps/x.ts"; do
+         "cd $H2_WT/agent-$H2_SELF && rm $H2_WT/agent-$H2_SELF/apps/x.ts" \
+         "cd $H2_WT/agent-$H2_SELF && git commit -m 'a & b' > /tmp/log 2>&1"; do
   assert_green "171: a command that first enters my own tree passes: $c" \
     --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
 done
@@ -1507,7 +1508,11 @@ for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x
          "cp -t apps /tmp/x.ts" "patch -p1 < /tmp/p.diff" "git pull" "gh pr checkout 12" \
          "git merge --stat origin/main" "git apply --stat --apply /tmp/p.diff" "git update-ref HEAD abc1234" \
          "git stash push -m list" "git add -- -n" "git sparse-checkout set apps" \
-         "cp --target-directory=apps /tmp/x.ts" "cp -tapps /tmp/x.ts" "rsync -t /tmp/x.ts apps/"; do
+         "cp --target-directory=apps /tmp/x.ts" "cp -tapps /tmp/x.ts" "rsync -t /tmp/x.ts apps/" \
+         "cp -rt apps /tmp/x.ts" "mv --target-directory=apps /tmp/x.ts" "patch -p1 -i /tmp/p.diff" \
+         "patch -d apps -i /tmp/p.diff" "chmod -x apps/x.sh" "chmod --reference=/tmp/x apps/x.sh" \
+         "sed -i '' 's/a/b/w apps/out' /tmp/x" "sed -n '/a/w apps/out' /tmp/x" "sed -Ei '' s/a/b/ apps/x.ts" \
+         "gh -R o/r pr checkout 12" "gh pr -R o/r checkout 12" "gh co 12"; do
   assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
@@ -1524,6 +1529,8 @@ for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.t
          "mkdir -m 700 $MY_SESSION/scratchpad/d" "touch -t 202701010000 $MY_SESSION/scratchpad/x" \
          "git clean -nd" "git add --dry-run apps" "gh pr diff 12" \
          "git stash list" "rsync -t apps/x.ts $MY_SESSION/scratchpad/" "cp -t $MY_SESSION/scratchpad apps/x.ts" \
+         "patch -p1 -d $MY_SESSION/scratchpad/co-R -i /tmp/p.diff" "gh -R o/r pr view 12" \
+         "sed -n 's/a/b/w $MY_SESSION/scratchpad/out' apps/x.ts" "sed -n '/show w x/p' apps/x.ts" \
          "cd $MY_SESSION/scratchpad/co-R && gh pr checkout 12 && patch -p1 < /tmp/p.diff"; do
   assert_green "400: a reviewer's read, scratch write or variable target (stated gap): $c" \
     --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"

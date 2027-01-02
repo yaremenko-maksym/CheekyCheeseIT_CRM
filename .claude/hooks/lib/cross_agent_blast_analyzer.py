@@ -59,8 +59,12 @@ if beside and agent_id and not agent_id.startswith(beside.group(2)):
             if re.fullmatch(r"agent-[A-Za-z0-9]{8,}", d) and agent_id.startswith(d[len("agent-"):])]
     enter = re.match(r"\s*cd[ \t]+(\x22[^\x22]*\x22|\x27[^\x27]*\x27|[^\s;&|()<>\x22\x27]+)[ \t]*&&", raw_cmd)
     to = enter.group(1).strip("\x22\x27") if enter else ""
-    to = "" if re.search(r"[$\x60*?\[{~\\]", to) else posixpath.normpath(posixpath.join(beside.string, to))
-    if mine and not (any(tmp_norm(to + "/").startswith(tmp_norm(t + "/")) for t in mine)
+    # `cd <mine> && x & rm y`: the background part ends at the `&`, and `rm` runs here again.
+    bare = re.sub(r"\\.|\x22(?:\\.|[^\x22\\])*\x22|\x27[^\x27]*\x27", "", raw_cmd, flags=re.S)
+    if re.search(r"[$\x60*?\[{~\\]", to) or re.search(r"(?<![&<>|])&(?![&>])", bare):
+        to = ""
+    to = to and posixpath.normpath(posixpath.join(beside.string, to))
+    if mine and not (to and any(tmp_norm(to + "/").startswith(tmp_norm(t + "/")) for t in mine)
                      and os.path.isdir(wl.native_path(to) or to)):
         print("FOREIGN-CWD|you run in %s, another agent's worktree, and your own is %s. The harness "
               "resumed you in the wrong directory (agent-isolation.md rules 7 and 8). Do not go on "
@@ -1050,7 +1054,7 @@ MUTATING_GIT = {
 def is_mutating(name, args):
     if name in MUTATORS:
         return True
-    if name == "sed" and any(a == "-i" or a.startswith("-i") for a in args):
+    if name == "sed" and any(re.match(r"-[nErsuz]*i|--in-pl", a) for a in args):
         return True
     # `find <path> -delete` and `find <path> -exec rm {} \;` — the mutation is
     # an ARGUMENT of find. Only a mutating -exec payload counts, so
@@ -1587,9 +1591,26 @@ REPORTS = {"apply": {"--check", "--stat", "--numstat", "--summary"}, "commit": {
 REPORTS_FIRST = {"stash": {"list", "show"}, "sparse-checkout": {"list"}}
 # Options of a file command whose next word is a value, not a file.
 VALUED = {"truncate": {"-s", "-r"}, "touch": {"-t", "-d", "-r", "-A"}, "mkdir": {"-m"},
-          "install": {"-m", "-o", "-g"}, "rsync": {"-e"}}
-TARGET_DIR = re.compile(r"(?:-t|--target-directory=)(.+)")
+          "install": {"-m", "-o", "-g"}, "rsync": {"-e"}, "gh": {"-R", "--repo"},
+          "patch": set("-i -d -p -o -r -B -D -F -V -Y -z --input --directory --strip --output".split())}
 SED_PROGRAM = re.compile(r"[\d,$]*[sy]([/|#,@!%:;+]).*\1")
+
+
+# The `w FILE` of a sed program, in command or flag position. A whole `s/a/b/gp` or `/address/` is
+# read in one step, so a `w` in its text is no command.
+SED_STEP = r"(?:[sy]([^\w\s\\])(?:(?:\\.|(?!\%d)[^\\])*\%d){2}[\dgpIiMme]*|/(?:\\.|[^/\\])*/I?)"
+SED_WRITE = re.compile(r"(?:%s|^|[;\n{}!,\d$])[ \t]*[wW][ \t]*([^\n]+)|%s" % (SED_STEP % (1, 1), SED_STEP % (3, 3)), re.S)
+
+
+def option_values(args, letter, name):
+    """Values of one option in each spelling: `-t D`, `-tD`, `-rt D`, `--name D`, `--name=D`, `--nam=D`."""
+    found = []
+    for i, a in enumerate(args):
+        m = re.fullmatch(r"--([a-z-]{3,})(?:=(.*))?", a)
+        m = m if m and name.startswith(m.group(1)) else re.fullmatch(r"-([A-Za-z]*?)%s(.*)" % letter, a)
+        if m:
+            found += [m.group(2)] if m.group(2) else args[i + 1:i + 2]
+    return found
 
 
 def written_files(g):
@@ -1598,26 +1619,32 @@ def written_files(g):
     name = cmd_name(g.name or "")
     args = cmdscan._strip_redirects(list(g.argv))[0]
     out = [t.strip("\x22\x27") for t in WRITES_TO.findall(unquoted(g.raw))]
-    if name == "gh" and args[:2] == ["pr", "checkout"]:
-        return out + ["."]
+    skip = sed_programs(name, args) | {i + 1 for i, a in enumerate(args) if a in VALUED.get(name, ())}
+    words = [a for i, a in enumerate(args) if a and i not in skip and not a.startswith("-")]
+    if name == "gh":
+        return out + (["."] if words[:2] == ["pr", "checkout"] or words[:1] == ["co"] else [])
+    if name == "sed":
+        out += [m.group(2).strip() for a in args for m in SED_WRITE.finditer(a) if m.group(2)]
     if name == "git" or not is_mutating(name, args):
         return out
     if name == "dd":
         return out + [a[3:] for a in args if a.startswith("of=")]
     if name == "find":
         return out + list(itertools.takewhile(lambda a: not a.startswith("-"), args))
-    skip = sed_programs(name, args) | {i + 1 for i, a in enumerate(args) if a in VALUED.get(name, ())}
-    words = [a for i, a in enumerate(args) if a and i not in skip and not a.startswith("-")]
     if name == "sed":
         return out + [w for w in words if not SED_PROGRAM.match(w) and not opens_no_path(w)]
+    into = option_values(args, "t", "target-directory") if name in ("cp", "ln", "install", "mv") else []
     if name in ("cp", "ln", "install", "rsync"):
-        into = [] if name == "rsync" else [  # rsync: -t keeps the times
-            args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-t", "--target-directory")]
-        into += [m.group(1) for m in map(TARGET_DIR.match, args) if m and name != "rsync"]
         return out + (into or words[-1:])
-    if name == "patch":  # `patch -p1 < x.diff` names no file: it writes below the directory it runs in
-        return out if "--dry-run" in args else out + (words[:1] or ["."])
-    return out + (words[1:] if name in ("chmod", "chown") else words)
+    if name == "patch":  # without a file operand it writes below the directory it runs in
+        if "--dry-run" in args:
+            return out
+        base = (option_values(args, "d", "directory") or ["."])[0]
+        return out + option_values(args, "o", "output") + [posixpath.join(base, *words[:1])]
+    if name in ("chmod", "chown") and not any(
+            a.startswith("--ref") or name == "chmod" and re.match(r"-[rwxXst]", a) for a in args):
+        words = words[1:]  # the mode or the owner
+    return out + into + words
 
 
 def only_reports(sub, rest):
