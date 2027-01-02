@@ -79,12 +79,12 @@ CORPUS="$SELF_DIR/lib/command-corpus.txt"
 # the reader thinks it does, which is the third time that has come up in this PR.
 if [ "${GUARD_TEST_HOOKS_TOUCHED:-1}" = "0" ]; then
   CORPUS_LINES="$(awk 'NF && $0 !~ /^[[:space:]]*#/' "$CORPUS" | wc -l | tr -d ' ')"
-  echo "== test-hook-command-corpus.sh: SWEEP ПРОПУЩЕН =="
-  echo "   причина:      GUARD_TEST_HOOKS_TOUCHED=0 — .claude/hooks/** и корпус"
-  echo "                 в этом PR не менялись, значит ни один вердикт не мог измениться"
-  echo "   НЕ проверено: $CORPUS_LINES строк корпуса через три хука в двух базисах"
-  echo "                 и метрика «деградированный режим строже рабочего»"
-  echo "   прогнать:     GUARD_TEST_HOOKS_TOUCHED=1 scripts/devops/tests/test-hook-command-corpus.sh"
+  echo "== test-hook-command-corpus.sh: SWEEP SKIPPED =="
+  echo "   reason:       GUARD_TEST_HOOKS_TOUCHED=0 — .claude/hooks/** and the corpus"
+  echo "                 did not change in this PR, so no verdict could have changed"
+  echo "   NOT checked:  $CORPUS_LINES corpus lines through three hooks in two bases,"
+  echo "                 and the 'degraded mode is stricter than the working one' metric"
+  echo "   to run it:    GUARD_TEST_HOOKS_TOUCHED=1 scripts/devops/tests/test-hook-command-corpus.sh"
   echo
   exit 0
 fi
