@@ -54,7 +54,12 @@ export function withDerivedMinorUnits(
     // S2 L-A (H3): lets a payout spec script a transfer older than the request.
     ...(scripted.predatesNotBefore && { predatesNotBefore: true as const }),
     ...(scripted.minedAt && { minedAt: scripted.minedAt }),
-    ...(scripted.failure !== undefined && { failure: scripted.failure }),
+    ...(scripted.failure === 'UNAVAILABLE'
+      ? {
+          failure: scripted.failure,
+          unavailableReason: scripted.unavailableReason ?? 'PROVIDER_ERROR',
+        }
+      : scripted.failure !== undefined && { failure: scripted.failure }),
     ...(scripted.error !== undefined && { error: scripted.error }),
   }
 }

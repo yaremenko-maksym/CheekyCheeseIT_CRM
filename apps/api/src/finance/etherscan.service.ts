@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { errorName } from '../common/error-name'
+import { findErrorCode } from '../database/pg-errors'
 
 // ── Etherscan JSON-RPC response types (BIZ-08 / BIZ-16 direct lookup) ────────
 
@@ -60,45 +61,56 @@ class VerifierError extends Error {
 /**
  * Extract `result` from a raw JSON body.
  *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer,
- *     unless the reply also carries a JSON-RPC `error` or a refusal for the request
- *     rate: then nothing was looked up.
- *   • object / array / hex string (eth_blockNumber) → returned for the caller to narrow.
- *   • anything else (string error, missing key, non-object body) → throws a `VerifierError`.
+ *     unless the reply also carries a JSON-RPC `error` or the text of a refusal:
+ *     then nothing was looked up.
+ *   • a string that is not a hex quantity (a text error), no result, a body that is
+ *     not an object → throws a `VerifierError`.
+ *   • any other value, a number or a boolean too → returned for the caller to narrow.
  */
 function rpcResult(body: unknown): unknown {
-  if (!isObject(body)) throw new VerifierError('MALFORMED', 'the body is not an object')
+  if (!isObject(body)) throw new VerifierError('PROVIDER_ERROR', 'the body is not an object')
   const { result } = body
-  if (result === null && (body['error'] ?? null) === null && !isRateLimited(body)) return null
+  if (result === null && (body['error'] ?? null) === null && refusedFor(body) === null) return null
   if (typeof result === 'string' ? HEX_QUANTITY.test(result) : (result ?? null) !== null) {
     return result
   }
   throw refusal(body)
 }
 
-/** Why a body carries no answer. Its texts are only matched, never kept. */
-function refusal(body: Record<string, unknown>): VerifierError {
+/** Etherscan puts the text of a refusal in `result` or `message`, JSON-RPC in `error.message`. */
+function says(body: Record<string, unknown>, pattern: RegExp): boolean {
   const error = isObject(body['error']) ? body['error'] : {}
-  const says = (pattern: RegExp): boolean =>
-    [body['result'], body['message'], error['message']].some(
-      (text) => typeof text === 'string' && pattern.test(text),
-    )
-  const code = Number.isInteger(error['code']) ? `, RPC error ${String(error['code'])}` : ''
-  const summary = `refused in the body${code}`
-  // The rate first: that text can also advise the use of an API key.
-  if (says(/rate limit/i)) return new VerifierError('RATE_LIMITED', summary)
-  if (says(/api key/i)) return new VerifierError('REJECTED', summary)
-  const refused = (body['error'] ?? null) !== null || typeof body['result'] === 'string'
-  return refused
-    ? new VerifierError('PROVIDER_ERROR', summary)
-    : new VerifierError('MALFORMED', 'the body has no result')
+  return [body['result'], body['message'], error['message']].some(
+    (text) => typeof text === 'string' && pattern.test(text),
+  )
 }
 
-/** A refusal for the request rate. Etherscan sends it as text in `result` or `message`. */
+/** The refusals Etherscan documents: https://docs.etherscan.io/common-error-messages */
+function refusedFor(body: Record<string, unknown>): 'RATE_LIMITED' | 'REJECTED' | null {
+  // The limit first: that text can also advise the use of an API key.
+  if (says(body, /rate limit|api limit reached/i)) return 'RATE_LIMITED'
+  if (says(body, /api key|api pro endpoint|not supported for this chain/i)) return 'REJECTED'
+  return null
+}
+
+/** Why a body carries no answer. Its texts are only matched, never kept. */
+function refusal(body: Record<string, unknown>): VerifierError {
+  const reason = refusedFor(body)
+  const { error, result } = body
+  if (reason === null && (error ?? null) === null && typeof result !== 'string') {
+    return new VerifierError('PROVIDER_ERROR', 'the body has no result')
+  }
+  const code =
+    isObject(error) && Number.isInteger(error['code']) ? `, RPC error ${String(error['code'])}` : ''
+  return new VerifierError(reason ?? 'PROVIDER_ERROR', `refused in the body${code}`)
+}
+
+/**
+ * A refusal for the request rate, which a repeat after a pause can clear. The text of a spent quota
+ * ("API limit reached") does not match: that one clears only at its reset time.
+ */
 function isRateLimited(body: unknown): boolean {
-  return (
-    isObject(body) &&
-    [body.result, body.message].some((text) => typeof text === 'string' && /rate limit/i.test(text))
-  )
+  return isObject(body) && says(body, /rate limit/i)
 }
 
 // ── Public result types ───────────────────────────────────────────────────────
@@ -107,11 +119,12 @@ function isRateLimited(body: unknown): boolean {
  * Why the check did not happen. For the operator only: to a payer every reason is the same
  * "not verified", and none of them may ever credit a transfer.
  *   NO_KEY / NO_WALLET — nothing to ask with, or nothing to compare to.
- *   REJECTED           — the provider refused the key or this client (401, 403, a key error).
+ *   REJECTED           — the provider refused the key, its plan or this client (401, 403, a text).
  *   RATE_LIMITED       — the request rate or the quota is used up.
  *   TIMEOUT / UNREACHABLE — no answer in time, or no connection.
- *   PROVIDER_ERROR     — another HTTP or RPC error.
- *   MALFORMED          — an answer that does not have the documented shape.
+ *   PROVIDER_ERROR     — another HTTP or RPC error, or a reply that is not a JSON-RPC reply at all
+ *                        (a page, cut JSON, no `result`): a short outage looks like that.
+ *   MALFORMED          — a wrong answer inside a valid reply.
  */
 export type VerifierUnavailableReason =
   | 'NO_KEY'
@@ -137,7 +150,25 @@ export type VerifierUnavailableReason =
  * listings but MUST NOT credit the deposit. Callers should gate on
  * `toMatches && confirmed && onChainSuccess`.
  */
-export interface DepositVerification {
+export type DepositVerification = DepositReading &
+  (
+    | {
+        // Why the transfer could not be read as mined and successful. Read it FIRST:
+        // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
+        //   NOT_FOUND   — the network does not know the hash.
+        //   PENDING     — known, but not in a block yet.
+        //   REVERTED    — executed and refused by the network; no funds moved.
+        //   UNAVAILABLE — the check itself did not happen (no key, HTTP error, rate
+        //                 limit, malformed answer, timeout). Says nothing about the chain.
+        // Absent on a mined, successful transfer, also one to another wallet. Absence
+        // is NOT permission to credit: that stays `toMatches && confirmed`.
+        failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED'
+        unavailableReason?: never
+      }
+    | { failure: 'UNAVAILABLE'; unavailableReason: VerifierUnavailableReason }
+  )
+
+interface DepositReading {
   // tx exists on-chain as a USDT transfer.
   found: boolean
   // on-chain `to` equals the expected recipient wallet (case-insensitive).
@@ -183,18 +214,6 @@ export interface DepositVerification {
   predatesNotBefore?: true
   // When the block that carried the crediting transfer was mined. Read only with `notBefore`.
   minedAt?: Date
-  // Why the transfer could not be read as mined and successful. Read it FIRST:
-  // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
-  //   NOT_FOUND   — the network does not know the hash.
-  //   PENDING     — known, but not in a block yet.
-  //   REVERTED    — executed and refused by the network; no funds moved.
-  //   UNAVAILABLE — the check itself did not happen (no key, HTTP error, rate
-  //                 limit, malformed answer, timeout). Says nothing about the chain.
-  // Absent on a mined, successful transfer, also one to another wallet. Absence
-  // is NOT permission to credit: that stays `toMatches && confirmed`.
-  failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED' | 'UNAVAILABLE'
-  // Set together with `UNAVAILABLE`, and only then.
-  unavailableReason?: VerifierUnavailableReason
   error?: string
 }
 
@@ -232,6 +251,10 @@ const FETCH_TIMEOUT_MS = 10_000
  * and a payout check makes 4, so the next one-second window is enough.
  */
 const RATE_LIMIT_RETRY_MS = 1_100
+
+/** The codes of a failed connection that a log may name. Any other one could be provider text. */
+const NETWORK_CODE =
+  /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|UND_ERR_(CONNECT_TIMEOUT|SOCKET)|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/
 
 /**
  * Decode an address out of an indexed event topic.
@@ -360,6 +383,8 @@ export class EtherscanService {
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
     try {
       const res = await fetch(url, { signal: controller.signal })
+      // Not read below, and a large unread body keeps its connection open.
+      if (!res.ok) void res.body?.cancel().catch(() => undefined)
       if (res.status === 429) return { result: 'HTTP 429: rate limit reached' }
       if (!res.ok) {
         const refused = res.status === 401 || res.status === 403
@@ -368,8 +393,13 @@ export class EtherscanService {
       return await res.json()
     } catch (err) {
       if (err instanceof VerifierError) throw err
-      const noAnswer = controller.signal.aborted ? 'TIMEOUT' : 'UNREACHABLE'
-      throw new VerifierError(err instanceof SyntaxError ? 'MALFORMED' : noAnswer, errorName(err))
+      if (err instanceof SyntaxError) throw new VerifierError('PROVIDER_ERROR', errorName(err))
+      const code = findErrorCode(err, NETWORK_CODE)
+      const timedOut = controller.signal.aborted || /TIMED?OUT/.test(code ?? '')
+      throw new VerifierError(
+        timedOut ? 'TIMEOUT' : 'UNREACHABLE',
+        code === null ? errorName(err) : `${errorName(err)} ${code}`,
+      )
     } finally {
       clearTimeout(timer)
     }

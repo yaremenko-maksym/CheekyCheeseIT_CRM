@@ -385,21 +385,33 @@ describe('unavailableReason: why the verifier could not answer', () => {
 
   const PROVIDER_TEXT = `quoted ${SENDER} `.repeat(200)
 
+  /** The texts of https://docs.etherscan.io/common-error-messages, word for word. */
+  const DOCUMENTED = [
+    ['Missing/Invalid API Key', 'REJECTED'],
+    ['Invalid API Key (#err2)', 'REJECTED'],
+    ['Too many invalid api key attempts, please try again later', 'REJECTED'],
+    [
+      'Sorry, it looks like you are trying to access an API Pro endpoint. Contact us to upgrade to API Pro.',
+      'REJECTED',
+    ],
+    [
+      'Free API access is not supported for this chain. Please upgrade your api plan for full chain coverage.',
+      'REJECTED',
+    ],
+    // This text names the key as well: the limit is what it reports.
+    ['Max rate limit reached, please use API Key for higher rate limit', 'RATE_LIMITED'],
+    [
+      'Community Free API limit reached. Resets 2026-06-24 12:00:00 UTC. For higher, uninterrupted limits, please upgrade to API Pro: https://etherscan.io/apis',
+      'RATE_LIMITED',
+    ],
+  ] as const
+
   describe.each([0, 1, 2])('on call %i', (index) => {
     it.each([
       ['HTTP 401', http(401), 'REJECTED'],
       ['HTTP 403', http(403), 'REJECTED'],
-      ['a refused key', notOk('Invalid API Key'), 'REJECTED'],
-      ['a blocked key', notOk('Too many invalid api key attempts, try later'), 'REJECTED'],
       ['a refused key as an RPC error', rpcError({ message: 'Invalid API Key' }), 'REJECTED'],
       ['HTTP 429', http(429), 'RATE_LIMITED'],
-      ['a rate limit', notOk('Max rate limit reached'), 'RATE_LIMITED'],
-      // The keyless rate-limit text names the key as well: the limit is what it reports.
-      [
-        'a rate limit that advises a key',
-        notOk('Max rate limit reached, please use API Key for higher rate limit'),
-        'RATE_LIMITED',
-      ],
       ['a rate limit as an RPC error', rpcError({ message: 'rate limit' }), 'RATE_LIMITED'],
       ['HTTP 502', http(502), 'PROVIDER_ERROR'],
       ['an RPC error', rpcError({ code: -32000, message: PROVIDER_TEXT }), 'PROVIDER_ERROR'],
@@ -408,11 +420,12 @@ describe('unavailableReason: why the verifier could not answer', () => {
       [
         'a body that is not JSON',
         () => Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError('<html>')) }),
-        'MALFORMED',
+        'PROVIDER_ERROR',
       ],
-      ['a list for a body', body([PROVIDER_TEXT]), 'MALFORMED'],
-      ['a body without a result', body({ jsonrpc: '2.0' }), 'MALFORMED'],
+      ['a list for a body', body([PROVIDER_TEXT]), 'PROVIDER_ERROR'],
+      ['a body without a result', body({ jsonrpc: '2.0' }), 'PROVIDER_ERROR'],
       ['a result of a wrong type', body(result(true)), 'MALFORMED'],
+      ...DOCUMENTED.map(([text, reason]) => [text, notOk(text), reason] as const),
     ])('%s', async (_label, reply, reason) => {
       const { r, lines } = await verifyWith(reply, index)
       expect(r).toMatchObject({
@@ -428,6 +441,59 @@ describe('unavailableReason: why the verifier could not answer', () => {
       expect(lines[0]).not.toMatch(/quoted|0x|html|API Key/i)
       expect(lines[0]?.length).toBeLessThan(200)
     })
+  })
+
+  it.each(DOCUMENTED)(
+    'beside an empty result it is a refusal, not "no such transaction": %s',
+    async (message, reason) => {
+      const { r } = await verifyWith(body({ status: '0', message, result: null }))
+      expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason })
+    },
+  )
+
+  const fetchFailed = (cause: unknown) => () =>
+    Promise.reject(new TypeError('fetch failed', { cause }))
+  const coded = (code: unknown) => Object.assign(new Error(PROVIDER_TEXT), { code })
+
+  it.each([
+    ['ENOTFOUND', 'UNREACHABLE'],
+    ['EAI_AGAIN', 'UNREACHABLE'],
+    ['ECONNREFUSED', 'UNREACHABLE'],
+    ['ECONNRESET', 'UNREACHABLE'],
+    ['UND_ERR_SOCKET', 'UNREACHABLE'],
+    ['CERT_HAS_EXPIRED', 'UNREACHABLE'],
+    ['ERR_TLS_CERT_ALTNAME_INVALID', 'UNREACHABLE'],
+    ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNREACHABLE'],
+    ['ETIMEDOUT', 'TIMEOUT'],
+    ['UND_ERR_CONNECT_TIMEOUT', 'TIMEOUT'],
+  ])('a failed connection logs its known code: %s is %s', async (code, reason) => {
+    const { r, lines } = await verifyWith(fetchFailed(coded(code)))
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason })
+    expect(lines).toEqual([`Etherscan verification unavailable: ${reason} (TypeError ${code})`])
+  })
+
+  it.each([
+    ['an unknown code', coded('EQUOTED')],
+    ['a code that only ends with a known one', coded('quoted ENOTFOUND')],
+    ['a code that only starts with a known one', coded('ENOTFOUND quoted')],
+    ['a code that is not text', coded(7)],
+    ['no code', new Error(PROVIDER_TEXT)],
+    ['a cause that is not an error', PROVIDER_TEXT],
+  ])('a failed connection with %s logs the class only', async (_label, cause) => {
+    const { lines } = await verifyWith(fetchFailed(cause))
+    expect(lines).toEqual(['Etherscan verification unavailable: UNREACHABLE (TypeError)'])
+  })
+
+  // An unread body keeps its connection open.
+  it.each([429, 403, 502])('the body of an HTTP %i is cancelled', async (status) => {
+    const cancel = vi.fn(() => Promise.reject(new Error(PROVIDER_TEXT)))
+    const { r, lines } = await verifyWith(() =>
+      Promise.resolve({ ok: false, status, body: { cancel } }),
+    )
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    // A failed cancel changes nothing: the 429 is still repeated once.
+    expect(cancel).toHaveBeenCalledTimes(status === 429 ? 2 : 1)
+    expect(lines).toEqual([expect.not.stringContaining('quoted')])
   })
 
   it('no answer within 10 seconds is a TIMEOUT', async () => {
@@ -493,6 +559,10 @@ describe('withDerivedMinorUnits carries the failure', () => {
   it('passes a scripted failure through and adds none by itself', () => {
     expect(withDerivedMinorUnits({ found: true, failure: 'REVERTED' }).failure).toBe('REVERTED')
     expect(withDerivedMinorUnits({ found: true })).not.toHaveProperty('failure')
+    expect(withDerivedMinorUnits({ failure: 'UNAVAILABLE' })).toMatchObject({
+      failure: 'UNAVAILABLE',
+      unavailableReason: 'PROVIDER_ERROR',
+    })
   })
 
   it('passes a scripted block time through and adds none by itself', () => {
@@ -556,6 +626,7 @@ describe('a rate-limited call is repeated once', () => {
       }),
     ],
     ['a limit in `message`, no result', says({ status: '0', message: 'Max rate limit reached' })],
+    ['a limit as an RPC error', says({ error: { code: -32005, message: 'rate limit' } })],
   ])('%s is a refusal for the rate', async (_label, refusal) => {
     vi.useFakeTimers()
     const calls = mockRefusals({ eth_blockNumber: [refusal] })
@@ -625,6 +696,8 @@ describe('a rate-limited call is repeated once', () => {
   it.each([
     ['HTTP 503', { ok: false, status: 503, json: () => LIMITED.json() }],
     ['another refusal', says({ status: '0', message: 'NOTOK', result: 'Invalid API Key' })],
+    // A spent quota: it comes back at the reset time, not in a second.
+    ['a spent quota', says({ status: '0', result: 'Community Free API limit reached. Resets' })],
     ['a body that is not an object', says('Max rate limit reached')],
     ['an empty body', says(null)],
     ['a limit that is not text', says({ result: ['Max rate limit reached'], message: 7 })],

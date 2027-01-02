@@ -39,7 +39,7 @@ const UNAVAILABLE_CLASS: Record<VerifierUnavailableReason, FailureClass> = {
 
 /** The verification production runs on a deposit, judged field by field against the known tx. */
 export function judgeDeposit(v: DepositVerification): CheckResult {
-  if (v.unavailableReason) return failed(UNAVAILABLE_CLASS[v.unavailableReason])
+  if (v.failure === 'UNAVAILABLE') return failed(UNAVAILABLE_CLASS[v.unavailableReason])
   if (v.failure === 'NOT_FOUND' || !v.found) return failed('empty')
   if (v.failure !== undefined) return failed('schema_mismatch')
   const matches =
