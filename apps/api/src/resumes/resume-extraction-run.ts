@@ -13,6 +13,7 @@ import {
   type ResumeFailureCode,
 } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
+import { safeErrorReason } from '../database/pg-errors'
 import { seniorResumes } from '../database/schema'
 import type { S3Service } from '../documents/s3.service'
 import { markSeniorResumeDirty } from '../job-sourcing/dirty-producers'
@@ -59,7 +60,7 @@ export class ResumeExtractionRuns {
   ): void {
     void this.runExtraction(resumeId, queueEntry, loadText).catch((err: unknown) => {
       this.logger.error(
-        `Detached resume extraction crashed for ${resumeId}: ${err instanceof Error ? err.message : 'unknown'}`,
+        `Detached resume extraction crashed for ${resumeId}: ${safeErrorReason(err)}`,
       )
     })
   }
@@ -94,9 +95,7 @@ export class ResumeExtractionRuns {
       text = await loadText()
     } catch (err: unknown) {
       // Detail stays in the server log; the user gets our own wording.
-      this.logger.warn(
-        `Resume ${resumeId}: could not load text — ${err instanceof Error ? err.message : 'unknown'}`,
-      )
+      this.logger.warn(`Resume ${resumeId}: could not load text — ${safeErrorReason(err)}`)
       await this.failExtraction(resumeId, runId, ...describeLoadFailure(err))
       return
     }

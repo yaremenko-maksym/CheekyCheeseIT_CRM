@@ -21,6 +21,7 @@ import {
 import * as schema from '../../database/schema'
 import { seniorResumes, users, type SeniorResume } from '../../database/schema'
 import { DatabaseService } from '../../database/database.service'
+import { waitUntilBlockedBy } from '../../finance/__test-helpers__/real-locks'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import {
   decodePdf,
@@ -509,7 +510,7 @@ describe.skipIf(!hasDatabaseUrl())('Confirm, staged edit, regenerate — real DB
           settled = true
         })
       confirming.catch(() => {})
-      await new Promise((r) => setTimeout(r, 300))
+      await waitUntilBlockedBy(pool, writer)
       // FOR SHARE conflicts with the writer's FOR NO KEY UPDATE: the confirm is blocked.
       expect(settled).toBe(false)
       await writer.query('COMMIT')

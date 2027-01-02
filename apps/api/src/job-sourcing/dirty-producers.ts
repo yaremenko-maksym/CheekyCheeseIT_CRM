@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { rolesChanged } from '../users/role-guards.util'
 import { enqueueDerivedDirty } from './ownership/dirty-work.store'
-import { resumeSkills } from './runtime/recompute-inputs'
+import { resumeSkills } from './runtime/resume-skills'
 import type { SqlExecutor } from './scheduling/host-state'
 
 /**
@@ -29,7 +29,7 @@ export type ProjectClientDirtyReason = 'project.create' | 'project.client'
 /**
  * SENIORs' technical roles, resume, archive state or team membership changed. A user who is not a SENIOR after
  * the write is on nobody's roster, so nothing is enqueued for them (`markRoleDirty` covers
- * leaving it). Roles are read in the caller's transaction, so they see the caller's own write.
+ * leaving it). Roles are read by one query in the caller's transaction, so they see its own write.
  * Several users are locked in sorted id order (SR-L-2), so two concurrent multi-user writes
  * (a senior swap) can never wait on each other's advisory locks in opposite orders.
  */
@@ -38,10 +38,15 @@ export async function markSeniorsDirty(
   userIds: readonly string[],
   reason: SeniorDirtyReason,
 ): Promise<number> {
+  const ids = [...new Set(userIds.map((u) => u.toLowerCase()))].sort()
+  if (ids.length === 0) return 0
+  const { rows } = await tx.execute(
+    sql`SELECT id FROM users WHERE id IN ${ids} AND role = 'SENIOR'`,
+  )
+  const seniors = new Set(rows.map((r) => r['id']))
   let marked = 0
-  for (const id of [...new Set(userIds.map((u) => u.toLowerCase()))].sort()) {
-    const { rows } = await tx.execute(sql`SELECT role FROM users WHERE id = ${id}::uuid`)
-    if (rows[0]?.['role'] !== 'SENIOR') continue
+  for (const id of ids) {
+    if (!seniors.has(id)) continue
     await enqueueDerivedDirty(tx, 'SENIOR', id, reason)
     marked += 1
   }

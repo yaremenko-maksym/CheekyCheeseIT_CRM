@@ -8,6 +8,7 @@
  * the real 24h-duplicate SQL are additionally covered against a real DB in
  * vacancies.integration.spec.ts (AC6/AC4).
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { HttpException, UnsupportedMediaTypeException } from '@nestjs/common'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiErrorCode, SessionUser } from '@crm/shared'

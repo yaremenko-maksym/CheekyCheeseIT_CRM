@@ -1,39 +1,40 @@
-// Guard для авто-перезагрузки при `vite:preloadError` (см. app/client.tsx).
+// Guard for the automatic reload on `vite:preloadError` (see app/client.tsx).
 //
-// После редеплоя открытая вкладка с устаревшим shell-ом пытается загрузить
-// удалённые lazy-чанки → `vite:preloadError`. Перезагрузка страницы подхватывает
-// свежий shell. Чтобы не зациклиться на РЕАЛЬНО битом деплое (чанк отсутствует,
-// а не просто stale), решение перезагружаться ограничено двумя осями:
-//   • throttle по времени — перезагрузка не чаще раза в THROTTLE_MS;
-//   • cap по числу — не более MAX перезагрузок за эпизод.
-// Чистая функция вынесена сюда, чтобы покрыть логику unit-тестами; обвязка вокруг
-// sessionStorage / window живёт в client.tsx.
+// After a redeploy an open tab with a stale shell tries to load deleted lazy
+// chunks → `vite:preloadError`. Reloading the page picks up the fresh shell. To
+// avoid looping on a REALLY broken deploy (the chunk is missing, not just stale),
+// the decision to reload is bounded on two axes:
+//   • a time throttle: at most one reload per THROTTLE_MS;
+//   • a count cap: at most MAX reloads per episode.
+// The pure function lives here so unit tests cover the logic; the wiring around
+// sessionStorage / window lives in client.tsx.
 
 export const PRELOAD_RELOAD_TS_KEY = 'vite-preload-reload-ts'
 export const PRELOAD_RELOAD_COUNT_KEY = 'vite-preload-reload-count'
 
-/** Перезагрузка не чаще раза в ~10 секунд. */
+/** At most one reload per ~10 seconds. */
 export const PRELOAD_RELOAD_THROTTLE_MS = 10_000
-/** Максимум перезагрузок за эпизод — backstop против реально битого деплоя. */
+/** Maximum reloads per episode: the backstop against a really broken deploy. */
 export const PRELOAD_RELOAD_MAX = 3
 /**
- * «Тишина» после успешного маунта, по истечении которой guard гасится (эпизод
- * закрыт, будущий редеплой восстановится заново). Заведомо больше THROTTLE_MS×MAX,
- * чтобы на битом деплое cap успел накопиться и остановить цикл ДО сброса.
+ * Quiet period after a successful mount, after which the guard is cleared (the
+ * episode is closed, a future redeploy recovers afresh). Deliberately longer than
+ * THROTTLE_MS×MAX, so that on a broken deploy the cap fills up and stops the loop
+ * BEFORE the reset.
  */
 export const PRELOAD_RELOAD_RESET_MS = 60_000
 
 export interface PreloadReloadState {
-  /** ms-epoch последней перезагрузки (0 — перезагрузок ещё не было). */
+  /** ms-epoch of the last reload (0: no reloads yet). */
   last: number
-  /** Число перезагрузок в текущем эпизоде. */
+  /** Number of reloads in the current episode. */
   count: number
 }
 
 export interface PreloadReloadDecision {
-  /** Нужно ли перезагрузить страницу. */
+  /** Whether the page must be reloaded. */
   shouldReload: boolean
-  /** Значение счётчика для сохранения, если перезагружаемся. */
+  /** Counter value to store if we reload. */
   nextCount: number
 }
 
@@ -43,8 +44,8 @@ export interface PreloadReloadOptions {
 }
 
 /**
- * Решает, перезагружаться ли при `vite:preloadError`, по текущему состоянию guard'а.
- * Чистая (детерминированная по `now` + `state`), без сайд-эффектов.
+ * Decides whether to reload on `vite:preloadError` from the current guard state.
+ * Pure (deterministic in `now` + `state`), no side effects.
  */
 export function decidePreloadReload(
   now: number,
@@ -54,13 +55,13 @@ export function decidePreloadReload(
   const throttleMs = options.throttleMs ?? PRELOAD_RELOAD_THROTTLE_MS
   const max = options.max ?? PRELOAD_RELOAD_MAX
 
-  // throttle: слишком частые перезагрузки гасим (снимает burst из нескольких
-  // одновременных preload-ошибок на одной загрузке + не даёт тугой цикл).
+  // throttle: suppress reloads that come too often (absorbs a burst of several
+  // simultaneous preload errors on one load, and prevents a tight loop).
   if (now - state.last < throttleMs) {
     return { shouldReload: false, nextCount: state.count }
   }
-  // cap: на реально битом деплое после MAX перезагрузок сдаёмся, показываем
-  // ошибочное состояние вместо бесконечного цикла.
+  // cap: on a really broken deploy give up after MAX reloads and show the error
+  // state instead of an endless loop.
   if (state.count >= max) {
     return { shouldReload: false, nextCount: state.count }
   }

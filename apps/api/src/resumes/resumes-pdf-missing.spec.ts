@@ -495,7 +495,7 @@ describe('getRenderedPdf — the current PDF object is missing (backlog 447)', (
       s3.listObjects.mockRejectedValue('boom')
       await svc.deleteResume(hr, OWNER_ID)
       expect(warn).toHaveBeenCalledWith(
-        'Resume r-1: could not list resumes/r-1/staged/ for deletion: unknown',
+        'Resume r-1: could not list resumes/r-1/staged/ for deletion: unknown error',
       )
       warn.mockRestore()
     })
@@ -507,10 +507,10 @@ describe('getRenderedPdf — the current PDF object is missing (backlog 447)', (
       expect(await svc.deleteResume(hr, OWNER_ID)).toMatchObject({ resume: null })
       expect(control.gone).toBe(true)
       expect(warn).toHaveBeenCalledWith(
-        `Resume r-1: could not list senior-resumes/${OWNER_ID}/pdf/r-1- for deletion: R2 unavailable`,
+        `Resume r-1: could not list senior-resumes/${OWNER_ID}/pdf/r-1- for deletion: Error`,
       )
       expect(warn).toHaveBeenCalledWith(
-        'Resume r-1: could not list resumes/r-1/staged/ for deletion: R2 unavailable',
+        'Resume r-1: could not list resumes/r-1/staged/ for deletion: Error',
       )
       warn.mockRestore()
     })

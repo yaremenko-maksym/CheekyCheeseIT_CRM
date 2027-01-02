@@ -34,7 +34,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
-import { describeDbError } from '../database/pg-errors'
+import { safeErrorReason } from '../database/pg-errors'
 import { DatabaseService } from '../database/database.service'
 import { seniorResumes } from '../database/schema'
 import { S3Service } from '../documents/s3.service'
@@ -170,14 +170,16 @@ export class ResumeOrphanSweepCron {
               r.deleted += 1
             } catch (err: unknown) {
               r.failed += 1
-              this.logger.warn(`Resume orphan not deleted: key=${key} reason="${reason(err)}"`)
+              this.logger.warn(
+                `Resume orphan not deleted: key=${key} reason="${safeErrorReason(err)}"`,
+              )
             }
           }
         } while (token)
       }
     } catch (err: unknown) {
       this.logger.warn(
-        `Resume orphan sweep stopped: stage=${stage} reason="${reason(err)}" deleted=${r.deleted} failed=${r.failed}`,
+        `Resume orphan sweep stopped: stage=${stage} reason="${safeErrorReason(err)}" deleted=${r.deleted} failed=${r.failed}`,
       )
       this.summary(r)
       return r
@@ -213,8 +215,4 @@ export class ResumeOrphanSweepCron {
       `Resume orphan sweep: listed=${r.listed} deleted=${r.deleted} failed=${r.failed} referenced=${r.referenced} young=${r.young} undated=${r.undated} gone=${r.gone} complete=${r.complete}`,
     )
   }
-}
-
-function reason(err: unknown): string {
-  return describeDbError(err) ?? (err instanceof Error ? err.message : 'unknown error')
 }

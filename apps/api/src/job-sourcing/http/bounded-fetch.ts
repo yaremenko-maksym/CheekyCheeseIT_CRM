@@ -180,7 +180,7 @@ export function __resetThrottleForTests(): void {
 }
 
 /** Join streamed chunks into one buffer (no intermediate copies per chunk). */
-function concatChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
+export function concatChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
   const out = new Uint8Array(totalBytes)
   let offset = 0
   for (const chunk of chunks) {

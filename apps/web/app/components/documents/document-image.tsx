@@ -8,8 +8,9 @@
  *   - 'full': fetches the full-resolution presigned URL via
  *     `useDocumentDownloadUrl`. Used by the detail modal previewer.
  *
- * Both URL queries share a 4h staleTime so re-renders / tab switches
- * don't hammer S3 with new presign round-trips.
+ * Both URL queries stay fresh until 60s before the link expires
+ * (`presignStaleTime`), so re-renders / tab switches don't hammer S3 with
+ * new presign round-trips.
  *
  * Returns null (no element) when the thumbnail is unavailable AND the
  * parent supplied no fallback — the parent (DocumentCard) renders the

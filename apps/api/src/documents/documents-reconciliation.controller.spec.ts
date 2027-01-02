@@ -7,6 +7,7 @@
  *   3. Returns a response that satisfies reconcileReportSchema (output guarantee).
  *   4. Propagates dryRun=false correctly to the service.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import { reconcileReportSchema } from '@crm/shared'
 import { DocumentsController } from './documents.controller'

@@ -9,6 +9,7 @@ import {
   normalizedCompany,
 } from './job-source.provider'
 import { MAX_FEED_BYTES, type RawRssItem, parseRssItems } from './rss'
+import { concatChunks } from './http/bounded-fetch'
 import { assertEgressAllowed } from './http/egress-lookup'
 import { guardedFetch } from './http/guarded-fetch'
 import { SourceBlockedError, refusalKind } from './http/source-errors'
@@ -75,10 +76,6 @@ export const ALLOWED_CATEGORIES = [
 ] as const
 
 export type DouCategory = (typeof ALLOWED_CATEGORIES)[number]
-
-export interface DouSourceConfig {
-  category?: string
-}
 
 /**
  * Build the feed URL for a stored config. Throws on a category that is not
@@ -173,17 +170,6 @@ function parsePubDate(raw: string): Date | null {
   if (!raw) return null
   const parsed = new Date(raw)
   return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
-/** Join streamed chunks into one buffer (no intermediate copies per chunk). */
-function concatChunks(chunks: Uint8Array[], totalBytes: number): Uint8Array {
-  const out = new Uint8Array(totalBytes)
-  let offset = 0
-  for (const chunk of chunks) {
-    out.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return out
 }
 
 /**

@@ -31,6 +31,8 @@
 # ANYTHING unverifiable is DELETED rather than kept: the cost of deleting a
 # good file is a download, the cost of keeping a bad one is root.
 set -uo pipefail
+# The count below (`find`) sees dot files, so the globs that verify and delete must too.
+shopt -s dotglob
 
 MODE="${1:-}"
 DIR="${2:-}"
@@ -39,6 +41,8 @@ SUDO="${APT_SUDO-sudo}"
 # The index side of the SR-M-1 verification. Injectable because the guard tests
 # run on macOS too, where neither apt-cache nor sha256sum exists.
 APT_SHOW_CMD="${APT_SHOW_CMD:-apt-cache show}"
+# The bound on the one index lookup. ci.yml allows this step 60s in the job's time sum.
+APT_SHOW_TIMEOUT_SECONDS="${APT_SHOW_TIMEOUT_SECONDS:-45}"
 # Resolved at use time (sha256sum on Linux, shasum -a 256 on macOS) unless the
 # caller names one.
 SHA256_CMD="${SHA256_CMD:-}"
@@ -144,24 +148,57 @@ _resolve_sha256_cmd() {
   fi
 }
 
-# The SHA256 apt's own index records for exactly this package version AND
-# architecture, or nothing. Nothing is a VERDICT here, not an absence: the
-# caller deletes.
-#
-# The architecture matters (second opinion, round 3): on a multiarch runner
-# `apt-cache show pkg=ver` prints one stanza per architecture, and the first
-# SHA256 may be another architecture's. Only the stanza whose `Architecture:`
-# equals the file name's `<arch>` can vouch for that file.
-_index_sha256() {
-  local pkg="$1" ver="$2" arch="$3" out
+# `<package> <version> <architecture>` from a file name in apt's archive form
+# `<pkg>_<version>_<arch>.deb` (the epoch colon is URL-encoded as `%3a`), or
+# nothing. The name comes from a restored cache entry, so only the shapes Debian
+# allows get through: a part can never be read as an option or a second word.
+_deb_key() {
+  local base="$1" pkg ver arch
+  local re_name='^[a-z0-9][a-z0-9+.-]*$' re_ver='^[A-Za-z0-9][A-Za-z0-9.+~:-]*$'
+  case "$base" in
+    *_*_*.deb) ;;
+    *) return 0 ;;
+  esac
+  pkg="${base%%_*}"
+  ver="${base#*_}"
+  arch="${ver##*_}"
+  arch="${arch%.deb}"
+  ver="$(printf '%s' "${ver%_*}" | sed 's/%3[aA]/:/g')"
+  [[ "$pkg" =~ $re_name && "$ver" =~ $re_ver && "$arch" =~ $re_name ]] || return 0
+  printf '%s %s %s' "$pkg" "$ver" "$arch"
+}
+
+# One `<package> <version> <architecture> <sha256>` line per record apt's index
+# holds for the `pkg=ver` arguments. ONE call for all of them: each call can
+# rebuild apt's package cache in memory when the index on disk has changed,
+# about 1.3s, which made 228 files take 5 minutes. apt skips a name it does not
+# know and prints the others; a failed or cut call prints nothing here, and a
+# file with no line is deleted.
+_index_table() {
+  local out err rc=0
+  local -a bound=()
+  command -v timeout >/dev/null 2>&1 && bound=(timeout --kill-after=5 "$APT_SHOW_TIMEOUT_SECONDS")
+  err="$(mktemp)"
   # shellcheck disable=SC2086  # APT_SHOW_CMD is a command line, not a path
-  out="$(${APT_SHOW_CMD} "${pkg}=${ver}" 2>&1)" || true
-  printf '%s\n' "$out" | awk -v want_arch="$arch" '
-    /^$/ { a = ""; h = ""; next }
+  out="$(${bound[@]+"${bound[@]}"} ${APT_SHOW_CMD} -- "$@" 2>"$err")" || rc=$?
+  head -5 "$err" >&2
+  rm -f "$err"
+  if [ "$rc" -ne 0 ]; then
+    echo "::warning::apt .deb cache: the index lookup exited ${rc} (124 = passed ${APT_SHOW_TIMEOUT_SECONDS}s), so it vouches for no file." >&2
+    return 0
+  fi
+  # Each record speaks with its own Package, Version and Architecture, never for
+  # the argument in the same position: multiarch apt prints one record per
+  # architecture.
+  printf '%s\n' "$out" | awk '
+    function flush() { if (p != "" && v != "" && a != "" && length(h) == 64) print p, v, a, h; p = v = a = h = "" }
+    /^$/ { flush(); next }
+    /^Package: / { flush(); p = $2 }
+    /^Version: / { v = $2 }
     /^Architecture: / { a = $2 }
     /^SHA256: / { h = $2 }
-    a != "" && h != "" { if (a == want_arch) { print h; exit } a = ""; h = "" }
-  ' | sed -n 's/^\([0-9a-fA-F]\{64\}\)$/\1/p' | head -1
+    END { flush() }
+  '
 }
 
 # Delete every restored .deb that apt's index does not vouch for (SR-M-1).
@@ -170,39 +207,42 @@ _index_sha256() {
 # root-owned archives: a delete here needs no sudo, and nothing unverified ever
 # reaches the directory dpkg installs from. apt re-fetches whatever is missing,
 # so the worst outcome of a wrong delete is a download.
-#
-# `<pkg>_<version>_<arch>.deb` is apt's own archive naming; the epoch colon is
-# URL-encoded as `%3a`, so `1%3a2.4-1` is the index's `1:2.4-1`.
 _verify_cached_debs() {
-  local dir="$1" f base shown_name pkg ver arch want got verified=0 deleted=0 shown=0
+  local dir="$1" f base shown_name pkg ver key table="" want got verified=0 deleted=0 shown=0
+  local -a specs=()
   _resolve_sha256_cmd
   if [ -z "$SHA256_CMD" ]; then
-    rm -f "$dir"/*.deb
-    echo "::warning::apt .deb cache: no sha256 tool (sha256sum or shasum) on this runner, so no restored .deb can be checked against apt's index. All of them were DELETED rather than installed unverified (security review SR-M-1); apt downloads them normally this run."
-    return 0
+    rm -rf "$dir"/*.deb
+    echo "::warning::apt .deb cache: no sha256 tool (sha256sum or shasum) on this runner, so no restored .deb can be checked against apt's index. They are DELETED and none is restored, rather than installed unverified (security review SR-M-1); apt downloads them normally this run."
+    return 1
   fi
   for f in "$dir"/*.deb; do
-    [ -e "$f" ] || continue
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    read -r pkg ver _ <<<"$(_deb_key "$(basename "$f")")"
+    [ -n "$pkg" ] && specs+=("${pkg}=${ver}")
+  done
+  [ "${#specs[@]}" -gt 0 ] && table="$(_index_table "${specs[@]}")"
+  for f in "$dir"/*.deb; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
     base="$(basename "$f")"
+    key="$(_deb_key "$base")"
     want=""
-    case "$base" in
-      *_*_*.deb)
-        pkg="${base%%_*}"
-        ver="${base#*_}"
-        arch="${ver##*_}"
-        arch="${arch%.deb}"
-        ver="${ver%_*}"
-        ver="$(printf '%s' "$ver" | sed 's/%3[aA]/:/g')"
-        want="$(_index_sha256 "$pkg" "$ver" "$arch")"
-        ;;
-      *) ;;
-    esac
-    got="$(${SHA256_CMD} "$f" | awk '{print $1}')"
+    [ -n "$key" ] && want="$(printf '%s\n' "$table" | awk -v k="$key " 'index($0, k) == 1 { print $4; exit }')"
+    # Only a regular file is read: a link to /dev/zero would never finish hashing.
+    got=""
+    if [ -n "$want" ] && [ -f "$f" ] && [ ! -L "$f" ]; then
+      got="$(${SHA256_CMD} "$f" | awk '{print $1}')"
+    fi
     if [ -n "$want" ] && [ "$want" = "$got" ]; then
       verified=$((verified + 1))
       continue
     fi
-    rm -f "$f"
+    rm -rf "$f"
+    # A delete that failed leaves the file for the copy: then copy nothing.
+    if [ -e "$f" ] || [ -L "$f" ]; then
+      echo "::warning::apt .deb cache: could not delete an unverified file, so nothing from the cache is restored."
+      return 1
+    fi
     deleted=$((deleted + 1))
     if [ "$shown" -lt 5 ]; then
       shown=$((shown + 1))
@@ -253,7 +293,10 @@ restore)
     exit 0
   fi
   # Before the copy, never after: see _verify_cached_debs (SR-M-1).
-  _verify_cached_debs "$DIR"
+  if ! _verify_cached_debs "$DIR"; then
+    echo "apt .deb cache: miss — apt will download this run."
+    exit 0
+  fi
   have="$(_count_debs "$DIR")"
   if [ "$have" = "0" ]; then
     echo "apt .deb cache: miss — every cached .deb in ${DIR} failed the index check and was deleted, so none were restored. apt will download this run."

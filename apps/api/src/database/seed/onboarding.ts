@@ -4,6 +4,7 @@ import { JUNIOR_CONTRACT } from '../seed-templates/contract-junior'
 import { HR_CONTRACT } from '../seed-templates/contract-hr'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import { LEGACY_COMPANY_DETAILS } from '../../contracts/company-details.store'
+import { renderContractTemplate } from '../../contracts/contract-rendering'
 import { ContractPdfService } from '../../contracts/contract-pdf.service'
 import { PdfGenerationService } from '../../common/pdf/pdf-generation.service'
 import { CONTRACT_BODY, TOS_BODY } from './contract-bodies'
@@ -33,10 +34,23 @@ import {
 } from './ids'
 import { d } from './shared'
 import type { SeedCtx } from './shared'
+import { SEED_USERS } from './users.data'
 
 export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   // ---- 7. Onboarding: ToS + contract templates + signed contracts ----
   console.log('\n[7/8] Inserting onboarding data...')
+
+  // The JUNIOR and HR templates print every company field, and a contract with a blank one cannot be
+  // marked ready. The users TRUNCATE cascades to this table, so a second seed run inserts it again.
+  const company = {
+    ...LEGACY_COMPANY_DETAILS,
+    companyContactEmail: 'contracts@cheekycheese.dev',
+    companyRegNumber: 'TEST-REG-00000000',
+    companyVat: 'TEST-VAT-00000000',
+    companyBank: 'Test Bank\nTEST-ACCOUNT-00000000',
+    companyAuthorityBasis: 'Статуту',
+  }
+  await db.insert(schema.companyDetails).values(company)
 
   // ToS v1
   const tosV1Rows = await db
@@ -60,6 +74,8 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     HR: HR_CONTRACT.customVariables,
     MANAGER: MANAGER_CONTRACT.customVariables,
   }
+  const customValuesFor = (role: string) =>
+    Object.fromEntries((CONTRACT_CUSTOM_VARIABLES[role] ?? []).map((v) => [v.key, v.defaultValue]))
 
   for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const) {
     const tmplRows = await db
@@ -269,11 +285,13 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   // Instantiate once for real PDF size calculation (no DI deps needed)
   const contractPdf = new ContractPdfService(new PdfGenerationService())
 
+  const seedUserById = new Map(SEED_USERS.map((u) => [u.id, u]))
+
   for (const u of onboardedUsers) {
     const tmplId = templateMap[u.role]
     if (!tmplId) continue
     const requisiteValue = u.payRequisite || 'не вказано'
-    const snapshot = (CONTRACT_BODY[u.role] ?? '')
+    const filled = (CONTRACT_BODY[u.role] ?? '')
       .replace(/\{\{employeeName\}\}/g, u.legalName)
       .replace(/\{\{onboardingDate\}\}/g, u.signedAt.toISOString().slice(0, 10))
       .replace(/\{\{preferredMethod\}\}/g, u.method)
@@ -281,6 +299,14 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
       // Legacy fallback: templates that still contain old placeholders
       .replace(/\{\{walletUsdt\}\}/g, u.method === 'USDT ERC-20' ? u.payRequisite : '')
       .replace(/\{\{bankUahFop\}\}/g, u.method === 'Bank UAH FOP' ? u.payRequisite : '')
+    // a signed snapshot is final text: the PDF prints it without filling any token
+    const { body: snapshot } = renderContractTemplate(
+      filled,
+      seedUserById.get(u.userId) as schema.User,
+      company,
+      u.signedAt,
+      customValuesFor(u.role),
+    )
 
     const [sc] = await db
       .insert(schema.signedContracts)
@@ -313,7 +339,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
         signedTypedName: u.legalName,
         signedAt: u.signedAt,
         verifyUrl: `${frontendUrl}/contract/v/${sc.id}`,
-        company: LEGACY_COMPANY_DETAILS,
+        company,
       })
       await db
         .update(schema.signedContracts)
@@ -364,8 +390,10 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
       userId: u.userId,
       sourceTemplateId: tmplId,
       bodyMarkdown: snapshot,
+      customValues: customValuesFor(u.role),
       status: 'SIGNED',
       signedContractId: scId,
+      companyDetailsSnapshot: company,
       createdByUserId: MAKSYM_ID,
       createdAt: u.signedAt,
       updatedAt: u.signedAt,
@@ -390,6 +418,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
       bodyMarkdown: dmytroSnapshot,
       status: 'READY_TO_SIGN',
       signedContractId: null,
+      companyDetailsSnapshot: company,
       createdByUserId: MAKSYM_ID,
       createdAt: d(2025, 7, 1),
       updatedAt: d(2025, 7, 1),
