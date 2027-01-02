@@ -3,7 +3,7 @@
  * lifecycle and receipt helpers).
  *
  * `paySalary` returns the paid row id; the viewer-scoped read-back stays on
- * TransactionsService. This file pins the ADMIN gates and the pre-write
+ * TransactionsService. This file pins the role gate and the pre-write
  * refusals. Siblings over the same harness: salary-payment.flip.spec.ts (the
  * row the payment writes, its invoice and audit side effects),
  * salary-payment.onchain-claim.spec.ts (the on-chain hash claim) and
@@ -50,12 +50,12 @@ installSalaryPaymentHooks({
 })
 
 describe('SalaryPaymentService.paySalary — gates and refusals', () => {
-  it('refuses every non-ADMIN role before reading the db', async () => {
-    for (const user of [SENIOR]) {
+  it('refuses SENIOR, JUNIOR, HR and DROP before reading the db', async () => {
+    for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const) {
       const h = make()
-      await expect(h.svc.paySalary(SALARY_ID, personal, user)).rejects.toBeInstanceOf(
-        ForbiddenException,
-      )
+      await expect(
+        h.svc.paySalary(SALARY_ID, personal, { ...SENIOR, role }),
+      ).rejects.toBeInstanceOf(ForbiddenException)
       expect(h.txFindFirst).not.toHaveBeenCalled()
     }
   })

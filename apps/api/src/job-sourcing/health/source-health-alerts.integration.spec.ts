@@ -402,8 +402,13 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     // Pass B wrote the SAME transition from the same stale previous state; its alert must wait for
     // A's lock, then find A's event as its predecessor.
     const b = fire(sourceId, name, '2026-03-11T10:00:01Z', 'HEALTHY', 'FAILING')
-    await untilBlocked(admin)
-    release()
+    try {
+      await untilBlocked(admin)
+    } finally {
+      // A's transaction ends only after this, so a failed wait must not skip it.
+      release()
+      await Promise.allSettled([a, b])
+    }
     await Promise.all([a, b])
 
     const rows = await alertsFor(name)

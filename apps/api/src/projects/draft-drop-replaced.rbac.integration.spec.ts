@@ -270,6 +270,7 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
         await holder.query('COMMIT')
         for (const res of await both) ok(res)
       } finally {
+        await holder.query('ROLLBACK').catch(() => undefined)
         holder.release()
       }
       expect(await status(id), `round ${round}`).toBe('ACTIVE')

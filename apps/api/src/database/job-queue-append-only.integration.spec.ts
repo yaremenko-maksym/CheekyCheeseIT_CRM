@@ -889,8 +889,10 @@ describe.skipIf(!hasDatabaseUrl())('job queue append-only triggers + R-B retenti
         expect(result.ok).toBe(false)
         expect(result).toMatchObject({ code: RESTRICT_VIOLATION })
         expect(result.ok === false ? result.message : '').toContain('not BUILDING')
-        await t1.query('ROLLBACK')
       } finally {
+        // The lock holder first: the other connection's rollback queues behind its blocked statement.
+        await t2.query('ROLLBACK').catch(() => undefined)
+        await t1.query('ROLLBACK').catch(() => undefined)
         t1.release()
         t2.release()
       }
@@ -931,6 +933,9 @@ describe.skipIf(!hasDatabaseUrl())('job queue append-only triggers + R-B retenti
         await publishing
         await t2.query('COMMIT')
       } finally {
+        // The lock holder first, as above.
+        await t1.query('ROLLBACK').catch(() => undefined)
+        await t2.query('ROLLBACK').catch(() => undefined)
         t1.release()
         t2.release()
       }

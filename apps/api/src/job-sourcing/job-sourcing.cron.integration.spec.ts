@@ -263,10 +263,15 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
 
   afterEach(async () => {
     for (const g of gates.values()) g.open()
-    await vi.waitUntil(() => workers.every((worker) => worker.activeRuns === 0), { timeout: 5_000 })
-    workers.length = 0
-    await clean()
-    fixture.answer = () => ({ body: {} })
+    try {
+      await vi.waitUntil(() => workers.every((worker) => worker.activeRuns === 0), {
+        timeout: 5_000,
+      })
+    } finally {
+      workers.length = 0
+      fixture.answer = () => ({ body: {} })
+      await clean()
+    }
   })
 
   it('runs on a scratch database, as crm_app', async () => {
