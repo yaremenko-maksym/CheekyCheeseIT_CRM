@@ -969,10 +969,13 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
 
       // It really is the awkward shape, not a token fixture.
       expect(info.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
-      const text = await service.extract(converted, RESUME_DOCX_MIME)
+      // Seam deadline: this fixture took 2.3 s idle; the production 60 s wall clock is load-sensitive.
+      const text = await service.extract(converted, RESUME_DOCX_MIME, {
+        timeoutMs: LOADED_PARSE_MS,
+      })
       expect(text.length).toBeGreaterThan(1_000)
     },
-    180_000,
+    LOADED_TEST_MS,
   )
 
   /**
@@ -1159,6 +1162,36 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
   })
 })
 
+/**
+ * Asserts that `extract` refuses a DOCX with the size budget's own refusal, and
+ * that no sandbox was started. A sandbox timeout also throws
+ * `ResumeFileUnreadableError`, so the class alone cannot tell a budget refusal
+ * from a kill. The exact message and the spawn count can. If the budget admits
+ * the document, the premise fails here, so a broken cap cannot pass either.
+ * The budget message must name the parsed-content cap: an archive that is
+ * merely unreadable (a truncated zip) fails inspection too, and is not a pass.
+ */
+async function expectSizeCapRefusal(doc: Buffer): Promise<void> {
+  const budgetMessage = await inspectDocxZip(doc).then(
+    () => {
+      throw new Error('Test premise gone: the size budget admitted this document')
+    },
+    (err: unknown) => (err as Error).message,
+  )
+  expect(budgetMessage).toContain('RESUME_DOCX_CONTENT_TOO_LARGE')
+  const sandbox = vi.spyOn(sandboxedProcess, 'runSandboxed')
+  try {
+    const outcome = await service.extract(doc, RESUME_DOCX_MIME).then(
+      () => 'resolved',
+      (err: unknown) => (err as Error).message,
+    )
+    expect(outcome).toBe(budgetMessage)
+    expect(sandbox).not.toHaveBeenCalled()
+  } finally {
+    sandbox.mockRestore()
+  }
+}
+
 describe('ResumeTextExtractionService.extract', () => {
   it.skipIf(!REAL_SANDBOX)('AC1: extracts text from a PDF', async () => {
     const pdf = await buildPdfWithText(['Ivan Petrov', 'Senior Engineer at Acme', '2019-2024'])
@@ -1267,15 +1300,18 @@ describe('ResumeTextExtractionService.extract', () => {
   it.skipIf(!REAL_SANDBOX)(
     'accepts the densest permitted document and refuses the next step up',
     async () => {
+      // The deadline is a seam here, not the production 60 s: the wall clock is the
+      // one sandbox limit that moves with machine load. Measured on this machine,
+      // this document took 4.5 s idle and 42.8-42.9 s under four busy processes.
       const atTheCap = buildDocxDeflated(Array.from({ length: 60_000 }, (_, i) => `p${i}`))
-      await expect(service.extract(atTheCap, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
+      await expect(
+        service.extract(atTheCap, RESUME_DOCX_MIME, { timeoutMs: LOADED_PARSE_MS }),
+      ).resolves.toBeTypeOf('string')
 
       const overTheCap = buildDocxDeflated(Array.from({ length: 80_000 }, (_, i) => `p${i}`))
-      await expect(service.extract(overTheCap, RESUME_DOCX_MIME)).rejects.toBeInstanceOf(
-        ResumeFileUnreadableError,
-      )
+      await expectSizeCapRefusal(overTheCap)
     },
-    300_000,
+    LOADED_TEST_MS,
   )
 
   /**
@@ -1309,9 +1345,7 @@ describe('ResumeTextExtractionService.extract', () => {
       const bypass = buildDocxWithRenamedBody(Array.from({ length: 200_000 }, (_, i) => `p${i}`))
       expect(bypass.length).toBeLessThan(1_000_000) // small on disk, as bombs are
       await expect(inspectDocxZip(bypass)).rejects.toBeInstanceOf(RangeError)
-      await expect(service.extract(bypass, RESUME_DOCX_MIME)).rejects.toBeInstanceOf(
-        ResumeFileUnreadableError,
-      )
+      await expectSizeCapRefusal(bypass)
     },
     300_000,
   )
@@ -1329,7 +1363,7 @@ describe('ResumeTextExtractionService.extract', () => {
 
       const sample = async (doc: Buffer): Promise<number> => {
         const meter = startLagMeter()
-        await service.extract(doc, RESUME_DOCX_MIME)
+        await service.extract(doc, RESUME_DOCX_MIME, { timeoutMs: LOADED_PARSE_MS })
         return meter.stop().worstStall
       }
       const referenceRuns: number[] = []

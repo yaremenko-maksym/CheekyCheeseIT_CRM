@@ -203,8 +203,7 @@ describe.skipIf(!hasDatabaseUrl())(
         },
       ])
 
-      // A funded company account — settleByAdmin's balance gate reads it
-      // (COMPANY_ACCOUNT funding, the default for a COMPANY debt).
+      // A funded company account. Settle no longer reads it (S2); the debt below is a legacy COMPANY row.
       const existingAccount = await db.query.companyAccount.findFirst()
       if (existingAccount) {
         await db.update(companyAccount).set({ walletAddress: WALLET })

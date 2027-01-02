@@ -8,8 +8,9 @@
  *
  *   debtorType='ADMIN' (historical 'COMPANY'): both crypto + cash channels create a
  *   SENIOR_PENDING_PAYOUT immediately after the
- *   drop→company payment is recorded. The senior balance only moves once
- *   ADMIN closes the obligation via `settleByAdmin`, which
+ *   drop→company payment is recorded. The senior balance only moves once an ADMIN,
+ *   or a MANAGER for an IOU in his own snapshot, closes the obligation
+ *   via `settleByAdmin`, which
  *   (task-settle-in-place, ADR 2026-07-14):
  *     - flips the source IOU row (SENIOR_PENDING_PAYOUT) → SENIOR_INCOME
  *       (status=PAID, the legal invoice type) IN PLACE — no second row,
@@ -162,7 +163,7 @@ export class PendingSettlementService {
       throw apiError('FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     const conjuncts: Array<ReturnType<typeof eq>> = [eq(pendingObligations.status, 'PENDING')]
-    // Include both new COMPANY-debt rows and legacy DROP-debt rows so the
+    // Include ADMIN-debt, historical COMPANY-debt and legacy DROP-debt rows so the
     // senior view continues to show pre-refactor obligations.
     if (actor.role === 'SENIOR') {
       conjuncts.push(eq(pendingObligations.creditorUserId, actor.id))

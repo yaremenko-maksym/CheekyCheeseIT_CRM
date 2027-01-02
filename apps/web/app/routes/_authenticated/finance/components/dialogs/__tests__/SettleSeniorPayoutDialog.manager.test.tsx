@@ -1,5 +1,5 @@
 /**
- * Manager-role plan PR 7b (item 5): a MANAGER settles a company IOU of his own snapshot with
+ * Manager-role plan PR 7b (item 5): a MANAGER settles an IOU of his own snapshot with
  * ADMIN_PERSONAL funding, payer = himself by default or (manager finance parity, D-WEB) an active
  * ADMIN from `/finance/cash-parties`. His row is masked (`dropCascadeOrigin` arrives null); the
  * dialog must still submit with him as the payer rather than demand an ADMIN pick.

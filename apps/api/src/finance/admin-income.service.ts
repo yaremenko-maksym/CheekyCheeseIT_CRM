@@ -378,7 +378,7 @@ export class AdminIncomeService {
   }
 
   /**
-   * The project's senior and drop with the cuts the company owes them from a USDT income, read on `db`;
+   * The project's senior and drop with the cuts the sole ADMIN owes them from a USDT income, read on `db`;
    * 400 when the two shares pass 100. `seniorCut` is null when it owes none: an ADMIN senior, or a
    * manager-owned project (PR 5b, owner decision 2026-12-03).
    */
@@ -647,8 +647,8 @@ export class AdminIncomeService {
           // income already have a booked share?" without guessing by
           // project+amount+time.
           incomeTransactionId: tx!.id,
-          // PR 5b: a senior IOU only for the cut the company owes — none for an ADMIN
-          // senior or on a manager-owned project (owner decision 2026-12-03).
+          // PR 5b: a senior IOU only for the cut the sole ADMIN owes — none for an ADMIN senior
+          // or on a manager-owned project (owner decision 2026-12-03).
           senior:
             senior && seniorCut
               ? { id: senior.id, role: senior.role, shareSnapshot: seniorCut }

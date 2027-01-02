@@ -425,7 +425,7 @@ export class SeniorDropIncomeService {
         // this income. Same resolver mapProject exposes as effectiveDropSharePercent.
         const resolvedDrop = resolveDropShare(live, declarer!)
         // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the senior%
-        // the company owes the project's senior — 0 for an ADMIN senior or a manager-owned
+        // the sole ADMIN owes the project's senior — 0 for an ADMIN senior or a manager-owned
         // project (owner decision 2026-12-03).
         const shareSnapshots = await shareSnapshotColumns(
           kyivPeriodMonth(txDate),

@@ -33,7 +33,7 @@ import { resolveSoleAdmin } from './sole-admin'
  * drifts between the two booking paths.
  *
  *   - Senior IOU: booked only when a senior is supplied AND `senior.role !==
- *     'ADMIN'` (an admin partner is never owed via a company IOU).
+ *     'ADMIN'` (an admin partner is never owed an IOU).
  *   - Drop IOU:   booked only when a drop is supplied (project.dropId != null).
  *
  * Amounts are gross × effective share, rounded via `roundShareAmount` so they

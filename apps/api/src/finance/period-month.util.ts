@@ -61,7 +61,7 @@ export function latestIncomePeriodMonth(
  * December holds a December `txDate`, and a December-to-December date edit must keep its
  * `2026-11`.
  *
- * SO-6: the patch is for the edited row. The company IOUs booked from an income take its new
+ * SO-6: the patch is for the edited row. The IOUs booked from an income take their new
  * period from `resnapshotIncomeCashRows` (SO1-1). Its paid batch keeps the period it was written
  * with (owner Q2, 2026-12-02).
  */

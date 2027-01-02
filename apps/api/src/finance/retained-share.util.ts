@@ -11,7 +11,7 @@ type Db = NodePgDatabase<typeof schema>
 /**
  * Owner decision 2026-12-05 (follow-up to PR #1592): a drop-project payer keeps its own share
  * before it transfers the rest to the company (`createPayoutRequest`: payable = gross × (1 − kept%)),
- * yet the payout cascade still books a company IOU for that same share. Such an IOU is a
+ * yet the payout cascade still books an IOU for that same share. Such an IOU is a
  * bookkeeping record only. It is booked settled-by-retention and is never paid with money from any
  * funding source. Every other IOU keeps today's behaviour.
  *

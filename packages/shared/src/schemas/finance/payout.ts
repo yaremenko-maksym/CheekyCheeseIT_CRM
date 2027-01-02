@@ -204,7 +204,7 @@ export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 
 // Pending obligations — table-backed, distinct lifecycle from the
 // transactions ledger. Each row: "creditor (senior) is owed `amount`
-// `currency` by debtor (DROP / COMPANY / admin)". A SENIOR_PAID
+// `currency` by debtor (ADMIN; legacy DROP or COMPANY)". A SENIOR_PAID
 // transaction closes the obligation (status → PAID + closingTransactionId).
 //
 // Post-Phase-4 refactor (task-drop-phase4-refactor-remove-tov.md AC3): the
@@ -212,12 +212,10 @@ export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 // but NEW obligations are never created with debtorType='TOV' — the bank
 // channel that produced them has been removed.
 //
-// task-drop-company-debt-and-invoices (post-refactor): the senior share
-// from drop-projects is now owed by **the COMPANY**, not the DROP user.
-// New cash + crypto flows insert SENIOR_PENDING_PAYOUT with
-// `debtorType='COMPANY'`; closure happens via `settleByAdmin` (ADMIN /
-// MANAGER only). Historical 'DROP'-debt rows are left untouched so the
-// audit trail stays intact.
+// The senior share from drop-projects is owed by the sole ADMIN, not the DROP user.
+// New obligations carry `debtorType='ADMIN'`; closure happens via `settleByAdmin`
+// (ADMIN, or MANAGER for his own snapshot). New code does not create 'COMPANY' or
+// 'DROP' rows; open rows of either type can still be settled.
 export const pendingObligationDebtorTypeSchema = z.enum(['DROP', 'TOV', 'ADMIN', 'COMPANY'])
 export type PendingObligationDebtorType = z.infer<typeof pendingObligationDebtorTypeSchema>
 
@@ -295,10 +293,10 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 // Phase 4-C — Pending senior settlement (post task-drop-company-debt-and-invoices)
 // ---------------------------------------------------------------------------
 //
-// Senior share from drop-projects is owed by **the COMPANY**, not the DROP:
+// Senior share from drop-projects is owed by **the sole ADMIN**, not the DROP:
 //
-//   debtorType='COMPANY': settling the drop's payout books the senior obligation
-//   against the company. Closed by ADMIN/MANAGER via
+//   debtorType='ADMIN': settling the drop's payout books the senior obligation
+//   against the sole ADMIN. Closed by ADMIN/MANAGER via
 //   /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
 //   — never by DROP.
 //
@@ -306,15 +304,16 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 // row, mirroring the Phase 2 `payPayoutRequest` trigger.
 //
 // Legacy values:
-//   debtorType='DROP' — historical rows from the pre-refactor cash flow.
-//   debtorType='TOV'  — historical rows from the removed bank channel.
+//   debtorType='COMPANY' — rows booked before S2, when the company was the debtor.
+//   debtorType='DROP'    — historical rows from the pre-refactor cash flow.
+//   debtorType='TOV'     — historical rows from the removed bank channel.
 
 export const pendingSettlementItemSchema = z.object({
   obligationId: z.string(), // pending_obligations.id
   sourceTransactionId: z.string(),
-  // task-drop-company-debt-and-invoices: new obligations carry
-  // debtorType='COMPANY'. 'DROP' is legacy (kept for historical rows),
-  // 'TOV'/'ADMIN' reserved.
+  // New obligations carry debtorType='ADMIN'. 'COMPANY' and 'DROP' are legacy:
+  // new code does not write them, and open rows of either can still be settled.
+  // No code writes 'TOV' now; the value stays so existing rows parse.
   debtorType: pendingObligationDebtorTypeSchema,
   debtorUserId: z.string().nullable(),
   debtorName: z.string().nullable(),

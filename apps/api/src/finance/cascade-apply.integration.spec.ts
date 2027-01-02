@@ -46,12 +46,14 @@ import { outcomeOf, waitUntilBlockedBy } from './__test-helpers__/real-locks'
  * THE FIXTURE, and why it is shaped this way. The source income is declared to
  * an ADMIN PERSONALLY (`receiverId` = an admin, not the COMPANY_ACCOUNT
  * marker), so `funding_source` stays NULL and the source row sits in NO ledger
- * term. The SETTLE is still company-funded (a COMPANY-debt obligation defaults
- * to the shared account), so the derivative DOES enter term 7. That separation
- * is what lets the balance assertions below be exact equalities rather than
- * "equal after subtracting the income delta": editing the source amount moves
- * no ledger term, so any change in the balance is the cascade's doing and
- * nothing else.
+ * term. A settle is personal too (S2: `ADMIN_PERSONAL`), so the derivative also
+ * sits in NO ledger term. Only a row that `markLegacyCompanyPaid` marks (the
+ * pre-S2 shape, `funding_source = 'COMPANY_ACCOUNT'`) enters term 7; the three
+ * tests that use it ('risk 4', 'risk 17b', 'risk 19') assert that the balance
+ * stays the same across the edit or refusal. In the
+ * unmarked fixture, editing the source amount moves no ledger term, so the
+ * balance assertions compare with `toBeCloseTo(x, 6)`, not an income delta:
+ * any change in the balance is the cascade's doing and nothing else.
  *
  * Run against a scratch DB (NEVER the live crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa \
@@ -470,16 +472,18 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
     await settleSvc.settleByAdmin(obligation.id, ADMIN)
-
+    const settledRow = (await derivativeFor(SENIOR.id)).row
+    const unmarked = await balance()
+    await markLegacyCompanyPaid(settledRow.id)
     const before = await balance()
+    expect(unmarked - before).toBeCloseTo(Number(settledRow.settledAmount), 6)
+
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2500)
 
-    const after = await balance()
-    // The debit term 7 loses is precisely what term 9 gives back. WITHOUT the
-    // ninth term this reads `before + 260`: the account would appear to hold
-    // money that has already left it, and the money gates read this number.
-    expect(after).toBeCloseTo(before, 6)
+    expect((await derivativeFor(SENIOR.id)).row.status).toBe('PENDING_PAYMENT')
+    // Term 9 gives back the debit term 7 loses on revert, so the balance stays put.
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   it('risk 4 (the row itself): a reverted derivative keeps its funding marker and its accumulator', async () => {
@@ -495,8 +499,10 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await editWithPreview(source.id, 2500)
 
     const reverted = (await derivativeFor(SENIOR.id)).row
-    // Both are what term 9 is computed FROM — erasing either makes the
-    // compensation silently disappear.
+    // This row is ADMIN_PERSONAL, so term 9 (which sums COMPANY_ACCOUNT rows)
+    // does not see it. These asserts pin the row's own state: the funding marker
+    // and the settled_amount accumulator that a settle keeps. The company-funded
+    // case, where term 9 applies, is covered by the "risk 4" test above.
     expect(reverted.fundingSource).toBe('ADMIN_PERSONAL')
     expect(reverted.senderId).toBe(ADMIN.id)
     expect(parseFloat(reverted.settledAmount!)).toBeCloseTo(roundShareAmount(1000, SENIOR_SHARE), 6)

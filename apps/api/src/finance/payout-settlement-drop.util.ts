@@ -268,13 +268,14 @@ export async function applyDropProjectPayout(
     // bookAdminObligations() call as the senior share (and as
     // declareUsdtProjectIncome's admin-USDT path): a DROP_PENDING_PAYOUT
     // (PENDING_PAYMENT) + a paired pending_obligations row (creditor=drop,
-    // debtorType=COMPANY). An ADMIN later closes it via the
-    // EXISTING settleByAdmin (mandatory receipt + funding-source choice),
-    // which flips this SAME row to PAYOUT_DROP/PAID in place — byte-shape
+    // debtorType=ADMIN). The payer's kept part is booked PAID/RETAINED and
+    // never owed. An ADMIN, or a MANAGER for his own snapshot, later closes the
+    // open part via the EXISTING settleByAdmin (a receipt; the funding source is
+    // always ADMIN_PERSONAL), which flips this SAME row to PAYOUT_DROP/PAID in place — byte-shape
     // identical to a freshly-booked admin-USDT drop IOU (task doc §2/§3).
     //
-    // Senior IOU is skipped when the senior is an ADMIN (never owed via a
-    // company IOU — task-drop-share-override-and-receiver D4); drop IOU has
+    // Senior IOU is skipped when the senior is an ADMIN (never owed an IOU —
+    // task-drop-share-override-and-receiver D4); drop IOU has
     // no such skip (a drop is never an ADMIN — RBAC-distinct role).
     //
     // PR 5b / owner decision 2026-12-03 (spec §4.7): a legacy batch keeps main's sizing, except
@@ -290,9 +291,9 @@ export async function applyDropProjectPayout(
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
     })
   }
-  // Senior-project branch: nothing else to write. The PAYOUT row (flipped
-  // PAID + fundingSource credit marker in the caller) is the entire settlement —
-  // no partner-split rows.
+  // Senior-project branch: nothing else to write. The PAYOUT row (set PAID by
+  // the caller, with fundingSource null: no company marker, see
+  // payout-settlement-steps.util.ts) is the entire settlement — no partner-split rows.
 }
 
 /**
