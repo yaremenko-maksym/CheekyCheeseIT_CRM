@@ -307,8 +307,8 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
 ## 9. Flags and environment (activation switches)
 
 All boolean flags are read from `apps/api/src/config/env.ts`, default `false`. Three are **written by `deploy.yml` on
-every deploy**: `JOB_MATCH_RECONCILIATION_ENABLED` (always), `JOB_ROLE_AI_ENABLED` (only when the extraction worker
-secret is set) and `JOB_RELEVANCE_AI_ENABLED` (only when `JEV_API_KEY` is set). The deploy rewrites
+every deploy**: `JOB_MATCH_RECONCILIATION_ENABLED` (always), `JOB_ROLE_AI_ENABLED` and
+`JOB_RELEVANCE_AI_ENABLED` (both only when `JEV_API_KEY` is set). The deploy rewrites
 `/opt/crm/.env.production` from scratch, so a hand edit of any of these keys holds only
 until the next deploy. To stop one now, turn the flag off and recreate; to keep it off, also remove its write from
 `deploy.yml` before the next deploy. Every other flag is **not written by
