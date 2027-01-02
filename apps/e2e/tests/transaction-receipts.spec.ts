@@ -486,9 +486,9 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
 
     try {
       // Plant a fresh SENIOR_PENDING_PAYOUT via the same drop-income cascade
-      // used elsewhere (pending-settlement.spec.ts `plantCompanyDebt`): drop
+      // used elsewhere (pending-settlement.spec.ts `plantAdminDebt`): drop
       // posts income (WITH a receipt — mandatory) → admin validates →
-      // drop pays → cascade books the company-owes-senior IOU.
+      // drop pays → cascade books the senior IOU owed by ADMIN.
       await loginViaApi(page, dropEmail)
       const { txId: incomeTxId } = await createDropIncomeViaAPI(page, { projectId, amount: 400 })
 

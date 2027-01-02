@@ -12,8 +12,8 @@
  *   - senior 60% + drop 50% → backend 400 BadRequest at pay-time
  *     ("Sum of senior+drop shares exceeds 100%"). The income lives PENDING /
  *     VALIDATED but the payout never completes.
- *   - senior 0% + drop 0% → 0 PAYOUT_ADMIN rows; full payable ($1000) credits
- *     company account. DROP_PENDING_PAYOUT $0 still emitted (drop's 0% slice).
+ *   - senior 0% + drop 0% → 0 PAYOUT_ADMIN rows; DROP_PENDING_PAYOUT $0 still
+ *     emitted (drop's 0% slice) and booked PAID, as the DROP paid the payout.
  *
  * To avoid mutating the seed seniors across parallel runs each scenario
  * creates a *fresh* drop user with the appropriate `dropSharePercent`
@@ -47,12 +47,34 @@ import {
   approveUserSeniorShareViaAPI,
   REAL_API_BASE,
 } from './fixtures'
+import { finishAfterTest, type TestFailure } from './fixtures/finish-after-test'
+import type { Page } from '@playwright/test'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
 }
 
 const SEED_DEFAULT_SHARE = 26
+
+/** Puts a seed senior's base share back to the seed default and makes it live. */
+async function restoreSeniorShare(
+  page: Page,
+  seniorId: string,
+  seniorEmail: string,
+): Promise<void> {
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
+  await patchUserSharePercentViaAPI(page, seniorId, { seniorSharePercent: SEED_DEFAULT_SHARE })
+  await loginViaApi(page, seniorEmail)
+  await approveUserSeniorShareViaAPI(page, seniorId)
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
+}
+
+/** Archives the test's own drop. Runs as ADMIN, whatever session the test left behind. */
+async function cleanupTestDrop(page: Page, dropId: string | undefined): Promise<void> {
+  if (!dropId) return
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
+  await cleanupDropViaAPI(page, dropId)
+}
 
 test.describe.configure({ mode: 'serial' })
 
@@ -67,23 +89,23 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
     const senior = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
     if (!senior) throw new Error('Seed senior not found')
 
-    // Bump senior to 50%.
-    await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 50 })
-    // task-pending-share fix-round-1 (CR-H-2): PATCH now only PROPOSES —
-    // confirm as the senior so 50% is LIVE by pay-time (see the 60/50 test
-    // below for the full explanation of why this step is now required).
-    await loginViaApi(page, SEED_EMAILS.seniorA)
-    await approveUserSeniorShareViaAPI(page, senior.id)
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-
-    // Drop with 50% share.
-    const { dropId } = await createDropViaAPI(page, {
-      email: dropEmail,
-      displayName: `Drop Edge 50/50 ${suffix}`,
-      dropSharePercent: 50,
-    })
-
+    let testFailure: TestFailure | undefined
+    let dropId: string | undefined
     try {
+      // Bump senior to 50%.
+      await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 50 })
+      // The PATCH only proposes the share. The senior approves it, so 50% is live at pay-time.
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      await approveUserSeniorShareViaAPI(page, senior.id)
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+
+      // Drop with 50% share.
+      const drop = await createDropViaAPI(page, {
+        email: dropEmail,
+        displayName: `Drop Edge 50/50 ${suffix}`,
+        dropSharePercent: 50,
+      })
+      dropId = drop.dropId
       // Backlog item 139: onboard the fresh DROP + configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
@@ -143,16 +165,18 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
         payoutAdmins,
         'PAYOUT_ADMIN rows must be absent after Variant-A split removal',
       ).toHaveLength(0)
+    } catch (error) {
+      testFailure = { error }
+      throw error
     } finally {
-      // Restore seed senior% to default + cascade-archive the drop.
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await patchUserSharePercentViaAPI(page, senior.id, {
-        seniorSharePercent: SEED_DEFAULT_SHARE,
-      }).catch(() => undefined)
-      await loginViaApi(page, SEED_EMAILS.seniorA).catch(() => undefined)
-      await approveUserSeniorShareViaAPI(page, senior.id).catch(() => undefined)
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await cleanupDropViaAPI(page, dropId)
+      // Restore seed senior% to default, then archive the drop.
+      await finishAfterTest(testFailure, [
+        {
+          label: 'restore seniorA share',
+          run: () => restoreSeniorShare(page, senior.id, SEED_EMAILS.seniorA),
+        },
+        { label: 'drop cleanup', run: () => cleanupTestDrop(page, dropId) },
+      ])
     }
   })
 
@@ -173,30 +197,26 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
     // DRAFT, he's already one step past it); this is the tail-only helper.
     await signContractAndAcceptTosViaAPI(page, SEED_EMAILS.seniorB)
 
-    await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 60 })
-
-    // task-pending-share fix-round-1 (CR-H-2). The PATCH above now only
-    // PROPOSES the new base share (task-pending-share, position 5) — it no
-    // longer takes effect until the senior confirms. This test's whole
-    // premise is that 60% is the LIVE senior share by pay-time (60 + drop's
-    // 50 > 100%), so confirm it here, as the senior — `approveInTx` matches
-    // the live proposal row on the caller's OWN session, not on a param.
-    // Decision (task-648-fix-round-1, CR-H-2): fix the missing STEP, not the
-    // expected status code — the ≤100% invariant is still real and still
-    // enforced at pay-time once the share is actually live; this scenario
-    // now exercises exactly that, propose → approve → pay, matching how an
-    // admin's share change actually reaches production after this PR.
-    await loginViaApi(page, SEED_EMAILS.seniorB)
-    await approveUserSeniorShareViaAPI(page, senior.id)
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-
-    const { dropId } = await createDropViaAPI(page, {
-      email: dropEmail,
-      displayName: `Drop Edge 60/50 ${suffix}`,
-      dropSharePercent: 50,
-    })
-
+    let testFailure: TestFailure | undefined
+    let dropId: string | undefined
     try {
+      await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 60 })
+
+      // The PATCH above only proposes the new base share. It takes effect after the senior
+      // approves. This test needs 60% live at pay-time (60 + drop's 50 > 100%), so the senior
+      // approves here. The approve call matches the proposal on the caller's own session.
+      // The ≤100% invariant is still enforced at pay-time. This scenario runs propose →
+      // approve → pay, the same path an admin's share change takes in production.
+      await loginViaApi(page, SEED_EMAILS.seniorB)
+      await approveUserSeniorShareViaAPI(page, senior.id)
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+
+      const drop = await createDropViaAPI(page, {
+        email: dropEmail,
+        displayName: `Drop Edge 60/50 ${suffix}`,
+        dropSharePercent: 50,
+      })
+      dropId = drop.dropId
       // Backlog item 139: onboard the fresh DROP + configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
@@ -247,19 +267,21 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       expect(txs.filter((t) => t.type === 'DROP_PENDING_PAYOUT')).toHaveLength(0)
       expect(txs.filter((t) => t.type === 'PAYOUT_DROP')).toHaveLength(0)
       expect(txs.filter((t) => t.type === 'PAYOUT_ADMIN')).toHaveLength(0)
+    } catch (error) {
+      testFailure = { error }
+      throw error
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await patchUserSharePercentViaAPI(page, senior.id, {
-        seniorSharePercent: SEED_DEFAULT_SHARE,
-      }).catch(() => undefined)
-      await loginViaApi(page, SEED_EMAILS.seniorB).catch(() => undefined)
-      await approveUserSeniorShareViaAPI(page, senior.id).catch(() => undefined)
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await cleanupDropViaAPI(page, dropId)
+      await finishAfterTest(testFailure, [
+        {
+          label: 'restore seniorB share',
+          run: () => restoreSeniorShare(page, senior.id, SEED_EMAILS.seniorB),
+        },
+        { label: 'drop cleanup', run: () => cleanupTestDrop(page, dropId) },
+      ])
     }
   })
 
-  test('senior 0% + drop 0% → 0 PAYOUT_ADMIN, DROP_PENDING_PAYOUT $0, PAYOUT $1000 credits company account', async ({
+  test('senior 0% + drop 0% → 0 PAYOUT_ADMIN, DROP_PENDING_PAYOUT $0 PAID, 0 PAYOUT_DROP', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -269,21 +291,21 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
     const senior = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
     if (!senior) throw new Error('Seed senior not found')
 
-    await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 0 })
-    // task-pending-share fix-round-1 (CR-H-2): PATCH now only PROPOSES —
-    // confirm as the senior so 0% is LIVE by pay-time (see the 60/50 test
-    // above for the full explanation of why this step is now required).
-    await loginViaApi(page, SEED_EMAILS.seniorA)
-    await approveUserSeniorShareViaAPI(page, senior.id)
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-
-    const { dropId } = await createDropViaAPI(page, {
-      email: dropEmail,
-      displayName: `Drop Edge 0/0 ${suffix}`,
-      dropSharePercent: 0,
-    })
-
+    let testFailure: TestFailure | undefined
+    let dropId: string | undefined
     try {
+      await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 0 })
+      // The PATCH only proposes the share. The senior approves it, so 0% is live at pay-time.
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      await approveUserSeniorShareViaAPI(page, senior.id)
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+
+      const drop = await createDropViaAPI(page, {
+        email: dropEmail,
+        displayName: `Drop Edge 0/0 ${suffix}`,
+        dropSharePercent: 0,
+      })
+      dropId = drop.dropId
       // Backlog item 139: onboard the fresh DROP + configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
@@ -330,15 +352,17 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
         payoutAdmins,
         'PAYOUT_ADMIN rows must be absent after Variant-A split removal',
       ).toHaveLength(0)
+    } catch (error) {
+      testFailure = { error }
+      throw error
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await patchUserSharePercentViaAPI(page, senior.id, {
-        seniorSharePercent: SEED_DEFAULT_SHARE,
-      }).catch(() => undefined)
-      await loginViaApi(page, SEED_EMAILS.seniorA).catch(() => undefined)
-      await approveUserSeniorShareViaAPI(page, senior.id).catch(() => undefined)
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await cleanupDropViaAPI(page, dropId)
+      await finishAfterTest(testFailure, [
+        {
+          label: 'restore seniorA share',
+          run: () => restoreSeniorShare(page, senior.id, SEED_EMAILS.seniorA),
+        },
+        { label: 'drop cleanup', run: () => cleanupTestDrop(page, dropId) },
+      ])
     }
   })
 })
