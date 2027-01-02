@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { rolesChanged } from '../users/role-guards.util'
 import { enqueueDerivedDirty } from './ownership/dirty-work.store'
-import { resumeSkills } from './runtime/recompute-inputs'
+import { resumeSkills } from './runtime/resume-skills'
 import type { SqlExecutor } from './scheduling/host-state'
 
 /**

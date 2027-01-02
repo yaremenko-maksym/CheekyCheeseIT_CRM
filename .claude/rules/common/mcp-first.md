@@ -27,6 +27,9 @@ An error, or no answer within about 60 s: one attempt is enough. Take the next s
 rest of the task and name the server in the report. A hung call is silence, and the watchdog cuts on silence
 (`stream-watchdog.md`), so push your work before a long stretch of MCP calls.
 
+**Subagent exception:** MCP-first yields to the watchdog. Where the next step gives the same answer (`gh` for a PR,
+`Grep` for a literal string), a subagent may take it without trying MCP first.
+
 ## MCP catalog (what, when)
 
 - Find a function / class / import / pattern in code (AST) → `mcp__ast-grep__find_code`, `find_code_by_rule`

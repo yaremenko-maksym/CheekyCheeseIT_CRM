@@ -49,6 +49,41 @@ export function lockRace(raw: Pool, appName: string) {
   return { untilQueued, whileHolding }
 }
 
+/**
+ * The operations a race starts. `settle` leaves none of them running, also when the race fails, so
+ * a cleanup never meets one; and the failure then says how each ended, because an operation that
+ * rejects before it queues is the real cause of a "never queued".
+ */
+export function trackOperations() {
+  let started: Promise<unknown>[] = []
+
+  function start<T>(running: Promise<T>): Promise<T> {
+    // It can reject before `settle` listens.
+    running.catch(() => undefined)
+    started.push(running)
+    return running
+  }
+
+  async function settle(race: () => Promise<void>): Promise<PromiseSettledResult<unknown>[]> {
+    let failure: { cause: unknown } | undefined
+    try {
+      await race()
+    } catch (cause) {
+      failure = { cause }
+    }
+    const settled = await Promise.allSettled(started)
+    started = []
+    if (failure) {
+      const ended = outcomes(settled).join('; ')
+      const suffix = ended && `. The operations ended: ${ended}`
+      throw new Error(`${String(failure.cause)}${suffix}`, failure)
+    }
+    return settled
+  }
+
+  return { start, settle }
+}
+
 /** 'ok' or the reason with its Postgres cause, so a deadlock is named in the failure. */
 export function outcomes(settled: readonly PromiseSettledResult<unknown>[]): string[] {
   return settled.map((result) => {

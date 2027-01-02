@@ -14,3 +14,9 @@ export const RECORD_RELISTED_REASON = 'RECORD_RELISTED'
 
 /** An opportunity whose record the WINDOW expiry marked EXPIRED. */
 export const WINDOW_EXPIRE_REASON = 'RECORD_WINDOW_EXPIRED'
+
+/** `job_dirty_work.reason` of the opportunity recompute a record closure enqueues (<= 100 chars). */
+export const INVENTORY_CLOSE_REASON = 'RECORD_INVENTORY_CLOSED'
+
+/** `job_dirty_work.reason` of the opportunity recompute a record reopen enqueues (<= 100 chars). */
+export const RECORD_REOPEN_REASON = 'RECORD_REOPENED'

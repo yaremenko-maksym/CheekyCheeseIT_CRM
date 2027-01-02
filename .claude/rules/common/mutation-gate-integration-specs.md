@@ -103,7 +103,8 @@ worth exactly as much attention as a `Survived` entry; treat the gate's
 
 ## Sources
 
-- `scripts/devops/mutation-gate.mjs` — `PACKAGES`, `splitUncoveredByIntegrationHint()`, `looksIntegrationOnly()`.
+- `scripts/devops/lib/mutation-plan.mjs` — `PACKAGES`.
+- `scripts/devops/lib/mutation-report.mjs` — `splitUncoveredByIntegrationHint()`, `looksIntegrationOnly()`.
 - `scripts/devops/mutation-gate-runbook.md` — "Known limits" section.
 - `apps/api/vitest.config.mts` — "Non-integration-run structural skip" comment block.
 - `task-mutation-gate-mechanical` (2026-08-18), fact 3 / AC4 — PR #564.

@@ -22,6 +22,7 @@
  */
 
 import { test, expect, REAL_API_BASE } from './fixtures'
+import { finishAfterTest, type TestFailure } from './fixtures/finish-after-test'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -118,6 +119,7 @@ test.describe('Team senior share override — resolver precedence', () => {
 
     let projectAId: string | null = null
     let projectBId: string | null = null
+    let testFailure: TestFailure | undefined
 
     try {
       // 1) Plant team override = 16.
@@ -179,16 +181,24 @@ test.describe('Team senior share override — resolver precedence', () => {
       const txBFull = await getTxFull(page, txB)
       expect(txBFull['seniorSharePercent']).toBe(33)
       expect(txBFull['seniorSharePercentSource']).toBe('PROJECT')
+    } catch (error) {
+      testFailure = { error }
+      throw error
     } finally {
-      // Restore original team override.
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await patchTeamOverride(page, teamId, originalOverride).catch(() => undefined)
       if (projectAId) {
         await page.request.delete(`${REAL_API}/projects/${projectAId}`).catch(() => undefined)
       }
       if (projectBId) {
         await page.request.delete(`${REAL_API}/projects/${projectBId}`).catch(() => undefined)
       }
+      // Restore the seed team's original override. A failed restore fails the test.
+      await finishAfterTest(testFailure, [
+        {
+          label: 'restore TEAM override',
+          run: () => patchTeamOverride(page, teamId, originalOverride),
+        },
+      ])
     }
   })
 
@@ -211,6 +221,7 @@ test.describe('Team senior share override — resolver precedence', () => {
     const originalOverride = teamBefore.seniorSharePercentOverride
 
     let projectId: string | null = null
+    let testFailure: TestFailure | undefined
 
     try {
       // Make sure team override is explicitly null.
@@ -234,12 +245,21 @@ test.describe('Team senior share override — resolver precedence', () => {
       // Value matches the senior's user-level default (26 by seed).
       expect(typeof tx['seniorSharePercent']).toBe('number')
       expect(tx['seniorSharePercent']).toBeGreaterThan(0)
+    } catch (error) {
+      testFailure = { error }
+      throw error
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await patchTeamOverride(page, teamId, originalOverride).catch(() => undefined)
       if (projectId) {
         await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
       }
+      // Restore the seed team's original override. A failed restore fails the test.
+      await finishAfterTest(testFailure, [
+        {
+          label: 'restore TEAM override',
+          run: () => patchTeamOverride(page, teamId, originalOverride),
+        },
+      ])
     }
   })
 })
