@@ -1467,7 +1467,12 @@ mkdir -p "$H2_WT/agent-$H2_SELF/apps" "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "$H2_
 for c in "rm apps/x.ts" "sed -i '' s/a/b/ x.ts" "git commit -m x" "ls" "pnpm test" "cat x.ts" \
          "cd apps && ls" "cd \"\$OWN\" && ls" "ls; cd $H2_WT/agent-$H2_SELF" \
          "(cd $H2_WT/agent-$H2_SELF && ls); rm x" "cd $H2_WT/agent-$H2_SELF; rm x" \
-         "cd $H2_WT/agent-$H2_SELF/gone && ls; rm x" "cd $H2_WT/agent-$H2_SELF && ls & rm x"; do
+         "cd $H2_WT/agent-$H2_SELF/gone && ls; rm x" "cd $H2_WT/agent-$H2_SELF && ls & rm x" \
+         "cd $H2_WT/agent-$H2_SELF && echo '<<X' & rm x"$'\nX' "cd $H2_WT/agent-$H2_SELF && cat <<<X"$'\nls & rm x\nX' \
+         "cd $H2_WT/agent-$H2_SELF && cat <<'E-X'"$'\nE\nE-X\nls & rm x\nE' \
+         "cd $H2_WT/agent-$H2_SELF && echo \"\$(echo '\"')\" & rm \"x\"" \
+         "cd $H2_WT/agent-$H2_SELF && echo \$((1<<2))"$'\nls & rm x\n2' \
+         "cd $H2_WT/agent-$H2_SELF && echo \$'a\\'b' & rm 'x'" "cd $H2_WT/agent-$H2_SELF && ls # don't"$'\nls & rm \'x\''; do
   assert_red "171: resumed in another agent's tree: $c -> BLOCK" \
     --contains 'FOREIGN-CWD' --contains "agent-$H2_SELF" -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
 done
@@ -1517,6 +1522,14 @@ for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x
          "sed -n -e'/a/w apps/out' /tmp/x" "sed -n '\\,a,w apps/out' /tmp/x" "cp -St apps /tmp/x.ts" \
          "cd /tmp && patch -d $H2_PROJECT/apps -r x.rej" "cd /tmp && patch --reject-file=$H2_PROJECT/x.rej x" \
          "git symbolic-ref HEAD refs/heads/x" "git bisect start" \
+         "git symbolic-ref --del refs/x" "git symbolic-ref -qd refs/x" "git symbolic-ref -d refs/x" \
+         "git commit -m --dry-run" "git clean -f -e -n" "git apply --stat --app /tmp/p.diff" \
+         "sed -n '1i\\hello"$'\n'"w apps/out' /tmp/x" "sed -n \$'1i\\\\hello\\nw apps/out' /tmp/x" \
+         "sed --expression='w apps/out' /tmp/x" "sed --expression 'w apps/out' /tmp/x" "sed -n '5{w apps/out"$'\n'"}' /tmp/x" \
+         "sed 's,a,b,;w apps/out' /tmp/x" "sed 's/a/b/;s/c/d/gw apps/out' /tmp/x" "sed '1,/x/!w apps/out' /tmp/x" \
+         "sed 's/[/]/x/;w apps/out' /tmp/x" "sed -l 5 'w apps/out' /tmp/x" "sed 'a x\\\\"$'\n'"w apps/out' /tmp/x" \
+         "sed 'w apps/out' /tmp/x -e p" "sed -ne 'w apps/out' /tmp/x" "sed -i .bak 'w apps/out' /tmp/x" \
+         "cd /tmp && patch -o $H2_PROJECT/x /tmp/x /tmp/p.diff" "cp --target-dir=apps /tmp/x.ts" \
          "gh -R o/r pr checkout 12" "gh pr -R o/r checkout 12" "gh co 12"; do
   assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
@@ -1536,6 +1549,10 @@ for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.t
          "git stash list" "rsync -t apps/x.ts $MY_SESSION/scratchpad/" "cp -t $MY_SESSION/scratchpad apps/x.ts" \
          "patch -p1 -d $MY_SESSION/scratchpad/co-R -i /tmp/p.diff" "gh -R o/r pr view 12" \
          "git symbolic-ref refs/remotes/origin/HEAD" "git bisect log" "cp -rp apps $MY_SESSION/scratchpad/" \
+         "git symbolic-ref -q --short HEAD" "git sparse-checkout list" "git bisect view" "patch --dry-run -p1 -i /tmp/p.diff" \
+         "sed -n 1,5p /tmp/web/x.ts" "sed -n 1,5p src/web/x.ts" "sed -n -e 5p -e '/w x/,$ p' apps/web/x.ts" \
+         "sed -n '/^## Now we/,/^## /p' apps/x.md" "sed '1i\\now w x' apps/x.ts" "sed 's#a/w x#b#g; s/now/w/' apps/x.ts" \
+         "sed '/a/{s/w x/y/;n;d;}' apps/x.ts" "sed -E 's/(w+) x/\\1/' apps/x.ts" "sed ':a;N;\$!ba;s/w\\n/ w x/g' apps/x.ts" \
          "sed -n 's/a/b/w $MY_SESSION/scratchpad/out' apps/x.ts" "sed -n '/show w x/p' apps/x.ts" \
          "cd $MY_SESSION/scratchpad/co-R && gh pr checkout 12 && patch -p1 < /tmp/p.diff"; do
   assert_green "400: a reviewer's read, scratch write or variable target (stated gap): $c" \

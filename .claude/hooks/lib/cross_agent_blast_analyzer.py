@@ -60,8 +60,13 @@ if beside and agent_id and not agent_id.startswith(beside.group(2)):
     enter = re.match(r"\s*cd[ \t]+(\x22[^\x22]*\x22|\x27[^\x27]*\x27|[^\s;&|()<>\x22\x27]+)[ \t]*&&", raw_cmd)
     to = enter.group(1).strip("\x22\x27") if enter else ""
     # `cd <mine> && x & rm y`: the background part ends at the `&`, and `rm` runs here again.
-    bare = re.sub(r"<<-?[ \t]*([\x22\x27]?)(\w+)\1([^\n]*)\n(?:.*?\n)?[ \t]*\2(?=[\n)]|$)", r"\3", raw_cmd, flags=re.S)
-    bare = re.sub(r"\\.|\x22(?:\\.|[^\x22\\])*\x22|\x27[^\x27]*\x27", "", bare, flags=re.S)
+    # only a body that the shared reader is sure about goes: in doubt an `&` stays and refuses
+    bare = raw_cmd
+    for start, end in reversed(cmdscan._heredoc_literal_spans(raw_cmd)):
+        bare = bare[:start] + bare[end:]
+    if not re.search(r"[$<>]\(|\$\{|\x60", bare):  # quotes nest in these
+        bare = re.sub(r"\\.|\x22(?:\\.|[^\x22\\])*\x22|\$\x27(?:\\.|[^\x27\\])*\x27|\x27[^\x27]*\x27"
+                      r"|(?<![^\s;&|()])#[^\n]*", "", bare, flags=re.S)
     if re.search(r"[$\x60*?\[{~\\]", to) or re.search(r"(?<![&<>|])&(?![&>])", bare):
         to = ""
     to = to and posixpath.normpath(posixpath.join(beside.string, to))
@@ -1587,22 +1592,56 @@ READ_ONLY_AGENTS = {"code-reviewer", "security-reviewer", "copy-reviewer", "spec
 # git subcommands that write, and the options that make one of them only report.
 READONLY_GIT = MUTATING_GIT - {"checkout", "switch", "reset", "restore"} | {  # those: SHARED-CWD-CHECKOUT
     "pull", "read-tree", "checkout-index", "update-index", "update-ref", "symbolic-ref", "sparse-checkout", "bisect"}
+# It must be the first word: later it can be a value (`commit -m --dry-run`) or a path (`add -- -n`).
 REPORTS = {"apply": {"--check", "--stat", "--numstat", "--summary"}, "commit": {"--dry-run"},
            "add": {"-n", "--dry-run"}, "rm": {"-n", "--dry-run"}, "mv": {"-n", "--dry-run"},
-           "clean": {"-n", "--dry-run", "-nd", "-dn"}}
-REPORTS_FIRST = {"stash": {"list", "show"}, "sparse-checkout": {"list"}, "bisect": {"log", "view"}}
+           "clean": {"-n", "--dry-run", "-nd", "-dn"}, "stash": {"list", "show"},
+           "sparse-checkout": {"list"}, "bisect": {"log", "view"}}
 # Options of a file command whose next word is a value, not a file.
 VALUED = {"truncate": {"-s", "-r"}, "touch": {"-t", "-d", "-r", "-A"}, "mkdir": {"-m"},
           "install": {"-m", "-o", "-g"}, "rsync": {"-e"}, "gh": {"-R", "--repo"}}
 SED_PROGRAM = re.compile(r"[\d,$]*[sy]([/|#,@!%:;+]).*\1")
 
 
-# The `w FILE` of a sed program, in command or flag position. A whole `s/a/b/gp`, `/address/` or
-# `\cADDRESSc` is read in one step, so a `w` in its text is no command.
-SED_STEP = (r"(?:[sy]([^\w\s\\])(?:(?:\\.|(?!\%d)[^\\])*\%d){2}[\dgpIiMme]*|/(?:\\.|[^/\\])*/I?"
-            r"|\\(.)(?:\\.|(?!\%d)[^\\])*\%dI?)")
-SED_WRITE = re.compile(r"(?:%s|^|[;\n{}!,\d$])[ \t]*[wW][ \t]*([^\n]+)|%s" % (
-    SED_STEP % (1, 1, 2, 2), SED_STEP % (4, 4, 5, 5)), re.S)
+# One sed address and one sed command as GNU sed reads them.
+SED_REGEX = r"(?:/(?:\\.|[^/\\\n])*/|\\(?P<%s>[^\\\n])(?:\\.|(?!(?P=%s))[^\\\n])*(?P=%s))[IM]*"
+SED_ADDRESS = re.compile(r"[\s;{}]*(?:(?:\d+(?:~\d+)?|\$|%s)(?:[ \t]*,[ \t]*(?:[+~]?\d+|\$|%s))?)?[\s!]*" % (
+    SED_REGEX % (("a",) * 3), SED_REGEX % (("b",) * 3)), re.S)
+SED_COMMAND = re.compile(
+    r"{|(?:[sy](?P<d>[^\\\n])(?:(?:\\.|(?!(?P=d))[^\\\n])*(?P=d)){2}[\dgpIiMme]*(?:[ \t]*w(?P<flag>[^\n]*))?"
+    r"|[wW](?P<file>[^\n]*)|[aic](?:\\.|[^\\\n])*|[rR#][^\n]*|[btT:][^\n;]*|[lLqQ][ \t]*\d*|[=dDgGhHnNpPxzF])"
+    r"(?=[ \t]*(?:[;}#\n]|\Z))", re.S)  # BSD sed reads `[/]` as one class: a misread stops here
+SED_PLAIN = re.compile(r"-[nErsuz]+|-i.+|--(?:quiet|silent|regexp-extended|separate|null-data|unbuffered|posix|in-place.*)")
+
+
+def sed_writes(args):
+    """The files that the program of a `sed` writes itself (`w FILE`). A program this cannot read
+    counts as a write into the current directory when a `w` is left in it."""
+    programs, files, given = [], [], False
+    for a, b in zip(args, args[1:] + [""]):
+        m = re.match(r"(?:-[A-HJ-Za-eghj-z\d]*?([ef])|--(e|fi)[a-z]*(?:=|$))(.*)", a, re.S)
+        if m:
+            programs += [m.group(3) or b] if "e" in (m.group(1), m.group(2)) else []
+            programs += files[:1] if not given else []  # BSD sed reads no option after an operand
+            given = True
+        elif a and not a.startswith("-"):
+            files.append(a)
+    if not given:
+        # An option that may take a word (BSD `-i SUFFIX`, `-l N`) puts the program second.
+        doubt = any(a.startswith("-") and not SED_PLAIN.fullmatch(a) for a in args)
+        programs = files[:2 if doubt and "/" not in "".join(files[:1]) else 1]
+    out = []
+    for text in programs:
+        at = 0
+        while True:
+            at = SED_ADDRESS.match(text, at).end()
+            m = SED_COMMAND.match(text, at)
+            if not m:
+                out += ["."] if re.search("[wW]", text[at:]) else []
+                break
+            out += [(m["flag"] or m["file"] or "").strip()]
+            at = m.end()
+    return [w for w in out if w]
 
 
 def written_files(g):
@@ -1616,8 +1655,7 @@ def written_files(g):
     if name == "gh":
         return out + (["."] if words[:2] == ["pr", "checkout"] or words[:1] == ["co"] else [])
     if name == "sed":
-        code = [re.sub(r"^(?:-[A-Za-z]*?e|--e[a-z]*=)", "", a) for a in args]
-        out += [m.group(3).strip() for a in code for m in SED_WRITE.finditer(a) if m.group(3)]
+        out += sed_writes(args)
     if name == "git" or not is_mutating(name, args):
         return out
     if name == "dd":
@@ -1639,7 +1677,7 @@ def written_files(g):
         return out + into + words[-1:]
     if name == "patch":  # it writes below its directory, whatever file it names
         base = next((b for a, b in zip(args, args[1:]) if a in ("-d", "--directory")), ".")
-        return out if "--dry-run" in args else out + [base] + [posixpath.join(base, w) for w in into + words]
+        return out if args[:1] == ["--dry-run"] else out + [base] + [posixpath.join(base, w) for w in into + words]
     if name in ("chmod", "chown") and not any(
             a.startswith("--ref") or name == "chmod" and re.match(r"-[rwxXst]", a) for a in args):
         words = words[1:]  # the mode or the owner
@@ -1647,11 +1685,11 @@ def written_files(g):
 
 
 def only_reports(sub, rest):
-    opts = set(itertools.takewhile("--".__ne__, rest))
     if sub == "symbolic-ref":  # with one name it reads the ref
-        return sum(not a.startswith("-") for a in rest) < 2 and not opts & {"-d", "--delete"}
-    return bool(REPORTS_FIRST.get(sub, set()) & set(rest[:1])
-                or REPORTS.get(sub, set()) & opts and "--apply" not in opts)
+        opts = {a for a in rest if a.startswith("-")}
+        return len(rest) - len(opts) < 2 and opts <= {"-q", "--quiet", "--short", "--recurse", "--no-recurse"}
+    return bool(REPORTS.get(sub, set()) & set(rest[:1])) and not any(
+        re.match("--(?:ap|no-)", a) for a in rest)  # `apply --stat --apply` writes
 
 
 if agent_id and os.environ.get("AGENT_TYPE", "") in READ_ONLY_AGENTS:
@@ -1666,7 +1704,7 @@ if agent_id and os.environ.get("AGENT_TYPE", "") in READ_ONLY_AGENTS:
         reasons.append(
             "READONLY-WRITE|a %s writes nothing into a checkout it shares, and this command writes "
             "%s. Write to your scratch directory; to run or change code, make your own checkout "
-            "there (agent-isolation.md rules 2-4)." % (os.environ["AGENT_TYPE"], hit[0]))
+            "there (agent-isolation.md rules 2-4). A dry run passes when its option comes first." % (os.environ["AGENT_TYPE"], hit[0]))
 
 
 # ---- predicate 7: a directory link into a tree that is not mine (backlog 400) -

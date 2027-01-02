@@ -146,10 +146,10 @@ agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktr
 - **`READONLY-WRITE`** refuses a write by a native `code-reviewer`, `security-reviewer`, `copy-reviewer`,
   `spec-reviewer`, `Explore` or `Plan` (`agent_type` of the payload, with an `agent_id`) into `CLAUDE_PROJECT_DIR` or
   another agent's worktree: a redirect, a file command, `gh pr checkout`, or a git subcommand of `READONLY_GIT`
-  (`stash`, `commit`, `merge`, `pull` and the like; a dry run passes). A scratch root and the agent's own tree pass,
+  (`stash`, `commit`, `merge`, `pull` and the like; a dry run passes when its option comes first). A scratch root and the agent's own tree pass,
   and so does a copy out of the shared tree. A doubtful option spelling is refused, not read: this role can always write
   in its scratch directory. Not seen: a target in a variable, a program that writes files itself (`prettier --write`,
-  `perl -i`, `sed -f`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
+  `perl -i`, `sed -f`, the `e` of GNU `sed`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
 - **`FOREIGN-CWD`** (171) refuses every command of an agent whose cwd is in `.claude/worktrees/agent-<other>` while
   `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts
   with a literal `cd <own tree> &&` is judged as run from there, so the agent can save its work, unless a
