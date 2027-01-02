@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
+import { useOneDecision } from '@/hooks/use-one-decision'
 import { cn } from '@/lib/utils'
 import {
   isAlreadyRespondedError,
@@ -63,15 +64,7 @@ export function HomeDecisionActions({
   const [reason, setReason] = useState('')
 
   const busy = approve.isPending || reject.isPending
-  // One decision at a time, held from the press to the render that shows its answer: a press before
-  // either render still meets the old button.
-  const decidingRef = useRef<boolean>(undefined)
-  const [answer, setAnswer] = useState<object>()
-  useEffect(() => {
-    decidingRef.current = false
-  }, [answer])
-  // A new object each time: every answer is followed by a render.
-  const release = () => setAnswer({})
+  const { isHeld, hold, release } = useOneDecision()
 
   function closeForm() {
     setRejectOpen(false)
@@ -79,8 +72,8 @@ export function HomeDecisionActions({
   }
 
   function handleApprove() {
-    if (decidingRef.current) return
-    decidingRef.current = true
+    if (isHeld()) return
+    hold()
     approve.mutate(projectId, {
       onSettled: release,
       onSuccess: () => onActed?.('approved'),
@@ -91,8 +84,8 @@ export function HomeDecisionActions({
   }
 
   function handleRejectSubmit() {
-    if (decidingRef.current) return
-    decidingRef.current = true
+    if (isHeld()) return
+    hold()
     reject.mutate(
       { projectId, reason: reason.trim() },
       {
@@ -131,7 +124,7 @@ export function HomeDecisionActions({
           variant="secondary"
           className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
           onClick={() => {
-            if (!decidingRef.current) setRejectOpen(true)
+            if (!isHeld()) setRejectOpen(true)
           }}
           aria-disabled={busy || undefined}
           data-testid={`project-approval-reject-${projectId}`}

@@ -27,6 +27,8 @@ export interface DecisionActionsProps {
   }
   /** Either answer is on its way: both buttons keep label, width and focus and only ignore the press. */
   busy: boolean
+  /** An answer was pressed and the buttons do not show it yet: no other one is taken. */
+  isHeld?: () => boolean
   approve: {
     pending: boolean
     error: string | null
@@ -119,6 +121,7 @@ export function DecisionButtons({
 export function DecisionActions({
   testIds,
   busy,
+  isHeld,
   approve,
   reject,
   onRejectStateChange,
@@ -164,10 +167,10 @@ export function DecisionActions({
   const press = (act: () => void) => (event: MouseEvent) => {
     event.stopPropagation()
     event.preventDefault()
-    if (!held) act()
+    if (!held && !isHeld?.()) act()
   }
   const submit = () => {
-    if (busy || !open) return
+    if (busy || !open || isHeld?.()) return
     const text = reason.trim()
     if (text) return reject.run(text, close)
     setMissing(true)

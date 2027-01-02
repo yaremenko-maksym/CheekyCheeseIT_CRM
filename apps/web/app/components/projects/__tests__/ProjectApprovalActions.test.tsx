@@ -40,6 +40,7 @@ let rejectState: { isPending: boolean; isError: boolean; error: unknown } = {
 interface Callbacks {
   onSuccess: (data: never) => void
   onError: (error: unknown) => void
+  onSettled?: () => void
 }
 function inTurn(hook: Callbacks, press: Callbacks): Callbacks {
   return {
@@ -51,6 +52,7 @@ function inTurn(hook: Callbacks, press: Callbacks): Callbacks {
       hook.onError(error)
       press.onError(error)
     },
+    onSettled: press.onSettled!,
   }
 }
 
@@ -71,9 +73,6 @@ vi.mock('@/hooks/use-project-approvals', async (orig) => {
     }),
   }
 })
-
-// The lock against a second press has its test in `ProjectApprovalActions.answers.test.tsx`.
-vi.mock('@/hooks/use-one-at-a-time', () => ({ useOneAtATime: <T,>(mutation: T) => mutation }))
 
 vi.mock('sonner', () => ({
   toast: {
@@ -167,6 +166,95 @@ describe('ProjectApprovalActions — Confirm', () => {
 
     expect(mockApprove).toHaveBeenCalledTimes(1)
     expect(mockApprove.mock.calls[0]?.[0]).toBe(PROJECT_ID)
+  })
+
+  describe('one decision from the press until it is settled', () => {
+    const at = (what: 'approve' | 'reject') =>
+      screen.getByTestId(`project-approval-${what}-${PROJECT_ID}`)
+    const settle = (mutate: typeof mockApprove) =>
+      act(() => (mutate.mock.lastCall![1] as { onSettled: () => void }).onSettled())
+    async function openForm() {
+      await userEvent.click(at('reject'))
+      await userEvent.type(screen.getByRole('textbox'), 'Не той проєкт')
+      return screen.getByTestId('project-approval-reject-submit')
+    }
+    beforeEach(() => {
+      render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+        wrapper: I18nTestProvider,
+      })
+    })
+
+    it('two presses of Confirm before the next render send one request', () => {
+      act(() => {
+        at('approve').click()
+        at('approve').click()
+      })
+      expect(mockApprove).toHaveBeenCalledTimes(1)
+      settle(mockApprove)
+      act(() => at('approve').click())
+      expect(mockApprove).toHaveBeenCalledTimes(2)
+    })
+
+    it('two presses of the reject submit send one request', async () => {
+      const submit = await openForm()
+      act(() => {
+        submit.click()
+        submit.click()
+      })
+      expect(mockReject).toHaveBeenCalledTimes(1)
+      settle(mockReject)
+      act(() => submit.click())
+      expect(mockReject).toHaveBeenCalledTimes(2)
+    })
+
+    it('a sent Confirm refuses the reject submit, and a sent reject refuses Confirm', async () => {
+      const approve = at('approve')
+      const submit = await openForm()
+      act(() => {
+        approve.click()
+        submit.click()
+      })
+      expect(mockApprove).toHaveBeenCalledTimes(1)
+      expect(mockReject).not.toHaveBeenCalled()
+      settle(mockApprove)
+      act(() => {
+        submit.click()
+        approve.click()
+      })
+      expect(mockReject).toHaveBeenCalledTimes(1)
+      expect(mockApprove).toHaveBeenCalledTimes(1)
+    })
+
+    it('a press of Reject right after Confirm opens no form', () => {
+      act(() => {
+        at('approve').click()
+        at('reject').click()
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+  })
+
+  it('an "already responded" 409 leaves no error text beside the buttons', () => {
+    const error = conflictError()
+    approveState = { isPending: false, isError: true, error }
+    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+      wrapper: I18nTestProvider,
+    })
+    expect(screen.queryByText(getUserFacingErrorMessage(error))).not.toBeInTheDocument()
+  })
+
+  it.each(['approve', 'reject'])('a sent %s holds both buttons, and they say so', (what) => {
+    const pending = { isPending: true, isError: false, error: null }
+    if (what === 'approve') approveState = pending
+    else rejectState = pending
+    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+      wrapper: I18nTestProvider,
+    })
+    for (const button of ['approve', 'reject'])
+      expect(screen.getByTestId(`project-approval-${button}-${PROJECT_ID}`)).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
   })
 
   it('COPY-H-2 (PR #646 fix-round 2): a successful approve that flips the project to ACTIVE calls onActed AND toasts the "confirmed" message', async () => {
@@ -578,8 +666,14 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     })
     await user.click(screen.getByTestId('project-approval-reject-submit'))
 
-    const opts = mockReject.mock.calls[0]?.[1] as { onSuccess: () => void }
-    act(() => opts.onSuccess())
+    const opts = mockReject.mock.calls[0]?.[1] as {
+      onSuccess: () => void
+      onSettled: () => void
+    }
+    act(() => {
+      opts.onSuccess()
+      opts.onSettled()
+    })
 
     expect(onActed).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()
@@ -622,8 +716,14 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     })
     await user.click(screen.getByTestId('project-approval-reject-submit'))
 
-    const opts = mockReject.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
-    act(() => opts.onError(conflictError()))
+    const opts = mockReject.mock.calls[0]?.[1] as {
+      onError: (e: unknown) => void
+      onSettled: () => void
+    }
+    act(() => {
+      opts.onError(conflictError())
+      opts.onSettled()
+    })
 
     expect(onActed).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()

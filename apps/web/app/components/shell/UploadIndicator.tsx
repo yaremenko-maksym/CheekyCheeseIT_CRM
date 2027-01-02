@@ -32,7 +32,7 @@ const isRunning = (j: UploadJob) => j.state === 'uploading'
  * The one floating layer (primitives-v2 §5): the upload pill at the base, toasts stacked 8 px above
  * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
  * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
- * Phone: the width of the content, 16 above the tab bar. ≥ 640: toasts at the bottom centre, as wide
+ * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: toasts at the bottom centre, as wide
  * as their words and at most 420; the pill in the right corner, 24 px from both edges. On a tablet the
  * layer stands above the buttons of a side panel: a toast must not come up under the finger that saved.
  */
@@ -70,7 +70,8 @@ export function UploadIndicator() {
       data-testid="floating-stack"
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
-        'inset-x-4 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
+        // On a phone clear of the round add button, which stands at the same height.
+        'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
         // `--dock-inset`: a panel docked at the right edge, set by `SidePanel` while it stands there.
         'sm:left-6 sm:right-[calc(24px+var(--dock-inset,0px))] sm:bottom-[calc(24px+var(--safe-bottom))] sm:items-end sm:max-lg:bottom-[calc(88px+var(--safe-bottom))]',
       )}

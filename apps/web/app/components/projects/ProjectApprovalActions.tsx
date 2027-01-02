@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { DecisionActions, type RejectState } from '@/components/pending/DecisionActions'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useOneDecision } from '@/hooks/use-one-decision'
 import {
   isAlreadyRespondedError,
   isUnansweredError,
@@ -39,8 +39,9 @@ export function ProjectApprovalActions({
   className,
 }: ProjectApprovalActionsProps) {
   const { t } = useLingui()
-  const approve = useOneAtATime(useApproveProjectDraft(companyName))
-  const reject = useOneAtATime(useRejectProjectDraft())
+  const approve = useApproveProjectDraft(companyName)
+  const reject = useRejectProjectDraft()
+  const { isHeld, hold, release } = useOneDecision()
 
   /** An «already decided» 409 is no error, and an answer that never came has its own toast. */
   const errorOf = (m: { isError: boolean; error: unknown }) =>
@@ -62,19 +63,23 @@ export function ProjectApprovalActions({
         discard: 'project-approval-reject-discard',
       }}
       busy={approve.isPending || reject.isPending || answered}
+      isHeld={isHeld}
       labelOnly={labelOnly}
       className={className}
       onRejectStateChange={onRejectStateChange}
       approve={{
         pending: approve.isPending,
         error: errorOf(approve),
-        run: () =>
+        run: () => {
+          hold()
           approve.mutate(projectId, {
+            onSettled: release,
             onSuccess: () => onActed?.(),
             onError: (err) => {
               if (isAlreadyRespondedError(err)) onActed?.()
             },
-          }),
+          })
+        },
       }}
       reject={{
         pending: reject.isPending,
@@ -83,10 +88,12 @@ export function ProjectApprovalActions({
         title: t`Відхилити проєкт «${companyName}»`,
         description: t`Адміністратор побачить причину і зможе запропонувати проєкт знову.`,
         placeholder: t`Наприклад, немає бюджету на Q3`,
-        run: (reason, close) =>
+        run: (reason, close) => {
+          hold()
           reject.mutate(
             { projectId, reason },
             {
+              onSettled: release,
               onSuccess: () => {
                 close()
                 onActed?.()
@@ -98,7 +105,8 @@ export function ProjectApprovalActions({
                 onActed?.()
               },
             },
-          ),
+          )
+        },
       }}
     />
   )

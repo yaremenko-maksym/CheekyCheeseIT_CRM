@@ -453,9 +453,11 @@ test('a held Enter on «Скасувати» does not press the menu it returns 
   await page.getByTestId(`vacancy-close-${PUBLISHED.id}`).press('Enter')
   await expect(badge).toHaveText('Закрита')
   await expect(page.getByRole('menu')).toHaveCount(0)
+  const undo = page.getByRole('button', { name: 'Скасувати' })
+  await expect(undo).toBeVisible()
   // A new message takes no press for its first half second.
   await page.waitForTimeout(600)
-  await page.getByRole('button', { name: 'Скасувати' }).focus()
+  await undo.focus()
   await holdEnter(page)
   await expect(badge).toHaveText('Опублікована')
   await expect(page.getByRole('menu')).toHaveCount(0)
@@ -479,9 +481,11 @@ test('a held Enter on «Скасувати» does not press the status it return
   const viewed = page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`)
   await viewed.press('Enter')
   await expect(pill).toHaveText('Переглянуто')
+  const undo = page.getByRole('button', { name: 'Скасувати' })
+  await expect(undo).toBeVisible()
   // A new message takes no press for its first half second.
   await page.waitForTimeout(600)
-  await page.getByRole('button', { name: 'Скасувати' }).focus()
+  await undo.focus()
   await holdEnter(page)
   await page.keyboard.up('Enter')
   await expect(pill).toHaveText('Новий')
@@ -594,6 +598,42 @@ test('an application opened with the mouse has the focus on its title', async ({
     await expect(panel.locator('[data-panel-title]'), `at ${width}`).toBeFocused()
   }
 })
+
+/** The round add button stands at the same height as the messages; the board has it on a tablet too. */
+for (const [path, name, widths] of [
+  ['/vacancies', 'Нова вакансія', [320, 375]],
+  ['/projects', 'Новий проєкт', [320, 375]],
+  ['/interviews', 'Нова співбесіда', [320, 375, 768]],
+] as const)
+  for (const width of widths)
+    test(`at ${width} a message leaves the add button of ${path} free`, async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await serve(page)
+      await page.goto('/vacancies')
+      await openMenu(page, PUBLISHED.id)
+      await page.getByTestId(`vacancy-close-${PUBLISHED.id}`).click()
+      const message = page.locator('[data-feedback]')
+      // The pointer over the message keeps it on the screen; it goes along to the next page.
+      await message.hover()
+      await page.evaluate((to) => {
+        window.history.pushState({}, '', to)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      }, path)
+      const add = page.getByRole('button', { name, exact: true })
+      await expect(add).toBeVisible()
+      await settled(page)
+      const [button, box] = [(await add.boundingBox())!, (await message.boundingBox())!]
+      const apart =
+        box.x + box.width <= button.x ||
+        box.x >= button.x + button.width ||
+        box.y + box.height <= button.y ||
+        box.y >= button.y + button.height
+      expect(apart, JSON.stringify({ button, box })).toBe(true)
+      await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+      await expect(page.getByRole('dialog')).toBeVisible()
+    })
 
 for (const width of [1440, 1920]) {
   test(`at ${width} the docked form leaves the header, a gutter and its buttons free`, async ({
