@@ -476,7 +476,7 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
   it('reads a page whose <main> starts at offset 1', () => {
     const body = page()
       .slice(page().indexOf('<main id="main"'))
-      .replace('</main>', `<link rel="canonical" href="${SYNTHETIC.url}"></main>`)
+      .replace('</main>', `</main><link rel="canonical" href="${SYNTHETIC.url}">`)
     expect(read(` ${body}`)?.title).toBe('PHP Developer')
   })
 
@@ -486,6 +486,19 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
 
   it('reads nothing without a description block', () => {
     expect(read(page().replace('<div class="job-description">', '<div class="x">'))).toBeNull()
+  })
+
+  it('reads nothing when the site has no aside and the description injects a bottom block and an aside', () => {
+    const injected = `<p>x</p><div class="detail-bottom"></div><aside class="detail-aside">${FACTS}</aside>`
+    const html = page({ description: injected })
+    const own = `<aside class="detail-aside">${FACTS + SKILLS}</aside></div></main>`
+    expect(html).toContain(own)
+    expect(read(html.replace(own, '</div></main>'))).toBeNull()
+  })
+
+  it('reads a page with whitespace around the `</div>` between the aside and </main>', () => {
+    const html = page().replace('</aside></div></main>', '</aside>\n  </div>\n</main>')
+    expect(read(html)?.jobLocations).toEqual(['Spain'])
   })
 
   it('reads nothing when the aside never closes', () => {

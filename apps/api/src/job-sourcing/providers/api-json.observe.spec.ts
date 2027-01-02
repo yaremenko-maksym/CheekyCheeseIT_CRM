@@ -47,7 +47,11 @@ const SPEC: Spec = {
   limits: { maxPages: 5, maxItemsPerPage: 10 },
 }
 
-async function observe(items: unknown[], over: Partial<Spec> = {}) {
+async function observe(
+  items: unknown[],
+  over: Partial<Spec> = {},
+  pageOf: Parameters<typeof observePage>[5] = new Map(),
+) {
   const samples: string[] = []
   const presence = { quarantined: [] as string[], notOpen: 0 }
   const spec = { ...SPEC, ...over }
@@ -58,7 +62,7 @@ async function observe(items: unknown[], over: Partial<Spec> = {}) {
     ctx,
     { items, next: 'p2' },
     { page: 1, cursor: null, window: null },
-    new Map(),
+    pageOf,
     presence,
     (page, reason) => samples.push(`${page} ${reason}`),
     spec.limits,
@@ -123,6 +127,53 @@ describe('observePage', () => {
       entryCauses: new Map([['IDENTITY_COLLISION', 2]]),
     })
     expect(samples).toEqual(['1 QUARANTINED: IDENTITY_COLLISION'])
+  })
+
+  const QUARANTINE: Partial<Spec> = { entryQuarantine: { causeOf: () => null, maxRatio: 0.9 } }
+  const titlesOf = (result: Awaited<ReturnType<typeof observe>>['result']) =>
+    result.ok ? result.observations.map((o) => o.normalized.title) : null
+
+  it('removes only the colliding entry and keeps the order of the rest', async () => {
+    const url = 'https://jobs.example.com/same'
+    const { result } = await observe(
+      [
+        item('a', { title: 'A' }),
+        item('b', { title: 'B', url }),
+        item('c', { title: 'C' }),
+        item('d', { title: 'D', url }),
+        item('e', { title: 'E' }),
+        item('f', { title: 'F', url }),
+      ],
+      QUARANTINE,
+    )
+    expect(titlesOf(result)).toEqual(['A', 'C', 'E'])
+    expect(result).toMatchObject({ counts: { raw: 6, normalized: 3, quarantined: 3 } })
+  })
+
+  it('removes the FIRST entry of the key when an entry without a native id came before', async () => {
+    const url = 'https://jobs.example.com/same'
+    const { result } = await observe(
+      [
+        item('none', { title: 'A', url }),
+        item('b', { title: 'B', url }),
+        item('c', { title: 'C', url }),
+      ],
+      { ...QUARANTINE, nativeIdOf: ({ id }) => (id === 'none' ? null : id) },
+    )
+    expect(titlesOf(result)).toEqual(['B'])
+  })
+
+  it('removes nothing from this page when the other entry was on an earlier page', async () => {
+    const url = 'https://jobs.example.com/same'
+    const seen: Parameters<typeof observePage>[5] = new Map()
+    await observe([item('a', { url })], QUARANTINE, seen)
+    const { result } = await observe(
+      [item('x', { title: 'X' }), item('b', { url })],
+      QUARANTINE,
+      seen,
+    )
+    expect(titlesOf(result)).toEqual(['X'])
+    expect(result).toMatchObject({ counts: { raw: 2, normalized: 1, quarantined: 1 } })
   })
 
   it('accepts a page whose quarantined share is exactly the allowed ratio', async () => {

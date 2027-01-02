@@ -130,16 +130,22 @@ interface Classified {
 /** Steps 1 and 2 — exclusions, then access — before any role or skill is read. */
 function classify(input: TechMatchInput): Classified {
   const rosterSet = new Set(input.rosterSeniorIds)
-  const globalKeyword = input.exclusions.filter((e) => e.scope === 'GLOBAL' && e.kind === 'KEYWORD')
+  const globalKeyword: JobExclusionDto[] = []
+  const ownBySenior = new Map<string | null, JobExclusionDto[]>()
+  for (const e of input.exclusions) {
+    if (e.scope === 'SENIOR') {
+      const own = ownBySenior.get(e.seniorId)
+      if (own === undefined) ownBySenior.set(e.seniorId, [e])
+      else own.push(e)
+    } else if (e.kind === 'KEYWORD') globalKeyword.push(e)
+  }
   // The global verdict depends on the posting only, so it is decided once for the roster.
   const globalHit = findMatchingExclusion(input.posting, globalKeyword)
   const result: Classified = { matchable: [], audit: { excluded: [], noTeamAccess: [] } }
   for (const profile of input.profiles) {
     if (!rosterSet.has(profile.seniorId)) continue
-    const own = input.exclusions.filter(
-      (e) => e.scope === 'SENIOR' && e.seniorId === profile.seniorId,
-    )
-    const excluded = globalHit ?? findMatchingExclusion(input.posting, own)
+    const excluded =
+      globalHit ?? findMatchingExclusion(input.posting, ownBySenior.get(profile.seniorId) ?? [])
     if (excluded) {
       result.audit.excluded.push({
         seniorId: profile.seniorId,

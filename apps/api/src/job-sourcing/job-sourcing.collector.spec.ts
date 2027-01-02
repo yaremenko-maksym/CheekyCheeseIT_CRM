@@ -41,7 +41,7 @@ describe('pauseAfterRefusal', () => {
       { pauseLegacyAccess } as unknown as JobRunLedger,
       false,
       {} as unknown as Logger,
-      async () => [],
+      async () => new Map(),
     )
     await expect(
       collector.pauseAfterRefusal({ id: 's1', type: 'DOU_RSS', config: {} }, 'refused'),

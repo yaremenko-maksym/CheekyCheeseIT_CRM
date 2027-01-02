@@ -144,7 +144,10 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
     }
   }
 
-  const observations: SourceObservation[] = []
+  // A collision empties the earlier entry's slot (`null`) instead of shifting the array; the slots are
+  // filtered once at the end of the page. The map holds the first slot of each identity key.
+  const observations: (SourceObservation | null)[] = []
+  const firstSlotByKey = new Map<string, number>()
   let storeRefused = 0
   let turnStart = performance.now()
   // Backlog 298 (only with `spec.entryQuarantine`): per-entry quarantines by cause, the identity
@@ -298,9 +301,9 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
           collisionMessage ??= new AdapterIdentityCollisionError(identityKey, seen, canonical)
             .message
           poisonedKeys.add(identityKey)
-          const earlier = observations.findIndex((o) => o.identity.identityKey === identityKey)
-          if (earlier !== -1) {
-            observations.splice(earlier, 1)
+          const earlier = firstSlotByKey.get(identityKey)
+          if (earlier !== undefined) {
+            observations[earlier] = null
             counts.normalized -= 1
             counts.quarantined += 1
             entryCauses.set(
@@ -334,6 +337,7 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
     // collector owns it; a provider that silently dropped a repeat would make its own `raw` count
     // unaccountable and hide a real re-listing from the collector.
     counts.normalized += 1
+    if (!firstSlotByKey.has(identityKey)) firstSlotByKey.set(identityKey, observations.length)
     observations.push(result.observation)
   }
 
@@ -373,5 +377,12 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
     }
   }
 
-  return { ok: true, observations, nextCursor, counts, storeRefused, entryCauses }
+  return {
+    ok: true,
+    observations: observations.filter((o) => o !== null),
+    nextCursor,
+    counts,
+    storeRefused,
+    entryCauses,
+  }
 }

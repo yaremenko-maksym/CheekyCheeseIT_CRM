@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type {
   CreateJobExclusionDto,
   JobCollectionFailureDto,
@@ -110,7 +110,7 @@ export class JobSourcingService {
       ledger,
       queueBridgeEnabled,
       this.logger,
-      (seniorId) => this.buildExclusionSet(seniorId),
+      (seniorIds) => this.buildExclusionSets(seniorIds),
     )
   }
 
@@ -235,25 +235,51 @@ export class JobSourcingService {
    * cannot go stale — see filtering.ts).
    */
   async buildExclusionSet(seniorId: string): Promise<JobExclusionDto[]> {
+    return (await this.buildExclusionSets([seniorId])).get(seniorId) ?? []
+  }
+
+  /** The same set for many seniors, in two queries. Every requested id is a key of the result. */
+  async buildExclusionSets(seniorIds: readonly string[]): Promise<Map<string, JobExclusionDto[]>> {
+    if (seniorIds.length === 0) return new Map()
     const rows = await this.db.db
       .select()
       .from(jobExclusionFilters)
       .where(
-        sql`${jobExclusionFilters.seniorId} IS NULL OR ${jobExclusionFilters.seniorId} = ${seniorId}`,
+        or(
+          isNull(jobExclusionFilters.seniorId),
+          inArray(jobExclusionFilters.seniorId, [...seniorIds]),
+        ),
       )
-
-    const manual: JobExclusionDto[] = rows.map(manualExclusionDto)
-
     const projectRows = await this.db.db
       .select({
+        seniorId: projects.seniorId,
         name: projects.name,
         companyName: projects.companyName,
         archivedAt: projects.archivedAt,
       })
       .from(projects)
-      .where(eq(projects.seniorId, seniorId))
+      .where(inArray(projects.seniorId, [...seniorIds]))
 
-    return [...manual, ...deriveProjectExclusions(seniorId, projectRows)]
+    // Postgres returns a uuid in lower case; a request may carry it in upper case.
+    const bySenior = new Map(
+      seniorIds.map((id) => [
+        id.toLowerCase(),
+        { manual: [] as JobExclusionDto[], projects: [] as typeof projectRows },
+      ]),
+    )
+    for (const row of rows) {
+      const dto = manualExclusionDto(row)
+      if (row.seniorId === null) for (const own of bySenior.values()) own.manual.push(dto)
+      else bySenior.get(row.seniorId)?.manual.push(dto)
+    }
+    for (const row of projectRows) bySenior.get(row.seniorId)?.projects.push(row)
+
+    return new Map(
+      seniorIds.map((id) => {
+        const own = bySenior.get(id.toLowerCase())!
+        return [id, [...own.manual, ...deriveProjectExclusions(id, own.projects)]]
+      }),
+    )
   }
 
   async listExclusions(
