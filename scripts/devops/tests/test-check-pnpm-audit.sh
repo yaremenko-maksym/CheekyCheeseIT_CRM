@@ -39,8 +39,11 @@ for (const g of exc) for (const id of g.ghsa_ids)
 fs.writeFileSync(process.argv[2], JSON.stringify({ advisories }))
 ' "$REAL_EXCEPTIONS" "$REAL_AUDIT"
 # "Today" for those cases is the newest `verified` day of that file: the pinned date
-# above would read a later group as dated in the future.
+# above would read a later group as dated in the future. Capped at the real UTC day, so
+# a group that really is dated in the future still fails.
 REAL_TODAY="$(node -p 'require(process.argv[1]).exceptions.map((g) => g.verified).sort().pop() ?? "2026-12-16"' "$REAL_EXCEPTIONS")"
+UTC_TODAY="$(date -u +%F)"
+[[ "$REAL_TODAY" > "$UTC_TODAY" ]] && REAL_TODAY="$UTC_TODAY"
 
 # $1 = advisory id, $2 = module, $3 = severity, $4 = ghsa id
 one_advisory_json() {
