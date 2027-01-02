@@ -94,6 +94,21 @@ git status   # we see untracked / unstaged
 - If the PR diff contains changes outside the Coder's zone-of-write → Verdict: BLOCK with the specific file named.
 - See the skill `code-review-discipline` §3.
 
+### C4: Killing your own process on Windows Git Bash
+
+The Windows half of `agent-isolation.md` rule 5. Kill only after the PID is proven yours:
+
+1. `netstat -ano | grep LISTENING | grep ':<your port> '` → PID, last column.
+2. The command below must show your own command and start time, and your own worktree in the command line (Windows
+   does not show the cwd).
+3. `taskkill //PID <PID> //F`. Git Bash `kill` does not take a Windows PID.
+
+```bash
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter 'ProcessId=<PID>' | Format-List CreationDate,CommandLine"
+```
+
+No match, or unsure → report to the orchestrator instead of killing.
+
 ### D1: ScheduleWakeup boundary (cross-session state loss)
 
 **Symptom:** Master sets `ScheduleWakeup(delay=7200)` to wait for GHA E2E. The session ended after 30 min (token cap). The wake-up at 2 hours does not fire — lost. The PR hangs without action until the user nudges it.
@@ -178,7 +193,7 @@ grep '\[P0\]' .claude/agents/memory/coder/lessons.md
 | An AutoTest skip without a recorded reason | Skip + reason (reason code) in the task file / PR body |
 | Appending a lesson without a priority tag | `[P0                                                                           | P1                                                                            | P2] [<task-id>] (#tag) <lesson>` mandatory |
 | An intent marker on every Edit | Only before an operation > 30 sec / a milestone / a risky moment |
-| `pkill -f vite` for cleanup | `lsof -ti :PORT                                                                | xargs -r kill -TERM` (by port, not by pattern name) — for macOS compatibility; Windows Git Bash: `netstat -ano`, then `taskkill //PID <PID> //F`. First the ownership check of `agent-isolation.md` rule 5 |
+| `pkill -f vite` for cleanup | Find the PID by your port, check that it is yours, then `kill <PID>`: `agent-isolation.md` rule 5; on Windows, §C4 |
 | `git checkout BRANCH` without a pre-flight worktree check | `git worktree list --porcelain` → if there is a worktree → `cd` into it |
 | GNU `timeout`/`mktemp` without a macOS shim | `_timeout` with a perl fallback / `/tmp/<prefix>-$$-$RANDOM.<ext>` |
 
@@ -188,7 +203,6 @@ grep '\[P0\]' .claude/agents/memory/coder/lessons.md
 - Lifted lessons (2026-06-03):
   - `.claude/agents/memory/coder/lessons.md` — chunking, intent markers, zone-of-write, sentinel
   - `.claude/agents/memory/reviewer/lessons.md` — write-then-post
-  - `.claude/agents/memory/pm/lessons.md` — ScheduleWakeup, silent completion, Mode 3 catch-up
   - `.claude/agents/memory/devops/lessons.md` — labels, macOS shims, pkill safety, worktree checkout
 - Project scripts:
   - `scripts/coder/coder-intent.sh` (intent marker)

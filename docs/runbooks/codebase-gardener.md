@@ -149,7 +149,6 @@ and the 3 slowest jobs); routing and `review:` lines.
      credentials file.
    - `schema/job-queue.ts`: table declarations under one header that states their access, append-only and
      retention contract.
-   - `pending-settlement.service.ts`: one money flow (settle) that reads top to bottom.
    - `manager-cash-write.policy.ts`: one policy, the small rules of what a MANAGER may write in cash;
      the security review reads them together.
    - `api-errors/auth-users-projects.ts`: declarative error codes, params and texts.
@@ -161,13 +160,13 @@ and the 3 slowest jobs); routing and `review:` lines.
 
    **Wait for the redesign, then measure again:** `OverviewTab.tsx` (#1857 cuts it to a small file),
    `TransactionDetailDialog.tsx` (#1859 rewrites it and it stays over the limit), `integrations.index.tsx`
-   (redesign wave 7, Admin; no PR open on 2026-12-25). If the redesign is dropped, split them.
+   (redesign wave 7, Admin: #1936 cuts it under the limit). If the redesign is dropped, split them.
 
    **To split:** `scripts/devops/mutation-gate.mjs` (go on with the seam that `lib/mutation-classify.mjs`
-   began: pure parts to `scripts/devops/lib`, guard tests unchanged) and
-   `apps/landing/scripts/prerender.mjs`. The landing script's build checks (the `assert…` functions) and
-   sitemap/robots builders are pure, already exported and already tested; `main`, capture and the rate
-   limiter stay. `prerender.mjs` keeps re-exporting them, so the specs do not change.
+   began: pure parts to `scripts/devops/lib`, guard tests unchanged).
+
+   **Not assessed yet** (over 800 on 2027-01-02, in none of the lists above): `invoice-detail-dialog.tsx`,
+   `CreateTransactionDialog.tsx`, `job-run-worker.ts`, `user-archive.service.ts`.
 
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on

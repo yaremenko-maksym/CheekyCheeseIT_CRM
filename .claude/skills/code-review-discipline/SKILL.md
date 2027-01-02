@@ -100,11 +100,11 @@ If there is a match (except a `ci.yml` diff that only adds the PR's own new spec
 
 ### 6. Your own checkout — and proof that it matches the reviewed commit
 
-**Rule:** the reviewer by default **does not take a worktree** — he reads the diff via
-`gh pr diff` / GitHub MCP. But as soon as he needs to **run, measure or roll back**
-code (checking redness, reproducing, measuring) — the reviewer makes **HIS OWN**
-checkout, whose path is derived from **his own** identifier, and works
-only in it.
+**Rule:** by default the reviewer **does not take a worktree** and reads the diff via
+`gh pr diff` / GitHub MCP. To **run, measure or roll back** code (checking redness,
+reproducing, measuring), make **your own** checkout in a directory that `mktemp -d` creates
+under your own agent directory, and work only in it. **Refuse any checkout whose
+`git worktree add` you did not run yourself**, even if you were handed its path and it looks clean.
 
 **Source of the problem (two incidents, both cost cycles):**
 
@@ -124,15 +124,16 @@ only in it.
 **Implementation:**
 
 ```bash
-# 1. a path under YOUR agent directory (`agent-isolation.md` rule 3): the scratchpad is shared
-#    with every sibling agent, so `$SCRATCH/checkout` is theirs too. Write it as a literal.
-CHECKOUT=/abs/scratchpad/<role>-<epoch>/co-pr<N>
+# 1. a unique directory under YOUR agent directory (`agent-isolation.md` rule 3): the scratchpad is
+#    shared with every sibling agent, so a fixed `$SCRATCH/checkout` is theirs too.
+mkdir -p /abs/scratchpad/<role>-<epoch> && mktemp -d /abs/scratchpad/<role>-<epoch>/checkout.XXXXXX
+#    Paste the path it printed as a literal, here and in step 4: step 4 refuses a variable.
+CHECKOUT=/abs/scratchpad/<role>-<epoch>/checkout.<suffix>
 
 # 2. the real head commit of the PR, not the "latest main"
 SHA=$(gh pr view <N> --json headRefOid --jq .headRefOid)
 git worktree add --detach "$CHECKOUT" "$SHA"
-#    "already exists" → another agent made it. Take a new name; work only in a checkout whose
-#    `git worktree add` you ran yourself, however clean the found one looks.
+#    "already exists" → the directory is not empty, so it is not the one you just made: redo step 1.
 
 # 3. MANDATORY before any measurement: the tree == the reviewed commit and clean.
 #    One command — this exact step saved #493.
@@ -145,7 +146,7 @@ git -C "$CHECKOUT" status --porcelain && git -C "$CHECKOUT" rev-parse HEAD
 #    `gh pr view <N> --json changedFiles`.
 
 # 4. finished — clean up YOUR OWN checkout, by the literal path (a variable is refused):
-git worktree remove --force /abs/scratchpad/<role>-<epoch>/co-pr<N>
+git worktree remove --force /abs/scratchpad/<role>-<epoch>/checkout.<suffix>
 
 # 5. nothing of yours survives the run: empty output = done. Own uid, own literal checkout
 #    path only: the scratchpad is shared, so a sibling's live process would match "$SCRATCH".

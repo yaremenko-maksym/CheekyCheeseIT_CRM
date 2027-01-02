@@ -12,8 +12,8 @@ allowed-tools:
 # Token economy — playbook
 
 The rule is `.claude/rules/common/token-economy.md` (always-on, short). This is the on-demand detail.
-Four levers, each adapted from a published tool but implemented as **plain habit** — no third-party
-plugin, hook or MCP server is installed (reasons: `docs/architecture/rules-rationale/token-economy.md`).
+Four levers, each a **plain habit** that works without any tool. The tools that are installed (RTK, Context Mode,
+Caveman) and who may use them: the rule, §"Installed tools". Why: `docs/architecture/rules-rationale/token-economy.md`.
 
 ## 1. Terse narration (output)
 

@@ -25,7 +25,8 @@ paths:
 A rule without observability is not a rule, so each rule of `agent-isolation.md` has an answer:
 
 - 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute
-  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in the rule.
+  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in
+  `orchestration-routing.md` §"Dispatch isolation".
 - 2 — the same hook passes read-only types silently (smoke-test case).
 - 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another
   tree has checked out), `SHARED-CWD-CHECKOUT` (an agent moving the HEAD of a tree it shares, such as its
@@ -42,7 +43,8 @@ A rule without observability is not a rule, so each rule of `agent-isolation.md`
   tool's default and the rule cannot move it.
 - 10 — no hook: the orchestrator serialises visual agents.
 
-What the harness does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
+The harness itself refuses only `git -C <foreign path>` and `cd <foreign> && git ...`, for isolated agents. What it
+does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
 worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
 rationale file.)
 
