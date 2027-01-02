@@ -625,17 +625,30 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
   test('API: не-автор, не-ADMIN → 403', async ({ page }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     const seniorAId = await userIdByEmail(page, SEED_EMAILS.seniorA)
+    // PENDING: replace-after-PAID has its own refusal, so only the author rule can answer here.
     const target = await findTx(
       page,
-      (t) => t.type === 'SENIOR_INCOME' && t.createdBy === seniorAId,
+      (t) => t.type === 'SENIOR_INCOME' && t.status === 'PENDING' && t.createdBy === seniorAId,
     )
 
-    // A different SENIOR (seniorB) is neither the author nor privileged.
-    await loginViaApi(page, SEED_EMAILS.seniorB)
+    // seniorC is another SENIOR who is onboarded. A user who is not (seniorB) gets a 403 from the
+    // onboarding guard before the author rule runs.
+    await loginViaApi(page, SEED_EMAILS.seniorC)
+    const attemptedUrl = uniqueExplorerTxUrl()
     const res = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
+      data: { receiptExternalUrl: attemptedUrl },
     })
-    expect(res.status()).toBe(403)
+    // Assert the code too: without the author rule the write lands, and reading the row back still
+    // answers a bare 403.
+    expect([res.status(), ((await res.json()) as { code?: string }).code]).toEqual([
+      403,
+      'FINANCE_RECEIPT_ATTACH_FORBIDDEN',
+    ])
+
+    // Compared with the refused link, not the old one: the author test above may edit the same row.
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const after = await findTx(page, (t) => t.id === target.id)
+    expect(after.receiptExternalUrl).not.toBe(attemptedUrl)
   })
 
   test('API: replace после PAID — автор 403, ADMIN ok', async ({ page }) => {

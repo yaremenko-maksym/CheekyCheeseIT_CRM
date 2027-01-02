@@ -210,13 +210,17 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     })
 
     try {
+      // A drop who is not onboarded gets a 403 from the onboarding guard before the role check runs.
+      await onboardDropViaAPI(page, { dropId, dropEmail })
       await loginViaApi(page, dropEmail)
 
-      const seniorRes = await page.request.get(`${REAL_API}/pending-settlements/senior`)
-      expect(seniorRes.status()).toBe(403)
-
-      const companyRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
-      expect(companyRes.status()).toBe(403)
+      for (const list of ['senior', 'admin']) {
+        const res = await page.request.get(`${REAL_API}/pending-settlements/${list}`)
+        expect([res.status(), ((await res.json()) as { code?: string }).code], list).toEqual([
+          403,
+          'FORBIDDEN_INSUFFICIENT_ROLE',
+        ])
+      }
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
