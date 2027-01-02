@@ -22,17 +22,17 @@ import { queryClient } from './lib/query-client'
 import { activateLocale, readPreLoginLocale } from './lib/i18n'
 import { stashPrefillFromLocation } from './lib/external-prefill'
 
-// Service Worker регистрируется плагином vite-plugin-pwa автоматически
-// через injectRegister: 'script' — плагин генерирует registerSW.js и
-// подключает его через <script src="/registerSW.js"> в index.html.
-// CSP-safe: проходит `script-src 'self'` без нужды в inline-скрипте или nonce.
-// SW активен только в production (devOptions.enabled: false в vite.config.ts).
+// vite-plugin-pwa registers the Service Worker automatically through
+// injectRegister: 'script': the plugin generates registerSW.js and loads it with
+// <script src="/registerSW.js"> in index.html.
+// CSP-safe: passes `script-src 'self'` without an inline script or a nonce.
+// The SW is active in production only (devOptions.enabled: false in vite.config.ts).
 
-// После редеплоя новый SW активируется и чистит старый precache.
-// Открытая вкладка с устаревшим shell-ом пытается загрузить удалённые lazy-чанки
-// → `vite:preloadError`. Обработчик перезагружает страницу (index.html no-cache →
-// свежий shell → новые чанки). Логика guard'а (throttle + cap) — в ./lib/preload-reload
-// (покрыта unit-тестами); здесь — обвязка вокруг sessionStorage / window.
+// After a redeploy the new SW activates and cleans the old precache.
+// An open tab with a stale shell tries to load deleted lazy chunks
+// → `vite:preloadError`. The handler reloads the page (index.html no-cache →
+// fresh shell → new chunks). The guard logic (throttle + cap) is in ./lib/preload-reload
+// (covered by unit tests); this is the wiring around sessionStorage / window.
 if (typeof window !== 'undefined') {
   // The event is deliberately not cancelled: see ./lib/preload-error.
   window.addEventListener('vite:preloadError', reloadOnPreloadError)
@@ -93,7 +93,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       if (isRealNavigation(event)) flushPendingReload(true)
     }
 
-    // Периодический poll чтобы idle-вкладки замечали редеплой.
+    // Periodic poll so that idle tabs notice a redeploy.
     navigator.serviceWorker.ready
       .then((registration) => {
         // The tick also re-runs the deferred reload: a write that settles (or a
@@ -101,11 +101,11 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
         pollForUpdates(registration, () => flushPendingReload())
       })
       .catch(() => {
-        // serviceWorker.ready отклоняется только при аномальных состояниях браузера.
+        // serviceWorker.ready rejects only in abnormal browser states.
       })
   } catch {
-    // Safari private mode и некоторые браузеры выбрасывают SecurityError при
-    // обращении к serviceWorker — молча пропускаем, чтобы не ломать загрузку.
+    // Safari private mode and some browsers throw SecurityError on access to
+    // serviceWorker: skip silently so the app still loads.
   }
 }
 
@@ -146,18 +146,18 @@ void (async () => {
   )
 })()
 
-// Успешный маунт: гасим guard через PRELOAD_RELOAD_RESET_MS «тишины». Если страница
-// прожила этот интервал без нового vite:preloadError — деплой подхватился, эпизод
-// закрыт, и будущий редеплой снова восстановится. Сброс ОТЛОЖЕН намеренно:
-// синхронный сброс обнулял бы счётчик на каждом заходе и вернул бы бесконечный цикл
-// на реально битом деплое (ошибка прилетает раньше таймера → cap копится и тормозит).
+// Successful mount: clear the guard after PRELOAD_RELOAD_RESET_MS of quiet. If the page
+// lived that long without a new vite:preloadError, the deploy was picked up, the episode is
+// closed, and a future redeploy recovers again. The reset is DELAYED on purpose: a
+// synchronous one would zero the counter on every load and bring back the endless loop
+// on a really broken deploy (the error arrives before the timer → the cap fills up and stops it).
 if (typeof window !== 'undefined') {
   window.setTimeout(() => {
     try {
       sessionStorage.removeItem(PRELOAD_RELOAD_COUNT_KEY)
       sessionStorage.removeItem(PRELOAD_RELOAD_TS_KEY)
     } catch {
-      // sessionStorage недоступен — гасить нечего.
+      // sessionStorage is unavailable: nothing to clear.
     }
   }, PRELOAD_RELOAD_RESET_MS)
 }

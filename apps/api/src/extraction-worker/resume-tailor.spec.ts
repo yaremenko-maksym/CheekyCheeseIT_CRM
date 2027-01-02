@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

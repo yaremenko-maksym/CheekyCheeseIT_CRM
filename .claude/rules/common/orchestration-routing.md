@@ -74,6 +74,28 @@ An ambiguous-but-bounded single-leaf task → first the cheapest routed tier (`m
 - **The deterministic layer already in place and NOT touched:** `auto-merge-on-label.yml` (label →
   squash) + CI gates (`Flow Gate`, mutation gate, E2E).
 
+## Dispatch isolation (the dispatcher's half of `agent-isolation.md` rules 1-3 and 10)
+
+An error here is the **dispatcher's**, not the agent's.
+
+- **Rule 1, write-agents.** `coder`, `autotest`, `devops`, `ui-ux-designer`, `manual-qa`, `legal`, `architect`,
+  stage planners (`role: stage-planner`) and swarm leaf workers (`Mode: swarm-leaf`) are dispatched **only** with
+  `isolation="worktree"`, or an explicit `cwd=` for native `Agent` when a specific existing directory is needed
+  (the parameters are mutually exclusive).
+- **Rule 2, read-only agents.** `code-reviewer`, `security-reviewer`, `copy-reviewer`, `Explore`, `Plan` and the
+  `codebase-audit` fan-out need no worktree; the gate passes them silently. One that shares your checkout can still
+  write into it, and no hook sees that. Its brief says: read with `gh pr diff` / `git show`, create nothing in the
+  shared tree, run only in a checkout of your own. Run `git rev-parse HEAD; git status --porcelain` in the shared
+  checkout before the dispatch and again after the report. A difference you did not make: save the diff, report it,
+  and distrust that review. Undo it only when it is surely the reviewer's; it can be live work of the owner or
+  another agent.
+- **Rule 3, no shared path in the prompt.** Never set the working directory as an absolute path like
+  `/tmp/rev<PR>`: every reviewer of that PR would share it.
+- **Rule 10, one agent per shared Playwright MCP browser.** Serialise the visual agents that use it.
+- **`delegate_task` bypasses the dispatch hook.** Check its children by the `Worktree:` report line and by
+  `git status --porcelain` on the parent checkout after each agent. `pre:edit-write:zone-of-write` refuses their
+  edits to `apps/**` / `packages/**` in main.
+
 ## Enforcement and tracking
 
 - **Procedural** (orchestrator judgment): routing is a DECISION, not a violation; no blocking hook.

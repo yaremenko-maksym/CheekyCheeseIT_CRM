@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import type { DecisionAnswer, DecisionQuestion } from '@crm/inference'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT, type ResumeContent } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'

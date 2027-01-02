@@ -2799,20 +2799,24 @@ jobs:
       # `security.ubuntu.com` stanza, which the mirror list does not feed — and
       # only found out three steps later as `exit 100` inside playwright. On a
       # failed verification the step prints the sources state, rolls back its
-      # own rewrite and claims recovery only if the re-check passes. It still
-      # cannot fail the job.
+      # own rewrite and claims recovery only if the re-check passes. When it
+      # had nothing to rewrite and the refresh itself failed, it tries once
+      # more with the official list, and restores the runner's list if that
+      # fails too (job 162197409431: the refresh hit its limit mid-download and
+      # the later steps worked from an incomplete index). It still cannot fail
+      # the job.
       - name: Prefer the official Ubuntu archive and verify apt's package lists
         if: steps.scope.outputs.code == 'true'
         env:
           # 120 -> 60 (round 4 review, item 1). This step runs on EVERY leg and
-          # its rollback path pays the `apt-get update` budget TWICE (verify,
-          # roll back, re-verify) — and `--kill-after` with it, once per call,
-          # so at the script's own 120s default its worst case is
+          # two of its paths pay the `apt-get update` budget TWICE (verify, roll
+          # back, re-verify; or verify, retry on the official list) — and
+          # `--kill-after` with it, once per call, so at the script's own 120s
+          # default the worst case is
           # 120 + 15 (kill-after) + 30 (lock wait) + 120 + 15 + ~10 = ~310s
-          # of a job ceiling every leg shares. At 60 the same path is
-          # 60 + 15 + 30 + 60 + 15 + 10 = ~190s. What has to fit in 60s is a list
-          # refresh against the OFFICIAL archive, measured at 7s end to end for
-          # this whole step (run 44353835133, job E2E (webkit-iphone)).
+          # of a job ceiling every leg shares. At 60 the same paths are
+          # 60 + 15 + 30 + 60 + 15 + 10 = ~190s. What has to fit in 60s is one
+          # healthy list refresh (7-47s observed).
           APT_UPDATE_TIMEOUT_SECONDS: '60'
         run: bash scripts/devops/prefer-official-apt-mirror.sh
 
@@ -2978,20 +2982,22 @@ jobs:
           #   * job start to this step's predecessors done: 140s (worst sampled;
           #     127s on 44353835133, 138s on 44261481950, 124s on 44302203345)
           #   * "Prefer the official Ubuntu archive": 7s measured, ~190s worst
-          #     (its rollback path, bounded by APT_UPDATE_TIMEOUT_SECONDS above)
+          #     (its rollback or retry path, bounded by APT_UPDATE_TIMEOUT_SECONDS
+          #     above)
           #   * "Compute the apt .deb cache key": 0s measured, 1s
           #   * actions/cache/restore of ~/.cache/apt-debs: 2s measured, 60s
-          #     bound (the same job restored a 177 MB entry at 22-41 MB/s)
+          #     allowed (the same job restored a 177 MB entry at 22-41 MB/s)
           #   * "Restore apt .deb cache into apt's archives", including the
           #     SHA256 verification of every cached .deb against apt's own index
-          #     (round 4 review, SR-M-1): 2s measured, 60s bound
+          #     (round 4 review, SR-M-1): under 10s in healthy runs, 60s allowed; its
+          #     one index lookup is cut at 45s plus 5s of kill-after
           #   * this step: 360 + 60 + 60 + 30 + 60 = 570s worst (above)
           #   * the E2E run itself: 8s measured (9s/5s/5s on 44302203345 /
           #     44271763575 / 44249232698 — one spec file declaring 9 tests, of
           #     which the INP describe (3) skips under WebKit); budget 10s
           #   * teardown: ~6s
           #   * "Stage apt .debs for the cache" + actions/cache/save: 1s + 0s
-          #     measured on a hit; 90s bound for a MISS that uploads ~125 MB
+          #     measured on a hit; 90s allowed for a MISS that uploads ~125 MB
           #   => 140 + 190 + 1 + 60 + 60 + 570 + 10 + 6 + 90 = 1127s, leaving
           #      193s of slack under those 1320s.
           #

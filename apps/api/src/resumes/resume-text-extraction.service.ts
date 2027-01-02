@@ -70,6 +70,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RESUME_DOCX_MIME, RESUME_LIMITS, RESUME_PDF_MIME, encodeResumeMessage } from '@crm/shared'
 import { resolveAssetPath } from '../common/assets.util'
+import { safeErrorReason } from '../database/pg-errors'
 import { runSandboxed } from './sandboxed-process'
 import {
   MAX_PDF_PAGES,
@@ -365,7 +366,7 @@ export class ResumeTextExtractionService {
       return await parse()
     } catch (err: unknown) {
       if (err instanceof ResumeFileUnreadableError) throw err
-      this.logger.warn(`PDF extraction failed: ${err instanceof Error ? err.message : 'unknown'}`)
+      this.logger.warn(`PDF extraction failed: ${safeErrorReason(err)}`)
       throw new ResumeFileUnreadableError(encodeResumeMessage('RESUME_PDF_UNREADABLE'))
     }
   }
@@ -551,7 +552,7 @@ export class ResumeTextExtractionService {
       )
     } catch (err: unknown) {
       if (err instanceof ResumeFileUnreadableError) throw err
-      this.logger.warn(`DOCX extraction failed: ${err instanceof Error ? err.message : 'unknown'}`)
+      this.logger.warn(`DOCX extraction failed: ${safeErrorReason(err)}`)
       throw new ResumeFileUnreadableError(encodeResumeMessage('RESUME_DOCX_UNREADABLE'))
     }
   }

@@ -1638,6 +1638,16 @@ describe('EmployeeContractsService', () => {
       ])
     })
 
+    it('a token named like an Object.prototype member is an unknown, empty variable', async () => {
+      const keys = ['constructor', 'toString', '__proto__']
+      const { variables } = await makeValueService(
+        keys.map((key) => `{{${key}}}`).join(' '),
+      ).getContractVariables('user-uuid', mockViewer)
+      expect(variables).toEqual(
+        keys.map((key) => ({ key, label: key, source: 'unknown', value: '', isEmpty: true })),
+      )
+    })
+
     it('lists each token once, in the order of the text, with the source and the label of each kind', async () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(

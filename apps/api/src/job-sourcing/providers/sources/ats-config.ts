@@ -277,7 +277,6 @@ export function atsBoardGroupOf<B extends { board: string; region: AtsRegion }>(
       { message: 'a board is listed twice in the group' },
     )
 }
-export type AtsBoardGroup = z.infer<ReturnType<typeof atsBoardGroupSchema>>
 
 /**
  * The per-board inputs `parseConfig` takes, in the group's order. Every field of the entry is

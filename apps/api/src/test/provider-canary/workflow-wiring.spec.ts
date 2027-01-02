@@ -171,11 +171,10 @@ describe('SECRET_REF', () => {
 })
 
 it('the limit of one attempt holds every call the production client can make in it', () => {
-  // Not exported by production, so read from its source.
-  const source = readFileSync(
-    join(__dirname, '..', '..', 'resumes', 'resume-ai.service.ts'),
-    'utf8',
-  )
+  // Not exported by production, so read from its source. Under Stryker, read the real file: the
+  // sandbox copy is instrumented and reprinted, and the pattern below no longer matches it.
+  const dir = __dirname.replace(/[/\\]\.stryker-tmp[/\\]sandbox-[^/\\]+/, '')
+  const source = readFileSync(join(dir, '..', '..', 'resumes', 'resume-ai.service.ts'), 'utf8')
   const callMs = Number(
     /^const REQUEST_TIMEOUT_MS = ([\d_]+)$/m.exec(source)![1]!.replaceAll('_', ''),
   )

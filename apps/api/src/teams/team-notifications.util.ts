@@ -25,13 +25,15 @@ export function buildTeamMemberAddedNotifications(input: {
   currentUser: SessionUser
 }): CreateNotificationInput[] {
   const actorId = input.currentUser.impersonatorId ?? input.currentUser.id
+  // A uuid typed in upper case is the same person; the ids it is compared with come from Postgres.
+  const addedUserId = input.addedUserId.toLowerCase()
   const out: CreateNotificationInput[] = []
 
   // CR3-M-1: an added MANAGER is refused the team screen (`findOne` 403, `findAll` omits it), so the
   // bell must not name or link that team for him. His teammates are still told: the roster lists him.
-  if (input.addedUserId !== actorId && TEAMMATE_ROLES.has(input.addedUserRole)) {
+  if (addedUserId !== actorId && TEAMMATE_ROLES.has(input.addedUserRole)) {
     out.push({
-      userId: input.addedUserId,
+      userId: addedUserId,
       type: 'TEAM_MEMBER_ADDED',
       title: NOTIFICATION_TITLES.TEAM_MEMBER_ADDED,
       subjectType: 'TEAM',
@@ -42,7 +44,7 @@ export function buildTeamMemberAddedNotifications(input: {
 
   for (const member of input.members) {
     if (member.leftAt !== null) continue
-    if (member.userId === input.addedUserId) continue
+    if (member.userId === addedUserId) continue
     if (member.userId === actorId) continue
     // SR-M-1 (security-review round 1): an UNKNOWN role counts as the most
     // restricted one, not as "none". `?? null` opened the send in the unchecked
@@ -62,7 +64,7 @@ export function buildTeamMemberAddedNotifications(input: {
     // it hides is no notification at all, not one with a blank name.
     const memberName = teamMemberNameFor(
       { id: member.userId, role: memberRole },
-      { userId: input.addedUserId, role: input.addedUserRole, displayName: input.addedUserName },
+      { userId: addedUserId, role: input.addedUserRole, displayName: input.addedUserName },
     )
     if (memberName === null) continue
     out.push({
@@ -71,7 +73,7 @@ export function buildTeamMemberAddedNotifications(input: {
       title: NOTIFICATION_TITLES.TEAM_NEW_MEMBER,
       subjectType: 'TEAM',
       subjectId: input.teamId,
-      secondaryId: input.addedUserId,
+      secondaryId: addedUserId,
       data: { teamName: input.teamName, memberName },
     })
   }

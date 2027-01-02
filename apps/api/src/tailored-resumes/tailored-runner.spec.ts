@@ -4,6 +4,7 @@
  * replaced — claim / stage / ownership / FAILED (`tailored-run`), the prepare read and the publish
  * write — each pinned on a real Postgres by its own integration spec.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { Logger } from '@nestjs/common'
 import type { DecisionAnswer, DecisionQuestion } from '@crm/inference'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT, type ResumeContent } from '@crm/shared'
