@@ -61,6 +61,8 @@ export interface ReceiptState {
   clearedDocumentId?: string | null
   /** The link to show again when the user comes back from the file mode. */
   lastUrl?: string | undefined
+  /** The file mode as it was left, to show again when the user comes back from the link mode. */
+  lastFile?: ReceiptState | undefined
 }
 
 export function emptyReceiptState(): ReceiptState {
@@ -156,6 +158,8 @@ interface ReceiptInputProps {
   error?: string | undefined
   /** The link the row already has: the API keeps it as it is, so it is not judged when typed back. */
   storedUrl?: string | null | undefined
+  /** The file the row already has: only then does a look at the link mode keep the file. */
+  storedDocumentId?: string | null | undefined
   /** Test id of the error text, for a form that has its own name for it. */
   errorTestId?: string
 }
@@ -168,6 +172,7 @@ export function ReceiptInput({
   transactionId,
   error,
   storedUrl,
+  storedDocumentId,
   errorTestId = 'receipt-input-error',
 }: ReceiptInputProps) {
   const { t } = useLingui()
@@ -263,7 +268,7 @@ export function ReceiptInput({
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange({ ...emptyReceiptState(), lastUrl: state.externalUrl })
+    onChange({ ...(state.lastFile ?? emptyReceiptState()), lastUrl: state.externalUrl })
   }
 
   function switchToUrl() {
@@ -271,7 +276,13 @@ export function ReceiptInput({
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange({ ...emptyReceiptState(), mode: 'url', externalUrl: state.lastUrl ?? '' })
+    onChange({
+      ...emptyReceiptState(),
+      mode: 'url',
+      externalUrl: state.lastUrl ?? '',
+      // Without the preview: its blob is revoked, and a presigned URL is fetched again.
+      lastFile: storedDocumentId ? { ...state, previewUrl: null } : undefined,
+    })
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -424,7 +435,7 @@ export function ReceiptInput({
               key={mode}
               type="button"
               onClick={() => {
-                // A switch drops the file; a press on the open tab is not a switch.
+                // A press on the open tab is not a switch.
                 if (mode === state.mode) return
                 if (mode === 'file') switchToFile()
                 else switchToUrl()

@@ -534,7 +534,7 @@ describe('ReceiptInput — the error under the field', () => {
     expect(screen.getByRole('button', { name: 'Замінити' })).toHaveClass('max-lg:text-xs')
   })
 
-  describe('the link after a look at File', () => {
+  describe('the receipt after a look at the other tab', () => {
     const LINK = 'https://files.example/old.pdf'
     const tab = (mode: 'file' | 'url') =>
       fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
@@ -543,7 +543,7 @@ describe('ReceiptInput — the error under the field', () => {
         target: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] },
       })
 
-    it('comes back after a file was attached', async () => {
+    it('a link comes back after a file was attached', async () => {
       renderField({ state: { ...emptyReceiptState(), mode: 'url', externalUrl: LINK } })
       tab('file')
       pick()
@@ -552,7 +552,7 @@ describe('ReceiptInput — the error under the field', () => {
       expect(field()).toHaveValue(LINK)
     })
 
-    it('comes back after the attached file was taken off', async () => {
+    it('a link comes back after the attached file was taken off', async () => {
       renderField({ state: { ...emptyReceiptState(), mode: 'url', externalUrl: LINK } })
       tab('file')
       pick()
@@ -562,7 +562,24 @@ describe('ReceiptInput — the error under the field', () => {
       expect(field()).toHaveValue(LINK)
     })
 
-    it('comes back when the currency leaves only the link field', () => {
+    it.each([
+      { name: 'comes back where the row has a stored file', storedDocumentId: 'doc-1', back: true },
+      { name: 'is dropped in a form without a stored file', storedDocumentId: null, back: false },
+    ])('a picked file $name', async ({ storedDocumentId, back }) => {
+      const { api } = await import('@/lib/axios')
+      vi.mocked(api.post).mockResolvedValueOnce({
+        data: { id: 'doc-2', originalName: 'a.pdf', mimeType: 'application/pdf' },
+      })
+      renderField({ state: emptyReceiptState(), storedDocumentId })
+      pick()
+      await waitFor(() => expect(screen.getByTestId('receipt-input-mode-url')).toBeEnabled())
+      expect(screen.getByText('a.pdf')).toBeInTheDocument()
+      tab('url')
+      tab('file')
+      expect(screen.queryAllByText('a.pdf')).toHaveLength(back ? 1 : 0)
+    })
+
+    it('a link comes back when the currency leaves only the link field', () => {
       renderHarness()
       tab('url')
       type(LINK)

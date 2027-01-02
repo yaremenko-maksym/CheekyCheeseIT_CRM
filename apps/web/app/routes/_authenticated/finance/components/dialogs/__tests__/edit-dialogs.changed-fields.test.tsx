@@ -503,6 +503,40 @@ describe.each(EDITS)(
       expect(linkField()).toHaveValue('')
     })
 
+    it.each(['', 'https://files.example/mine.pdf'])(
+      'a look at Link and back keeps the stored file (typed there: "%s")',
+      async (link) => {
+        open(Dialog, WITH_FILE)
+        tab('url')
+        type(linkField(), link)
+        tab('file')
+        expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+        expect(await saved(send, button)).toStrictEqual({})
+      },
+    )
+
+    it('a link typed on the Link tab replaces the stored file', async () => {
+      open(Dialog, WITH_FILE)
+      tab('url')
+      type(linkField(), 'https://files.example/mine.pdf')
+      expect(await saved(send, button)).toStrictEqual({
+        receiptDocumentId: null,
+        receiptExternalUrl: 'https://files.example/mine.pdf',
+      })
+    })
+
+    it('a stored file taken off stays off after a look at Link', async () => {
+      open(Dialog, WITH_FILE)
+      fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
+      tab('url')
+      tab('file')
+      expect(fileButton()).toBeInTheDocument()
+      expect(await saved(send, button)).toStrictEqual({
+        receiptDocumentId: null,
+        receiptExternalUrl: null,
+      })
+    })
+
     it('a link does not follow into the next row', () => {
       const show = open(Dialog, ROW)
       tab('file')

@@ -532,6 +532,7 @@ export function AdminEditTransactionDialog({
                   state={receipt}
                   onChange={setReceipt}
                   storedUrl={tx.receiptExternalUrl}
+                  storedDocumentId={tx.receiptDocumentId}
                   error={receiptCheck.error ?? undefined}
                 />
               )}
