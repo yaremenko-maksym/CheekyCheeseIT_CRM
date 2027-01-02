@@ -309,8 +309,8 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 export const pendingSettlementItemSchema = z.object({
   obligationId: z.string(), // pending_obligations.id
   sourceTransactionId: z.string(),
-  // New obligations carry debtorType='ADMIN'. 'COMPANY', 'DROP' and 'TOV' are
-  // legacy (kept for historical rows).
+  // New obligations carry debtorType='ADMIN'. 'COMPANY' and 'DROP' are legacy
+  // (historical rows). No code writes 'TOV' now; the value stays so existing rows parse.
   debtorType: pendingObligationDebtorTypeSchema,
   debtorUserId: z.string().nullable(),
   debtorName: z.string().nullable(),
