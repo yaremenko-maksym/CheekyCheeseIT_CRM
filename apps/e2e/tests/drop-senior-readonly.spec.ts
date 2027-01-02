@@ -81,7 +81,6 @@ test.describe('Drop-team — SENIOR read-only view (AC7)', () => {
       ).toHaveCount(0)
     } finally {
       // Re-login as ADMIN and archive the drop to clean up.
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await cleanupDropViaAPI(page, dropId)
     }
   })

@@ -13,6 +13,7 @@ import {
   VALID_USDT_WALLET,
   loginViaApi,
 } from './fixtures'
+import { softCleanup } from './fixtures/finish-after-test'
 
 const SHARE = 37
 
@@ -79,7 +80,7 @@ test('an ADMIN sees the share of a MANAGER on his profile, no other viewer does'
       await expect(card).toHaveCount(0)
     })
   } finally {
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
     const removed = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
     // soft: a throw here would replace the failure of the test body
     expect.soft(removed.ok(), `cleanup of user ${id}: HTTP ${removed.status()}`).toBe(true)

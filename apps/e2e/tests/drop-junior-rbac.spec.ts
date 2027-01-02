@@ -68,7 +68,6 @@ test.describe('Drop-team direct URL — JUNIOR RBAC (AC6)', () => {
       await expect(page.getByTestId('team-edit-button')).toHaveCount(0)
     } finally {
       // Re-login as ADMIN to clean up the drop.
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await cleanupDropViaAPI(page, dropId)
     }
   })

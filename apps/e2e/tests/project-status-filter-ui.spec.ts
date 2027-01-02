@@ -146,7 +146,6 @@ test.describe('Project status filter — AC1 (tabs) + AC2 (visibility)', () => {
       // AC2: not-my-draft is invisible even on the Pending tab.
       await expect(page.getByText(`AC1 Senior Other Co ${suffix}`)).not.toBeVisible()
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await deleteProjectViaAPI(page, ownDraftId)
       await deleteProjectViaAPI(page, otherDraftId)
     }
@@ -196,7 +195,6 @@ test.describe('Project status filter — AC1 (tabs) + AC2 (visibility)', () => {
       const res = await page.request.get(`${REAL_API}/projects/${draftId}`)
       expect(res.status()).toBe(404)
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await deleteProjectViaAPI(page, draftId)
     }
   })
@@ -231,7 +229,6 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       expect(res.status()).toBe(200)
       expect((await res.json()).status).toBe('ACTIVE')
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await deleteProjectViaAPI(page, projectId)
     }
   })
@@ -277,7 +274,6 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       expect(body.status).toBe('REJECTED')
       expect(body.rejectionReason).toBe('нет бюджета на Q3')
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await deleteProjectViaAPI(page, projectId)
     }
   })
@@ -486,7 +482,6 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await expect(widgetItemAt1280.getByText('Підтвердити')).toBeVisible()
       await expect(widgetItemAt1280.getByText('Відхилити')).toBeVisible()
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await deleteProjectViaAPI(page, projectId)
     }
   })
