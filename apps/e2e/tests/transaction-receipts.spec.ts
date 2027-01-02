@@ -602,9 +602,9 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
   // Note: `canAttachReceipt` allows the author on ANY non-PAID row regardless
   // of whether it already carries a receipt (`!hasReceipt || status !== 'PAID'`
   // — the OR is trivially true here since status !== 'PAID'). So this
-  // deliberately does NOT restrict to receiptless rows: the seed holds one
-  // PENDING SENIOR_INCOME per senior, so senior A has one, and a second run
-  // would find none. A spec that settles that row breaks this test and the
+  // deliberately does NOT restrict to receiptless rows: the seed holds only one
+  // PENDING SENIOR_INCOME authored by senior A, and a second run would find none.
+  // A spec that validates or rejects that row can break this test and the
   // non-author test below. Any PENDING row the senior authored proves the rule.
   test('API: автор прикрепляет/заменяет чек на своей PENDING транзакции → ok', async ({ page }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
