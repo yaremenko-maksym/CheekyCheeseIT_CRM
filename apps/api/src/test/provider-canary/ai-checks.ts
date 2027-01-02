@@ -269,7 +269,6 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
             seen.moderated = isOpenRouterModerationRefusal(text)
             return {
               status: response.status,
-              ...(response.headers !== undefined && { headers: response.headers }),
               body: null,
               text: async () => text,
             }

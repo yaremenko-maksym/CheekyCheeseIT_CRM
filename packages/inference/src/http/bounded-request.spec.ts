@@ -6,6 +6,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   EXTRACTION_WORKER_HOST,
   type FetchLike,
+  readBounded,
 } from './bounded-request'
 
 const okFetch: FetchLike = async () => ({ status: 200, body: null, text: async () => 'hello' })
@@ -561,5 +562,13 @@ describe('boundedRequest redirects (SR-M-1)', () => {
       kind: 'transport',
       errorName: 'TypeError',
     })
+  })
+})
+
+describe('readBounded', () => {
+  it('a caller must say which signal stops the read', async () => {
+    const response = await okFetch(base.url)
+    // @ts-expect-error without a signal a stalled stream never ends the read
+    expect(await readBounded(response, 1000)).toEqual({ kind: 'text', text: 'hello' })
   })
 })
