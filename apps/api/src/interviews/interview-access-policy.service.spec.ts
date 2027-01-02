@@ -100,7 +100,7 @@ describe('InterviewAccessPolicyService', () => {
     const query = findMany.mock.calls[0]![0] as { where: Parameters<PgDialect['sqlToQuery']>[0] }
     const compiled = new PgDialect().sqlToQuery(query.where)
     expect(compiled.sql.replace(/"/g, '')).toContain('team_members.left_at is null')
-    expect(compiled.params).toContain(HR.id)
+    expect(compiled.params).toEqual([HR.id])
     expect(query).toMatchObject({
       with: {
         team: {
@@ -112,6 +112,15 @@ describe('InterviewAccessPolicyService', () => {
         },
       },
     })
+  })
+
+  it('counts only the teams it is given', async () => {
+    const { policy, findMany } = makePolicy()
+    await policy.getAccessibleSeniorIds(HR, undefined, ['team-1', 'team-2'])
+    const query = findMany.mock.calls[0]![0] as { where: Parameters<PgDialect['sqlToQuery']>[0] }
+    const compiled = new PgDialect().sqlToQuery(query.where)
+    expect(compiled.sql.replace(/"/g, '')).toContain('team_members.team_id in ($2, $3)')
+    expect(compiled.params).toEqual([HR.id, 'team-1', 'team-2'])
   })
 
   it('preserves update semantics for ADMIN, SENIOR ownership/team status, and HR team scope', async () => {

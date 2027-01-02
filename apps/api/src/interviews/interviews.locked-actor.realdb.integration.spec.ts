@@ -2,9 +2,10 @@
  * The writes of an interview board against a change of the caller, or of his scope, that commits
  * while the write waits. REAL DB, separate connections.
  *
- * INTERLEAVING, no sleeps: the first client holds a `users` row, the write starts on the second one,
- * and the spec waits until its backend is blocked on that row. The senior's id is the lowest here, so
- * a write that waits for him has passed its first check and has not locked its caller yet.
+ * INTERLEAVING, no sleeps: the first client holds a `users` or `teams` row, the other side starts on
+ * the second one, and the spec waits until its backend is blocked on that row. The senior's id is
+ * the lowest here, so a write that waits for him has passed its first check and has not locked its
+ * caller yet.
  *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_user:password@127.0.0.1:5432/crm_scratch_x \
@@ -12,7 +13,7 @@
  */
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { asc, eq, inArray, or, sql } from 'drizzle-orm'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -49,8 +50,11 @@ const MANAGER_ID = '20482000-0000-4000-aa00-000000000003'
 const ADMIN_ID = '20482000-0000-4000-aa00-000000000004'
 const OPERATOR_ID = '20482000-0000-4000-aa00-000000000005'
 const OTHER_HR_ID = '20482000-0000-4000-aa00-000000000006'
-const USER_IDS = [SENIOR_ID, HR_ID, MANAGER_ID, ADMIN_ID, OPERATOR_ID, OTHER_HR_ID]
+const NEXT_SENIOR_ID = '20482000-0000-4000-aa00-000000000007'
+const USER_IDS = [SENIOR_ID, HR_ID, MANAGER_ID, ADMIN_ID, OPERATOR_ID, OTHER_HR_ID, NEXT_SENIOR_ID]
 const TEAM_ID = '20482000-0000-4000-bb00-000000000001'
+const DROP_TEAM_ID = '20482000-0000-4000-bb00-000000000002'
+const TEAM_IDS = [TEAM_ID, DROP_TEAM_ID]
 const CARD_ID = '20482000-0000-4000-cc00-000000000001'
 const UNKNOWN_ID = '20482000-0000-4000-cc00-0000000000ff'
 
@@ -195,12 +199,16 @@ const holdRow = (id: string, then: (tx: DrizzleTx) => Promise<unknown> = async (
   })
 const leaveTeam = (tx: DrizzleTx, userId: string) =>
   tx.update(teamMembers).set({ leftAt: new Date() }).where(eq(teamMembers.userId, userId))
+const teamsOf = (client: Client) =>
+  new TeamsService(
+    client.svc,
+    {} as never,
+    new TeamAuditLogService(client.svc),
+    makeNotificationsStub(),
+  )
 /** The real removal of the HR; the team keeps another one, as it must. */
-const removeHr = async (client: Client) => {
-  const audit = new TeamAuditLogService(client.svc)
-  const service = new TeamsService(client.svc, {} as never, audit, makeNotificationsStub())
-  await service.removeMember(TEAM_ID, HR_ID, ADMIN)
-}
+const removeHr = (client: Client, teamId = TEAM_ID) =>
+  teamsOf(client).removeMember(teamId, HR_ID, ADMIN)
 
 /** Every card of the senior and the projects made for him. */
 async function stored() {
@@ -229,10 +237,8 @@ async function wipe(): Promise<void> {
     .where(inArray(meetingRecorderAuditLog.actorUserId, USER_IDS))
   await db.delete(interviews).where(eq(interviews.seniorId, SENIOR_ID))
   await db.delete(projects).where(eq(projects.seniorId, SENIOR_ID))
-  await db.delete(teams).where(eq(teams.id, TEAM_ID))
-  await db
-    .delete(jobDirtyWork)
-    .where(or(inArray(jobDirtyWork.entityId, USER_IDS), eq(jobDirtyWork.entityId, TEAM_ID)))
+  await db.delete(teams).where(inArray(teams.id, TEAM_IDS))
+  await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...USER_IDS, ...TEAM_IDS]))
   await db.delete(users).where(inArray(users.id, USER_IDS))
 }
 
@@ -271,6 +277,7 @@ describe.skipIf(!hasDatabaseUrl())('board writes decide on the locked caller (re
         user(ADMIN_ID, 'ADMIN'),
         user(OPERATOR_ID, 'ADMIN'),
         user(OTHER_HR_ID, 'HR'),
+        user(NEXT_SENIOR_ID, 'SENIOR'),
       ])
     await db.insert(teams).values({ id: TEAM_ID, name: 'I20482 team', managerId: MANAGER_ID })
     await db.insert(teamMembers).values([
@@ -381,6 +388,21 @@ describe.skipIf(!hasDatabaseUrl())('board writes decide on the locked caller (re
     },
   )
 
+  const REFUSED_HR = [
+    ['create', outOfTeam],
+    ['update', plain],
+    ['move', plain],
+    ['hire', plain],
+    ['remove', outOfTeam],
+  ] as const
+
+  /** A team of type DROP with these people and no drop. */
+  const makeDropTeam = async (...userIds: string[]) => {
+    const db = observer.svc.db
+    await db.insert(teams).values({ id: DROP_TEAM_ID, name: 'I20482 drop team', type: 'DROP' })
+    await db.insert(teamMembers).values(userIds.map((userId) => ({ teamId: DROP_TEAM_ID, userId })))
+  }
+
   describe('the removal of the HR from the team', () => {
     beforeEach(() =>
       observer.svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: OTHER_HR_ID }),
@@ -395,18 +417,83 @@ describe.skipIf(!hasDatabaseUrl())('board writes decide on the locked caller (re
       expect(await stored()).not.toEqual(UNTOUCHED)
     })
 
-    it.each([
-      ['create', outOfTeam],
-      ['update', plain],
-      ['move', plain],
-      ['hire', plain],
-      ['remove', outOfTeam],
-    ] as const)('%s: the write waits for a removal, then refuses', async (write, reason) => {
+    it.each(REFUSED_HR)(
+      '%s: the write waits for a removal, then refuses',
+      async (write, reason) => {
+        const raced = await race(
+          () => removeHr(first),
+          () => WRITES[write](second, HR),
+        )
+        expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason } })
+        expect(await stored()).toEqual(UNTOUCHED)
+      },
+    )
+
+    it.each(REFUSED_HR)(
+      '%s: the HR joins another team of the senior while the write waits: not held, refused',
+      async (write, reason) => {
+        await makeDropTeam(SENIOR_ID, OTHER_HR_ID)
+        const raced = await race(
+          () => removeHr(first),
+          () => WRITES[write](second, HR),
+          () => teamsOf(observer).addMember(DROP_TEAM_ID, HR_ID, ADMIN),
+        )
+        expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason } })
+        expect(await stored()).toEqual(UNTOUCHED)
+      },
+    )
+
+    it.each(ALL)('%s: of two shared teams, a removal from either waits', async (write) => {
+      await makeDropTeam(SENIOR_ID, HR_ID, OTHER_HR_ID)
+      const raced = await race(
+        () => WRITES[write](first, HR),
+        () => removeHr(second, DROP_TEAM_ID),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await stored()).not.toEqual(UNTOUCHED)
+    })
+
+    it.each(ALL)('%s: an HR taken off one of two shared teams still writes', async (write) => {
+      await makeDropTeam(SENIOR_ID, HR_ID, OTHER_HR_ID)
       const raced = await race(
         () => removeHr(first),
         () => WRITES[write](second, HR),
       )
-      expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason } })
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await stored()).not.toEqual(UNTOUCHED)
+    })
+  })
+
+  describe('a SENIOR taken off the only team, a drop team', () => {
+    beforeEach(async () => {
+      await observer.svc.db.transaction((tx) => leaveTeam(tx, SENIOR_ID))
+      await makeDropTeam(SENIOR_ID)
+    })
+    const DETACH = {
+      archive: (client: Client) => teamsOf(client).archive(DROP_TEAM_ID, ADMIN),
+      rotation: (client: Client) =>
+        teamsOf(client).rotateSenior(DROP_TEAM_ID, NEXT_SENIOR_ID, ADMIN),
+    }
+    const CASES = NOT_REMOVE.flatMap((write) => [
+      [write, 'archive'] as const,
+      [write, 'rotation'] as const,
+    ])
+
+    it.each(CASES)('%s: the %s of the team waits for the write', async (write, detach) => {
+      const raced = await race(
+        () => WRITES[write](first, SENIOR),
+        () => DETACH[detach](second),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await stored()).not.toEqual(UNTOUCHED)
+    })
+
+    it.each(CASES)('%s: the write waits for the %s, then refuses', async (write, detach) => {
+      const raced = await race(
+        () => DETACH[detach](first),
+        () => WRITES[write](second, SENIOR),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason: noTeam } })
       expect(await stored()).toEqual(UNTOUCHED)
     })
   })

@@ -45,13 +45,19 @@ export class InterviewAccessPolicyService {
     }
   }
 
+  /** `teamIds`: count only these teams of an HR, the ones a write holds. */
   async getAccessibleSeniorIds(
     currentUser: SessionUser,
     db: ScopeDb = this.db,
+    teamIds?: string[],
   ): Promise<Set<string>> {
     if (currentUser.role === 'MANAGER') return this.getManagerSeniorIds(currentUser.id)
     const hrTeamMemberships = await db.db.query.teamMembers.findMany({
-      where: and(eq(teamMembers.userId, currentUser.id), isNull(teamMembers.leftAt)),
+      where: and(
+        eq(teamMembers.userId, currentUser.id),
+        isNull(teamMembers.leftAt),
+        teamIds && inArray(teamMembers.teamId, teamIds),
+      ),
       with: { team: { with: { members: { with: { user: true } } } } },
     })
 

@@ -33,6 +33,8 @@ vi.mock('../integrations/meeting-recorder/media/recording-media-purge.service', 
   purgeInterviewRecordingsInTx: vi.fn(),
 }))
 const purgeMock = vi.mocked(purgeInterviewRecordingsInTx)
+/** The team ids of an HR, read before the board is locked; no step of the write itself. */
+const noTeams = { from: () => ({ where: () => Promise.resolve([]) }) }
 /** Stops a write right after the step under test, so the double needs no further query shape. */
 const STOP = new Error('stop after the step under test')
 
@@ -79,7 +81,8 @@ function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}
     throw STOP
   })
   // `create`'s first query after the locks (the `max(position)` read).
-  const txSelect = vi.fn(() => {
+  const txSelect = vi.fn((cols: Record<string, unknown>) => {
+    if ('teamId' in cols) return noTeams
     calls.push('select')
     throw STOP
   })
@@ -578,7 +581,7 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
     // answers only the selected columns, so a read that drops `createdProjectId` sees no link.
     // The other read is the senior's `archivedAt`, once his row is locked.
     const tx = built.tx as unknown as { select: unknown }
-    tx.select = vi.fn((cols: Record<string, unknown>) => ({
+    const select = (cols: Record<string, unknown>) => ({
       from: () => ({
         // The HR of the senior's teams: none.
         innerJoin: () => ({ where: () => Promise.resolve([]) }),
@@ -595,7 +598,10 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
             )
           ),
       }),
-    }))
+    })
+    tx.select = vi.fn((cols: Record<string, unknown>) =>
+      'teamId' in cols ? noTeams : select(cols),
+    )
     const db = (built.svc as unknown as { db: unknown }).db
     const svc = new InterviewsService(db as never, projects as never, built.accessPolicy as never)
     return { ...built, svc, projects }

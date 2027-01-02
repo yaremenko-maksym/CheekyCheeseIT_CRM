@@ -26,19 +26,29 @@ const boardMock = vi.mocked(lockSeniorBoard)
 
 const SENIOR_ID = '20482000-0000-4000-aa00-000000000001'
 const HR_IDS = ['20482000-0000-4000-aa00-000000000002', '20482000-0000-4000-aa00-000000000003']
-/** The locked teams that hold both the HR and the senior. */
-const SHARED_TEAMS =
-  'select id from teams where (teams.id in (select team_members.team_id from team_members ' +
-  `where team_members.user_id = '${SENIOR_ID}' and team_members.left_at is null) ` +
-  'and teams.id in (select team_members.team_id from team_members ' +
-  "where team_members.user_id = 'caller' and team_members.left_at is null)) " +
-  'order by teams.id asc for share'
+const HR_TEAMS = ['t-1', 't-2']
+/** What a caller reads and locks between the users and the scope. */
+const TEAM_STATEMENTS: Record<string, string[]> = {
+  HR: [
+    "select team_id from team_members where (team_members.user_id = 'caller' and " +
+      'team_members.left_at is null)',
+    'select id from teams where (teams.id in (select team_members.team_id from team_members ' +
+      `where team_members.user_id = '${SENIOR_ID}' and team_members.left_at is null) ` +
+      "and teams.id in ('t-1', 't-2')) order by teams.id asc for share",
+  ],
+  SENIOR: [
+    'select id from teams where teams.id in (select team_members.team_id from team_members ' +
+      "where team_members.user_id = 'caller' and team_members.left_at is null) " +
+      'order by teams.id asc for share',
+  ],
+}
 const actorOf = (role: string) => ({ id: 'caller', role }) as SessionUser
 
 function setup(seniorIds = [SENIOR_ID]) {
-  const { db, statements } = recordingDb((s) =>
-    s.includes("'HR'") ? HR_IDS.map((id) => [id]) : [],
-  )
+  const { db, statements } = recordingDb((s) => {
+    if (s.includes("'HR'")) return HR_IDS.map((id) => [id])
+    return s.startsWith('select "team_id"') ? HR_TEAMS.map((id) => [id]) : []
+  })
   const policy = {
     assertSeniorHasActiveTeam: vi.fn(async () => undefined),
     getAccessibleSeniorIds: vi.fn(async () => new Set(seniorIds)),
@@ -71,26 +81,31 @@ describe('lockBoardForWrite', () => {
     ['create', CREATE_CARD, 'ADMIN', 'no key update', BOARD],
     ['create', CREATE_CARD, 'MANAGER', 'update', BOARD],
     ['change', CHANGE_CARD, 'HR', 'no key update', BOARD],
+    ['change', CHANGE_CARD, 'SENIOR', 'no key update', BOARD],
     ['delete', DELETE_CARD, 'HR', 'no key update', ['ADMIN', 'HR']],
   ])('%s by %s: the caller and the senior are locked in one pass', async (...row) => {
     const [, write, role, strength, allowed] = row
     const { db, lock, statements } = setup()
     await lock(role, write)
     expect(sessionMock.mock.calls).toEqual([[db, actorOf(role), [[SENIOR_ID, strength]], allowed]])
-    expect(statements.map((s) => s.replace(/"/g, ''))).toEqual(role === 'HR' ? [SHARED_TEAMS] : [])
+    expect(statements.map((s) => s.replace(/"/g, ''))).toEqual(TEAM_STATEMENTS[role] ?? [])
   })
 
-  it('an HR: the users, the teams shared with the senior, the scope, the cards', async () => {
+  it.each([
+    ['HR', [0, 2, 2]],
+    ['SENIOR', [0, 1, 1]],
+  ])('%s: the users, the teams, the scope, the cards', async (role, expected) => {
     const { lock, policy, statements } = setup()
-    const teamLocks: number[] = []
-    const seen = async () => void teamLocks.push(statements.length)
+    const ran: number[] = []
+    const seen = async () => void ran.push(statements.length)
     sessionMock.mockImplementationOnce(async () => (await seen(), []))
     policy.getAccessibleSeniorIds.mockImplementationOnce(
       async () => (await seen(), new Set([SENIOR_ID])),
     )
+    policy.assertSeniorHasActiveTeam.mockImplementationOnce(seen)
     boardMock.mockImplementationOnce(async () => (await seen(), []))
-    await lock('HR', CHANGE_CARD)
-    expect(teamLocks).toEqual([0, 1, 1])
+    await lock(role, CHANGE_CARD)
+    expect(ran).toEqual(expected)
   })
 
   it('a hire locks the HR of the teams the senior is in with them', async () => {
@@ -126,7 +141,7 @@ describe('lockBoardForWrite', () => {
     const err = await lock('HR', write).catch((e: unknown) => e)
     expect((err as HttpException).getStatus()).toBe(403)
     expect(answer(err)).toBe(expected)
-    expect(policy.getAccessibleSeniorIds).toHaveBeenCalledWith(actorOf('HR'), { db })
+    expect(policy.getAccessibleSeniorIds).toHaveBeenCalledWith(actorOf('HR'), { db }, HR_TEAMS)
   })
 
   it('a SENIOR needs his team under the lock too', async () => {
