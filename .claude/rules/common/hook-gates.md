@@ -126,8 +126,11 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
 ### Shared refs, shared directories, junctions (backlog 143, 312, 400)
 
 The git dir of each `git` segment is its literal `-C`, else the last literal `cd`/`pushd` (`popd` restores),
-else cwd. A literal `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=` before `git` adds the tree it names.
-A non-literal `cd`/`-C` or `cd -` makes the dir unknown, and an unknown dir passes (gap 1). The scanner flattens `( )`, so on a line with a parenthesis the dir before each `cd` stays
+else cwd. A literal `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=` (also exported) adds the tree it names,
+and `env -C <dir>` adds that directory. `~+` and `$PWD` are the current directory.
+The git dir of a linked worktree (`<main>/.git/worktrees/<name>`) counts as the tree it serves.
+A non-literal `cd`/`-C` or `cd -` makes the dir unknown, and an unknown dir passes (gap 1); only the reading
+"each `cd` could fail" below follows `cd -`. The scanner flattens `( )`, so on a line with a parenthesis the dir before each `cd` stays
 a candidate too and any refusing candidate refuses: `(cd <scratch>/co && git checkout x)` is refused, while
 `git -C <scratch>/co checkout x` (the form the refusal prescribes) passes. Options are read as git reads them:
 short groups (`-fB b`) and unique long prefixes (`--force-c b`).
@@ -138,9 +141,11 @@ short groups (`-fB b`) and unique long prefixes (`--force-c b`).
   that does not answer, passes.
 - **`FOREIGN-WORKTREE`** and **`SHARED-CHECKOUT`** also resolve relative paths: `rm ../agent-<other>/x`,
   `cd ../agent-<other> && rm x`, `git -C ../agent-<other> commit`, and a glob by the folder before it (`rm -rf ../*`).
+  A path that git writes (`git clone <source> ../agent-<other>/x`, `--output=`) counts when that worktree is on disk.
   Every `cd` is taken as done, and one in `( )` ends with its group. The command is then judged again as if each `cd`
   could fail: that reading refuses only a path into a worktree that is on disk, and one into the shared checkout when
-  a `cd` enters no existing directory or runs in a background job or a pipe. A directory in a variable stays unknown (gap 3).
+  a `cd` can miss: it names no existing directory, comes after `&&` or `||` on another command, or stands in a block, a
+  background job or a pipe. A directory in a variable stays unknown (gap 3).
 - **`SHARED-CWD-CHECKOUT`** refuses `checkout`/`switch` (with arguments) and `reset`/`restore` from an agent,
   decided per git dir. Never shared: a scratch root, and the agent's own `.claude/worktrees/agent-<prefix of its
 agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR`, the main checkout (asked from git, so it
@@ -157,11 +162,16 @@ agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR`, the main checkout (asked fro
   or `remote` command that does more than list, a `fetch` into a local branch or tag (`main:main`), or a file git
   writes there (`worktree add`, `--output=`). `--help` passes as the first word. A glob is judged by the folder before
   it (`rm -rf apps/*`). A `cd` counts as done only for what `&&` joins to it: after `cd /tmp; rm x` both directories
-  are judged, because that `cd` can fail. A `>` inside `[[ ]]` or `(( ))` is a comparison, unless the command also holds a substitution
-  or a heredoc. A scratch root and the agent's own tree pass,
+  are judged, because that `cd` can fail. A block joined by `&&` (`cd /tmp && { rm x; rm y; }`, also `( )`, `if`, `for`,
+  `while`) keeps the `cd`, unless the block holds another `cd` or the command holds a `case`, a function or a comment.
+  `cd -` goes back to the directory before the last `cd`; with no earlier `cd` it counts as staying. A `>` inside
+  `[[ ]]` or `(( ))` is a comparison, unless the command also holds a substitution or a heredoc, or parentheses stand inside
+  the test: `(( (a+1) > 2 ))` is refused, so write `[ $((a+1)) -gt 2 ]`. A scratch root and the agent's own tree pass,
   and so does a copy out of the shared tree. A doubtful option spelling is refused, not read: this role can always write
-  in its scratch directory. Not seen: a target that starts with a variable, paths from a pipe (`| xargs rm`), a link in
-  a scratch directory that leads into the checkout, an exported `GIT_DIR`, a git subcommand in a variable, a program that writes files itself
+  in its scratch directory. Not seen: a target that starts with `~-` or a variable other than `$PWD`, paths from a pipe (`| xargs rm`), a link in
+  a scratch directory that leads into the checkout, a glob that matches the checkout's own name (`cd ../Cheeky*`,
+  `> ../Cheeky*/f`: judged by the folder before it), git in a scratch worktree of this repository that changes the shared
+  refs (`push`, `branch -D`), a git subcommand in a variable, a program that writes files itself
   (`prettier --write`, `perl -i`, `sed -f`, the `e` of GNU `sed`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
 - **`FOREIGN-CWD`** (171) refuses every command of an agent whose cwd is in `.claude/worktrees/agent-<other>` while
   `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts

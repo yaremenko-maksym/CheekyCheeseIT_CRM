@@ -1503,7 +1503,10 @@ for c in "rm -rf ../$H2_SIB/x" "cd ../$H2_SIB && rm -rf x" "cd ../$H2_SIB && ls"
          "git status; cd -; git commit -am x" "cd - && ls" "cd \"\$OLDPWD\" && ls" "rm \"\$OLDPWD/x\"" "cd ~- && ls" \
          "cd .. && cd $H2_SIB && git status" "cd \"\$D\" && ls" "(cd ../$H2_SIB && ls)" "bash -c 'cd ../$H2_SIB && ls'" \
          "echo \$(cd ../$H2_SIB && git stash)" "cd apps && git -C ../../$H2_SIB commit -m x" "git --git-dir=../$H2_SIB/.git log" \
-         "cd /nope; rm -rf ../$H2_SIB/x" "cd /tmp; git -C ../$H2_SIB status" "cd /nope; cd ../$H2_SIB; ls"; do
+         "cd /nope; rm -rf ../$H2_SIB/x" "cd /tmp; git -C ../$H2_SIB status" "cd /nope; cd ../$H2_SIB; ls" \
+         "GIT_DIR=../$H2_SIB/.git git status" "GIT_WORK_TREE=../$H2_SIB git checkout ." "env GIT_DIR=../$H2_SIB/.git git reset --hard" \
+         "export GIT_DIR=../$H2_SIB/.git && git reset --hard" "env -C ../$H2_SIB rm x" "env --chdir=../$H2_SIB git commit -am x" \
+         "env --chdir ../$H2_SIB ls" "rm ~+/../$H2_SIB/x"; do
   assert_red "171: a command that enters my tree and then goes back: $c -> BLOCK" \
     --contains 'FOREIGN-' -- run_h2 "$H2_SELF" "$H2_WT/$H2_SIB" "cd $H2_OWN && $c"
 done
@@ -1519,7 +1522,17 @@ for c in "rm -rf ../$H2_SIB/x" "cd ../$H2_SIB && rm -rf x" "cd .. && rm -rf $H2_
          "git --git-dir ../$H2_SIB/.git --work-tree ../$H2_SIB add ." "GIT_DIR=../$H2_SIB/.git git reset --hard" \
          "git --git-dir=../../$H2_SIB/.git -C apps reset --hard" "GIT_DIR=../../$H2_SIB/.git git -C apps reset --hard" \
          "GIT_WORK_TREE='../$H2_SIB' git checkout ." "GIT_DIR=.git GIT_WORK_TREE=../$H2_SIB git checkout ." \
-         "GIT_DIR=/x/git GIT_WORK_TREE=../$H2_SIB /usr/bin/git checkout ." "git -C ../$H2_SIB --work-tree=/tmp reset HEAD~1"; do
+         "GIT_DIR=/x/git GIT_WORK_TREE=../$H2_SIB /usr/bin/git checkout ." "git -C ../$H2_SIB --work-tree=/tmp reset HEAD~1" \
+         "env -C ../$H2_SIB rm x" "env -iC ../$H2_SIB touch x" "env -u A -C ../$H2_SIB rm x" "env --chdir=../$H2_SIB git commit -am x" \
+         "env -C ../$H2_SIB bash -c 'ls; rm x'" "export GIT_DIR=../$H2_SIB/.git; git reset --hard" "rm ~+/../$H2_SIB/x" \
+         "cd ../$H2_SIB && cd apps && cd - && rm x" "cd ../$H2_SIB; cd /tmp; cd -; rm x" "cd /tmp/gone/x; rm -rf ../*" \
+         "git clone /tmp/src.git ../$H2_SIB/x" "git clone -bfoo /tmp/src.git ../$H2_SIB/x" "git init -bfoo ../$H2_SIB/x" \
+         "git init --separate-git=../$H2_SIB/g /tmp/x" "git diff --output=../$H2_SIB/d.txt" "cd ../$H2_SIB && git clone /tmp/src.git" \
+         "cd /nope; rm -rf .." \
+         "(cd ../$H2_SIB; cat <<A <<-B"$'\n'")"$'\n'"A"$'\n'"	)"$'\n'"	B"$'\n'"rm x)" \
+         "(cd ../$H2_SIB; cat <<'a b'"$'\n'")"$'\n'"a b"$'\n'"rm x)" \
+         "(cd ../$H2_SIB; echo \"\$(cat <<'E'"$'\n'")) :)"$'\n'"E"$'\n'")\"; rm x)" "(cd ../$H2_SIB; cat <<E"$'\n'")"$'\n'"E"$'\n'"rm x)" \
+         "(cd /tmp; cat <<E"$'\n'"("$'\n'"E"$'\n'"ls); rm ../$H2_SIB/x"; do
   assert_red "a relative path from my own tree into another agent's: $c -> BLOCK" \
     --contains 'FOREIGN-WORKTREE' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
 done
@@ -1529,14 +1542,25 @@ for c in "cd .. && ls" "ls ../$H2_SIB" "git -C ../$H2_SIB log -1" "rm apps/../x.
          "sed -i '' '/CREATE \${DB} x/d' apps/x.ts" "sed -i '' '/a*b/d' \$D/x.ts" \
          "cd apps/api; ls; cd ../..; rm -rf dist" "cd apps; F=(\$(ls)); (ls; ls)& wait; cd ..; rm x" \
          "(cd ../$H2_SIB && ls); rm x" "(cd apps && rm ../x); rm y" "(cd ../$H2_SIB && git log); git commit -m x" \
-         "git --git-dir=.git --work-tree=. add x" "git -C ../$H2_SIB stash list"; do
+         "git --git-dir=.git --work-tree=. add x" "git -C ../$H2_SIB stash list" \
+         "git clone -bfoo ../$H2_SIB apps/r" "git clone /tmp/src.git /tmp/dst" "git worktree add ../agent-d5d5d5d5d5d5d5d5" \
+         "env -C apps rm x" "env -C ../$H2_SIB ls" "env A=1 git -C apps commit -m x" "rm ~+/x" "cd ~+ && rm x" \
+         "cd apps && cd - && rm x" "cd apps && cd api; ls; cd ../..; rm -rf dist" \
+         "cat > f <<E"$'\n'"a((b) => c)"$'\n'"E"$'\n'"cat > g <<E"$'\n'"x"$'\n'"E"$'\n'"cd apps/api; ls; cd ../..; rm f" \
+         "cd apps/api && ls; cd ../.. && git commit -m \"\$(cat <<'E'"$'\n'"fix (a (b)): it's :)"$'\n'$'\n'"- x (y"$'\n'"E"$'\n'")\"" \
+         "cd apps/api && ls; cd ../.. && cat > f <<-E"$'\n'"	(a :)"$'\n'$'\n'"	E"$'\n'"rm f" \
+         "cd apps/api && ls; cd ../.. && cat > f <<E"$'\n'"E"$'\n'"rm f" "(cat <<E"$'\n'"("$'\n'"E"$'\n'"ls); rm x"; do
   assert_green "a relative path that stays in my tree, or a read: $c" \
     --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
 done
 H2_PROJECT="$H2_SCR/proj"
-for c in "git -C ../../.. clean -fd" "cd ../../.. && git stash" "rm -rf ../../../apps/x" "cd /nope; rm -rf ../../../apps/x" \
+for c in "git clone -bfoo /tmp/src.git ../../../apps/r" "git diff --output=../../../d.txt" \
+         "git -C ../../.. clean -fd" "cd ../../.. && git stash" "rm -rf ../../../apps/x" "cd /nope; rm -rf ../../../apps/x" \
          "cd /tmp & git -C ../../.. commit -am x" "git --work-tree=../../.. checkout ." \
-         "git -C ../../.. --work-tree=/tmp commit -m x"; do
+         "git -C ../../.. --work-tree=/tmp commit -m x" \
+         "false && cd apps/api; git -C ../../.. clean -fd" "if false; then cd apps/api; fi; git -C ../../.. clean -fd" \
+         "! true && cd apps/api; rm -rf ../../../apps" "cd /nope/x; cd /tmp; cd /nope; git -C ../../.. clean -fd" \
+         "cd nope; cd ../apps/api; git -C ../../.. clean -fd"; do
   assert_red "a relative path from my own tree into the shared checkout: $c -> BLOCK" \
     --contains 'SHARED-C' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
 done
@@ -1620,6 +1644,47 @@ for c in "git push" "git push origin HEAD" "git branch -D x" "git branch -d x" "
   assert_red "400: a reviewer changes refs, config or files through git: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
+# `~+`, `cd -` and `env -C` name a directory too, and `git fetch -f` takes no value.
+for c in "rm -rf ~+/apps" "cd ~+ && rm apps/x" "cd ~+/apps && rm x" "echo x > ~+/f" "git -C ~+ commit -m x" "rm -rf \$PWD/apps" \
+         "cd /tmp && cd - && rm -rf apps/*" "cd /tmp && cd - && git commit -m x" "cd - && rm x" "cd /tmp && cd \$OLDPWD && rm -rf apps" \
+         "cd /tmp && cd ~- && rm x" "pushd /tmp && popd && rm x" "env -C apps rm x" "cd /tmp && env -C $FAKE_REPO rm x" \
+         "cd /tmp && env --chdir=$FAKE_REPO git commit -m x" "git fetch -f origin main:main" "git fetch origin -f main:main" \
+         "git branch --sort -committerdate new x" "git tag --sort -v:refname v1" "GIT_DIR=.git git commit -m x" \
+         "cd /tmp && GIT_DIR=$FAKE_REPO/.git git commit -m x" "git clone -o /tmp/q https://e.x/o/r.git" \
+         "git clone --branch main /tmp/src.git" "git clone -b main /tmp/src.git" "git clone --branch main --depth 1 /tmp/src.git" \
+         "git clone --branch --help /tmp/src.git" "git clone -bfoo /tmp/src.git apps/r" "git clone -qbfoo /tmp/src.git apps/r" \
+         "git init -bfoo apps/x" "git init --separate-git=apps/g /tmp/x" "git init --se=apps/g /tmp/x" \
+         "git clone https://e.x/o/r.git apps/r -o /tmp/q" "git clone --orig /tmp/q https://e.x/o/r.git" "git init -b /tmp/q" \
+         "git init apps/x --template /tmp/q" "git init --separate-git-dir apps/g /tmp/x"; do
+  assert_red "400: a reviewer names the shared checkout another way: $c -> BLOCK" \
+    --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
+# A block that `&&` joins to a `cd` runs there, and nothing after the block does.
+for c in "cd /tmp; { echo x > y; }" "{ cd /tmp; echo x > y; }" "cd /tmp && { echo x; }; echo x > y" "cd /tmp && { ls; }"$'\n'"rm x" \
+         "cd /tmp && { ls; } & rm x" "cd /tmp | { echo x > y; }" "cd /tmp && true || { echo x > y; }" "cd /tmp && { ls; }; { rm x; }" \
+         "if cd /tmp; then :; else echo x > y; fi" "if ! cd /tmp && { rm x; }; then ls; fi" \
+         "cd /tmp && if true; then ls; fi; echo x > y" "cd /tmp && { cd $FAKE_REPO; rm x; }" \
+         "cd /tmp && for i in 1; do rm x; cd $FAKE_REPO; done" "cd /tmp && (ls; cd $FAKE_REPO; rm x)" \
+         "cd /tmp && { eval 'cd $FAKE_REPO'; rm x; }" "cd /tmp && { ls; } # {"$'\n'"rm x" "cd /tmp && echo {; rm x; echo }" \
+         "cd /tmp && f() { rm x; }; cd $FAKE_REPO; f"; do
+  assert_red "400: a reviewer writes where the cd may not hold: $c -> BLOCK" \
+    --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
+# The passing side of both loops.
+for c in "cd /tmp && { echo x > y; }" "cd /tmp && { echo x > y; rm z; }" "cd /tmp && if [ -f x ]; then echo x > y; fi" \
+         "cd /tmp && if true; then rm x; else rm y; fi" "cd /tmp && for i in 1 2; do echo \$i > f; done" \
+         "cd /tmp && (echo x > y; rm z)" "cd /tmp && {"$'\n'"  echo x > y"$'\n'"  rm z"$'\n'"} && ls" \
+         "cd /tmp && { { ls; }; if true; then rm x; fi; } && rm y" "cd /tmp && { echo \"\$(ls; pwd)\" > x; rm y; }" \
+         "cd /tmp && { cat > f <<E"$'\n'"# a () case }"$'\n'"E"$'\n'"rm x; }" \
+         "cd /tmp && git commit -m \"\$(cat <<'E'"$'\n'"in case (a) # b"$'\n'"E"$'\n'")\" && rm x" \
+         "cd /tmp && cd b && cd - && rm x" "cd /tmp && rm ~+/x" "cd /tmp && cd - && git log" "git branch --sort -committerdate" \
+         "git tag --sort -v:refname" "git branch -a --sort=-committerdate" "git fetch -f origin main" "env -C apps ls" \
+         "git clone -o x https://e.x/o/r.git /tmp/r" "git clone -c a.b=c --reference $FAKE_REPO https://e.x/r /tmp/r" \
+         "git init -b main /tmp/x" "git clone --branch main /tmp/src.git /tmp/dst" "git clone --help" "git init --help" "git init -h" \
+         "git clone -qb foo /tmp/src.git /tmp/dst" "git clone -bfoo /tmp/src.git /tmp/dst" "git init -bfoo /tmp/x"; do
+  assert_green "400: a reviewer lists, or writes outside the shared checkout: $c" \
+    --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
 assert_red "400: a reviewer in its scratch checkout aiming at a T3 worktree -> BLOCK" \
   --contains 'READONLY-WRITE' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "echo x > $T3_CWD/x.ts"
 for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.ts $MY_SESSION/scratchpad/x.ts" \
@@ -1699,6 +1764,27 @@ done
 H2_TYPE=coder
 assert_red "312: ...and a writer moves the main checkout's HEAD -> BLOCK" \
   --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$H2_T3" "git -C $H2_MAIN checkout x"
+# The git dir of a linked worktree lies inside the main checkout, yet it serves the linked tree.
+# git reports the main checkout by its physical path (macOS: /private/var for /var).
+H2_REAL="$(cd "$H2_MAIN" && pwd -P)"
+H2_ADMIN="$H2_REAL/.git/worktrees"
+git -C "$H2_MAIN" worktree add -q --detach "${H2_T3%a}b"
+if [ ! -f "$H2_ADMIN/t3-a/gitdir" ] || [ ! -f "$H2_ADMIN/t3-b/gitdir" ]; then
+  echo "FATAL: the fixture (the git dirs of two linked worktrees) was not created"
+  exit 1
+fi
+for c in "git --git-dir=$H2_ADMIN/t3-a --work-tree=. add x" "git --git-dir $H2_ADMIN/t3-a --work-tree . commit -m x" \
+         "GIT_DIR=$H2_ADMIN/t3-a GIT_WORK_TREE=. git add x" "git --git-dir=$H2_ADMIN/t3-a commit -m \$'a\\0b'"; do
+  assert_green "312: a T3 worktree names its own git dir: $c" \
+    --not-contains '"decision": "block"' -- run_h2 "" "$H2_T3" "$c"
+done
+for c in "git --git-dir=$H2_ADMIN/t3-b --work-tree=. add x" "git --git-dir $H2_ADMIN/t3-b --work-tree . commit -m x" \
+         "git --git-dir=$H2_ADMIN/t3-a --work-tree=$H2_REAL add x" "git --git-dir=$H2_REAL/.git --work-tree=. add x" \
+         "git --git-dir=$H2_ADMIN/t3-a/../.. commit -m x" "git --git-dir=$H2_ADMIN/gone commit -m x" \
+         "rm -rf $H2_ADMIN/t3-a" "echo x > $H2_ADMIN/t3-a/HEAD"; do
+  assert_red "312: a T3 worktree names a git dir or a tree that is not its own: $c -> BLOCK" \
+    --contains '"decision": "block"' -- run_h2 "" "$H2_T3" "$c"
+done
 rm -rf "$(dirname "$H2_MAIN")"
 H2_TYPE=""
 H2_PROJECT=""
