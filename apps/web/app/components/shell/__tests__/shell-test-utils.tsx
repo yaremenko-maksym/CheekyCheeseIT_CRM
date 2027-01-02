@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { StaticDataRouteOption } from '@tanstack/react-router'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -64,6 +65,8 @@ export function renderInRouter(
     index?: number
     /** Runs before a route loads; a slow one keeps the router navigation pending. */
     beforeLoad?: (path: string) => Promise<void> | void
+    /** Route `staticData` per path (for example the shell's `fullWidth` opt-out). */
+    staticData?: (path: string) => StaticDataRouteOption
   },
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -81,6 +84,7 @@ export function renderInRouter(
       getParentRoute: () => rootRoute,
       path,
       beforeLoad: () => opts.beforeLoad?.(path),
+      staticData: opts.staticData?.(path) ?? {},
       component: () => <>{opts.page ? opts.page(path) : <p>{path}</p>}</>,
     }),
   )

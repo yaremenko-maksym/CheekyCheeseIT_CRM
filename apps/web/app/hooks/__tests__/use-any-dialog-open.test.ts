@@ -35,6 +35,16 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { aDialogIsOpen, useAnyDialogOpen } from '../use-any-dialog-open'
 
+it('a panel docked beside its page covers nothing, so it is no open dialog', () => {
+  const panel = appendOverlay('dialog', 'open')
+  panel.setAttribute('data-docked', '')
+  expect(aDialogIsOpen()).toBe(false)
+  const dialog = appendOverlay('dialog', 'open')
+  expect(aDialogIsOpen()).toBe(true)
+  dialog.remove()
+  panel.remove()
+})
+
 function appendOverlay(role: string, state: string): HTMLElement {
   const el = document.createElement('div')
   el.setAttribute('role', role)

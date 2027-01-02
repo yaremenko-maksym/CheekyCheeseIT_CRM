@@ -58,6 +58,9 @@ export function useSetJobSourceEnabled() {
   const queryClient = useQueryClient()
 
   return useMutation<JobSourceSwitchResultDto, unknown, { id: string; enabled: boolean }>({
+    // Offline it fails at once: a parked request would flip the source after the reconnect.
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async ({ id, enabled }) => {
       const res = await api.patch<unknown>(`/job-sourcing/sources/${id}`, { enabled })
       return jobSourceSwitchResultSchema.parse(res.data)

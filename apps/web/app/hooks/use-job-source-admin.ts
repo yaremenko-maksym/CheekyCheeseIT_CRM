@@ -8,6 +8,7 @@ import {
   type JobSourceOperationalListDto,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { hasNoAnswer } from '@/lib/axios-utils'
 
 /**
  * Source-fetch-strategy U7 — the ADMIN source page.
@@ -22,6 +23,9 @@ export const jobSourceHealthQueryKey = ['job-source-admin', 'health'] as const
 export const jobSourceDetailQueryKey = (id: string) =>
   ['job-source-admin', 'detail', id] as const
 
+/** Offline a read fails at once: a parked one shows a placeholder for ever. */
+const FAILS_OFFLINE = { networkMode: 'always', refetchOnReconnect: true } as const
+
 /** Every source with its current health state, freshness and cadence summary. */
 export function useJobSourceHealth(enabled = true) {
   return useQuery<JobSourceOperationalListDto>({
@@ -33,6 +37,7 @@ export function useJobSourceHealth(enabled = true) {
     enabled,
     // Freshness is the point — a stale cached state shown as current would mislead an operator.
     staleTime: 0,
+    ...FAILS_OFFLINE,
   })
 }
 
@@ -46,6 +51,7 @@ export function useJobSourceDetail(id: string | undefined, enabled = true) {
     },
     enabled: enabled && !!id,
     staleTime: 0,
+    ...FAILS_OFFLINE,
   })
 }
 
@@ -56,34 +62,48 @@ export function useJobSourceDetail(id: string | undefined, enabled = true) {
  */
 export function useResetJobSourceFailures(id: string) {
   const queryClient = useQueryClient()
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: jobSourceHealthQueryKey }),
+      queryClient.invalidateQueries({ queryKey: jobSourceDetailQueryKey(id) }),
+    ])
 
   return useMutation<void, unknown, string>({
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (reason) => {
       const body = resetJobSourceFailuresSchema.parse({ reason })
       await api.post(`/job-sourcing/admin/sources/${id}/reset-failures`, body)
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: jobSourceHealthQueryKey }),
-        queryClient.invalidateQueries({ queryKey: jobSourceDetailQueryKey(id) }),
-      ]),
+    onSuccess: refresh,
+    // No answer: the reset may have been written, so the page asks for the state as it is.
+    onError: (error) => {
+      if (hasNoAnswer(error)) void refresh()
+    },
   })
 }
 
 /** Append an ADMIN note as an immutable NOTE health event, then refresh the timeline. */
 export function useAddJobSourceNote(id: string) {
   const queryClient = useQueryClient()
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: jobSourceDetailQueryKey(id) })
+  }
 
-  // Feedback (success/error) is announced by the caller (the note form's role=status/alert region),
+  // Feedback (success/error) is announced by the caller (the note form's toasts),
   // so this hook only performs the write and refreshes the timeline.
   return useMutation<void, unknown, string>({
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (note) => {
       // Validate before the request so a blank note never leaves the browser.
       const body = createJobSourceNoteSchema.parse({ note })
       await api.post(`/job-sourcing/admin/sources/${id}/notes`, body)
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: jobSourceDetailQueryKey(id) })
+    onSuccess: refresh,
+    // No answer: the note may be there already, and a second one could not be deleted.
+    onError: (error) => {
+      if (hasNoAnswer(error)) refresh()
     },
   })
 }

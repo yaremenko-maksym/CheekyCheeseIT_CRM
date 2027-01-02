@@ -1,14 +1,14 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { JOB_SOURCE_RESET_REASON_MAX, type JobSourceOperationalRowDto } from '@crm/shared'
+import { DIALOG_SURFACE, DialogActions } from '@/components/admin/DialogActions'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -18,7 +18,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { jobSourceHealthQueryKey, useResetJobSourceFailures } from '@/hooks/use-job-source-admin'
 import { useSetJobSourceEnabled } from '@/hooks/use-job-sourcing'
-import { getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { sourceLabel } from '@/components/job-queue/JobQueueRow'
 import { readinessPhrases } from './readiness-reason'
 
@@ -51,28 +53,25 @@ export function SourceEnableSwitch({
   source: JobSourceOperationalRowDto
   hintId?: string
 }) {
-  // `mutate` twice in one tick would send two requests before `isPending` re-renders the switch.
-  const inFlight = useRef(false)
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const mutation = useSetJobSourceEnabled()
+  const mutation = useOneAtATime(useSetJobSourceEnabled())
+  const refusedOffline = useOfflineRefusal()
   const blocked = cannotEnable(source)
 
   const onCheckedChange = (enabled: boolean) => {
-    if (blocked || inFlight.current) return
-    inFlight.current = true
+    if (blocked || mutation.isPending || refusedOffline()) return
     mutation.mutate(
       { id: source.id, enabled },
       {
         onError: (error) => {
-          toast.error(getUserFacingErrorMessage(error))
+          if (hasNoAnswer(error))
+            toast.warning(t`Невідомо, чи стан джерела змінено. Перевірте його у списку`)
+          else toast.error(getUserFacingErrorMessage(error))
           // A refusal (409 `JOB_SOURCE_NOT_READY`) means this row is stale: refetch the list so it
           // shows the server's readiness without a reload. Here, not in the shared hook, whose
           // other caller (`SourceSwitchCard`) deliberately refetches nothing on a refusal.
           void queryClient.invalidateQueries({ queryKey: jobSourceHealthQueryKey })
-        },
-        onSettled: () => {
-          inFlight.current = false
         },
       },
     )
@@ -142,28 +141,40 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const reasonId = useId()
-  const mutation = useResetJobSourceFailures(source.id)
+  const mutation = useOneAtATime(useResetJobSourceFailures(source.id))
+  const refusedOffline = useOfflineRefusal()
 
-  if (source.consecutiveFailures === 0 && source.cooldownUntil === null) return null
+  const close = () => {
+    setReason('')
+    setOpen(false)
+  }
+
+  if (source.consecutiveFailures === 0 && source.cooldownUntil === null) {
+    // Else the dialog would come back by itself when the source fails again.
+    if (open || reason) close()
+    return null
+  }
 
   const trimmed = reason.trim()
-  const canSubmit = trimmed.length > 0 && !mutation.isPending
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!canSubmit) return
+  const submit = () => {
+    if (refusedOffline()) return
     mutation.mutate(trimmed, {
       onSuccess: () => {
         toast.success(t`Помилки скинуто`)
-        setReason('')
-        setOpen(false)
+        close()
       },
-      onError: (error) => toast.error(getUserFacingErrorMessage(error)),
+      onError: (error) => {
+        if (hasNoAnswer(error)) {
+          toast.warning(t`Невідомо, чи помилки скинуто. Перевірте стан джерела`)
+          close()
+        } else toast.error(getUserFacingErrorMessage(error))
+      },
     })
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => !mutation.isPending && setOpen(next)}>
       <DialogTrigger asChild>
         <Button
           variant="outline"
@@ -177,44 +188,48 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
           <Trans>Скинути помилки</Trans>
         </Button>
       </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>
-              <Trans>Скинути помилки джерела: {name}</Trans>
-            </DialogTitle>
-            <DialogDescription>
-              <Trans>
-                Лічильник помилок і паузу після них буде скинуто. Спосіб запуску збору (за розкладом
-                або кнопкою) не зміниться. Вкажіть причину: вона записується в журнал.
-              </Trans>
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={reasonId}>
-              <Trans>Причина</Trans>
-            </Label>
-            <Textarea
-              id={reasonId}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              maxLength={JOB_SOURCE_RESET_REASON_MAX}
-              required
-              rows={3}
-              data-testid="job-source-reset-reason"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="submit"
-              disabled={!canSubmit}
-              className="min-h-11 sm:min-h-9"
-              data-testid="job-source-reset-submit"
-            >
-              <Trans>Скинути</Trans>
-            </Button>
-          </DialogFooter>
-        </form>
+      <DialogContent
+        quietStart
+        showCloseButton={false}
+        className={DIALOG_SURFACE}
+        // A press that misses must not close what is being typed.
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogHeader className="text-left">
+          <DialogTitle>
+            <Trans>Скинути помилки джерела: {name}</Trans>
+          </DialogTitle>
+          <DialogDescription>
+            <Trans>
+              Лічильник помилок і паузу після них буде скинуто. Спосіб запуску збору (за розкладом
+              або кнопкою) не зміниться. Вкажіть причину: вона записується в журнал.
+            </Trans>
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={reasonId}>
+            <Trans>Причина</Trans>
+          </Label>
+          <Textarea
+            id={reasonId}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={JOB_SOURCE_RESET_REASON_MAX}
+            required
+            readOnly={mutation.isPending}
+            rows={3}
+            data-testid="job-source-reset-reason"
+          />
+        </div>
+        <DialogActions
+          busy={mutation.isPending}
+          disabled={!trimmed}
+          label={t`Скинути`}
+          status={<Trans>Скидаємо</Trans>}
+          testId="job-source-reset-submit"
+          onRun={submit}
+          onCancel={() => setOpen(false)}
+        />
       </DialogContent>
     </Dialog>
   )

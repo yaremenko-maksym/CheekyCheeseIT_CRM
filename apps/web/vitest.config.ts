@@ -143,6 +143,10 @@ export default defineConfig({
       // broke `app/context/auth.spec.tsx`'s locale-activation test under
       // `mutation-gate.mjs --changed` before this alias was added).
       '@crm/shared-i18n-locales': path.resolve(worktreeRoot, 'packages/shared/src/i18n/locales'),
+      // The texts of the repository that `markdown-text.test.tsx` reads: from the same root, for the
+      // same reason.
+      '@crm/seed-templates': path.resolve(worktreeRoot, 'apps/api/src/database/seed-templates'),
+      '@crm/contract-drafts': path.resolve(worktreeRoot, 'docs/legal/contract-drafts'),
       // The same move breaks this relative import of a spec: the spec did not load in the mutation run.
       '../../../../../../packages/shared/src/__fixtures__': path.resolve(
         worktreeRoot,

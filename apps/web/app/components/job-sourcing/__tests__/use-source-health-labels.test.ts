@@ -17,20 +17,20 @@ import {
 describe('stateBadgeVariant (pure severity → colour)', () => {
   it('maps each severity band to its house variant', () => {
     expect(stateBadgeVariant('HEALTHY')).toBe('status-active')
-    expect(stateBadgeVariant('DEGRADED')).toBe('pending')
-    expect(stateBadgeVariant('EMPTY')).toBe('pending')
-    expect(stateBadgeVariant('SILENT')).toBe('pending')
-    expect(stateBadgeVariant('FAILING')).toBe('destructive')
-    expect(stateBadgeVariant('CAPPED')).toBe('destructive')
-    expect(stateBadgeVariant('PAUSED')).toBe('destructive')
-    expect(stateBadgeVariant('BLOCKED')).toBe('destructive')
+    expect(stateBadgeVariant('DEGRADED')).toBe('warning')
+    expect(stateBadgeVariant('EMPTY')).toBe('warning')
+    expect(stateBadgeVariant('SILENT')).toBe('warning')
+    expect(stateBadgeVariant('FAILING')).toBe('failing')
+    expect(stateBadgeVariant('CAPPED')).toBe('failing')
+    expect(stateBadgeVariant('PAUSED')).toBe('secondary')
+    expect(stateBadgeVariant('BLOCKED')).toBe('failing')
     expect(stateBadgeVariant(null)).toBe('secondary')
   })
 
   it('maps run outcomes to a house variant', () => {
     expect(outcomeBadgeVariant('SUCCEEDED')).toBe('status-active')
-    expect(outcomeBadgeVariant('FAILED')).toBe('destructive')
-    expect(outcomeBadgeVariant('PARTIAL')).toBe('secondary')
+    expect(outcomeBadgeVariant('FAILED')).toBe('failing')
+    expect(outcomeBadgeVariant('PARTIAL')).toBe('warning')
     expect(outcomeBadgeVariant('STARTED')).toBe('secondary')
   })
 })
@@ -109,7 +109,7 @@ describe('useSourceHealthLabels', () => {
       fixedSlotTimes: null,
       floorHours: 6,
     }
-    expect(labels().profileSummaryText(summary)).toBe('кожні 6 год · Пн, Пт 09:00–21:00')
+    expect(labels().profileSummaryText(summary)).toBe('кожні 6 год: Пн, Пт 09:00–21:00')
   })
 
   it('localizes every weekday in a full-week window', () => {
@@ -126,7 +126,7 @@ describe('useSourceHealthLabels', () => {
         fixedSlotTimes: null,
         floorHours: 0,
       }),
-    ).toBe('кожні 2 год · Пн, Вт, Ср, Чт, Пт, Сб, Нд 00:00–23:00')
+    ).toBe('кожні 2 год: Пн, Вт, Ср, Чт, Пт, Сб, Нд 00:00–23:00')
   })
 
   it('formats a sub-hour interval in minutes and a null profile as "no schedule"', () => {
@@ -153,7 +153,7 @@ describe('useSourceHealthLabels', () => {
         fixedSlotTimes: ['08:30', '14:00'],
         floorHours: 24,
       }),
-    ).toBe('кожні 24 год · 08:30, 14:00')
+    ).toBe('кожні 24 год: 08:30, 14:00')
   })
 })
 

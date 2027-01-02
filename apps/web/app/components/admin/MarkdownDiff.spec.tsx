@@ -13,14 +13,16 @@ describe('MarkdownDiff', () => {
   it('shows empty state when texts are identical', () => {
     renderDiff(<MarkdownDiff oldText="same content" newText="same content" />)
     expect(screen.getByTestId('markdown-diff-empty')).toBeInTheDocument()
-    expect(screen.getByText('Змін немає — вміст ідентичний поточній версії.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Змін немає. Вміст такий самий, як у поточній версії.'),
+    ).toBeInTheDocument()
   })
 
   it('shows initial state when oldText is empty', () => {
     renderDiff(<MarkdownDiff oldText="" newText="new content here" />)
     expect(screen.getByTestId('markdown-diff-initial')).toBeInTheDocument()
     expect(
-      screen.getByText('Перша публікація — весь вміст буде додано як новий.'),
+      screen.getByText('Перша публікація: весь вміст буде додано як новий.'),
     ).toBeInTheDocument()
   })
 
@@ -32,9 +34,23 @@ describe('MarkdownDiff', () => {
     expect(diff).toHaveTextContent('+ line two')
   })
 
-  it('handles trailing whitespace gracefully (trim both sides)', () => {
-    // Use template literal so \n is interpreted as real newlines
-    renderDiff(<MarkdownDiff oldText={`text\n\n`} newText="text" />)
-    expect(screen.getByTestId('markdown-diff-empty')).toBeInTheDocument()
+  it('shows a change of the outer whitespace, because the exact text is published', () => {
+    renderDiff(<MarkdownDiff oldText="clause" newText="    clause" />)
+    expect(screen.getByTestId('markdown-diff').textContent).toBe('- clause+     clause')
+  })
+
+  it.each([
+    ['Windows line endings', 'one\r\ntwo\r\n', 'one\ntwo\n'],
+    ['the newline at the end', 'one\ntwo', 'one\ntwo\n'],
+  ])('says it in words when only %s differ', (_what, was, now) => {
+    renderDiff(<MarkdownDiff oldText={was} newText={now} />)
+    expect(screen.getByTestId('markdown-diff-endings')).toHaveTextContent(
+      'Змінено лише кінці рядків, текст той самий.',
+    )
+  })
+
+  it('a changed last line is marked once, whether or not a newline follows it', () => {
+    renderDiff(<MarkdownDiff oldText={'one\r\ntwo'} newText={'one\nthree\n'} />)
+    expect(screen.getByTestId('markdown-diff').textContent).toBe('  one- two+ three')
   })
 })

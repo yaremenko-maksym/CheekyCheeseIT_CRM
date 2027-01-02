@@ -73,3 +73,12 @@ describe('CrmDialogContent — placement in the v2 shell', () => {
     expect(screen.getByTestId('header')).toHaveClass('pr-12', 'pl-6')
   })
 })
+
+it('a title of any length stays clear of the close button', () => {
+  render(
+    <CrmDialogHeader className="own" data-testid="header">
+      title
+    </CrmDialogHeader>,
+  )
+  expect(screen.getByTestId('header')).toHaveClass('pr-12', 'own')
+})

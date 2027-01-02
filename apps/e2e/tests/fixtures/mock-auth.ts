@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 import { USERS, type MockUser } from './mock-data'
+import { API_RE } from './route-helpers'
 import { mockCoreRoutes } from './mock-routes-core'
 import { mockProjectRoutes } from './mock-routes-projects'
 import { mockFinanceRoutes } from './mock-routes-finance'
@@ -18,6 +19,15 @@ import { mockMiscRoutes } from './mock-routes-misc'
 export async function mockAuthAs(page: Page, user: MockUser) {
   // All routes use origin-agnostic patterns (see API_GLOB / API_RE above)
   // so mocks match regardless of dev (:3001), preview (:3010), or CI.
+
+  // CI has a real API behind the mocks: it answers 401 to what no mock takes, and the app goes to
+  // /login. E2E_UNMOCKED_401=1 does the same without an API and names the request. A route of the
+  // context is asked after every route of the page.
+  if (process.env.E2E_UNMOCKED_401)
+    await page.context().route(new RegExp(`^[^?]*${API_RE}/`), (r) => {
+      console.log(`no mock: ${r.request().method()} ${new URL(r.request().url()).pathname}`)
+      return r.fulfill({ status: 401, contentType: 'text/plain' })
+    })
 
   await mockCoreRoutes(page, user)
   await mockProjectRoutes(page, user)

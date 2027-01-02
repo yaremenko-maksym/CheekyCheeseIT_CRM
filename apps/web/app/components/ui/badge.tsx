@@ -26,6 +26,10 @@ const badgeVariants = cva(
         'status-closed': 'border-transparent bg-secondary text-secondary-foreground',
         paid: 'border-green-500/30 bg-green-500/10 text-green-400',
         pending: 'border-transparent bg-secondary text-secondary-foreground',
+        // Stryker disable next-line StringLiteral: colour only; the word in the badge carries the state
+        warning: 'border-amber-500/40 bg-amber-500/10 text-amber-400',
+        // Stryker disable next-line StringLiteral: colour only; the word in the badge carries the state
+        failing: 'border-destructive/40 bg-destructive/15 text-red-300',
       },
       size: {
         default: 'px-2.5 py-0.5',
@@ -37,7 +41,7 @@ const badgeVariants = cva(
   },
 )
 
-interface BadgeProps
+export interface BadgeProps
   extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
 
 // forwardRef is required here: Radix `TooltipTrigger asChild` / `Slot` clones

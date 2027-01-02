@@ -3,9 +3,11 @@ import { useRouter, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
-import { NAV_GROUPS, navItemForPath } from '@/lib/nav-model'
+import { NAV_GROUPS, navItemForPath, parentForPath } from '@/lib/nav-model'
+import { useAuth } from '@/context/auth'
 import { useStandalone } from '@/hooks/use-standalone'
 import type { DeviceClass } from '@/hooks/use-device-class'
+import { ADMIN_SECTIONS } from '@/routes/_authenticated/admin/components/sections'
 import { NotificationsBell } from '@/components/layout/notifications-bell'
 import { TOP_BAR_CLASS } from './shell-ids'
 
@@ -26,13 +28,13 @@ interface TopBarProps {
   banners?: ReactNode
 }
 
-/** A pushed screen is a route with a path param (a record), e.g. /projects/$projectId. */
+/** A pushed screen: one record (a path param, e.g. /projects/$projectId) or the page for a new one. */
 function useIsPushed(): boolean {
   return useRouterState({
     select: (s) => {
       const leaf = s.matches[s.matches.length - 1]
       // Stryker disable next-line ConditionalExpression: a rendered route always has a leaf match; `leaf !== undefined` only narrows the type.
-      return leaf !== undefined && leaf.routeId.includes('/$')
+      return leaf !== undefined && (leaf.routeId.includes('/$') || leaf.routeId.endsWith('/new'))
     },
   })
 }
@@ -49,17 +51,29 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const pushed = useIsPushed()
   const standalone = useStandalone()
+  const { user } = useAuth()
   const item = navItemForPath(pathname)
-  const title = item ? i18n._(item.label) : ''
+  // A phone has no strip of sections: the bar says which one is open and goes back to their list.
+  const section =
+    variant === 'mobile'
+      ? ADMIN_SECTIONS.find(({ value }) => `${pathname}/`.startsWith(`/admin/${value}/`))
+      : undefined
+  const label = section ? (section.name ?? section.label) : item?.label
+  const title = label ? i18n._(label) : ''
   const group = item?.group ? NAV_GROUPS.find((g) => g.id === item.group) : undefined
 
   // A pushed screen always has its back chevron. A tab root has none in the browser (Safari
   // draws its own); in the standalone PWA it gets one only when there is history to go back to.
   const canGoBack = router.history.canGoBack()
-  const showBack = pushed || (standalone && canGoBack)
+  // From 640 px a pushed page of the admin has a link back of its own.
+  const ownBack = pushed && variant !== 'mobile' && item?.id === 'admin'
+  const showBack = !ownBack && (section !== undefined || pushed || (standalone && canGoBack))
   const goBack = () => {
-    if (canGoBack) router.history.back()
-    else if (item) void router.navigate({ to: item.to })
+    const parent = parentForPath(pathname, user?.role)
+    // The history may hold the page that was opened from this section, or its editor.
+    if (section && !pushed) void router.navigate({ to: '/admin', replace: true })
+    else if (canGoBack) router.history.back()
+    else if (parent) void router.navigate({ to: parent })
   }
 
   const back = showBack ? (

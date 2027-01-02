@@ -23,6 +23,7 @@ function renderPanel() {
       body=""
       customVariables={[]}
       onCustomVariablesChange={vi.fn()}
+      onAddVariable={vi.fn()}
       onInsertToken={vi.fn()}
     />,
     { wrapper: I18nTestProvider },

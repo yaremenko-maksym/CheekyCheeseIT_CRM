@@ -10,6 +10,7 @@
 
 import { expect, test } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { contractPdf } from './fixtures/read-contract'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // Unboarded status — user must complete onboarding before proceeding
@@ -59,13 +60,7 @@ test.describe('Onboarding logout', () => {
     )
 
     // Mock PDF endpoint so onboarding page loads without error
-    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/pdf',
-        body: Buffer.from('%PDF-1.4 mock'),
-      }),
-    )
+    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => contractPdf(r))
 
     await page.goto('/onboarding')
     // Wait for the page to fully render (brand mark or logout button present)

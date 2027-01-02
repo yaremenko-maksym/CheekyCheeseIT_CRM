@@ -9,7 +9,7 @@
  * asserting their presence catches a StringLiteral mutant emptying either
  * class string, which no interaction-only test would ever observe.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Switch } from '../switch'
 
@@ -34,5 +34,14 @@ describe('Switch', () => {
     rerender(<Switch checked={false} onCheckedChange={vi.fn()} aria-label="test switch" />)
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('switch')).toHaveAttribute('data-state', 'unchecked')
+  })
+
+  it('hears a held Enter once, and leaves every other key to the browser', () => {
+    render(<Switch checked={true} onCheckedChange={vi.fn()} aria-label="test switch" />)
+    const el = screen.getByRole('switch')
+    // The browser clicks the button for each Enter that is not prevented.
+    expect(fireEvent.keyDown(el, { key: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(el, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(el, { key: 'Tab', repeat: true })).toBe(true)
   })
 })

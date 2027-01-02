@@ -104,6 +104,9 @@ export function useMeetingRecorderConnections() {
   return useQuery({
     queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY,
     queryFn: meetingRecorderApi.listConnections,
+    // Offline a read fails at once: a parked one shows a placeholder for ever.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
 }
 

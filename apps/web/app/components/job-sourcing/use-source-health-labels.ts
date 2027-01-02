@@ -8,7 +8,7 @@ type BadgeVariant = VariantProps<typeof badgeVariants>['variant']
 /**
  * Source-fetch-strategy U7 — localized labels + badge variants for the health vocabulary. `t` must
  * run at render (not module load), so this is a hook. States map to the house Badge variants by
- * severity: a failing source reads destructive, a watch state reads pending, a healthy one active.
+ * severity: a failing source reads failing, a watch state reads warning, a healthy one active.
  */
 export function useSourceHealthLabels() {
   const { t } = useLingui()
@@ -149,11 +149,11 @@ export function useSourceHealthLabels() {
         ? t`кожні ${summary.intervalMinutes / 60} год`
         : t`кожні ${summary.intervalMinutes} хв`
     if (summary.fixedSlotTimes) {
-      return `${interval} · ${summary.fixedSlotTimes.join(', ')}`
+      return `${interval}: ${summary.fixedSlotTimes.join(', ')}`
     }
     if (summary.window) {
       const days = summary.window.days.map(dayLabel).join(', ')
-      return `${interval} · ${days} ${summary.window.from}–${summary.window.to}`
+      return `${interval}: ${days} ${summary.window.from}–${summary.window.to}`
     }
     return interval
   }
@@ -169,20 +169,21 @@ export function stateBadgeVariant(state: JobHealthState | null): BadgeVariant {
     case 'DEGRADED':
     case 'EMPTY':
     case 'SILENT':
-      return 'pending'
+      return 'warning'
     case 'FAILING':
     case 'CAPPED':
-    case 'PAUSED':
     case 'BLOCKED':
-      return 'destructive'
+      return 'failing'
+    case 'PAUSED':
     case null:
       return 'secondary'
   }
 }
 
-/** Non-localized: the house Badge variant for a run outcome (succeeded = active, failed = destructive). */
+/** Non-localized: the house Badge variant for a run outcome (succeeded = active, failed = failing). */
 export function outcomeBadgeVariant(outcome: string): BadgeVariant {
   if (outcome === 'SUCCEEDED') return 'status-active'
-  if (outcome === 'FAILED') return 'destructive'
+  if (outcome === 'FAILED') return 'failing'
+  if (outcome === 'PARTIAL') return 'warning'
   return 'secondary'
 }

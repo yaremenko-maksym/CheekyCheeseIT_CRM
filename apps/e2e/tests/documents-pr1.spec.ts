@@ -6,8 +6,9 @@
  *   2. Direct navigation to /audit-log is redirected (route gone).
  *   3. User profile does not have an "audit" tab (tab removed).
  *   4. ToS acceptance marker is visible for ADMIN viewing any user profile.
- *   5. /documents renders in list view by default (data-testid).
- *   6. View toggle switches to grid and back to list.
+ *
+ * The /documents screen itself: crm/documents-search-sort.spec.ts and
+ * crm/documents-status-badges.spec.ts.
  */
 
 import { test, expect, USERS, API_RE } from './fixtures'
@@ -213,66 +214,5 @@ test.describe('ToS acceptance marker on profile overview', () => {
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
     await expect(page.getByTestId('tos-acceptance-card')).toBeVisible()
     await expect(page.getByTestId('tos-not-accepted-text')).toBeVisible()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// 5 & 6. /documents — view toggle list/grid
-// ---------------------------------------------------------------------------
-
-test.describe('/documents — view toggle', () => {
-  test('default view is list (data-testid documents-view-list is aria-pressed)', async ({
-    asAdmin: page,
-  }) => {
-    // Clear localStorage before navigating so we test the true default.
-    await page.addInitScript(() => {
-      localStorage.removeItem('crm.documents.view')
-    })
-    await page.goto('/documents')
-    await page.waitForLoadState('networkidle')
-
-    // View toggle is present.
-    await expect(page.getByTestId('documents-view-toggle')).toBeVisible()
-
-    // List button is pressed by default.
-    const listBtn = page.getByTestId('documents-view-list')
-    await expect(listBtn).toBeVisible()
-    await expect(listBtn).toHaveAttribute('aria-pressed', 'true')
-
-    // Grid button is not pressed.
-    const gridBtn = page.getByTestId('documents-view-grid')
-    await expect(gridBtn).toHaveAttribute('aria-pressed', 'false')
-  })
-
-  test('clicking grid button switches to grid view', async ({ asAdmin: page }) => {
-    await page.addInitScript(() => {
-      localStorage.removeItem('crm.documents.view')
-    })
-    await page.goto('/documents')
-    await page.waitForLoadState('networkidle')
-
-    await page.getByTestId('documents-view-grid').click()
-
-    // Grid button now pressed.
-    await expect(page.getByTestId('documents-view-grid')).toHaveAttribute('aria-pressed', 'true')
-    // List button no longer pressed.
-    await expect(page.getByTestId('documents-view-list')).toHaveAttribute('aria-pressed', 'false')
-
-    // URL reflects the view param.
-    await expect(page).toHaveURL(/[?&]view=grid/)
-  })
-
-  test('?view=list in URL sets list mode', async ({ asAdmin: page }) => {
-    await page.goto('/documents?view=list')
-    await page.waitForLoadState('networkidle')
-
-    await expect(page.getByTestId('documents-view-list')).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  test('?view=grid in URL sets grid mode', async ({ asAdmin: page }) => {
-    await page.goto('/documents?view=grid')
-    await page.waitForLoadState('networkidle')
-
-    await expect(page.getByTestId('documents-view-grid')).toHaveAttribute('aria-pressed', 'true')
   })
 })

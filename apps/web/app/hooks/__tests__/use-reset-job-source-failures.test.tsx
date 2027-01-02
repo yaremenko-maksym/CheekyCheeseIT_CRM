@@ -30,6 +30,9 @@ function setup() {
   return { ...renderHook(() => useResetJobSourceFailures(ID), { wrapper }), invalidate }
 }
 
+const refusal = (status: number) =>
+  Object.assign(new Error('refused'), { isAxiosError: true, response: { status, data: {} } })
+
 describe('useResetJobSourceFailures', () => {
   beforeEach(() => {
     vi.mocked(api.post).mockReset()
@@ -71,12 +74,26 @@ describe('useResetJobSourceFailures', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: jobSourceDetailQueryKey(ID) })
   })
 
-  it('refetches nothing when the server refuses the reset', async () => {
-    vi.mocked(api.post).mockRejectedValue(new Error('refused'))
+  it('refetches both when the answer never came: the reset may have been written', async () => {
+    vi.mocked(api.post).mockRejectedValue(refusal(502))
     const { result, invalidate } = setup()
 
     await act(async () => {
-      await expect(result.current.mutateAsync('provider fixed its side')).rejects.toThrow()
+      await expect(result.current.mutateAsync('provider fixed its side')).rejects.toBeDefined()
+    })
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      ['job-source-admin', 'health'],
+      ['job-source-admin', 'detail', ID],
+    ])
+  })
+
+  it('refetches nothing when the server refuses the reset', async () => {
+    vi.mocked(api.post).mockRejectedValue(refusal(409))
+    const { result, invalidate } = setup()
+
+    await act(async () => {
+      await expect(result.current.mutateAsync('provider fixed its side')).rejects.toBeDefined()
     })
 
     expect(invalidate).not.toHaveBeenCalled()

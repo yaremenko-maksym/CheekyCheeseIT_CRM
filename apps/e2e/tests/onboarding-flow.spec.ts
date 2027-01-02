@@ -15,6 +15,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { contractPdf, readContract } from './fixtures/read-contract'
 import { jsonValid } from './fixtures/route-helpers'
 
 // ---------------------------------------------------------------------------
@@ -149,13 +150,7 @@ async function mockOnboardingApi(
   // GET /onboarding/contract/pdf — A3-4: personal contract PDF blob.
   // Return a minimal PDF so the iframe loads without error and the
   // isLoadingPdf state clears (enabling the sign button once checkbox checked).
-  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'application/pdf',
-      body: Buffer.from('%PDF-1.4 mock'),
-    }),
-  )
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => contractPdf(r))
 
   // POST /contracts/sign
   await page.route(`${API_GLOB}/contracts/sign`, (r) => {
@@ -207,6 +202,7 @@ async function completeOnboarding(page: Page) {
   await expect(page.getByTestId('sign-contract-form')).toBeVisible({ timeout: 6000 })
 
   // Check confirm checkbox (no typed-name-input in A3-4 — legalFullName comes from server)
+  await readContract(page)
   await page.getByTestId('confirm-checkbox').check()
 
   // Sign button should now be enabled (blobUrl from PDF mock + checkbox checked)
@@ -423,6 +419,7 @@ test.describe('Onboarding flow', () => {
       })
 
       await page.goto('/onboarding')
+      if (last === 'contract') await readContract(page)
       await page.getByTestId(checkbox).check()
       await expect(page.getByTestId(button)).toBeEnabled({ timeout: 6000 })
       await page.getByTestId(button).click()
@@ -457,6 +454,7 @@ test.describe('Onboarding flow', () => {
     })
 
     await page.goto('/onboarding')
+    await readContract(page)
     await page.getByTestId('confirm-checkbox').check()
     await page.getByTestId('sign-button').click()
     await expect(page.getByTestId('onboarding-step-tos')).toBeVisible()
@@ -525,6 +523,7 @@ test.describe('Onboarding flow', () => {
     await expect(signBtn).toBeDisabled()
 
     // After checking confirm checkbox → enabled (PDF blob mock resolves immediately)
+    await readContract(page)
     await page.getByTestId('confirm-checkbox').check()
     await expect(signBtn).toBeEnabled({ timeout: 6000 })
 

@@ -34,6 +34,7 @@ function renderPanel(companyDetails: CompanyDetailsResponse | undefined) {
       body=""
       customVariables={[]}
       onCustomVariablesChange={vi.fn()}
+      onAddVariable={vi.fn()}
       onInsertToken={vi.fn()}
       companyDetails={companyDetails}
     />,
