@@ -158,7 +158,7 @@ describe('SeniorResumesService.runRender — failure branches (bug-44)', () => {
     // content that rendered fine.
     expect(failWrite).not.toHaveProperty('pdfFingerprint')
 
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('storage unreachable'))
+    expect(warnSpy).toHaveBeenCalledWith(`Resume ${RESUME_ID}: PDF upload failed — Error`)
   })
 
   it('logs "unknown" (not the raw value) when the rejection is not an Error instance', async () => {
@@ -177,7 +177,9 @@ describe('SeniorResumesService.runRender — failure branches (bug-44)', () => {
 
     await service.runRender(RESUME_ID, OWNER)
 
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('PDF upload failed — unknown'))
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('PDF upload failed — unknown error'),
+    )
   })
 
   it('a Typst render failure, unlike an upload failure, DOES record the fingerprint — retrying identical input is pointless', async () => {

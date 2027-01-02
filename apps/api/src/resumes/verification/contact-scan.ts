@@ -24,7 +24,12 @@ import {
   splitNameText,
   unicodeNormalizer,
 } from '@crm/shared'
-import { nameReadingCount, READING_BUDGET, transliteratedNameSource } from './name-transliteration'
+import {
+  escapeRegExp,
+  nameReadingCount,
+  READING_BUDGET,
+  transliteratedNameSource,
+} from './name-transliteration'
 
 export interface ContactContext {
   fullName: string
@@ -62,10 +67,6 @@ interface Span {
   kind: ContactHit['kind']
   start: number
   end: number
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 }
 
 /**
