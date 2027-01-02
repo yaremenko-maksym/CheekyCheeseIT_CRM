@@ -35,7 +35,7 @@
  *      never saw the comment. `next-line` is the only granularity where the
  *      reason a reviewer reads is actually attached to the thing it excuses.
  *      Files that genuinely should not be mutated at all (generated code, DI
- *      wiring, the Drizzle schema) are excluded by path in mutation-gate.mjs,
+ *      wiring, the Drizzle schema) are excluded by path in lib/mutation-plan.mjs,
  *      where the exclusion is visible in one list instead of scattered.
  *   4. The directive binds to code (see `directiveBinding` below).
  *
@@ -119,11 +119,12 @@ function listFiles(root) {
  *               579): the next code line is a chain link, closes a block, list or
  *               tag, or starts with `else`; there is no next code line; or the
  *               directive is alone in JSX braces (`{/* … *\/}`), where it is a child.
- * The target is the first code after the comment that is neither blank nor a `//`
- * comment: after a block comment that can be the rest of its own last line. A `...`
- * spread is not a chain link.
+ * The target is the first code after the comment, past blank lines and other
+ * comments: after a block comment that can be the rest of its own last line. A
+ * `...` spread is not a chain link.
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
+const SKIPPED_RE = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*/
 const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
 function directiveBinding(lines, index, at, inBlock) {
   let start = index + 1
@@ -135,13 +136,10 @@ function directiveBinding(lines, index, at, inBlock) {
     start = end + 1
     rest = lines[end].slice(closes(end) + 2)
   }
-  for (let j = start - 1; j < lines.length; j++) {
-    const code = (j < start ? rest : lines[j]).trim()
-    if (code === '' || code.startsWith('//')) continue
-    if (CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
-    return CHAIN_LINK_RE.test(lines[j + 1] ?? '') ? 'head' : null
-  }
-  return 'unbound'
+  const tail = [rest, ...lines.slice(start)].join('\n').replace(SKIPPED_RE, '')
+  const [code, next = ''] = tail.split('\n', 2)
+  if (code === '' || CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
+  return CHAIN_LINK_RE.test(next) ? 'head' : null
 }
 
 // Unbound directives that were on main when the check arrived: the file and how the comment

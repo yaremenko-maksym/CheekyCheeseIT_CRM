@@ -179,6 +179,21 @@ for after in 'elsewhere()' '{ a: 1 }' '...rest,' '(x) => x' '<br />' ': 1'; do
     -- node "$GUARD" "$(new_unbound_case "bound-$n" "$after")"
 done
 
+# A block comment between the directive and the next code is skipped like a `//` one.
+for after in '/* note */' '/* note */ }' $'/* two\n  lines */\n  }'; do
+  n=$((n + 1))
+  assert_red "a directive above \"$after\" binds to nothing" \
+    --contains "FAIL  src/thing.tsx:2" \
+    --contains "binds to nothing" \
+    -- node "$GUARD" "$(new_unbound_case "unbound-$n" "$after")"
+done
+for after in '/* note */ run()' $'/* two\n  lines */\n  run()'; do
+  n=$((n + 1))
+  assert_green "control: a directive above \"$after\" is accepted" \
+    --contains "1 suppression(s)" \
+    -- node "$GUARD" "$(new_unbound_case "bound-$n" "$after")"
+done
+
 JSX="$WS/jsx"
 mkdir -p "$JSX/src"
 printf 'const a = (\n  <p>\n    {/* %s */}\n    <br />\n  </p>\n)\n' "${GOOD_DIRECTIVE#// }" >"$JSX/src/thing.tsx"
