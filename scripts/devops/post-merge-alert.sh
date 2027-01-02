@@ -51,9 +51,10 @@
 # Optional env:
 #   KIND           ci (default) | deploy | backup | mutation | resume-perf |
 #                   audit | ledger-concurrency | restore-drill |
-#                   finance-invariants — selects title/body text below
+#                   finance-invariants | bombadil — selects title/body text below
 #                   (audit: .github/workflows/audit-nightly.yml, backlog 176)
 #                   (ledger-concurrency: .github/workflows/ledger-concurrency-nightly.yml, backlog 497)
+#                   (bombadil: .github/workflows/bombadil-nightly.yml)
 #                   (restore-drill: .github/workflows/restore-drill.yml, audit F4; FAILED_LEGS is the
 #                    drill verdict plus its allow-listed detail, never rows or object keys)
 #                   (finance-invariants: .github/workflows/finance-invariants-nightly.yml, audit H2;
@@ -99,15 +100,16 @@
 #                   deploy-broken for KIND=deploy, backup-stale for KIND=backup,
 #                   mutants-surviving for KIND=mutation, audit-main-red for KIND=audit,
 #                   ledger-concurrency-red for KIND=ledger-concurrency, restore-drill-red
-#                   for KIND=restore-drill, finance-invariants-red for KIND=finance-invariants)
+#                   for KIND=restore-drill, finance-invariants-red for KIND=finance-invariants,
+#                   bombadil-red for KIND=bombadil)
 #   DRY_RUN        1 → print the gh commands instead of running them
 set -euo pipefail
 
 KIND="${KIND:-ci}"
 case "$KIND" in
-  ci | deploy | backup | mutation | resume-perf | audit | ledger-concurrency | restore-drill | finance-invariants) ;;
+  ci | deploy | backup | mutation | resume-perf | audit | ledger-concurrency | restore-drill | finance-invariants | bombadil) ;;
   *)
-    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|audit|ledger-concurrency|restore-drill|finance-invariants) — refusing to guess which alert text to use" >&2
+    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|audit|ledger-concurrency|restore-drill|finance-invariants|bombadil) — refusing to guess which alert text to use" >&2
     exit 2
     ;;
 esac
@@ -121,6 +123,7 @@ case "$KIND" in
   ledger-concurrency) LABEL="${LABEL:-ledger-concurrency-red}" ;;
   restore-drill) LABEL="${LABEL:-restore-drill-red}" ;;
   finance-invariants) LABEL="${LABEL:-finance-invariants-red}" ;;
+  bombadil) LABEL="${LABEL:-bombadil-red}" ;;
   *) LABEL="${LABEL:-ci-main-broken}" ;;
 esac
 DRY_RUN="${DRY_RUN:-0}"
@@ -177,6 +180,7 @@ case "$KIND" in
   ledger-concurrency) LABEL_DESC="Nightly 1000-iteration job-run ledger concurrency spec red on main" ;;
   restore-drill) LABEL_DESC="Monthly backup restore drill failed or could not run" ;;
   finance-invariants) LABEL_DESC="Nightly read-only finance invariant check found violations or could not run" ;;
+  bombadil) LABEL_DESC="Nightly Bombadil UI fuzz run red on main" ;;
   *) LABEL_DESC="CI red on main after merge" ;;
 esac
 run_gh label create "$LABEL" --repo "$ALERT_REPO" \
@@ -409,6 +413,22 @@ if [ "$RESULT" = "failure" ]; then
       printf '2. Never correct a violation by editing production data from the job; find the writer.\n'
       printf '3. The issue closes automatically on the next `ok` run.\n'
     )
+  elif [ "$KIND" = "bombadil" ]; then
+    BODY=$(
+      printf '## Nightly Bombadil UI fuzz run is red on main\n\n'
+      printf '**Commit:** `%s`\n' "$COMMIT_SHA"
+      [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
+      printf '**Failed check:** %s\n' "$FAILED_LEGS"
+      printf '**Run:** %s\n\n' "$RUN_URL"
+      printf 'Bombadil clicks and types at random in the seeded CRM as ADMIN and as SENIOR. A red\n'
+      printf 'fuzz step means the UI broke a property from `apps/e2e/bombadil/spec.ts`.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above. A red setup step is infrastructure, re-run it. For a red fuzz\n'
+      printf '   step search its log for `was violated`: the actions before it are the steps.\n'
+      printf '2. Repeat those steps by hand or replay the trace from the run artifact (see\n'
+      printf '   `apps/e2e/bombadil/run.sh`). Each night is random, so a green night closes this\n'
+      printf '   issue but does not prove that the defect is gone.\n'
+    )
   elif [ "$KIND" = "resume-perf" ]; then
     BODY=$(
       printf '## The resume-extraction PDF content-stream guard failed without Stryker\n\n'
@@ -474,6 +494,7 @@ if [ "$RESULT" = "failure" ]; then
       ledger-concurrency) TITLE="🔁 Nightly ledger concurrency spec red on main ($SHORT_SHA)" ;;
       restore-drill) TITLE="🧯 Monthly backup restore drill red ($SHORT_SHA)" ;;
       finance-invariants) TITLE="🧮 Nightly finance invariant check red ($SHORT_SHA)" ;;
+      bombadil) TITLE="🎲 Nightly Bombadil UI fuzz red on main ($SHORT_SHA)" ;;
       *) TITLE="🚨 CI is red on main ($SHORT_SHA)" ;;
     esac
   fi
@@ -519,6 +540,7 @@ if [ -n "$OPEN" ]; then
     ledger-concurrency) RECOVERY_COMMENT="✅ The nightly 1000-iteration ledger concurrency spec is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     finance-invariants) RECOVERY_COMMENT="✅ The nightly finance invariant check is ok again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     restore-drill) RECOVERY_COMMENT="✅ The monthly restore drill restored the newest backup cleanly (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    bombadil) RECOVERY_COMMENT="✅ The nightly Bombadil UI fuzz run is green again (commit \`$COMMIT_SHA\`). Each run is random: confirm the defect is fixed. Run: $RUN_URL" ;;
     *) RECOVERY_COMMENT="✅ Post-merge CI on \`main\` is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
   esac
   run_gh issue close "$OPEN" --repo "$ALERT_REPO" --comment "$RECOVERY_COMMENT"

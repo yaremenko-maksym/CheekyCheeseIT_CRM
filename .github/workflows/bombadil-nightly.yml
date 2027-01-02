@@ -1,0 +1,195 @@
+# Nightly UI fuzz run: Bombadil (property-based testing) clicks and types at random in the seeded CRM, ten
+# minutes as ADMIN and ten as SENIOR. The properties are in apps/e2e/bombadil/spec.ts.
+# Not a PR gate: every run is random, so a red run can come from a defect an older commit made. A failure
+# (of a fuzz step or of any setup step) opens or comments on the alert issue through
+# scripts/devops/post-merge-alert.sh (KIND=bombadil); a green night closes it.
+# Setup mirrors ci.yml's `e2e` job (same env, S3 stand, schema push, seed, action pins); keep the two in step
+# when that job's stack changes.
+# The database holds seed data only: logs and artifacts of this repository are public.
+name: Bombadil UI fuzz (nightly)
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: bombadil-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # A git fetch that stays below 1 MB/s for 60 s gives up and actions/checkout tries again.
+  # The reason for both values: scripts/devops/check-actions-pinned-sha.py.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
+jobs:
+  bombadil:
+    name: Bombadil UI fuzz
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
+      # (the alert then lands in this repo), same as mutation-nightly.yml.
+      issues: write
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_DB: crm_ci
+          POSTGRES_USER: crm_user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+      NODE_ENV: test
+      DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
+      API_PORT: 3001
+      GOOGLE_CLIENT_ID: test-client-id
+      GOOGLE_CLIENT_SECRET: test-client-secret
+      GOOGLE_CALLBACK_URL: http://localhost:3001/api/auth/google/callback
+      JWT_SECRET: ci-jwt-secret-at-least-32-chars-long
+      SESSION_SECRET: ci-session-secret-32-chars-minimum-x
+      FRONTEND_URL: http://localhost:3000
+      VITE_API_URL: http://localhost:3001/api
+      S3_ENDPOINT: http://localhost:9000
+      S3_FORCE_PATH_STYLE: 'true'
+      S3_REGION: us-east-1
+      S3_BUCKET: crm-documents
+      S3_USE_SSE: 'false'
+      AWS_ACCESS_KEY_ID: crmdevaccesskey
+      AWS_SECRET_ACCESS_KEY: crmdevsecretkey
+      # Random clicks are faster than a person: without this the throttler answers 429.
+      THROTTLE_RELAXED: 'true'
+      THROTTLER_LIMIT: '2000'
+      TAILORED_RESUME_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with:
+          version: 7.32.4
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      # Image pins and their reasons: the step of the same name in ci.yml's `e2e` job.
+      - name: Start S3 stand + bucket
+        run: |
+          S3_IMAGE=ghcr.io/rustfs/rustfs:1.0.0@sha256:8cc9801755448b71a786705ce76692c77e14936cccd87cf2fc31842e58f4d1ff
+          AWS_CLI_IMAGE=mirror.gcr.io/amazon/aws-cli:2.37.1@sha256:b0dd5a4d216a1786863541a201baa7b7b4c5032bec9c6e72c38d01cafd7e8db8
+          for image in "$S3_IMAGE" "$AWS_CLI_IMAGE"; do
+            for i in 1 2 3; do
+              docker pull -q "$image" && break
+              echo "Pull $i of $image failed"
+              sleep $((i * 10))
+            done
+          done
+          docker run -d --name s3-stand --network host \
+            -e RUSTFS_ACCESS_KEY=crmdevaccesskey \
+            -e RUSTFS_SECRET_KEY=crmdevsecretkey \
+            -e RUSTFS_CORS_ALLOWED_ORIGINS=http://localhost:3000 \
+            "$S3_IMAGE"
+          timeout 60 bash -c 'until curl -sf http://localhost:9000/health; do sleep 2; done'
+          docker run --rm --network host \
+            -e AWS_ACCESS_KEY_ID=crmdevaccesskey \
+            -e AWS_SECRET_ACCESS_KEY=crmdevsecretkey \
+            -e AWS_DEFAULT_REGION=us-east-1 \
+            "$AWS_CLI_IMAGE" \
+            --endpoint-url http://localhost:9000 s3 mb s3://crm-documents
+
+      - run: pnpm build
+
+      - name: Push DB schema
+        run: pnpm --filter @crm/api db:push
+
+      - name: Seed DB
+        run: pnpm --filter @crm/api db:seed
+
+      # env -u GITHUB_EVENT_PATH: the reason is at the `Start API` step in ci.yml.
+      - name: Start API and web
+        run: |
+          nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
+          nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf http://localhost:3001/api/health; do sleep 2; done'
+          timeout 30 bash -c 'until curl -sf -o /dev/null http://localhost:3000; do sleep 2; done'
+
+      - name: Fuzz as ADMIN
+        id: admin
+        env:
+          PGPASSWORD: password
+        run: |
+          email=$(psql -h localhost -U crm_user -d crm_ci -Atc "SELECT email FROM users WHERE role = 'ADMIN' LIMIT 1")
+          apps/e2e/bombadil/run.sh admin "$email" 10m
+
+      # Runs after a red ADMIN step too: one night reports both roles.
+      - name: Fuzz as SENIOR
+        id: senior
+        if: ${{ !cancelled() && steps.admin.outcome != 'skipped' }}
+        run: apps/e2e/bombadil/run.sh senior artem.kravchenko@cheekycheese.dev 10m
+
+      - name: Upload traces and logs
+        if: ${{ failure() && steps.admin.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bombadil-${{ github.run_id }}
+          path: |
+            apps/e2e/test-results/bombadil
+            /tmp/api.log
+            /tmp/web.log
+          retention-days: 7
+
+      # The alert steps run on every outcome: a skipped fuzz step (a setup step failed) counts as a failure.
+      - name: Read tested commit
+        id: commit
+        if: always()
+        run: |
+          DELIM="COMMIT_SUBJECT_EOF_$(openssl rand -hex 8)"
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "subject<<$DELIM"
+            git log -1 --pretty=%s
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve alert channel
+        id: channel
+        if: always()
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          PUBLIC_REPO: ${{ github.repository }}
+        run: ./scripts/devops/resolve-alert-channel.sh
+
+      # Body = run metadata only (post-merge-alert.sh's channel boundary).
+      - name: Open / update / close the alert issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          RESULT: ${{ steps.admin.outcome == 'success' && steps.senior.outcome == 'success' && 'success' || 'failure' }}
+          FAILED_LEGS: 'nightly Bombadil UI fuzz (ADMIN step: ${{ steps.admin.outcome }}, SENIOR step: ${{ steps.senior.outcome }}; skipped = a setup step failed, see the run log)'
+          COMMIT_SHA: ${{ steps.commit.outputs.sha }}
+          COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: bombadil
+        run: ./scripts/devops/post-merge-alert.sh
