@@ -1,4 +1,4 @@
-import { formatMoney, resolveLocale } from '@crm/shared'
+import { formatMoney, resolveLocale, type InvoiceListItem } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 
 /**
@@ -42,4 +42,12 @@ import { i18n } from '@/lib/i18n'
 export function formatAmount(value: string | number, currency: string): string {
   const locale = resolveLocale([i18n.locale])
   return formatMoney(value, currency as Parameters<typeof formatMoney>[1], locale)
+}
+
+/** The amount of an invoice document, or a dash when the API does not know it. */
+export function formatInvoiceAmount({
+  amount,
+  currency,
+}: Pick<InvoiceListItem, 'amount' | 'currency'>): string {
+  return amount === null || currency === null ? '—' : formatAmount(amount, currency)
 }

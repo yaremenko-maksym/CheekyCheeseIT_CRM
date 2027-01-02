@@ -93,9 +93,13 @@ export const invoiceSchema = z.object({
   pdfAvailable: z.boolean(),
   status: invoiceStatusSchema,
   type: invoiceTypeSchema,
-  /** Numeric serialized as string (preserves precision, matches DB output). */
-  amount: z.string(),
-  currency: invoiceCurrencySchema,
+  /**
+   * The amount the document states, as a string (preserves precision, matches DB output). Null, with
+   * its currency, when it is unknown: an aggregate payout invoice that has no signed amount and no
+   * linked income. The payable of the payout is never sent in its place.
+   */
+  amount: z.string().nullable(),
+  currency: invoiceCurrencySchema.nullable(),
   counterpartyId: z.string().uuid(),
   counterpartyName: z.string(),
   /** Project name (null for SALARY since salaries are not project-linked). */

@@ -60,6 +60,14 @@ describe('InvoiceCard', () => {
     expect(amount.textContent).toMatch(/1.*234.*56/)
   })
 
+  it('shows a dash when the amount of the document is unknown', () => {
+    render(
+      <InvoiceCard invoice={{ ...baseInvoice, amount: null, currency: null }} onOpen={vi.fn()} />,
+    )
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByRole('button')).toHaveAccessibleName('Відкрити рахунок Дохід сеньйора на —')
+  })
+
   it('shows status badge with pending label', () => {
     render(<InvoiceCard invoice={baseInvoice} onOpen={vi.fn()} />)
     expect(

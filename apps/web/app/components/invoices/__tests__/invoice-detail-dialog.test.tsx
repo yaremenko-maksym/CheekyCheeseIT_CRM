@@ -334,6 +334,13 @@ describe('InvoiceDetailDialog', () => {
     expect(await screen.findByTestId('invoice-sign-confirm-dialog')).toBeInTheDocument()
   })
 
+  it('the header and the sign dialog show a dash when the amount of the document is unknown', async () => {
+    renderDialog({ invoice: { ...pendingInvoice, amount: null, currency: null } })
+    expect(await screen.findByText('—')).toBeInTheDocument()
+    await userEvent.click(await screen.findByTestId('invoice-detail-sign-button'))
+    expect(await screen.findByTestId('invoice-sign-confirm-dialog')).toHaveTextContent('Сума: —')
+  })
+
   it('keeps Submit DISABLED until the agree checkbox is checked', async () => {
     renderDialog({ invoice: pendingInvoice, viewer: counterpartyUser })
     const btn = await screen.findByTestId('invoice-detail-sign-button')

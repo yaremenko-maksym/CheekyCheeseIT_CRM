@@ -8,6 +8,7 @@ import type {
 import { shortHash } from '../common/pdf/pdf.utils'
 import type { Transaction } from '../database/schema'
 import { COMPANY_BRAND_NAME } from './invoice-pdf.service'
+import type { DocumentAmount } from './invoice-amount.util'
 import { getCounterpartyId } from './invoice-counterparty.util'
 
 /** A signature row joined with the signer's display name (current invoice generation only). */
@@ -40,12 +41,10 @@ export interface SignatureRow {
   currencySnapshot: string | null
 }
 
-/** Raw row shape selected by `listInvoices`. */
+/** The columns of a `listInvoices` row that go to the item as they are. */
 export interface InvoiceListRow {
   id: string
   type: string
-  amount: string
-  currency: InvoiceListItem['currency']
   counterpartyName: string | null
   signedFlag: boolean
   createdAt: Date
@@ -67,13 +66,17 @@ export function toPublicInvoiceType(type: string): InvoiceType {
   return (type === 'PAYOUT' ? 'SENIOR_INCOME' : type) as InvoiceType
 }
 
-export function toInvoiceListItem(r: InvoiceListRow): InvoiceListItem {
+/** `documentAmount` null: the amount of the document is unknown. */
+export function toInvoiceListItem(
+  r: InvoiceListRow,
+  documentAmount: DocumentAmount | null,
+): InvoiceListItem {
   return {
     transactionId: r.id,
     status: (r.signedFlag ? 'SIGNED' : 'PENDING') as InvoiceStatus,
     type: toPublicInvoiceType(r.type),
-    amount: r.amount,
-    currency: r.currency,
+    amount: documentAmount?.amount ?? null,
+    currency: documentAmount?.currency ?? null,
     counterpartyName: r.counterpartyName ?? '—',
     createdAt: r.createdAt.toISOString(),
   }
@@ -84,6 +87,7 @@ export function toInvoiceDto(
   tx: InvoiceDetailTx,
   documentId: string,
   signatures: SignatureWithSignerName[],
+  documentAmount: DocumentAmount | null,
 ): InvoiceDto {
   const status: InvoiceStatus = signatures.some((s) => s.signerRole === 'COUNTERPARTY')
     ? 'SIGNED'
@@ -98,8 +102,8 @@ export function toInvoiceDto(
     pdfAvailable: true,
     status,
     type: toPublicInvoiceType(tx.type),
-    amount: tx.amount,
-    currency: tx.currency,
+    amount: documentAmount?.amount ?? null,
+    currency: documentAmount?.currency ?? null,
     counterpartyId: counterpartyUser?.id ?? getCounterpartyId(tx) ?? '',
     counterpartyName: counterpartyUser?.displayName ?? '—',
     projectName: tx.project?.name ?? null,

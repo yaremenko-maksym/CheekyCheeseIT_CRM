@@ -198,6 +198,9 @@ describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (#1615 
         counterpartyName: 'Invoices spec senior A',
       })
     }
+    // The PAYOUT here has no linked income, so its document amount is unknown: never the payable.
+    const payout = await app.call(app.manager, 'GET', `/api/invoices/${TX.PO}`)
+    expect(payout.body).toMatchObject({ amount: null, currency: null })
     const other = await app.call(app.otherManager, 'GET', '/api/invoices')
     expect(ids(other.body)).not.toContain(TX.SI)
     expect(ids(other.body)).not.toContain(TX.PO)

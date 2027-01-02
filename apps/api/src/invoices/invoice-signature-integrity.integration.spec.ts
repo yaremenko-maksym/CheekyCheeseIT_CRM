@@ -611,11 +611,13 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       await invoices.autoCreateForPayout(payoutTxId)
-      await invoices.signInvoice(
+      const signResult = await invoices.signInvoice(
         sessionOf({ id: SENIOR_ID, role: 'SENIOR', displayName: 'Senior' }),
         payoutTxId,
         fakeReq('203.0.113.60'),
       )
+      // The signer is answered with the amount of the document just signed, not with the payable.
+      expect(signResult).toMatchObject({ amount: '1000.000000', currency: 'USD', status: 'SIGNED' })
 
       // Confirm signInvoice actually wrote the AGGREGATED income amount
       // (1000), never the live tx.amount (740) — the BIZ-05 invariant HIGH-2

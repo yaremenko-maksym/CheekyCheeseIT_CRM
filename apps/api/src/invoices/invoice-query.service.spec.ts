@@ -160,7 +160,7 @@ describe('InvoiceQueryService.listInvoices — compiled query', () => {
     expect(sqlText).not.toContain('NOT EXISTS')
   })
 
-  it('selects the list columns, the COALESCE counterparty name and the signed flag; joins users via COALESCE(receiver, sender)', async () => {
+  it('selects the list columns, the COALESCE counterparty name and the signed flag; joins users via COALESCE(receiver, sender) and the active counterparty signature', async () => {
     const { svc, rec } = makeDb([])
     await svc.listInvoices(viewer('ADMIN'), {})
     expect(Object.keys(rec.fields!)).toEqual([
@@ -168,7 +168,9 @@ describe('InvoiceQueryService.listInvoices — compiled query', () => {
       'type',
       'amount',
       'currency',
-      'receiverId',
+      'payoutRequestId',
+      'amountSnapshot',
+      'currencySnapshot',
       'counterpartyName',
       'createdAt',
       'signedFlag',
@@ -179,23 +181,47 @@ describe('InvoiceQueryService.listInvoices — compiled query', () => {
     expect(norm(compile(rec.fields!['signedFlag'] as SQL).sql)).toBe(
       `EXISTS (SELECT 1 FROM invoice_signatures WHERE transaction_id = "non_deleted_transactions"."id" AND signer_role = 'COUNTERPARTY' AND voided_at IS NULL)`,
     )
-    expect(rec.joins).toHaveLength(1)
+    expect(rec.joins).toHaveLength(2)
     expect(norm(compile(rec.joins[0]!.on).sql)).toBe(
       `"users"."id" = COALESCE("non_deleted_transactions"."receiver_id", "non_deleted_transactions"."sender_id")`,
     )
+    const signature = compile(rec.joins[1]!.on)
+    expect(norm(signature.sql)).toBe(
+      `("invoice_signatures"."transaction_id" = "non_deleted_transactions"."id" and "invoice_signatures"."signer_role" = $1 and "invoice_signatures"."voided_at" is null)`,
+    )
+    expect(signature.params).toEqual(['COUNTERPARTY'])
+  })
+
+  const payoutRow = (over: Record<string, unknown>) => ({
+    id: 't1',
+    type: 'PAYOUT',
+    amount: '7.40',
+    currency: 'USDT',
+    payoutRequestId: 'req-1',
+    amountSnapshot: null,
+    currencySnapshot: null,
+    counterpartyName: 'Alice',
+    signedFlag: false,
+    createdAt: new Date('2026-01-02T03:04:05.000Z'),
+    ...over,
+  })
+
+  it('a payout row without a signed amount takes the sum of its incomes, from one more query', async () => {
+    const { svc, rec } = makeDb([], undefined, [
+      [payoutRow({}), payoutRow({ id: 't2', payoutRequestId: 'req-empty' })],
+      [{ payoutRequestId: 'req-1', amount: '10', currency: 'USD' }],
+    ])
+    expect(await svc.listInvoices(viewer('ADMIN'), {})).toMatchObject([
+      { transactionId: 't1', amount: '10.000000', currency: 'USD' },
+      { transactionId: 't2', amount: null, currency: null },
+    ])
+    expect(rec.wheres).toHaveLength(2)
+    expect(compile(rec.wheres[1]!).params).toEqual(expect.arrayContaining(['req-1', 'req-empty']))
   })
 
   it('maps rows to list items (PAYOUT surfaces as SENIOR_INCOME, flag drives status)', async () => {
     const { svc } = makeDb([
-      {
-        id: 't1',
-        type: 'PAYOUT',
-        amount: '10.00',
-        currency: 'USD',
-        counterpartyName: 'Alice',
-        signedFlag: true,
-        createdAt: new Date('2026-01-02T03:04:05.000Z'),
-      },
+      payoutRow({ amountSnapshot: '10.00', currencySnapshot: 'USD', signedFlag: true }),
     ])
     expect(await svc.listInvoices(viewer('ADMIN'), {})).toEqual([
       {
@@ -304,6 +330,19 @@ describe('InvoiceQueryService.getInvoice', () => {
     amountSnapshot: null,
     currencySnapshot: null,
   }
+
+  it('a payout: the signed amount of the counterparty, else the sum of the incomes, else nothing', async () => {
+    const payout = txRow({ type: 'PAYOUT', payoutRequestId: 'req-1' })
+    const signed = { ...signature, amountSnapshot: '9.00', currencySnapshot: 'EUR' }
+    const company = { ...signed, signerRole: 'COMPANY', amountSnapshot: '8.00' }
+    const incomes = [{ payoutRequestId: 'req-1', amount: '10', currency: 'UAH' }]
+    const open = (queue: unknown[][]) =>
+      makeDb([], payout, queue).svc.getInvoice(viewer('ADMIN'), 'tx-1')
+
+    expect(await open([[company, signed]])).toMatchObject({ amount: '9.00', currency: 'EUR' })
+    expect(await open([[company], incomes])).toMatchObject({ amount: '10.000000', currency: 'UAH' })
+    expect(await open([[], []])).toMatchObject({ amount: null, currency: null })
+  })
 
   it('MANAGER: a non-own row outside his snapshot scope is 403 before any signature read', async () => {
     const { svc, rec } = makeDb([], txRow(), [[]])

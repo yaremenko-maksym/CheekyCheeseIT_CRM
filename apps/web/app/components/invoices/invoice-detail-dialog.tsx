@@ -85,7 +85,7 @@ import {
 import { getApiErrorCode, getApiErrorMessage, translateApiError } from '@/lib/axios-utils'
 import { useInvoice, useSignInvoice } from '@/hooks/use-invoices'
 import { useDocumentPreviewUrl, useRestoreDocument } from '@/hooks/use-documents'
-import { formatAmount } from '@/lib/format-amount'
+import { formatInvoiceAmount } from '@/lib/format-amount'
 import { useInvoiceTypeLabel } from '@/lib/invoice-labels'
 
 // ---------------------------------------------------------------------------
@@ -316,9 +316,7 @@ function InvoiceDetailContent({
               <Trans>Рахунок</Trans>
             </DialogTitle>
             <DialogDescription className="mt-1 flex flex-wrap items-center gap-x-2 text-sm wrap-anywhere">
-              <span className="font-semibold text-foreground">
-                {formatAmount(invoice.amount, invoice.currency)}
-              </span>
+              <span className="font-semibold text-foreground">{formatInvoiceAmount(invoice)}</span>
               {invoice.projectName ? (
                 <>
                   <span aria-hidden>·</span>
@@ -793,7 +791,7 @@ function SignButton({
           <div className="rounded-md border border-border/60 bg-muted/30 p-3 text-sm">
             <strong>{typeLabel}</strong>
             <br />
-            <Trans>Сума: {formatAmount(invoice.amount, invoice.currency)}</Trans>
+            <Trans>Сума: {formatInvoiceAmount(invoice)}</Trans>
             {invoice.projectName ? (
               <>
                 <br />

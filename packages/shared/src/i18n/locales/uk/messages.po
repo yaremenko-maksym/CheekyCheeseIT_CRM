@@ -10360,7 +10360,7 @@ msgstr "Подано · {when}"
 msgid "Відстають"
 msgstr "Відстають"
 
-#. placeholder {0}: formatAmount(invoice.amount, invoice.currency)
+#. placeholder {0}: formatInvoiceAmount(invoice)
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Сума: {0}"
 msgstr "Сума: {0}"
@@ -11789,7 +11789,7 @@ msgstr "Черга з’явиться, коли адміністратор пр
 msgid "Потрібна повторна перевірка"
 msgstr "Потрібна повторна перевірка"
 
-#. placeholder {0}: formatAmount(invoice.amount, invoice.currency)
+#. placeholder {0}: formatInvoiceAmount(invoice)
 #: apps/web/app/components/invoices/invoice-card.tsx
 msgid "Відкрити рахунок {typeLabel} на {0}"
 msgstr "Відкрити рахунок {typeLabel} на {0}"

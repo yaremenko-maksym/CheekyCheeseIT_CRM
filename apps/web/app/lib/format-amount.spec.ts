@@ -5,7 +5,7 @@
 // activates that same singleton, so no wrapper/render is needed to test it.
 import { describe, expect, it } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
-import { formatAmount } from './format-amount'
+import { formatAmount, formatInvoiceAmount } from './format-amount'
 
 // uk-UA's grouping separator is U+00A0 (non-breaking space), not a plain
 // space — comparing against real `Intl` output (not a hand-typed literal)
@@ -34,5 +34,16 @@ describe('formatAmount', () => {
     await loadCatalog('en')
     expect(formatAmount(Number.NaN, 'USDT')).toBe('NaN USDT')
     expect(formatAmount('not-a-number', 'USDT')).toBe('not-a-number USDT')
+  })
+})
+
+describe('formatInvoiceAmount', () => {
+  it('formats a known amount and shows a dash when either half is unknown', async () => {
+    await loadCatalog('en')
+    expect(formatInvoiceAmount({ amount: '1000.000000', currency: 'USD' })).toBe(
+      formatAmount(1000, 'USD'),
+    )
+    expect(formatInvoiceAmount({ amount: null, currency: 'USDT' })).toBe('—')
+    expect(formatInvoiceAmount({ amount: '740.000000', currency: null })).toBe('—')
   })
 })

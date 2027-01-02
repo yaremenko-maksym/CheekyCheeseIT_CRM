@@ -30,7 +30,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
-import { formatAmount } from '@/lib/format-amount'
+import { formatInvoiceAmount } from '@/lib/format-amount'
 import { useInvoiceTypeLabel } from '@/lib/invoice-labels'
 
 export interface InvoiceCardProps {
@@ -95,7 +95,7 @@ export function InvoiceCard({
         data-testid={`invoice-card-${invoice.transactionId}`}
         role="button"
         tabIndex={0}
-        aria-label={t`Відкрити рахунок ${typeLabel} на ${formatAmount(invoice.amount, invoice.currency)}`}
+        aria-label={t`Відкрити рахунок ${typeLabel} на ${formatInvoiceAmount(invoice)}`}
         onClick={() => onOpen(invoice.transactionId)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -136,7 +136,7 @@ export function InvoiceCard({
           </div>
 
           <div className="mt-3 text-2xl font-bold tracking-tight tabular-nums">
-            {formatAmount(invoice.amount, invoice.currency)}
+            {formatInvoiceAmount(invoice)}
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

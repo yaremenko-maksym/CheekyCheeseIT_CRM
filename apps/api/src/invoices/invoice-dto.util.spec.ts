@@ -63,47 +63,53 @@ describe('toInvoiceListItem', () => {
   const row = {
     id: 'tx-1',
     type: 'PAYOUT' as const,
-    amount: '42.00',
-    currency: 'USDT' as const,
     counterpartyName: 'Bob',
     signedFlag: true,
     createdAt: new Date('2026-02-01T00:00:00.000Z'),
   }
-  it('maps a signed PAYOUT row', () => {
-    expect(toInvoiceListItem(row)).toEqual({
+  it('maps a signed PAYOUT row with the amount of its document', () => {
+    expect(toInvoiceListItem(row, { amount: '42.00', currency: 'USD' })).toEqual({
       transactionId: 'tx-1',
       status: 'SIGNED',
       type: 'SENIOR_INCOME',
       amount: '42.00',
-      currency: 'USDT',
+      currency: 'USD',
       counterpartyName: 'Bob',
       createdAt: '2026-02-01T00:00:00.000Z',
     })
   })
   it('maps unsigned to PENDING and null name to em dash', () => {
-    const r = toInvoiceListItem({
-      ...row,
-      type: 'SALARY',
-      signedFlag: false,
-      counterpartyName: null,
-    })
+    const r = toInvoiceListItem(
+      { ...row, type: 'SALARY', signedFlag: false, counterpartyName: null },
+      null,
+    )
     expect(r.status).toBe('PENDING')
     expect(r.type).toBe('SALARY')
     expect(r.counterpartyName).toBe('—')
   })
+  it('an unknown amount is null, and so is its currency', () => {
+    expect(toInvoiceListItem(row, null)).toMatchObject({ amount: null, currency: null })
+  })
 })
+
+const documentAmount = { amount: '1000.00', currency: 'EUR' as const }
 
 describe('toInvoiceDto', () => {
   it('uses the receiver as counterparty for SALARY and PENDING with no counterparty sig', () => {
-    const dto = toInvoiceDto(detailTx({}), 'doc-1', [sig({ signerRole: 'COMPANY' })])
+    const dto = toInvoiceDto(
+      detailTx({}),
+      'doc-1',
+      [sig({ signerRole: 'COMPANY' })],
+      documentAmount,
+    )
     expect(dto).toMatchObject({
       transactionId: 'tx-1',
       documentId: 'doc-1',
       pdfAvailable: true,
       status: 'PENDING',
       type: 'SALARY',
-      amount: '100.50',
-      currency: 'USD',
+      amount: '1000.00',
+      currency: 'EUR',
       counterpartyId: 'receiver-1',
       counterpartyName: 'Rec',
       projectName: 'Proj',
@@ -113,7 +119,8 @@ describe('toInvoiceDto', () => {
     expect(dto.signatures).toHaveLength(1)
   })
   it('uses the sender for PAYOUT, maps to SENIOR_INCOME, SIGNED with counterparty sig', () => {
-    const dto = toInvoiceDto(detailTx({ type: 'PAYOUT' }), 'doc-1', [sig({})])
+    const dto = toInvoiceDto(detailTx({ type: 'PAYOUT' }), 'doc-1', [sig({})], null)
+    expect(dto).toMatchObject({ amount: null, currency: null })
     expect(dto.status).toBe('SIGNED')
     expect(dto.type).toBe('SENIOR_INCOME')
     expect(dto.counterpartyId).toBe('sender-1')
@@ -134,12 +141,13 @@ describe('toInvoiceDto', () => {
       detailTx({ receiver: null, project: null, salaryMonth: undefined }),
       'doc-1',
       [],
+      null,
     )
     expect(dto.counterpartyId).toBe('receiver-1')
     expect(dto.counterpartyName).toBe('—')
     expect(dto.projectName).toBeNull()
     expect(dto.salaryMonth).toBeNull()
-    const none = toInvoiceDto(detailTx({ receiver: null, receiverId: null }), 'doc-1', [])
+    const none = toInvoiceDto(detailTx({ receiver: null, receiverId: null }), 'doc-1', [], null)
     expect(none.counterpartyId).toBe('')
   })
 })
@@ -147,15 +155,20 @@ describe('toInvoiceDto', () => {
 describe('toManagerScopedInvoiceDto', () => {
   // Owner decisions 2026-12-11: D1 names and ids shown, D2 the PDF withheld.
   it('keeps party names and ids, withholds the PDF, keeps the money and the signature facts', () => {
-    const full = toInvoiceDto(detailTx({}), 'doc-1', [sig({ signerRole: 'COMPANY' }), sig({})])
+    const full = toInvoiceDto(
+      detailTx({}),
+      'doc-1',
+      [sig({ signerRole: 'COMPANY' }), sig({})],
+      documentAmount,
+    )
     expect(toManagerScopedInvoiceDto(full)).toEqual({
       transactionId: 'tx-1',
       documentId: null,
       pdfAvailable: false,
       status: 'SIGNED',
       type: 'SALARY',
-      amount: '100.50',
-      currency: 'USD',
+      amount: '1000.00',
+      currency: 'EUR',
       counterpartyId: 'receiver-1',
       counterpartyName: 'Rec',
       projectName: 'Proj',
@@ -202,6 +215,7 @@ describe('toManagerScopedInvoiceDto', () => {
       }),
       '55555555-5555-4555-8555-555555555555',
       [sig({ id: ids.sig, transactionId: ids.tx, signerId: ids.signer })],
+      null,
     )
     const scoped = toManagerScopedInvoiceDto(full)
     expect(invoiceSchema.parse(scoped)).toEqual(scoped)

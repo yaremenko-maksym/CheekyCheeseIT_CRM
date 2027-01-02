@@ -194,6 +194,14 @@ describe('invoiceSchema', () => {
   })
 })
 
+describe('an invoice whose amount is unknown', () => {
+  it('carries a null amount and currency', () => {
+    const unknown = { ...validInvoice, amount: null, currency: null }
+    expect(invoiceSchema.parse(unknown)).toMatchObject({ amount: null, currency: null })
+    expect(invoiceListItemSchema.parse(unknown)).toMatchObject({ amount: null, currency: null })
+  })
+})
+
 describe('invoiceListItemSchema', () => {
   it('accepts a slimmed invoice', () => {
     const slim = {

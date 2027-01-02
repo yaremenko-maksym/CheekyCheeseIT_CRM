@@ -21,6 +21,7 @@ import {
 } from '../database/schema'
 import { managerSnapshotScope } from '../finance/manager-money-scope.util'
 import { assertFoundAndVisible } from '../finance/transaction-visibility.util'
+import { documentAmountOf, loadPayoutAggregates } from './invoice-amount.util'
 import { getCounterpartyId } from './invoice-counterparty.util'
 import { assertCanViewInvoice } from './invoice-view-access.util'
 import {
@@ -124,7 +125,9 @@ export class InvoiceQueryService {
         type: nonDeletedTransactions.type,
         amount: nonDeletedTransactions.amount,
         currency: nonDeletedTransactions.currency,
-        receiverId: nonDeletedTransactions.receiverId,
+        payoutRequestId: nonDeletedTransactions.payoutRequestId,
+        amountSnapshot: invoiceSignatures.amountSnapshot,
+        currencySnapshot: invoiceSignatures.currencySnapshot,
         // task-aggregate-invoice-per-payout. Join the user via COALESCE so
         // PAYOUT rows resolve through senderId. The expression returns the
         // counterparty's displayName regardless of row type.
@@ -149,10 +152,22 @@ export class InvoiceQueryService {
         users,
         sql`${users.id} = COALESCE(${nonDeletedTransactions.receiverId}, ${nonDeletedTransactions.senderId})`,
       )
+      // At most one row per invoice: `uq_invoice_signatures_active`.
+      .leftJoin(
+        invoiceSignatures,
+        and(
+          eq(invoiceSignatures.transactionId, nonDeletedTransactions.id),
+          eq(invoiceSignatures.signerRole, 'COUNTERPARTY'),
+          isNull(invoiceSignatures.voidedAt),
+        ),
+      )
       .where(and(...baseConditions))
       .orderBy(desc(nonDeletedTransactions.createdAt))
 
-    return rows.map(toInvoiceListItem)
+    const payoutAggregates = await loadPayoutAggregates(this.db.db, rows)
+    return rows.map((row) =>
+      toInvoiceListItem(row, documentAmountOf(row, row, payoutAggregates.get(row.payoutRequestId))),
+    )
   }
 
   // ===========================================================================
@@ -202,7 +217,16 @@ export class InvoiceQueryService {
     assertCanViewInvoice(viewer, tx, viaManagerScope)
 
     const signatures = await this.getSignaturesWithSignerNames(tx.id)
-    const dto = toInvoiceDto(tx, tx.invoiceDocumentId, signatures)
+    const counterpartySignature = signatures.find((s) => s.signerRole === 'COUNTERPARTY')
+    const payoutAggregates = await loadPayoutAggregates(this.db.db, [
+      { ...tx, amountSnapshot: counterpartySignature?.amountSnapshot ?? null },
+    ])
+    const documentAmount = documentAmountOf(
+      tx,
+      counterpartySignature,
+      payoutAggregates.get(tx.payoutRequestId),
+    )
+    const dto = toInvoiceDto(tx, tx.invoiceDocumentId, signatures, documentAmount)
     return viaManagerScope ? toManagerScopedInvoiceDto(dto) : dto
   }
 
