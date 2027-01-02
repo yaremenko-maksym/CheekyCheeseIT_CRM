@@ -158,10 +158,15 @@ export function CreateTransactionDialog({
   // amount, …) inline next to the field, instead of only the first failure in
   // a single bottom banner.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6).
+  // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6),
+  // also one that waits behind the other tab of the receipt field.
+  const hasReceiptInput =
+    !!receipt.fileName ||
+    !!receipt.externalUrl ||
+    !!receipt.lastFile?.documentId ||
+    !!receipt.lastUrl
   useReloadGuard(
-    open &&
-      (amount !== '' || notes !== '' || receipt.fileName !== '' || receipt.externalUrl !== ''),
+    open && (amount !== '' || notes !== '' || hasReceiptInput),
     // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
     'dirty-form',
   )

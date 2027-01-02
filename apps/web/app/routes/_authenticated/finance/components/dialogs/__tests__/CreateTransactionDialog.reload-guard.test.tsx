@@ -81,6 +81,20 @@ describe('CreateTransactionDialog reload guard', () => {
     unmount()
   })
 
+  it('holds while a receipt link waits behind the File tab', () => {
+    const { unmount } = renderDialog(true)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.click(screen.getByTestId('receipt-input-mode-file'))
+    expect(isReloadHeld()).toBe(false)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/r.pdf' },
+    })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-file'))
+    expect(isReloadHeld()).toBe(true)
+    unmount()
+  })
+
   it('holds through a receipt photo pick: decoding, upload in flight, then the picked file', async () => {
     installFakePreviewWorker(photo, 'manual')
     let finishUpload: (doc: unknown) => void = () => {}
@@ -105,6 +119,10 @@ describe('CreateTransactionDialog reload guard', () => {
       await new Promise((r) => setTimeout(r, 0))
     })
     // Upload settled: the picked receipt keeps the form dirty.
+    expect(isReloadHeld()).toBe(true)
+    // So does the same file behind the Link tab.
+    await waitFor(() => expect(screen.getByTestId('receipt-input-mode-url')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     expect(isReloadHeld()).toBe(true)
     unmount()
     expect(isReloadHeld()).toBe(false)

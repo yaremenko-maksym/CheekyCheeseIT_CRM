@@ -18,6 +18,7 @@
  *     external-URL receipt.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
@@ -102,21 +103,31 @@ export function receiptStateFromDocument(documentId: string | null): ReceiptStat
   }
 }
 
+type StoredReceipt = Pick<TransactionDto, 'receiptDocumentId' | 'receiptExternalUrl'>
+
+/** The stored receipt was taken off on purpose: a file with its button, a link by emptying the field. */
+export function receiptTakenOff(receipt: ReceiptState, tx: StoredReceipt | null): boolean {
+  if (receipt.documentId || receipt.externalUrl || receipt.fileName) return false
+  if (receipt.mode === 'url') return !!tx?.receiptExternalUrl
+  return !!tx?.receiptDocumentId && receipt.clearedDocumentId === tx.receiptDocumentId
+}
+
 /**
  * What the edit dialogs refuse: a link the API does not take, and no receipt at all where the row
  * has one or a picked file is not uploaded yet. The stored link is not judged: the API keeps it as
- * it is.
+ * it is. Only a dialog that sets `mayTakeOff` lets the stored receipt go without a replacement.
  */
 export function editedReceiptError(
   receipt: ReceiptState,
-  tx: Pick<TransactionDto, 'receiptDocumentId' | 'receiptExternalUrl'> | null,
+  tx: StoredReceipt | null,
+  { mayTakeOff = false }: { mayTakeOff?: boolean } = {},
 ): string | null {
   if (receipt.externalUrl) {
     return receipt.externalUrl === tx?.receiptExternalUrl ? null : txLinkError(receipt.externalUrl)
   }
   if (receipt.documentId) return null
-  const stored = tx?.receiptDocumentId ?? tx?.receiptExternalUrl
-  const required = receipt.fileName || (stored && stored !== receipt.clearedDocumentId)
+  if (mayTakeOff && receiptTakenOff(receipt, tx)) return null
+  const required = receipt.fileName || tx?.receiptDocumentId || tx?.receiptExternalUrl
   return required ? (translateZodMessage('zod.RECEIPT_REQUIRED') ?? null) : null
 }
 
@@ -158,8 +169,12 @@ interface ReceiptInputProps {
   error?: string | undefined
   /** The link the row already has: the API keeps it as it is, so it is not judged when typed back. */
   storedUrl?: string | null | undefined
-  /** The file the row already has: only then does a look at the link mode keep the file. */
+  /** The file the row already has: it comes back when a file picked over it is discarded. */
   storedDocumentId?: string | null | undefined
+  /** `false` where the stored file can only be replaced: it gets no remove button. */
+  removable?: boolean
+  /** A muted line in the place of the error, shown while there is no error. */
+  note?: string | undefined
   /** Test id of the error text, for a form that has its own name for it. */
   errorTestId?: string
 }
@@ -173,6 +188,8 @@ export function ReceiptInput({
   error,
   storedUrl,
   storedDocumentId,
+  removable = true,
+  note,
   errorTestId = 'receipt-input-error',
 }: ReceiptInputProps) {
   const { t } = useLingui()
@@ -183,13 +200,18 @@ export function ReceiptInput({
   // Default moved from the destructuring default (a module-level string
   // would freeze at import time — `t` only works inside the component body).
   const resolvedLabel = label ?? t`Чек / підтвердження`
-  const errorId = useId()
+  const labelId = useId()
+  // The one line under the field: the error, or else the note.
+  const messageId = useId()
   const link = useCheckedError(state.externalUrl, (value) =>
     value === storedUrl ? null : txLinkError(value, explorerOnly),
   )
   // A stored link that nobody edited is not judged: the API accepts it unchanged too.
   const typedRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const fileAreaRef = useRef<HTMLDivElement>(null)
+  // A pick that took the focused button off the screen has ended: the focus is to come back.
+  const refocusRef = useRef(false)
   const uploadMutation = useUploadDocument()
   const progress = useUploadProgressState()
   // A pick is "preparing" while its preview decodes (before the upload starts).
@@ -280,8 +302,10 @@ export function ReceiptInput({
       ...emptyReceiptState(),
       mode: 'url',
       externalUrl: state.lastUrl ?? '',
-      // Without the preview: its blob is revoked, and a presigned URL is fetched again.
-      lastFile: storedDocumentId ? { ...state, previewUrl: null } : undefined,
+      // Without the preview: its blob is revoked, and a presigned URL is fetched again. A file
+      // still on its way is not kept: its upload was just cancelled.
+      lastFile:
+        state.documentId || state.clearedDocumentId ? { ...state, previewUrl: null } : undefined,
     })
   }
 
@@ -293,6 +317,7 @@ export function ReceiptInput({
     progress.prepare()
     const pick = ++pickRef.current
     setPreparing(true)
+    const hadFocus = fileAreaRef.current!.contains(document.activeElement)
     // The form learns of the pick at once: a save during the decode would send
     // the receipt from before it.
     const prior = state
@@ -342,6 +367,7 @@ export function ReceiptInput({
         return
       }
       progress.success()
+      refocusRef.current = hadFocus
       // Revoke the local blob — we'll use the presigned URL going forward
       // (downloadQuery is enabled for state.documentId on next render).
       revokeBlobUrl(localPreview)
@@ -370,6 +396,7 @@ export function ReceiptInput({
         revokeBlobUrl(localPreview)
         return
       }
+      refocusRef.current = hadFocus
       progress.error(getApiErrorMessage(err, t`Не вдалося завантажити чек`))
       revokeBlobUrl(localPreview)
       // Settled, still owned: the error stays until the parent replaces this state.
@@ -377,22 +404,39 @@ export function ReceiptInput({
     }
   }
 
+  const replacesStored = !!storedDocumentId && state.documentId !== storedDocumentId
+
   function clearFile() {
     cancelPick()
     if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(state.previewUrl)
     }
-    onChange({
-      ...emptyReceiptState(),
-      clearedDocumentId: state.documentId,
-      lastUrl: state.lastUrl,
-    })
+    // The pressed button goes with this render, and the focus would fall to the dialog.
+    flushSync(() =>
+      onChange({
+        ...(replacesStored
+          ? receiptStateFromDocument(storedDocumentId)
+          : { ...emptyReceiptState(), clearedDocumentId: state.documentId }),
+        lastUrl: state.lastUrl,
+      }),
+    )
+    fileAreaRef.current!.querySelector('button')!.focus()
   }
 
   // Busy covers the preview decode too, so a second pick cannot race the first.
   const uploading = uploadMutation.isPending || preparing
   // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
   useReloadGuard(uploading, 'upload')
+  // No deps: the state of an ended pick and the end of `uploading` come in separate renders.
+  useEffect(() => {
+    if (uploading || !refocusRef.current) return
+    refocusRef.current = false
+    const area = fileAreaRef.current!
+    // Lost focus is on the body or on the dialog around the field. Anything else is the user's choice.
+    // Stryker disable next-line OptionalChaining: equivalent — `activeElement` is null only in a document without a body
+    if (!document.activeElement?.contains(area)) return
+    area.querySelector<HTMLButtonElement>('button:last-of-type')!.focus()
+  })
   // A submit pressed while the file is on its way: "attach a receipt" is wrong with the name on
   // screen. Held until the upload ends, because the form drops its error when the preview arrives.
   // Stryker disable next-line BooleanLiteral: equivalent — nothing uploads at mount, so the first render sets it to false
@@ -402,6 +446,8 @@ export function ReceiptInput({
   const shownError = refused
     ? t`Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз`
     : (error ?? link.error)
+  const shownNote = !shownError && progress.state.phase !== 'error' ? note : undefined
+  const messageRef = shownError || shownNote ? messageId : undefined
   // Read only inside the file-mode branch below.
   const hasFile = state.documentId || state.previewUrl || state.fileName
   // An untyped file (iOS Files / iCloud) may be an image; a preview the
@@ -414,13 +460,17 @@ export function ReceiptInput({
 
   return (
     <div className="space-y-2">
-      <Label className="text-xs text-muted-foreground">{resolvedLabel}</Label>
+      <Label id={labelId} className="text-xs text-muted-foreground">
+        {resolvedLabel}
+      </Label>
 
       {/* Tab toggle — sliding pill. Hidden entirely in explorerOnly mode: a
           single remaining tab in a 2-way toggle reads as broken, so the
           whole toggle disappears and only the url-input below renders. */}
       {!urlOnly && (
         <div
+          role="group"
+          aria-labelledby={labelId}
           className="relative flex rounded-md border border-border bg-muted/20 text-xs lg:h-8 p-0.5 overflow-hidden"
           data-testid="receipt-input-modes"
         >
@@ -441,6 +491,7 @@ export function ReceiptInput({
                 else switchToUrl()
               }}
               disabled={uploading}
+              aria-pressed={mode === state.mode}
               data-testid={`receipt-input-mode-${mode}`}
               className={cn(
                 'relative flex-1 flex max-lg:min-h-11 items-center justify-center gap-1.5 z-10 rounded-[5px] transition-colors duration-150',
@@ -464,7 +515,7 @@ export function ReceiptInput({
 
       {/* File mode */}
       {!urlOnly && state.mode === 'file' && (
-        <div>
+        <div ref={fileAreaRef}>
           <input
             ref={fileInputRef}
             type="file"
@@ -522,17 +573,19 @@ export function ReceiptInput({
               )}
               {!uploading && (
                 <div className="max-lg:flex max-lg:justify-end max-lg:gap-2 max-lg:p-1.5">
-                  <button
-                    type="button"
-                    onClick={clearFile}
-                    className={cn(
-                      'flex size-11 items-center justify-center lg:size-6 lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors',
-                      FOCUS_RING,
-                    )}
-                    aria-label={t`Видалити файл`}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+                  {(removable || state.documentId !== storedDocumentId) && (
+                    <button
+                      type="button"
+                      onClick={clearFile}
+                      className={cn(
+                        'flex size-11 items-center justify-center lg:size-6 lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors',
+                        FOCUS_RING,
+                      )}
+                      aria-label={replacesStored ? t`Скасувати заміну файлу` : t`Видалити файл`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -553,7 +606,7 @@ export function ReceiptInput({
               disabled={uploading}
               // A button must not carry `aria-invalid`: this mark is for `focusFirstInvalid`.
               data-invalid-field={!!shownError || undefined}
-              aria-describedby={shownError ? errorId : undefined}
+              aria-describedby={messageRef}
               className={cn(
                 'w-full rounded-lg border border-dashed border-border px-4 py-5 flex flex-col items-center gap-2 text-muted-foreground hover:border-primary/40 hover:bg-primary/3 transition-colors',
                 FOCUS_RING,
@@ -616,7 +669,7 @@ export function ReceiptInput({
               if (typedRef.current === state.externalUrl) link.check()
             }}
             aria-invalid={!!shownError}
-            aria-describedby={shownError ? errorId : undefined}
+            aria-describedby={messageRef}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
             className={cn('max-lg:min-h-11 text-sm', shownError && 'border-destructive')}
             data-testid="receipt-input-url-field"
@@ -633,13 +686,18 @@ export function ReceiptInput({
       )}
       {shownError && (
         <p
-          id={errorId}
+          id={messageId}
           data-receipt-error
           role="alert"
           className="scroll-my-3 text-[11px] text-destructive"
           data-testid={errorTestId}
         >
           {shownError}
+        </p>
+      )}
+      {shownNote && (
+        <p id={messageId} role="status" className="text-[11px] text-muted-foreground">
+          {shownNote}
         </p>
       )}
     </div>

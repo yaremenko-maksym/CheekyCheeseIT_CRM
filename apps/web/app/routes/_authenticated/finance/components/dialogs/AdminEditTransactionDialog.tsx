@@ -52,6 +52,7 @@ import {
   ReceiptInput,
   receiptStateFromDocument,
   receiptStateFromExternalUrl,
+  receiptTakenOff,
   type ReceiptState,
 } from '../ReceiptInput'
 
@@ -75,11 +76,9 @@ export function AdminEditTransactionDialog({
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [notes, setNotes] = useState('')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
-  const receiptCheck = useCheckedError(receipt, (value) => {
-    // An ADMIN may take a stored receipt off: a file with its button, a link by emptying the field.
-    const linkTakenOff = value.mode === 'url' && !value.externalUrl && tx?.receiptExternalUrl
-    return linkTakenOff ? null : editedReceiptError(value, tx)
-  })
+  const receiptCheck = useCheckedError(receipt, (value) =>
+    editedReceiptError(value, tx, { mayTakeOff: true }),
+  )
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
   // Only a change is checked: an expense stored without a category stays editable.
@@ -534,6 +533,11 @@ export function AdminEditTransactionDialog({
                   storedUrl={tx.receiptExternalUrl}
                   storedDocumentId={tx.receiptDocumentId}
                   error={receiptCheck.error ?? undefined}
+                  note={
+                    receiptTakenOff(receipt, tx)
+                      ? t`Чек буде видалено після збереження.`
+                      : undefined
+                  }
                 />
               )}
 

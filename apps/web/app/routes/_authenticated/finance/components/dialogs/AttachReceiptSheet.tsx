@@ -193,6 +193,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                 explorerOnly={isExplorerOnly}
                 transactionId={tx.id}
                 storedUrl={tx.receiptExternalUrl}
+                storedDocumentId={tx.receiptDocumentId}
                 error={error ?? undefined}
                 errorTestId="attach-receipt-sheet-error"
               />

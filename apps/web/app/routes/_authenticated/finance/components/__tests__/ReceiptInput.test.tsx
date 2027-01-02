@@ -18,7 +18,7 @@
  *    person leaves the field.
  */
 import { useState } from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // task-i18n-stage3a (Task 2) — `ReceiptInput` mounts the shared
@@ -563,9 +563,9 @@ describe('ReceiptInput — the error under the field', () => {
     })
 
     it.each([
-      { name: 'comes back where the row has a stored file', storedDocumentId: 'doc-1', back: true },
-      { name: 'is dropped in a form without a stored file', storedDocumentId: null, back: false },
-    ])('a picked file $name', async ({ storedDocumentId, back }) => {
+      { name: 'where the row has a stored file', storedDocumentId: 'doc-1' },
+      { name: 'in a form without a stored file', storedDocumentId: null },
+    ])('a picked file comes back $name', async ({ storedDocumentId }) => {
       const { api } = await import('@/lib/axios')
       vi.mocked(api.post).mockResolvedValueOnce({
         data: { id: 'doc-2', originalName: 'a.pdf', mimeType: 'application/pdf' },
@@ -576,7 +576,24 @@ describe('ReceiptInput — the error under the field', () => {
       expect(screen.getByText('a.pdf')).toBeInTheDocument()
       tab('url')
       tab('file')
-      expect(screen.queryAllByText('a.pdf')).toHaveLength(back ? 1 : 0)
+      expect(screen.getByText('a.pdf')).toBeInTheDocument()
+    })
+
+    it('a file still uploading is dropped when the currency leaves only the link field', async () => {
+      const { api } = await import('@/lib/axios')
+      let store!: (answer: unknown) => void
+      vi.mocked(api.post).mockReturnValueOnce(new Promise((resolve) => (store = resolve)))
+      renderHarness()
+      pick()
+      await waitFor(() => expect(store).toBeDefined())
+      expect(screen.getByText('a.pdf')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('toggle-explorer'))
+      store({ data: { id: 'doc-2', originalName: 'a.pdf', mimeType: 'application/pdf' } })
+      fireEvent.click(screen.getByTestId('toggle-explorer'))
+      await waitFor(() => expect(screen.getByTestId('receipt-input-mode-file')).toBeEnabled())
+      tab('file')
+      expect(screen.queryByText('a.pdf')).not.toBeInTheDocument()
+      expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
     })
 
     it('a link comes back when the currency leaves only the link field', () => {
@@ -586,6 +603,181 @@ describe('ReceiptInput — the error under the field', () => {
       tab('file')
       fireEvent.click(screen.getByTestId('toggle-explorer'))
       expect(field()).toHaveValue(LINK)
+    })
+  })
+
+  describe('a file picked over the stored one', () => {
+    const STORED = { ...emptyReceiptState(), documentId: 'doc-1' }
+    const DISCARD = 'Скасувати заміну файлу'
+    const button = (name: string | RegExp) => screen.getByRole('button', { name })
+    const choose = () =>
+      fireEvent.change(screen.getByTestId('receipt-input-file'), {
+        target: { files: [new File(['x'], 'b.pdf', { type: 'application/pdf' })] },
+      })
+
+    beforeEach(async () => {
+      const { api } = await import('@/lib/axios')
+      vi.mocked(api.get).mockImplementation((url: string) =>
+        Promise.resolve({ data: { url: `https://cdn.example.com${url}` } }),
+      )
+      vi.mocked(api.post).mockResolvedValue({
+        data: { id: 'doc-2', originalName: 'b.pdf', mimeType: 'application/pdf' },
+      })
+    })
+
+    it('has its own button, which brings the stored file and its preview back', async () => {
+      renderField({ state: STORED, storedDocumentId: 'doc-1', storedUrl: null })
+      const preview = (await screen.findByAltText('Прев’ю чека')).getAttribute('src')
+      expect(preview).toContain('doc-1')
+      expect(screen.queryByRole('button', { name: DISCARD })).not.toBeInTheDocument()
+
+      choose()
+      await waitFor(() => expect(button(DISCARD)).toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Видалити файл' })).not.toBeInTheDocument()
+      fireEvent.click(button(DISCARD))
+
+      expect(screen.queryByText('b.pdf')).not.toBeInTheDocument()
+      expect(await screen.findByAltText('Прев’ю чека')).toHaveAttribute('src', preview)
+      expect(button('Видалити файл')).toHaveFocus()
+    })
+
+    it('keeps the link typed before it', async () => {
+      const LINK = 'https://files.example/mine.pdf'
+      renderField({ state: { ...STORED, lastUrl: LINK }, storedDocumentId: 'doc-1' })
+      choose()
+      await waitFor(() => expect(button(DISCARD)).toBeInTheDocument())
+      fireEvent.click(button(DISCARD))
+      fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+      expect(field()).toHaveValue(LINK)
+    })
+
+    it('can be discarded where the stored file itself cannot be taken off', async () => {
+      renderField({ state: STORED, storedDocumentId: 'doc-1', removable: false })
+      expect(button('Замінити')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Видалити файл' })).not.toBeInTheDocument()
+      choose()
+      await waitFor(() => expect(button(DISCARD)).toBeInTheDocument())
+      fireEvent.click(button(DISCARD))
+      expect(screen.queryByRole('button', { name: 'Видалити файл' })).not.toBeInTheDocument()
+      expect(button('Замінити')).toHaveFocus()
+    })
+
+    it('a file taken off with nothing left moves the focus to the file button', () => {
+      renderField({ state: STORED, storedDocumentId: 'doc-1' })
+      fireEvent.click(button('Видалити файл'))
+      expect(button(/^Натисніть, щоб вибрати файл/)).toHaveFocus()
+    })
+
+    it.each(['stored', 'failed'])(
+      'an upload that ended (%s) gives the focus back to "Замінити"',
+      async (end) => {
+        const { api } = await import('@/lib/axios')
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        if (end === 'failed') vi.mocked(api.post).mockRejectedValueOnce(new Error('network'))
+        renderField({ state: STORED, storedDocumentId: 'doc-1' })
+        button('Замінити').focus()
+        choose()
+        expect(screen.queryByRole('button', { name: 'Замінити' })).not.toBeInTheDocument()
+        await waitFor(() => expect(button('Замінити')).toHaveFocus())
+        expect(screen.queryAllByText('b.pdf')).toHaveLength(end === 'stored' ? 1 : 0)
+      },
+    )
+
+    it('an upload that ended gives the focus back once, not at a later render', async () => {
+      const { api } = await import('@/lib/axios')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.post).mockRejectedValueOnce(new Error('network'))
+      renderField({ state: STORED, storedDocumentId: 'doc-1' })
+      button('Замінити').focus()
+      choose()
+      await waitFor(() => expect(button('Замінити')).toHaveFocus())
+      button('Замінити').blur()
+      fireEvent.error(await screen.findByAltText('Прев’ю чека'))
+      expect(screen.queryByAltText('Прев’ю чека')).not.toBeInTheDocument()
+      expect(document.body).toHaveFocus()
+    })
+
+    it('a first upload that failed gives the focus back to the file button', async () => {
+      const { api } = await import('@/lib/axios')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.post).mockRejectedValueOnce(new Error('network'))
+      renderField({ state: emptyReceiptState() })
+      button(/^Натисніть, щоб вибрати файл/).focus()
+      choose()
+      await waitFor(() => expect(button(/network/)).toHaveFocus())
+    })
+
+    it('an upload that ended leaves the focus in the field the user moved to', async () => {
+      renderHarness()
+      button(/^Натисніть, щоб вибрати файл/).focus()
+      choose()
+      screen.getByTestId('toggle-explorer').focus()
+      await waitFor(() => expect(button('Замінити')).toBeInTheDocument())
+      expect(screen.getByTestId('receipt-input-file')).toBeEnabled()
+      expect(screen.getByTestId('toggle-explorer')).toHaveFocus()
+    })
+
+    it('an upload that ended takes no focus that was not in the file area', async () => {
+      renderField({ state: STORED, storedDocumentId: 'doc-1' })
+      choose()
+      await waitFor(() => expect(button(DISCARD)).toBeInTheDocument())
+      expect(screen.getByTestId('receipt-input-file')).toBeEnabled()
+      expect(document.body).toHaveFocus()
+    })
+  })
+
+  it('the File / Link buttons are a named group and say which one is open', () => {
+    renderField({ state: emptyReceiptState() })
+    const group = screen.getByRole('group', { name: 'Чек / підтвердження' })
+    const pressed = () =>
+      within(group)
+        .getAllByRole('button')
+        .map((tab) => [tab.textContent, tab.getAttribute('aria-pressed')])
+    expect(pressed()).toEqual([
+      ['Файл', 'true'],
+      ['Посилання', 'false'],
+    ])
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(pressed()).toEqual([
+      ['Файл', 'false'],
+      ['Посилання', 'true'],
+    ])
+  })
+
+  describe('a note of the form', () => {
+    const NOTE = 'Чек буде видалено після збереження.'
+    const fileButton = () => screen.getByRole('button', { name: /Натисніть, щоб вибрати файл/ })
+
+    it('is a muted status that describes the file button and the link field', () => {
+      renderField({ state: emptyReceiptState(), note: NOTE })
+      const note = screen.getByText(NOTE)
+      expect(note).toHaveAttribute('role', 'status')
+      expect(note).toHaveClass('text-[11px]', 'text-muted-foreground')
+      expect(fileButton()).toHaveAccessibleDescription(NOTE)
+      expect(fileButton()).not.toHaveAttribute('data-invalid-field')
+      expect(fileButton()).toHaveClass('border-border')
+      fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+      expect(field()).toHaveAccessibleDescription(NOTE)
+      expect(field()).toHaveAttribute('aria-invalid', 'false')
+    })
+
+    it('gives way to the error of the form', () => {
+      renderField({ state: emptyReceiptState(), note: NOTE, error: 'Додайте чек' })
+      expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+      expect(fileButton()).toHaveAccessibleDescription('Додайте чек')
+    })
+
+    it('gives way to the error of an upload', async () => {
+      const { api } = await import('@/lib/axios')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.post).mockRejectedValueOnce(new Error('network'))
+      renderField({ state: emptyReceiptState(), note: NOTE })
+      fireEvent.change(screen.getByTestId('receipt-input-file'), {
+        target: { files: [new File(['x'], 'b.pdf', { type: 'application/pdf' })] },
+      })
+      const failed = await screen.findByRole('button', { name: /network/ })
+      expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+      expect(failed).not.toHaveAttribute('aria-describedby')
     })
   })
 
@@ -628,7 +820,13 @@ describe('ReceiptInput — what an edit dialog needs from it', () => {
       name: 'the stored file taken off',
       state: { ...EMPTY, clearedDocumentId: 'doc-1' },
       row: FILE,
-      error: null,
+      error: REQUIRED,
+    },
+    {
+      name: 'the stored link emptied',
+      state: { ...EMPTY, mode: 'url' as const },
+      row: LINK,
+      error: REQUIRED,
     },
     {
       name: 'a newly added file taken off again',
@@ -644,6 +842,57 @@ describe('ReceiptInput — what an edit dialog needs from it', () => {
     },
   ])('$name', ({ state, row, error }) => {
     expect(editedReceiptError(state, row)).toBe(error)
+  })
+
+  it.each([
+    {
+      name: 'the stored file taken off',
+      state: { ...EMPTY, clearedDocumentId: 'doc-1' },
+      row: FILE,
+      error: null,
+    },
+    {
+      name: 'the stored link emptied',
+      state: { ...EMPTY, mode: 'url' as const },
+      row: LINK,
+      error: null,
+    },
+    { name: 'an empty File tab over a link', state: EMPTY, row: LINK, error: REQUIRED },
+    { name: 'an empty File tab without a row', state: EMPTY, row: null, error: null },
+    {
+      name: 'an empty Link tab without a row',
+      state: { ...EMPTY, mode: 'url' as const },
+      row: null,
+      error: null,
+    },
+    {
+      name: 'an empty Link tab over a file',
+      state: { ...EMPTY, mode: 'url' as const },
+      row: FILE,
+      error: REQUIRED,
+    },
+    {
+      name: 'a newly added file taken off again',
+      state: { ...EMPTY, clearedDocumentId: 'doc-2' },
+      row: FILE,
+      error: REQUIRED,
+    },
+    {
+      name: 'a file on its way after the stored one was taken off',
+      state: { ...EMPTY, clearedDocumentId: 'doc-1', fileName: 'a.pdf' },
+      row: FILE,
+      error: REQUIRED,
+    },
+    {
+      name: 'a new link without a whole hash',
+      state: { ...EMPTY, mode: 'url' as const, externalUrl: BAD_LINK },
+      row: FILE,
+      error: 'link',
+    },
+  ])('where the stored receipt may be taken off: $name', ({ state, row, error }) => {
+    expect(editedReceiptError(state, row, { mayTakeOff: true })).toBe(
+      error === 'link' ? txLinkError(BAD_LINK) : error,
+    )
   })
 
   it.each([NONE, FILE, null])('a new link without a whole hash', (row) => {

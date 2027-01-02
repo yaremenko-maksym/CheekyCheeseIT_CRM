@@ -298,6 +298,131 @@ describe.each(FORMS.filter(({ form }) => form !== 'attach sheet'))(
   },
 )
 
+const LINK = `https://etherscan.io/tx/0x${'ab'.repeat(32)}`
+const linkField = () => screen.getByTestId('receipt-input-url-field')
+const tab = (mode: 'file' | 'url') =>
+  fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
+const press = (button: string) => fireEvent.click(screen.getByTestId(button))
+
+async function sent() {
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  return send.mock.calls[0]?.at(-1)
+}
+
+async function pickCurrency(code: string) {
+  const [currency] = screen
+    .getAllByRole('combobox')
+    .filter((box) => /^(USD|UAH|USDT|EUR)/.test(box.textContent ?? ''))
+  fireEvent.keyDown(currency!, { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('option', { name: code }))
+}
+
+/** What each form sends around the receipt pair; the edit forms and the sheet send the pair alone. */
+const REST: Record<string, object> = {
+  create: {
+    idempotencyKey: expect.any(String),
+    amount: 100,
+    currency: 'USD',
+    category: 'Hosting',
+    notes: null,
+    txDate: expect.any(String),
+    fundingSource: 'ADMIN_PERSONAL',
+    expenseScope: 'GENERAL',
+  },
+  'pay salary': {
+    fundingSource: 'ADMIN_PERSONAL',
+    payerAdminId: 'kostya-id',
+    currency: 'UAH',
+    paidAmount: 20750,
+    txDate: expect.any(String),
+    notes: null,
+  },
+  settle: {
+    fundingSource: 'ADMIN_PERSONAL',
+    payerAdminId: 'maksym-id',
+    currency: 'UAH',
+    txDate: '2026-08-01',
+  },
+}
+const REST_USDT: Record<string, object> = {
+  create: { ...REST.create, currency: 'USDT' },
+  'pay salary': { ...REST['pay salary'], currency: 'USDT', paidAmount: 500 },
+  settle: { ...REST.settle, currency: 'USDT' },
+}
+
+describe.each(FORMS)('$form: an uploaded file after a look at Link', (formCase) => {
+  it('is shown again and sent', async () => {
+    await formCase.openForm()
+    await attachFirst()
+    tab('url')
+    expect(linkField()).toHaveValue('')
+    tab('file')
+    expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+    press(formCase.button)
+    expect(await sent()).toStrictEqual({
+      ...REST[formCase.form],
+      receiptDocumentId: 'doc-a',
+      receiptExternalUrl: null,
+    })
+  })
+})
+
+describe.each(FORMS.filter(({ form }) => ['create', 'pay salary', 'settle'].includes(form)))(
+  '$form: an uploaded file after the currency became USDT',
+  (formCase) => {
+    it('is not sent, alone or with the link, and is back with the earlier currency', async () => {
+      await formCase.openForm()
+      await attachFirst()
+      await pickCurrency('USDT')
+      expect(linkField()).toHaveValue('')
+      press(formCase.button)
+      expect(send).not.toHaveBeenCalled()
+
+      await pickCurrency('UAH')
+      tab('file')
+      expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+
+      await pickCurrency('USDT')
+      fireEvent.change(linkField(), { target: { value: LINK } })
+      press(formCase.button)
+      expect(await sent()).toStrictEqual({
+        ...REST_USDT[formCase.form],
+        receiptDocumentId: null,
+        receiptExternalUrl: LINK,
+      })
+    })
+  },
+)
+
+describe.each([
+  { form: 'admin edit', Dialog: AdminEditTransactionDialog, first: 'Видалити файл', sends: [{}] },
+  { form: 'senior resubmit', Dialog: EditSeniorIncomeDialog, first: 'Замінити', sends: [{}] },
+  // The sheet has nothing to save without a new receipt.
+  { form: 'attach sheet', Dialog: AttachReceiptSheet, first: 'Видалити файл', sends: [] },
+])('$form: a file picked over the stored one', ({ form, Dialog, first, sends }) => {
+  const { button } = FORMS.find((row) => row.form === form)!
+  // The sheet has a submit button with the same name as the replace button.
+  const named = (name: string) =>
+    screen.getAllByRole('button', { name }).find((found) => found.dataset.testid !== button)!
+  const WITH_FILE = { ...ROW, receiptDocumentId: 'doc-1' } as TransactionDto
+
+  it('is discarded: the stored file is back, nothing to send, no error, and the focus is on it', async () => {
+    open(<Dialog tx={WITH_FILE} onClose={close} />)
+    installFakePreviewWorker(photo('b.jpg'))
+    post.mockResolvedValue(stored('doc-b'))
+    named('Замінити').focus()
+    pick('b.jpg')
+    await waitFor(() => expect(named('Замінити')).toHaveFocus())
+    fireEvent.click(named('Скасувати заміну файлу'))
+    expect(named(first)).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Скасувати заміну файлу' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId(button).matches(':disabled')).toBe(sends.length === 0)
+    press(button)
+    await waitFor(() => expect(send.mock.calls.map((call) => call.at(-1))).toStrictEqual(sends))
+  })
+})
+
 it('create: a save during the preparation of the very first file names the upload', async () => {
   await openCreate()
   pick('a.jpg')

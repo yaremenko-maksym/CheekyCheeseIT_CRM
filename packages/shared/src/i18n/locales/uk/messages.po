@@ -13195,6 +13195,10 @@ msgstr "Завантажено ще {added}. Показано {shown} із {tota
 msgid "Призначено: {team}"
 msgstr "Призначено: {team}"
 
+#: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
+msgid "Скасувати заміну файлу"
+msgstr "Скасувати заміну файлу"
+
 #: apps/web/app/components/stats/FinanceChart.tsx
 msgid "Клацніть стовпець, щоб побачити місяць"
 msgstr "Клацніть стовпець, щоб побачити місяць"
@@ -14624,6 +14628,10 @@ msgstr "Прив’язати"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Не вдалося прийняти Умови використання"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
+msgid "Чек буде видалено після збереження."
+msgstr "Чек буде видалено після збереження."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "Дропу {beneficiary} буде створена частка"

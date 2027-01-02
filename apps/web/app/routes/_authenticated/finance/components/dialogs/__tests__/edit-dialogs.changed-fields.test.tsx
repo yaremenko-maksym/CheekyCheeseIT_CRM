@@ -432,13 +432,14 @@ describe.each(EDITS)('$name takes a Tron link by the same rules', ({ Dialog, sen
   })
 })
 
+const WITH_FILE = { ...ROW, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
+const openTab = (mode: 'file' | 'url') =>
+  fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
+
 describe.each(EDITS)(
   '$name requires a receipt where the row has one',
   ({ Dialog, send, button }) => {
     const REQUIRED = 'Чек обов’язковий — додайте файл або посилання'
-    const WITH_FILE = { ...ROW, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
-    const tab = (mode: 'file' | 'url') =>
-      fireEvent.click(screen.getByTestId(`receipt-input-mode-${mode}`))
     const fileButton = () => screen.getByRole('button', { name: /Натисніть, щоб вибрати файл/ })
 
     async function expectRefusedAt(field: () => HTMLElement) {
@@ -456,30 +457,30 @@ describe.each(EDITS)(
 
     it('File without a file', async () => {
       open(Dialog, ROW)
-      tab('file')
+      openTab('file')
       await expectRefusedAt(fileButton)
       // The refusal belongs to that choice alone.
-      tab('url')
+      openTab('url')
       expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
     })
 
     it('Link without a link', async () => {
       open(Dialog, WITH_FILE)
-      tab('url')
+      openTab('url')
       await expectRefusedAt(linkField)
     })
 
     it.each(['file', 'url'] as const)('not where the row has none (%s)', async (mode) => {
       open(Dialog, { ...ROW, receiptExternalUrl: null })
-      tab('url')
-      tab(mode)
+      openTab('url')
+      openTab(mode)
       expect(await saved(send, button)).toStrictEqual({})
     })
 
     it('a look at File and back keeps the stored link', async () => {
       open(Dialog, ROW)
-      tab('file')
-      tab('url')
+      openTab('file')
+      openTab('url')
       expect(linkField()).toHaveValue('https://files.example/old.pdf')
       expect(await saved(send, button)).toStrictEqual({})
     })
@@ -487,8 +488,8 @@ describe.each(EDITS)(
     it('a look at File and back keeps the typed link', async () => {
       open(Dialog, ROW)
       type(linkField(), 'https://files.example/mine.pdf')
-      tab('file')
-      tab('url')
+      openTab('file')
+      openTab('url')
       expect(await saved(send, button)).toStrictEqual({
         receiptDocumentId: null,
         receiptExternalUrl: 'https://files.example/mine.pdf',
@@ -498,8 +499,8 @@ describe.each(EDITS)(
     it('a link emptied by hand stays empty after a look at File', () => {
       open(Dialog, ROW)
       type(linkField(), '')
-      tab('file')
-      tab('url')
+      openTab('file')
+      openTab('url')
       expect(linkField()).toHaveValue('')
     })
 
@@ -507,17 +508,17 @@ describe.each(EDITS)(
       'a look at Link and back keeps the stored file (typed there: "%s")',
       async (link) => {
         open(Dialog, WITH_FILE)
-        tab('url')
+        openTab('url')
         type(linkField(), link)
-        tab('file')
-        expect(screen.getByRole('button', { name: 'Видалити файл' })).toBeInTheDocument()
+        openTab('file')
+        expect(screen.getByRole('button', { name: 'Замінити' })).toBeInTheDocument()
         expect(await saved(send, button)).toStrictEqual({})
       },
     )
 
     it('a link typed on the Link tab replaces the stored file', async () => {
       open(Dialog, WITH_FILE)
-      tab('url')
+      openTab('url')
       type(linkField(), 'https://files.example/mine.pdf')
       expect(await saved(send, button)).toStrictEqual({
         receiptDocumentId: null,
@@ -525,47 +526,83 @@ describe.each(EDITS)(
       })
     })
 
-    it('a stored file taken off stays off after a look at Link', async () => {
-      open(Dialog, WITH_FILE)
-      fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
-      tab('url')
-      tab('file')
-      expect(fileButton()).toBeInTheDocument()
-      expect(await saved(send, button)).toStrictEqual({
-        receiptDocumentId: null,
-        receiptExternalUrl: null,
-      })
-    })
-
     it('a link does not follow into the next row', () => {
       const show = open(Dialog, ROW)
-      tab('file')
+      openTab('file')
       show(null)
       show({ ...WITH_FILE, id: 'tx-2' })
-      tab('url')
+      openTab('url')
       expect(linkField()).toHaveValue('')
-    })
-
-    it('not after the stored file was taken off with its own button', async () => {
-      open(Dialog, WITH_FILE)
-      fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
-      expect(await saved(send, button)).toStrictEqual({
-        receiptDocumentId: null,
-        receiptExternalUrl: null,
-      })
     })
   },
 )
 
-it('admin edit: an emptied link takes the stored link off and sends nothing else', async () => {
-  open(AdminEditTransactionDialog, ROW)
-  type(linkField(), '')
-  expect(await adminSaved()).toStrictEqual({ receiptDocumentId: null, receiptExternalUrl: null })
+const WILL_GO = 'Чек буде видалено після збереження.'
+
+describe('admin edit: the stored receipt may be taken off', () => {
+  const NOTHING = { receiptDocumentId: null, receiptExternalUrl: null }
+  const takeFileOff = () => fireEvent.click(screen.getByRole('button', { name: 'Видалити файл' }))
+
+  it('a file with its button, and the form says so before the save', async () => {
+    open(AdminEditTransactionDialog, WITH_FILE)
+    expect(screen.queryByText(WILL_GO)).not.toBeInTheDocument()
+    takeFileOff()
+    expect(screen.getByText(WILL_GO)).toHaveAttribute('role', 'status')
+    expect(
+      screen.getByRole('button', { name: /Натисніть, щоб вибрати файл/ }),
+    ).toHaveAccessibleDescription(WILL_GO)
+    expect(await adminSaved()).toStrictEqual(NOTHING)
+  })
+
+  it('a file taken off stays off after a look at Link', async () => {
+    open(AdminEditTransactionDialog, WITH_FILE)
+    takeFileOff()
+    openTab('url')
+    expect(screen.queryByText(WILL_GO)).not.toBeInTheDocument()
+    openTab('file')
+    expect(screen.getByText(WILL_GO)).toBeInTheDocument()
+    expect(await adminSaved()).toStrictEqual(NOTHING)
+  })
+
+  it('a link by emptying its field, and the form says so before the save', async () => {
+    open(AdminEditTransactionDialog, ROW)
+    expect(screen.queryByText(WILL_GO)).not.toBeInTheDocument()
+    type(linkField(), '')
+    expect(linkField()).toHaveAccessibleDescription(WILL_GO)
+    expect(await adminSaved()).toStrictEqual(NOTHING)
+  })
+
+  it('a link typed instead of the file takes the note away', async () => {
+    open(AdminEditTransactionDialog, WITH_FILE)
+    takeFileOff()
+    openTab('url')
+    type(linkField(), 'https://files.example/mine.pdf')
+    expect(screen.queryByText(WILL_GO)).not.toBeInTheDocument()
+    expect(await adminSaved()).toStrictEqual({
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://files.example/mine.pdf',
+    })
+  })
+
+  it.each(['file', 'url'] as const)('a row without a receipt has no note (%s)', (mode) => {
+    open(AdminEditTransactionDialog, { ...ROW, receiptExternalUrl: null })
+    openTab('url')
+    openTab(mode)
+    expect(screen.queryByText(WILL_GO)).not.toBeInTheDocument()
+  })
+})
+
+it('senior resubmit: a stored file can be replaced and not taken off', async () => {
+  open(EditSeniorIncomeDialog, WITH_FILE)
+  expect(screen.getByRole('button', { name: 'Замінити' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Видалити файл' })).not.toBeInTheDocument()
+  expect(await seniorSaved()).toStrictEqual({})
 })
 
 it('senior resubmit: an emptied link is refused, a receipt stays required there', async () => {
   open(EditSeniorIncomeDialog, ROW)
   type(linkField(), '')
+  expect(screen.queryByText(WILL_GO)).not.toBeInTheDocument()
   fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
   expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Чек обов’язковий')
   await waitFor(() => expect(linkField()).toHaveFocus())

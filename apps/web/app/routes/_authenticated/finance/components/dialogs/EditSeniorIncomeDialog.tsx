@@ -167,6 +167,7 @@ export function EditSeniorIncomeDialog({
             onChange={setReceipt}
             storedUrl={tx.receiptExternalUrl}
             storedDocumentId={tx.receiptDocumentId}
+            removable={false}
             error={receiptCheck.error ?? undefined}
           />
 
