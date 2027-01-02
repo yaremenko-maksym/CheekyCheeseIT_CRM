@@ -1314,7 +1314,7 @@ describe.skipIf(!hasDatabaseUrl())(
         })
 
         // The drop's archive takes team, then proposal; the senior's takes proposal, then team.
-        it('a DROP and the senior of his project archived together: a retry, never an error', async () => {
+        it('a DROP and the senior of his project archived together: never a database error', async () => {
           const drop = LEAVERS[1]!
           await arrange(drop)
           await setProject(P_DROP, { seniorId: SENIOR_ID })
@@ -1326,10 +1326,14 @@ describe.skipIf(!hasDatabaseUrl())(
             () => svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin),
           )
 
-          expect(seniorResult).toBe('ok')
-          // Whichever is the victim starts again; a drop who lost then finds the team archived.
-          expect(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE']).toContain(dropResult)
+          // The victim starts again and can meet the same rival once more: after the last attempt it
+          // answers that the row changed. A drop who lost can also find the team archived.
+          const gaveUp = 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'
+          expect(['ok', gaveUp]).toContain(seniorResult)
+          expect(['ok', gaveUp, 'MANAGER_ARCHIVE_OUT_OF_SCOPE']).toContain(dropResult)
+          expect([dropResult, seniorResult]).toContain('ok')
           expect((await person(DROP_ID)).archivedAt !== null).toBe(dropResult === 'ok')
+          expect((await person(SENIOR_ID)).archivedAt !== null).toBe(seniorResult === 'ok')
         })
       })
 

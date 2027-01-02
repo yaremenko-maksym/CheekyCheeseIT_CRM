@@ -26,7 +26,7 @@ export function cpuMs(run: () => unknown): number {
 }
 
 /** Fastest of a few runs: the minimum filters GC noise; the first run also warms. */
-function fastestMs(run: () => unknown): number {
+export function fastestMs(run: () => unknown): number {
   let best = Number.POSITIVE_INFINITY
   for (let i = 0; i < RUNS; i += 1) best = Math.min(best, cpuMs(run))
   return best
