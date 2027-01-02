@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { SessionUser } from '@crm/shared'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest'
 import { type CrmAppSession, openCrmAppSession } from '../database/__test-helpers__/crm-app-session'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { ageRun } from '../test/run-aging'
@@ -114,6 +124,9 @@ const stubService = {
   purgeStalePostings: async () => 0,
 }
 
+/** The workers a case handed to a handler: `afterEach` waits for their runs to end. */
+const workers: JobRunWorker[] = []
+
 const OPTIONS = { poolSize: 4, heartbeatMs: 1_000, runDeadlineMs: 20_000, deadlineGraceMs: 500 }
 
 function handler(
@@ -121,6 +134,7 @@ function handler(
   windowMs: number,
   worker: JobRunWorker = w.worker({}, OPTIONS),
 ) {
+  workers.push(worker)
   const svc = new JobSourcingCronService(stubService as never, w.ledger, worker, {
     get: () => windowMs,
   } as never)
@@ -164,6 +178,10 @@ async function src(type: 'JOBICY_API' | 'JUSTJOIN_HTML', hostKey?: string) {
   })
   return { ...s, key }
 }
+
+/** The claim passes that ended and claimed nothing: a source on a busy host is not claimable. */
+const emptyPasses = (startDue: MockInstance<JobRunWorker['startDue']>) =>
+  startDue.mock.settledResults.filter((r) => r.type === 'fulfilled' && r.value.claimed === 0).length
 
 async function runsOf(sourceId: string) {
   return w.fx.runs(sourceId)
@@ -245,9 +263,15 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
 
   afterEach(async () => {
     for (const g of gates.values()) g.open()
-    await new Promise((r) => setTimeout(r, 150))
-    await clean()
-    fixture.answer = () => ({ body: {} })
+    try {
+      await vi.waitUntil(() => workers.every((worker) => worker.activeRuns === 0), {
+        timeout: 5_000,
+      })
+    } finally {
+      workers.length = 0
+      fixture.answer = () => ({ body: {} })
+      await clean()
+    }
   })
 
   it('runs on a scratch database, as crm_app', async () => {
@@ -305,8 +329,11 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
     const b = await src('JOBICY_API', hostKey)
     const g = gate(a.key)
     const t0 = Date.now()
-    const done = handler([a.sourceId, b.sourceId], 6_000).svc.handleTick()
-    await new Promise((r) => setTimeout(r, 500))
+    const { svc, worker } = handler([a.sourceId, b.sourceId], 6_000)
+    const startDue = vi.spyOn(worker, 'startDue')
+    const done = svc.handleTick()
+    await expect.poll(() => ran, { timeout: 4_000 }).toEqual([a.key])
+    await expect.poll(() => emptyPasses(startDue), { timeout: 4_000 }).toBeGreaterThan(2)
     expect(ran).toEqual([a.key]) // B waits: the host has a run
     expect(await runsOf(b.sourceId)).toHaveLength(0)
     g.open()
@@ -394,8 +421,11 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
     })
     expect(claimed).toHaveLength(1)
     const ids = [x.sourceId, ...queued.map((q) => q.sourceId), other.sourceId]
-    const done = handler(ids, 15_000).svc.handleTick()
-    await new Promise((r) => setTimeout(r, 800))
+    const { svc, worker } = handler(ids, 15_000)
+    const startDue = vi.spyOn(worker, 'startDue')
+    const done = svc.handleTick()
+    await expect.poll(() => ran, { timeout: 5_000 }).toEqual([other.key])
+    await expect.poll(() => emptyPasses(startDue), { timeout: 5_000 }).toBeGreaterThan(2)
     // the first call already claimed the other host's source; none of the 12 ran
     expect(ran).toEqual([other.key])
     // the run on the busy host is killed mid-window: its lease is gone
