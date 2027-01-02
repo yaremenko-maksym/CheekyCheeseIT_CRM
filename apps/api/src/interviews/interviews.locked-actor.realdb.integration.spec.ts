@@ -34,6 +34,9 @@ import {
 import type { DrizzleTx } from '../database/types'
 import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
 import { HIRED_PROJECT } from '../projects/__test-helpers__/hired-project'
+import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { TeamAuditLogService } from '../teams/team-audit-log.service'
+import { TeamsService } from '../teams/teams.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import { InterviewAccessPolicyService } from './interview-access-policy.service'
@@ -45,7 +48,8 @@ const HR_ID = '20482000-0000-4000-aa00-000000000002'
 const MANAGER_ID = '20482000-0000-4000-aa00-000000000003'
 const ADMIN_ID = '20482000-0000-4000-aa00-000000000004'
 const OPERATOR_ID = '20482000-0000-4000-aa00-000000000005'
-const USER_IDS = [SENIOR_ID, HR_ID, MANAGER_ID, ADMIN_ID, OPERATOR_ID]
+const OTHER_HR_ID = '20482000-0000-4000-aa00-000000000006'
+const USER_IDS = [SENIOR_ID, HR_ID, MANAGER_ID, ADMIN_ID, OPERATOR_ID, OTHER_HR_ID]
 const TEAM_ID = '20482000-0000-4000-bb00-000000000001'
 const CARD_ID = '20482000-0000-4000-cc00-000000000001'
 const UNKNOWN_ID = '20482000-0000-4000-cc00-0000000000ff'
@@ -191,6 +195,12 @@ const holdRow = (id: string, then: (tx: DrizzleTx) => Promise<unknown> = async (
   })
 const leaveTeam = (tx: DrizzleTx, userId: string) =>
   tx.update(teamMembers).set({ leftAt: new Date() }).where(eq(teamMembers.userId, userId))
+/** The real removal of the HR; the team keeps another one, as it must. */
+const removeHr = async (client: Client) => {
+  const audit = new TeamAuditLogService(client.svc)
+  const service = new TeamsService(client.svc, {} as never, audit, makeNotificationsStub())
+  await service.removeMember(TEAM_ID, HR_ID, ADMIN)
+}
 
 /** Every card of the senior and the projects made for him. */
 async function stored() {
@@ -260,6 +270,7 @@ describe.skipIf(!hasDatabaseUrl())('board writes decide on the locked caller (re
         user(MANAGER_ID, 'MANAGER'),
         user(ADMIN_ID, 'ADMIN'),
         user(OPERATOR_ID, 'ADMIN'),
+        user(OTHER_HR_ID, 'HR'),
       ])
     await db.insert(teams).values({ id: TEAM_ID, name: 'I20482 team', managerId: MANAGER_ID })
     await db.insert(teamMembers).values([
@@ -369,6 +380,36 @@ describe.skipIf(!hasDatabaseUrl())('board writes decide on the locked caller (re
       expect(await stored()).toEqual(UNTOUCHED)
     },
   )
+
+  describe('the removal of the HR from the team', () => {
+    beforeEach(() =>
+      observer.svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: OTHER_HR_ID }),
+    )
+
+    it.each(ALL)('%s: a removal waits for the write', async (write) => {
+      const raced = await race(
+        () => WRITES[write](first, HR),
+        () => removeHr(second),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await stored()).not.toEqual(UNTOUCHED)
+    })
+
+    it.each([
+      ['create', outOfTeam],
+      ['update', plain],
+      ['move', plain],
+      ['hire', plain],
+      ['remove', outOfTeam],
+    ] as const)('%s: the write waits for a removal, then refuses', async (write, reason) => {
+      const raced = await race(
+        () => removeHr(first),
+        () => WRITES[write](second, HR),
+      )
+      expect(raced).toMatchObject({ blocked: true, late: { status: 'rejected', reason } })
+      expect(await stored()).toEqual(UNTOUCHED)
+    })
+  })
 
   const projectsOfHr = () =>
     observer.svc.db.$count(projectMembers, eq(projectMembers.userId, HR_ID))

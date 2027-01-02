@@ -25,6 +25,7 @@ const roleUnchanged: typeof lockSessionActor = async (_tx, actor, _others, allow
   return []
 }
 vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
+vi.mock('../users/archive-scope-lock.util', () => ({ lockTeamsOf: vi.fn() }))
 const lockMock = vi.mocked(lockExclusiveForManager)
 vi.mock('./senior-board-lock', () => ({ lockSeniorBoard: vi.fn() }))
 const boardMock = vi.mocked(lockSeniorBoard)
@@ -38,6 +39,7 @@ const STOP = new Error('stop after the step under test')
 const IN_SCOPE = 'b1000000-0000-4000-aa00-000000000001'
 const FOREIGN = 'b1000000-0000-4000-aa00-000000000002'
 const VIEWER_ID = 'c1000000-0000-4000-aa00-000000000009'
+const OPERATOR_ID = 'c1000000-0000-4000-aa00-00000000000a'
 
 function viewer(role: string): SessionUser {
   return { id: VIEWER_ID, role } as unknown as SessionUser
@@ -171,6 +173,12 @@ describe('InterviewsService.remove — role gate and board scope', () => {
     // Backlog 280: the card's recordings are purged in the same tx, by the deleting user.
     expect(purgeMock).toHaveBeenCalledWith(tx, 'int-1', VIEWER_ID)
     expect(calls).toEqual(['lock', 'board', 'purge', 'delete'])
+  })
+
+  it('the purge names the ADMIN behind an impersonated session', async () => {
+    const { svc, tx } = service({ interviewSeniorId: IN_SCOPE })
+    await svc.remove('int-1', { ...viewer('HR'), impersonatorId: OPERATOR_ID } as SessionUser)
+    expect(purgeMock).toHaveBeenCalledWith(tx, 'int-1', OPERATOR_ID)
   })
 
   it('CR-H-2: a senior refused under the lock refuses the delete and keeps the card', async () => {
@@ -441,7 +449,10 @@ describe('InterviewsService.update — the card and its call key are taken from 
         query: { interviews: { findFirst } },
       },
     }
-    const accessPolicy = { assertUpdateAccess: vi.fn().mockResolvedValue(undefined) }
+    const accessPolicy = {
+      assertUpdateAccess: vi.fn().mockResolvedValue(undefined),
+      getAccessibleSeniorIds: vi.fn().mockResolvedValue(new Set([IN_SCOPE])),
+    }
     const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
     return { svc, tx, selected, audits, writes }
   }
@@ -502,6 +513,16 @@ describe('InterviewsService.update — the card and its call key are taken from 
     expect(writes).toHaveLength(1)
     expect(writes[0]).not.toHaveProperty('matchKeyChangedAt')
     expect(audits).toEqual([])
+  })
+
+  it.each([
+    ['a plain session: the session user', {}, VIEWER_ID],
+    ['an impersonated session: the ADMIN behind it', { impersonatorId: OPERATOR_ID }, OPERATOR_ID],
+  ])('the call audit names the operator, %s', async (_label, session, actorUserId) => {
+    const { svc, audits } = updateService(BOARD)
+    const actor = { ...viewer('HR'), ...session } as SessionUser
+    await expect(svc.update('int-1', { callUrl: NEW_URL } as never, actor)).rejects.toBe(STOP)
+    expect(audits).toEqual([expect.objectContaining({ actorUserId })])
   })
 
   it('only the time changes: the audit says the link is unchanged and carries the new time', async () => {

@@ -405,7 +405,7 @@ export class InterviewsService {
   ): Promise<void> {
     await tx.insert(meetingRecorderAuditLog).values({
       action: 'interview-call-changed',
-      actorUserId: actor.id,
+      actorUserId: actor.impersonatorId ?? actor.id,
       interviewId,
       metadata: describeCallKeyChange(before, after),
     })
@@ -472,8 +472,8 @@ export class InterviewsService {
 
       // Update this card; its position is written by the new-column renumbering below.
       // Backlog 468: `archivedBy` is set on entering ARCHIVED and cleared on leaving it; a reorder
-      // inside ARCHIVED keeps the original archiver. `currentUser.id`, the attribution this
-      // service's audit rows use.
+      // inside ARCHIVED keeps the original archiver. The session user, also under impersonation:
+      // `createSubmittedInterviewCard` compares it with the card's senior.
       await tx
         .update(interviews)
         .set({
@@ -582,7 +582,7 @@ export class InterviewsService {
       await lockBoardForWrite(tx, this.accessPolicy, currentUser, interview.seniorId, DELETE_CARD)
       // Backlog 280: the transcripts go with the card. Media objects are removed after
       // commit by RecordingMediaPurgeService.retryPendingPurges (artifacts left `purging`).
-      await purgeInterviewRecordingsInTx(tx, id, currentUser.id)
+      await purgeInterviewRecordingsInTx(tx, id, currentUser.impersonatorId ?? currentUser.id)
       await tx.delete(interviews).where(eq(interviews.id, id))
     }
     await withDeadlockRetry(() => this.db.db.transaction(deleteCard))

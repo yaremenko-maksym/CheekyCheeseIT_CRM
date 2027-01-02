@@ -16,14 +16,23 @@ import {
   unseatFormerHr,
   type BoardWrite,
 } from './board-write-access'
+import { lockSeniorBoard } from './senior-board-lock'
 
 vi.mock('../common/lock-session-actor', () => ({ lockSessionActor: vi.fn(async () => []) }))
 vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
 vi.mock('./senior-board-lock', () => ({ lockSeniorBoard: vi.fn(async () => []) }))
 const sessionMock = vi.mocked(lockSessionActor)
+const boardMock = vi.mocked(lockSeniorBoard)
 
 const SENIOR_ID = '20482000-0000-4000-aa00-000000000001'
 const HR_IDS = ['20482000-0000-4000-aa00-000000000002', '20482000-0000-4000-aa00-000000000003']
+/** The locked teams that hold both the HR and the senior. */
+const SHARED_TEAMS =
+  'select id from teams where (teams.id in (select team_members.team_id from team_members ' +
+  `where team_members.user_id = '${SENIOR_ID}' and team_members.left_at is null) ` +
+  'and teams.id in (select team_members.team_id from team_members ' +
+  "where team_members.user_id = 'caller' and team_members.left_at is null)) " +
+  'order by teams.id asc for share'
 const actorOf = (role: string) => ({ id: 'caller', role }) as SessionUser
 
 function setup(seniorIds = [SENIOR_ID]) {
@@ -68,7 +77,20 @@ describe('lockBoardForWrite', () => {
     const { db, lock, statements } = setup()
     await lock(role, write)
     expect(sessionMock.mock.calls).toEqual([[db, actorOf(role), [[SENIOR_ID, strength]], allowed]])
-    expect(statements).toEqual([])
+    expect(statements.map((s) => s.replace(/"/g, ''))).toEqual(role === 'HR' ? [SHARED_TEAMS] : [])
+  })
+
+  it('an HR: the users, the teams shared with the senior, the scope, the cards', async () => {
+    const { lock, policy, statements } = setup()
+    const teamLocks: number[] = []
+    const seen = async () => void teamLocks.push(statements.length)
+    sessionMock.mockImplementationOnce(async () => (await seen(), []))
+    policy.getAccessibleSeniorIds.mockImplementationOnce(
+      async () => (await seen(), new Set([SENIOR_ID])),
+    )
+    boardMock.mockImplementationOnce(async () => (await seen(), []))
+    await lock('HR', CHANGE_CARD)
+    expect(teamLocks).toEqual([0, 1, 1])
   })
 
   it('a hire locks the HR of the teams the senior is in with them', async () => {
@@ -87,10 +109,11 @@ describe('lockBoardForWrite', () => {
   })
 
   it('a caller refused under the lock reads no scope', async () => {
-    const { lock, policy } = setup()
+    const { lock, policy, statements } = setup()
     const refused = new ForbiddenException()
     sessionMock.mockRejectedValueOnce(refused)
     await expect(lock('HR', CHANGE_CARD)).rejects.toBe(refused)
+    expect(statements).toEqual([])
     expect(policy.getAccessibleSeniorIds).not.toHaveBeenCalled()
   })
 

@@ -1,11 +1,12 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
-import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { lockSessionActor } from '../common/lock-session-actor'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
-import { projectMembers, teamMembers, users } from '../database/schema'
+import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { lockTeamsOf } from '../users/archive-scope-lock.util'
 import type { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { lockSeniorBoard, type LockedBoardCard } from './senior-board-lock'
 
@@ -82,6 +83,11 @@ export async function unseatFormerHr(tx: DrizzleTx, projectId: string): Promise<
  * for a hire the HR it seats, so that an archive under way is seen before they are read. The caller's
  * role and his team scope are then decided on the locked rows.
  *
+ * For an HR, the teams that hold both the HR and the senior are locked next, `FOR SHARE`: whoever
+ * takes one of the two off a team holds its row, but the `users` row of a removed HR only `FOR SHARE`,
+ * and no `users` row of a senior whom the archive of a drop team detaches. The archive of an HR closes
+ * the memberships without a team lock; the locked row of the HR holds that off.
+ *
  * PR #1580 round 3 (SR-M-R3-1): the one lock order of every board writer is the senior's `users`
  * row first, then the board, then the rows written. For a MANAGER the row is taken `FOR UPDATE`
  * with the exclusivity re-check (`lockExclusiveForManager`); `lockSeniorBoard` then takes it
@@ -117,6 +123,12 @@ export async function lockBoardForWrite(
     await accessPolicy.assertSeniorHasActiveTeam(actor.id, { db: tx })
   }
   if (actor.role === 'HR') {
+    await lockTeamsOf(
+      tx,
+      seniorId,
+      'share',
+      sql`${teams.id} in (select ${teamMembers.teamId} from ${teamMembers} where ${teamMembers.userId} = ${actor.id} and ${teamMembers.leftAt} is null)`,
+    )
     const seniorIds = await accessPolicy.getAccessibleSeniorIds(actor, { db: tx })
     if (!seniorIds.has(seniorId)) throw write.hrRefusal()
   }
