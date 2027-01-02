@@ -46,6 +46,7 @@ import { UsersAccessService } from '../users/users-access.service'
 import { UsersService } from '../users/users.service'
 import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
+import { writeProjectUpdate } from './project-update-data.util'
 import { ProjectsService } from './projects.service'
 
 const APP = 'crm-projects-locked-actor'
@@ -317,6 +318,19 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       run: (user: SessionUser) => service.update(LIVE_ID, { companyName: 'Edited' }, user),
       done: async () => (await projectRow(LIVE_ID)).companyName === 'Edited',
     },
+    // The second transaction of `update`: raced through `update`, the first one refuses the caller.
+    writeUpdate: {
+      run: async (user: SessionUser) =>
+        writeProjectUpdate(
+          svc.db,
+          await projectRow(FREE_ID),
+          { companyName: 'Edited' },
+          undefined,
+          user,
+          async () => undefined,
+        ),
+      done: async () => (await projectRow(FREE_ID)).companyName === 'Edited',
+    },
     // Its own transaction, after the one of the edit: raced here without the edit before it.
     proposeShare: {
       run: (user: SessionUser) =>
@@ -429,8 +443,8 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       }
     })
 
-    // The edit before it refuses such a role to `proposeShare`.
-    it.skipIf(name === 'proposeShare')(
+    // `update` refuses such a role before it calls these two.
+    it.skipIf(name === 'proposeShare' || name === 'writeUpdate')(
       'a session role that may not do it waits for no locked row',
       async () => {
         const { first } = await runAgainst(

@@ -464,8 +464,8 @@ export class ProjectsService {
     assertWriteFinanceFieldsAllowed(data, role)
     // The locked caller before any answer about the project; `writeProjectUpdate` locks him again.
     if (PROJECT_WRITE_ROLES.includes(role)) {
-      await this.db.db.transaction((tx) =>
-        lockSessionActor(tx, currentUser, [], PROJECT_WRITE_ROLES),
+      await withDeadlockRetry(() =>
+        this.db.db.transaction((tx) => lockSessionActor(tx, currentUser, [], PROJECT_WRITE_ROLES)),
       )
     }
     // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.

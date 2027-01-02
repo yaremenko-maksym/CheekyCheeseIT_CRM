@@ -19,15 +19,19 @@ beforeEach(() => {
 
 const TX = { name: 'the transaction' }
 
-function makeService(): { service: ProjectsService; projectLookup: ReturnType<typeof vi.fn> } {
+function makeService(): {
+  service: ProjectsService
+  projectLookup: ReturnType<typeof vi.fn>
+  transaction: ReturnType<typeof vi.fn>
+} {
   const projectLookup = vi.fn().mockResolvedValue(undefined)
-  const transaction = async (run: (tx: unknown) => Promise<unknown>) => run(TX)
+  const transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(TX))
   const db = { db: { query: { projects: { findFirst: projectLookup } }, transaction } }
   const service = buildProjectsService(db as never, {
     projectAuditLogService: { record: vi.fn() } as never,
     approvals: {} as never,
   })
-  return { service, projectLookup }
+  return { service, projectLookup, transaction }
 }
 
 const caller = (role: string) => ({ id: `${role}-id`, role }) as unknown as SessionUser
@@ -68,5 +72,15 @@ describe('ProjectsService.update — role gate', () => {
     await expect(service.update('p-1', patch, caller(role))).rejects.toBe(refused)
     expect(lockCaller.mock.calls).toEqual([[TX, caller(role), [], ['ADMIN', 'HR', 'MANAGER']]])
     expect(projectLookup).not.toHaveBeenCalled()
+  })
+
+  it('a deadlock on the lock of the caller is retried in a new transaction', async () => {
+    const { service, projectLookup, transaction } = makeService()
+    lockCaller.mockRejectedValueOnce(Object.assign(new Error('x'), { code: '40P01' }))
+    await expect(service.update('p-1', { name: 'X' }, caller('ADMIN'))).rejects.toMatchObject({
+      response: { code: 'PROJECT_NOT_FOUND' },
+    })
+    expect(transaction).toHaveBeenCalledTimes(2)
+    expect(projectLookup).toHaveBeenCalledOnce()
   })
 })
