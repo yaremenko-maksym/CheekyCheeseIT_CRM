@@ -234,9 +234,14 @@ describe('PrivilegeDeniedReporter journal', () => {
     expect(append).toHaveBeenCalledTimes(5)
   })
 
+  // Windows cannot truncate a file opened for append (EPERM). Production and CI run Linux.
+  const canTruncateAppend = process.platform !== 'win32'
+
   // A full disk takes the first bytes of the refusal and has room again at the next mark.
   it.each<[string, boolean, number, number, string]>([
-    ['is cut off, and the whole one follows', true, 3, 1, '1 0'],
+    ...(canTruncateAppend
+      ? [['is cut off, and the whole one follows', true, 3, 1, '1 0'] as const]
+      : []),
     ['that cannot be cut off damages its own line only', false, 4, 2, '1 1'],
   ])(
     'the half record of a full disk %s',
@@ -262,16 +267,19 @@ describe('PrivilegeDeniedReporter journal', () => {
     },
   )
 
-  it('a half mark of a full disk leaves a clean journal, not a refusal', async () => {
-    await fullAfter(8)
-    vi.useFakeTimers({ now: Date.now() - PRIVILEGE_JOURNAL_MARK_MS })
-    boot('production')
-    expect(journal()).toBe('')
-    vi.advanceTimersByTime(PRIVILEGE_JOURNAL_MARK_MS)
-    vi.useRealTimers()
-    expect(watch(journal()).status).toBe(0)
-    expect(deployCounts(journal())).toBe('0 0')
-  })
+  it.runIf(canTruncateAppend)(
+    'a half mark of a full disk leaves a clean journal, not a refusal',
+    async () => {
+      await fullAfter(8)
+      vi.useFakeTimers({ now: Date.now() - PRIVILEGE_JOURNAL_MARK_MS })
+      boot('production')
+      expect(journal()).toBe('')
+      vi.advanceTimersByTime(PRIVILEGE_JOURNAL_MARK_MS)
+      vi.useRealTimers()
+      expect(watch(journal()).status).toBe(0)
+      expect(deployCounts(journal())).toBe('0 0')
+    },
+  )
 
   it('starts on a new line after a record that a killed process left half written', () => {
     writeFileSync(file, '{"ts":"2')
