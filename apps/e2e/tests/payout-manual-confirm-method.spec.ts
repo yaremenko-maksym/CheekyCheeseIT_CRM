@@ -7,21 +7,21 @@
  *   POST /api/transactions/:id/confirm-payout
  *     body: { recipientAdminId, method: 'CASH' | 'CRYPTO', txHash?: string }
  *
- *   - method='CASH'   → txHash optional/forbidden. payment_method='CASH'.
- *   - method='CRYPTO' → txHash required. payment_method='CRYPTO'.
+ *   - method='CASH'   → txHash forbidden/absent; confirmation note carries method=CASH.
+ *   - method='CRYPTO' → txHash required; confirmation note carries method=CRYPTO and txHash is stored.
  *
  * The existing `drop-confirm-payout.spec.ts` and siblings always pick CASH
- * (the default in the helper). This spec specifically exercises CRYPTO mode
- * AND asserts the DB-level `payment_method` snapshot is persisted on the
- * PAYOUT row (regression catcher for a backend that ignores the method
- * discriminator).
+ * (the default in the helper). This spec exercises CRYPTO mode and asserts the
+ * chosen method in the PAYOUT_CONFIRMED confirmation note (there is no
+ * payment_method column on a transaction row) plus the stored txHash
+ * (regression catcher for a backend that ignores the method discriminator).
  *
  * Real-API.
  *
  * Scenarios:
- *   1. CRYPTO mode + txHash → succeeds, payment_method='CRYPTO', txHash stored.
+ *   1. CRYPTO mode + txHash → succeeds, note has method=CRYPTO, txHash stored.
  *   2. CRYPTO mode + no txHash → 400.
- *   3. CASH mode + no txHash → succeeds, payment_method='CASH'.
+ *   3. CASH mode + no txHash → succeeds, note has method=CASH, no txHash.
  *   4. UI: ConfirmPayoutDialog has radio toggle and txHash input toggles
  *      visibility on method change.
  */
@@ -78,7 +78,7 @@ async function plantPendingSeniorPayout(
 }
 
 test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
-  test('CRYPTO mode requires txHash; success path persists payment_method=CRYPTO + txHash', async ({
+  test('CRYPTO mode requires txHash; success path records method=CRYPTO + txHash', async ({
     page,
   }) => {
     const { projectId, payoutTxId } = await plantPendingSeniorPayout(page)
@@ -106,7 +106,7 @@ test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
       const payoutRow = (await payoutRowRes.json()) as Record<string, unknown>
       expect(payoutRow['status']).toBe('PAID')
 
-      // Find the PAYOUT_CONFIRMED row on the project to read paymentMethod.
+      // Find the PAYOUT_CONFIRMED row on the project to read its confirmation note.
       const txsRes = await page.request.get(`${REAL_API}/transactions?projectId=${projectId}`)
       const txs = (await txsRes.json()) as Array<Record<string, unknown>>
       const confirmed = txs.find((t) => t['type'] === 'PAYOUT_CONFIRMED')
@@ -129,7 +129,7 @@ test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
     }
   })
 
-  test('CASH mode succeeds without txHash and persists payment_method=CASH', async ({ page }) => {
+  test('CASH mode succeeds without txHash and records method=CASH', async ({ page }) => {
     const { projectId, payoutTxId } = await plantPendingSeniorPayout(page)
 
     try {
