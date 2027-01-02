@@ -44,6 +44,23 @@ describe('TosPdfService', () => {
     expect(buf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
   })
 
+  it('lets other requests run between lines', async () => {
+    let turn = 0
+    let handle: NodeJS.Immediate = setImmediate(function tick() {
+      turn++
+      handle = setImmediate(tick)
+    })
+    const turns = new Set<number>()
+    const spy = vi.spyOn(pdfGen, 'drawText').mockImplementation(() => void turns.add(turn))
+    try {
+      await service.generateTosPdf(Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n\n'))
+    } finally {
+      clearImmediate(handle)
+      spy.mockRestore()
+    }
+    expect(turns.size).toBeGreaterThanOrEqual(20)
+  })
+
   it('is byte-deterministic — identical input yields identical bytes twice', async () => {
     const md = '# Terms of Service\n\nContent paragraph.\n\n- Point 1\n- Point 2'
     const first = await service.generateTosPdf(md)

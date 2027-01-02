@@ -544,14 +544,14 @@ describe('renderParagraphWithBreaks', () => {
 
 describe('renderTableBlock', () => {
   const opts = { regularFont, boldFont, textColor: TEXT, mutedColor: MUTED }
-  const run = (rows: string[], y = 700) => {
+  const run = async (rows: string[], y = 700) => {
     const c = makeCursor(y)
-    renderTableBlock(pdfGen, doc, c, rows, opts)
+    await renderTableBlock(pdfGen, doc, c, rows, opts)
     return c
   }
 
-  it('bold header, skipped separator, regular data row at both column x', () => {
-    const c = run(['| Українська | English |', '| --- | :---: |', '| ab | cd |'])
+  it('bold header, skipped separator, regular data row at both column x', async () => {
+    const c = await run(['| Українська | English |', '| --- | :---: |', '| ab | cd |'])
     expect(drawn.map((d) => [d.text, d.x, d.y, d.font])).toEqual([
       ['Українська', LEFT_X, 700, 'bold'],
       ['English', RIGHT_X, 700, 'bold'],
@@ -561,18 +561,18 @@ describe('renderTableBlock', () => {
     expect(c.y).toBeCloseTo(700 - 2 * LH, 6)
   })
 
-  it('unescapes \\| inside cells and ignores outer empty cells', () => {
-    run(['| a\\|b | c |'])
+  it('unescapes \\| inside cells and ignores outer empty cells', async () => {
+    await run(['| a\\|b | c |'])
     expect(texts()).toEqual(['a|b', 'c'])
   })
 
-  it('does not treat non-separator dashes as separators', () => {
-    run(['| H | H |', '| -- | x |', '| --- | x |', '| x--- | x--- |', '| ---x | ---x |'])
+  it('does not treat non-separator dashes as separators', async () => {
+    await run(['| H | H |', '| -- | x |', '| --- | x |', '| x--- | x--- |', '| ---x | ---x |'])
     expect(texts()).toEqual(['H', 'H', '--', 'x', '---', 'x', 'x---', 'x---', '---x', '---x'])
   })
 
-  it('a row with no cells is a blank paragraph, not a separator', () => {
-    const c = run(['', '| a | b |'])
+  it('a row with no cells is a blank paragraph, not a separator', async () => {
+    const c = await run(['', '| a | b |'])
     expect(drawn.map((d) => [d.text, d.font])).toEqual([
       ['a', 'regular'],
       ['b', 'regular'],
@@ -580,8 +580,8 @@ describe('renderTableBlock', () => {
     expect(c.y).toBeCloseTo(700 - 2 * LH, 6)
   })
 
-  it('an empty row is a (blank) paragraph, not a separator, and consumes the header slot', () => {
-    const c = run(['| |', '| a | b |'])
+  it('an empty row is a (blank) paragraph, not a separator, and consumes the header slot', async () => {
+    const c = await run(['| |', '| a | b |'])
     expect(drawn.map((d) => [d.text, d.font])).toEqual([
       ['a', 'regular'],
       ['b', 'regular'],
@@ -589,13 +589,13 @@ describe('renderTableBlock', () => {
     expect(c.y).toBeCloseTo(700 - 2 * LH, 6)
   })
 
-  it('restores every escaped pipe and keeps interior empty cells (3 cells -> fallback)', () => {
-    run(['| H | H |', '| a\\|b\\|c | d |', '| a | | b |'])
+  it('restores every escaped pipe and keeps interior empty cells (3 cells -> fallback)', async () => {
+    await run(['| H | H |', '| a\\|b\\|c | d |', '| a | | b |'])
     expect(texts()).toEqual(['H', 'H', 'a|b|c', 'd', 'a', ' ', '|', '  ', '|', ' ', 'b'])
   })
 
-  it('rows without outer pipes keep their edge cells', () => {
-    run(['H | H', 'a | b'])
+  it('rows without outer pipes keep their edge cells', async () => {
+    await run(['H | H', 'a | b'])
     expect(drawn.map((d) => [d.text, d.x])).toEqual([
       ['H', LEFT_X],
       ['H', RIGHT_X],
@@ -604,8 +604,8 @@ describe('renderTableBlock', () => {
     ])
   })
 
-  it('non-2-column first row is a bold paragraph; later ones are not, and header is consumed', () => {
-    const c = run(['| solo |', '| a | b |', '| one | two | three |'])
+  it('non-2-column first row is a bold paragraph; later ones are not, and header is consumed', async () => {
+    const c = await run(['| solo |', '| a | b |', '| one | two | three |'])
     expect(drawn.map((d) => [d.text, d.x, d.font])).toEqual([
       ['solo', 50, 'bold'],
       ['a', LEFT_X, 'regular'],
@@ -623,16 +623,16 @@ describe('renderTableBlock', () => {
     expect(c.y).toBeCloseTo(700 - 3 * LH, 6)
   })
 
-  it('a single-column row wider than the page width wraps within the content width', () => {
+  it('a single-column row wider than the page width wraps within the content width', async () => {
     // 'x' * 120 is one token: 120 * 5.5 = 660 > content width 495.28, drawn at 50 (no infinite wrap)
-    run(['| ' + 'x'.repeat(120) + ' |'])
+    await run(['| ' + 'x'.repeat(120) + ' |'])
     expect(drawn).toHaveLength(1)
     expect(drawn[0]!.x).toBe(50)
   })
 
-  it('row height is the taller of the two cells', () => {
+  it('row height is the taller of the two cells', async () => {
     // header row first (bold); the data row's right cell is 44 chars -> 2 regular lines (43/line)
-    const c = run(['| H | H |', '| a | ' + 'y'.repeat(44) + ' |'])
+    const c = await run(['| H | H |', '| a | ' + 'y'.repeat(44) + ' |'])
     expect(c.y).toBeCloseTo(700 - 3 * LH, 6)
     expect(drawn.filter((d) => d.x === LEFT_X).map((d) => d.text)).toEqual(['H', 'a'])
     expect(drawn.filter((d) => d.x === RIGHT_X).map((d) => d.text)).toEqual([
@@ -642,26 +642,26 @@ describe('renderTableBlock', () => {
     ])
   })
 
-  it('fitting row (plenty of room) stays on the page', () => {
+  it('fitting row (plenty of room) stays on the page', async () => {
     const c = makeCursor(135)
     const page = c.page
-    renderTableBlock(pdfGen, doc, c, ['| a | b |'], opts)
+    await renderTableBlock(pdfGen, doc, c, ['| a | b |'], opts)
     expect(c.page).toBe(page)
     expect(drawn.map((d) => d.y)).toEqual([135, 135])
     expect(addPageArgs).toHaveLength(0)
   })
 
-  it('a row that exactly fits the remaining space stays on the page', () => {
+  it('a row that exactly fits the remaining space stays on the page', async () => {
     // header cell of 73 bold chars = 3 lines (36/line) = 42.9; 162.9 - 120 === 42.9
-    const c = run(['| ' + 'H'.repeat(73) + ' | H |'], 162.9)
+    const c = await run(['| ' + 'H'.repeat(73) + ' | H |'], 162.9)
     expect(addPageArgs).toHaveLength(0)
     expect(drawn[0]!.y).toBe(162.9)
     expect(c.y).toBeCloseTo(162.9 - 3 * LH, 6)
   })
 
-  it('a multi-line row that does not fit moves wholly to a new page', () => {
+  it('a multi-line row that does not fit moves wholly to a new page', async () => {
     // 2 lines = 28.6 > 140 - 120; the first line alone would fit, but the row must not split
-    const c = run(['| ' + 'H'.repeat(37) + ' | H |'], 140)
+    const c = await run(['| ' + 'H'.repeat(37) + ' | H |'], 140)
     expect(addPageArgs).toHaveLength(1)
     expect(drawn.every((d) => d.page === pageId(c))).toBe(true)
     expect(drawn.map((d) => d.y)).toEqual([
@@ -671,9 +671,9 @@ describe('renderTableBlock', () => {
     ])
   })
 
-  it('moves a non-fitting row to a new page and draws it at the top', () => {
+  it('moves a non-fitting row to a new page and draws it at the top', async () => {
     const c = makeCursor(130)
-    renderTableBlock(pdfGen, doc, c, ['| a | b |'], opts)
+    await renderTableBlock(pdfGen, doc, c, ['| a | b |'], opts)
     expect(addPageArgs).toEqual([[PAGE_W, PAGE_H]])
     expect(drawn.map((d) => [d.text, d.page, d.y])).toEqual([
       ['a', pageId(c), expect.closeTo(TOP_Y, 6)],
@@ -682,10 +682,16 @@ describe('renderTableBlock', () => {
     expect(c.y).toBeCloseTo(TOP_Y - LH, 6)
   })
 
-  it('a row taller than a full page is drawn line-by-line across pages', () => {
+  it('a row taller than a full page is drawn line-by-line across pages', async () => {
     // 47 lines * 14.3 = 672.1 > 671.89 (page content height) -> line-by-line path.
     const c = makeCursor(700)
-    renderTableBlock(pdfGen, doc, c, ['| H | H |', '| ' + 'z'.repeat(43 * 47) + ' | r |'], opts)
+    await renderTableBlock(
+      pdfGen,
+      doc,
+      c,
+      ['| H | H |', '| ' + 'z'.repeat(43 * 47) + ' | r |'],
+      opts,
+    )
     const left = drawn.filter((d) => d.x === LEFT_X && d.text !== 'H')
     const right = drawn.filter((d) => d.x === RIGHT_X && d.text !== 'H')
     const y0 = 700 - LH
@@ -701,9 +707,15 @@ describe('renderTableBlock', () => {
     expect(pageId(c)).toBe(left[46]!.page)
   })
 
-  it('a 46-line row (the largest that fits a page) moves to a new page whole', () => {
+  it('a 46-line row (the largest that fits a page) moves to a new page whole', async () => {
     const c = makeCursor(700)
-    renderTableBlock(pdfGen, doc, c, ['| H | H |', '| ' + 'z'.repeat(43 * 46) + ' | r |'], opts)
+    await renderTableBlock(
+      pdfGen,
+      doc,
+      c,
+      ['| H | H |', '| ' + 'z'.repeat(43 * 46) + ' | r |'],
+      opts,
+    )
     const left = drawn.filter((d) => d.x === LEFT_X && d.text !== 'H')
     expect(left).toHaveLength(46)
     expect(left.every((d) => d.page === pageId(c))).toBe(true)
@@ -712,9 +724,15 @@ describe('renderTableBlock', () => {
     expect(c.y).toBeCloseTo(TOP_Y - 46 * LH, 6)
   })
 
-  it('tall row with a short left cell draws only the existing left lines', () => {
+  it('tall row with a short left cell draws only the existing left lines', async () => {
     const c = makeCursor(700)
-    renderTableBlock(pdfGen, doc, c, ['| H | H |', '| a | ' + 'z'.repeat(43 * 47) + ' |'], opts)
+    await renderTableBlock(
+      pdfGen,
+      doc,
+      c,
+      ['| H | H |', '| a | ' + 'z'.repeat(43 * 47) + ' |'],
+      opts,
+    )
     expect(drawn.filter((d) => d.x === LEFT_X).map((d) => d.text)).toEqual(['H', 'a'])
     expect(drawn.filter((d) => d.x === RIGHT_X)).toHaveLength(48)
   })
