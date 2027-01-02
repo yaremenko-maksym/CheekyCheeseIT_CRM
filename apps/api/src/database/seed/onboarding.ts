@@ -40,6 +40,18 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   // ---- 7. Onboarding: ToS + contract templates + signed contracts ----
   console.log('\n[7/8] Inserting onboarding data...')
 
+  // The JUNIOR and HR templates print every company field, and a contract with a blank one cannot be
+  // marked ready. The users TRUNCATE cascades to this table, so a second seed run inserts it again.
+  const company = {
+    ...LEGACY_COMPANY_DETAILS,
+    companyContactEmail: 'contracts@cheekycheese.dev',
+    companyRegNumber: 'TEST-REG-00000000',
+    companyVat: 'TEST-VAT-00000000',
+    companyBank: 'Test Bank\nTEST-ACCOUNT-00000000',
+    companyAuthorityBasis: 'Статуту',
+  }
+  await db.insert(schema.companyDetails).values(company)
+
   // ToS v1
   const tosV1Rows = await db
     .insert(schema.tosVersions)
@@ -273,6 +285,8 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   // Instantiate once for real PDF size calculation (no DI deps needed)
   const contractPdf = new ContractPdfService(new PdfGenerationService())
 
+  const seedUserById = new Map(SEED_USERS.map((u) => [u.id, u]))
+
   for (const u of onboardedUsers) {
     const tmplId = templateMap[u.role]
     if (!tmplId) continue
@@ -288,8 +302,8 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     // a signed snapshot is final text: the PDF prints it without filling any token
     const { body: snapshot } = renderContractTemplate(
       filled,
-      SEED_USERS.find((user) => user.id === u.userId) as schema.User,
-      LEGACY_COMPANY_DETAILS,
+      seedUserById.get(u.userId) as schema.User,
+      company,
       u.signedAt,
       customValuesFor(u.role),
     )
@@ -325,7 +339,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
         signedTypedName: u.legalName,
         signedAt: u.signedAt,
         verifyUrl: `${frontendUrl}/contract/v/${sc.id}`,
-        company: LEGACY_COMPANY_DETAILS,
+        company,
       })
       await db
         .update(schema.signedContracts)

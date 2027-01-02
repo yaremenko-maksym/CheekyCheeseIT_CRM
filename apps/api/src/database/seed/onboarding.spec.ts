@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COMPANY_DETAIL_KEYS } from '@crm/shared'
 import type { ContractCompanyDetails } from '../../contracts/company-details.store'
+import { assertReadyToOffer } from '../../contracts/contract-ready-check'
 import { renderContractSnapshot } from '../../contracts/contract-rendering'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import * as schema from '../schema'
+import type { DrizzleTx } from '../types'
 import { DMYTRO_ID, HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID, SOFIA_ID } from './ids'
 import { seedOnboarding } from './onboarding'
 import { d, type SeedDb } from './shared'
@@ -119,28 +120,42 @@ it('the contract Dmytro has not signed yet says in Ukrainian that he gave no req
   expect(contract!.values['bodyMarkdown']).toContain('- Реквізити: не вказано\n')
 })
 
-it('a seeded JUNIOR contract has no empty fields, so the junior can sign it', async () => {
+it('every seeded contract can be marked ready with the seeded company details', async () => {
   const { db, inserts } = recordInserts()
   await seedOnboarding({ db })
-  const { bodyMarkdown, customValues } = inserts.find(
-    (i) => i.table === schema.employeeContracts && i.values['userId'] === SOFIA_ID,
-  )!.values as Pick<schema.EmployeeContract, 'bodyMarkdown' | 'customValues'>
-  const sofia = SEED_USERS.find((u) => u.id === SOFIA_ID) as schema.User
-  const company = Object.fromEntries(
-    COMPANY_DETAIL_KEYS.map((key) => [key, key]),
-  ) as ContractCompanyDetails
+  const companyRows = inserts.filter((i) => i.table === schema.companyDetails)
+  expect(companyRows).toHaveLength(1)
+  const company = companyRows[0]!.values as ContractCompanyDetails
+  expect(company.companyContactEmail).toBe('contracts@cheekycheese.dev')
+  const contracts = inserts
+    .filter((i) => i.table === schema.employeeContracts)
+    .map((i) => i.values as schema.EmployeeContract)
+  expect(contracts).toHaveLength(20)
 
-  const rendered = renderContractSnapshot(
-    bodyMarkdown,
-    sofia,
-    company,
-    d(2025, 6, 5),
-    customValues ?? {},
-  )
+  for (const contract of contracts) {
+    const user = SEED_USERS.find((u) => u.id === contract.userId) as schema.User
+    const rendered = renderContractSnapshot(
+      contract.bodyMarkdown,
+      user,
+      company,
+      d(2025, 6, 5),
+      contract.customValues ?? {},
+    )
+    expect(rendered).toMatchObject({ unfilledKeys: [], emptyCompanyKeys: [], complete: true })
+    await expect(
+      assertReadyToOffer({} as DrizzleTx, contract, user, company, 'en'),
+    ).resolves.toBeUndefined()
+  }
+})
 
-  expect(rendered.unfilledKeys).toEqual([])
-  expect(rendered.complete).toBe(true)
-  expect(rendered.snapshot).toContain('суд за місцезнаходженням Виконавця')
+it('the JUNIOR contract takes the default of a custom variable from its template', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const { bodyMarkdownSnapshot } = inserts.find(
+    (i) => i.table === schema.signedContracts && i.values['userId'] === SOFIA_ID,
+  )!.values
+  expect(bodyMarkdownSnapshot).toContain('суд за місцезнаходженням Виконавця')
+  expect(bodyMarkdownSnapshot).toContain('TEST-REG-00000000')
 })
 
 it('no seeded signed contract keeps a raw {{token}} in its text', async () => {
