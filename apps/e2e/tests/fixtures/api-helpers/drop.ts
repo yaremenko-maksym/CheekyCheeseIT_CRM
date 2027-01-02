@@ -180,23 +180,13 @@ export async function getDropProjectsViaAPI(
     page.request.get(`${REAL_API_BASE}/api/projects`),
     page.request.get(`${REAL_API_BASE}/api/projects?archived=true`),
   ])
-  const active =
-    activeRes.status() === 200
-      ? ((await activeRes.json()) as Array<{
-          id: string
-          dropId: string | null
-          archivedAt: string | null
-        }>)
-      : []
-  const archived =
-    archivedRes.status() === 200
-      ? ((await archivedRes.json()) as Array<{
-          id: string
-          dropId: string | null
-          archivedAt: string | null
-        }>)
-      : []
-  return [...active, ...archived].filter((p) => p.dropId === dropId)
+  // A refused list must not read as "no projects": the archive checks would pass on nothing.
+  for (const res of [activeRes, archivedRes]) {
+    if (!res.ok()) throw new Error(`getDropProjectsViaAPI: HTTP ${res.status()} for ${res.url()}`)
+  }
+  type Row = { id: string; dropId: string | null; archivedAt: string | null }
+  const rows = [...((await activeRes.json()) as Row[]), ...((await archivedRes.json()) as Row[])]
+  return rows.filter((p) => p.dropId === dropId)
 }
 
 /**
