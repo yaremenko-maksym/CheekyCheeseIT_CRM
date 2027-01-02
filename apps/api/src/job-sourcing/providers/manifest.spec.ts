@@ -1858,6 +1858,14 @@ describe('exact behaviour: constants, markers and boundaries', () => {
       ).toBe(true)
     })
 
+    it('every reason starts with its code: the seed delta keeps any other block as an admin one', () => {
+      const reasons = [...manifest.entries, ...manifest.types]
+        .map((subject) => readinessReason(readinessAt(subject, NOW)))
+        .filter((reason) => reason !== null)
+      expect(reasons).not.toHaveLength(0)
+      for (const reason of reasons) expect(reason).toMatch(/^[A-Z_]+: /)
+    })
+
     it('stops at 500 characters: 500 is accepted, 501 is refused', () => {
       const prefix = 'STATUS_CONSTANT_BLOCKED: '
       expect(READINESS_REASON_MAX_CHARS).toBe(500)
