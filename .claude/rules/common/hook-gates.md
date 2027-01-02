@@ -85,8 +85,8 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   with no literal target, the path gets a CONTESTED line (`!`) instead. A snapshot that names only other
   paths does not contest it, even when it is orphaned (its post hook never ran). An orphaned snapshot of an add with
   no literal target does: for an hour (`PENDING_MAX_AGE`) it contests every new checkout of the session. It appears when
-  another hook refuses the command, also when the add was only text in a heredoc fed to an interpreter. A CONTESTED line grants nobody, and no
-  second owner is ever recorded for a path. The post hook never refuses.
+  another hook refuses the command, also when the add was only text in a heredoc that a shell reads, or in any
+  heredoc when the same command also runs a shell (`bash x.sh`). A CONTESTED line grants nobody, and no second owner is ever recorded for a path. The post hook never refuses.
 - **Granting.** A line matches the path itself or anything below it. An agent gets a match through its own
   agent_id. The main thread (no agent_id) gets a match through a v2 line with its own session_id. A different
   session never matches. These lines are always ignored: a line for the scratch root, a line for `<root>/scratchpad`,
