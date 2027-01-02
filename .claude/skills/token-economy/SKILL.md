@@ -67,7 +67,7 @@ grep -nE "FAIL|✗|Error" "$SCRATCH/api-test.log" | head -40
 tail -n 30 "$SCRATCH/api-test.log"
 ```
 
-(`$SCRATCH` is your session scratchpad — expand it once to a literal path, `agent-isolation.md` rule 6.)
+(`$SCRATCH` is your session scratchpad — expand it once to a literal path, `agent-isolation.md` rule 3.)
 Long-running commands go `run_in_background: true` and are probed once, not polled
 (`stream-watchdog.md`, `light-track.md`). Surveys across ≥3 modules are a `codebase-audit` fan-out with
 `haiku` readers, so the raw material never enters the orchestrator's window.

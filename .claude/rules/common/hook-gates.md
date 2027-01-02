@@ -83,7 +83,9 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   repo's `worktrees/`, and that directory must name it back. If another worktree command's snapshot was open
   when the tree appeared, and that command named a target with the same last path component or had an add
   with no literal target, the path gets a CONTESTED line (`!`) instead. A snapshot that names only other
-  paths does not contest it, so an orphaned snapshot (its post hook never ran) cannot freeze the session. A CONTESTED line grants nobody, and no
+  paths does not contest it, even when it is orphaned (its post hook never ran). An orphaned snapshot of an add with
+  no literal target does: for an hour (`PENDING_MAX_AGE`) it contests every new checkout of the session. It appears when
+  another hook refuses the command, also when the add was only text in a heredoc fed to an interpreter. A CONTESTED line grants nobody, and no
   second owner is ever recorded for a path. The post hook never refuses.
 - **Granting.** A line matches the path itself or anything below it. An agent gets a match through its own
   agent_id. The main thread (no agent_id) gets a match through a v2 line with its own session_id. A different

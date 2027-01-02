@@ -44,7 +44,8 @@ Mutate only in **your own** checkout, at a literal path with a name of your own,
 `git worktree add` yourself:
 
 ```bash
-mktemp -d /abs/scratchpad/<agent-dir>/checkout.XXXXXX     # paste the path it prints below
+mkdir -p /abs/scratchpad/<agent-dir> && mktemp -d /abs/scratchpad/<agent-dir>/checkout.XXXXXX
+# paste the path it printed as a literal, never a variable:
 git worktree add --detach /abs/scratchpad/<agent-dir>/checkout.<suffix> <sha of the real PR commit>
 ```
 

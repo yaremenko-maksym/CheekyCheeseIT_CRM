@@ -127,12 +127,13 @@ under your own agent directory, and work only in it. **Refuse any checkout whose
 # 1. a unique directory under YOUR agent directory (`agent-isolation.md` rule 3): the scratchpad is
 #    shared with every sibling agent, so a fixed `$SCRATCH/checkout` is theirs too.
 mkdir -p /abs/scratchpad/<role>-<epoch> && mktemp -d /abs/scratchpad/<role>-<epoch>/checkout.XXXXXX
-#    Paste the path it printed as a literal, here and in step 4: step 4 refuses a variable.
+#    Paste the path it printed as a literal in step 2 and step 4: step 4 refuses a variable.
+#    The variable is only for the read-only checks in steps 3 and 5.
 CHECKOUT=/abs/scratchpad/<role>-<epoch>/checkout.<suffix>
 
 # 2. the real head commit of the PR, not the "latest main"
 SHA=$(gh pr view <N> --json headRefOid --jq .headRefOid)
-git worktree add --detach "$CHECKOUT" "$SHA"
+git worktree add --detach /abs/scratchpad/<role>-<epoch>/checkout.<suffix> "$SHA"
 #    "already exists" → the directory is not empty, so it is not the one you just made: redo step 1.
 
 # 3. MANDATORY before any measurement: the tree == the reviewed commit and clean.
@@ -147,6 +148,7 @@ git -C "$CHECKOUT" status --porcelain && git -C "$CHECKOUT" rev-parse HEAD
 
 # 4. finished — clean up YOUR OWN checkout, by the literal path (a variable is refused):
 git worktree remove --force /abs/scratchpad/<role>-<epoch>/checkout.<suffix>
+#    Refused as WORKTREE-UNRECORDED → leave it and name the path in your report (rule 6).
 
 # 5. nothing of yours survives the run: empty output = done. Own uid, own literal checkout
 #    path only: the scratchpad is shared, so a sibling's live process would match "$SCRATCH".
