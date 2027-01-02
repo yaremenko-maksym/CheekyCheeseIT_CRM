@@ -12,7 +12,9 @@ mkdir "$WS/bin"
 cat > "$WS/bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 case "$*" in
-  */api/auth/dev-login*) [ "$FAKE_LOGIN" = ok ] && printf 'HTTP/1.1 200 OK\r\nSet-Cookie: jwt=abc; Path=/\r\n\r\n{}' ;;
+  */api/auth/dev-login*) 
+    [ "$FAKE_LOGIN" = none ] && exit 0
+    printf 'HTTP/1.1 200 OK\r\nSet-Cookie: jwt=abc; Path=/\r\n\r\n{"ok":true,"user":{"role":"%s"}}' "$FAKE_LOGIN" ;;
   */api/health*) exit "$FAKE_HEALTH_RC" ;;
   *) echo "fake curl: unexpected call: $*" >&2; exit 99 ;;
 esac
@@ -28,7 +30,7 @@ exit "$FAKE_BOMBADIL_RC"
 FAKE
 chmod +x "$WS/bin/curl" "$WS/bin/pnpm"
 
-# $1 login, $2 clicks, $3 Bombadil's exit code, $4 curl's exit code for /api/health. The minimum is 10.
+# $1 role in the dev-login answer (none = no session), $2 clicks, $3 Bombadil's exit code, $4 curl's exit code for /api/health. The minimum is 10.
 fuzz() {
   env PATH="$WS/bin:$PATH" OUT_DIR="$WS/out" \
     FAKE_LOGIN="$1" FAKE_CLICKS="$2" FAKE_BOMBADIL_RC="$3" FAKE_HEALTH_RC="$4" \
@@ -41,12 +43,29 @@ assert_exit() { # $1 = exit code, $2 = description, the rest as assert_contract 
   assert_contract "$desc" --contains "exit=$code" "$@"
 }
 
-assert_exit 0 "enough clicks, no violation, the app answers" --contains "admin: 10 clicks" -- fuzz ok 10 0 0
-assert_exit 1 "one click below the minimum" --contains "did too little" -- fuzz ok 9 0 0
-assert_exit 1 "only waits, scrolls, reloads and history steps" --contains "admin: 0 clicks" -- fuzz ok 0 0 0
-assert_exit 1 "the app is dead after the run" --contains "stopped answering" -- fuzz ok 10 0 7
-assert_exit 2 "a violation keeps Bombadil's own code" --not-contains "did too little" -- fuzz ok 0 2 0
+assert_exit 0 "enough clicks, no violation, the app answers" --contains "admin: 10 clicks" -- fuzz ADMIN 10 0 0
+assert_exit 1 "one click below the minimum" --contains "did too little" -- fuzz ADMIN 9 0 0
+assert_exit 1 "only waits, scrolls, reloads and history steps" --contains "admin: 0 clicks" -- fuzz ADMIN 0 0 0
+assert_exit 1 "the app is dead after the run" --contains "stopped answering" -- fuzz ADMIN 10 0 7
+assert_exit 2 "a violation keeps Bombadil's own code" --not-contains "did too little" -- fuzz ADMIN 0 2 0
 assert_exit 1 "no session cookie: Bombadil does not start" \
   --contains "no session cookie" --not-contains "Test finished" -- fuzz none 10 0 0
+assert_exit 1 "the user has another role now: Bombadil does not start" \
+  --contains "is not ADMIN any more" --not-contains "Test finished" -- fuzz HR 10 0 0
+
+# stub-nbu.cjs, preloaded as the workflow does it. 127.0.0.1:9 refuses, so that call must reach the real fetch.
+stub() {
+  node --require="$GUARD_DIR/lib/stub-nbu.cjs" -e '
+    fetch("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?date=20260818&json")
+      .then((r) => r.json()).then((b) => console.log(JSON.stringify(b)))
+      .then(() => fetch("http://127.0.0.1:9/")).catch((e) => console.log("passed through:", e.message))'
+}
+assert_contract "the NBU stub answers the asked date and leaves other hosts alone" \
+  --contains '"cc":"USD"' --contains '"exchangedate":"18.08.2026"' --contains "passed through: " -- stub
+rate_hosts() {
+  echo "hosts=$(grep -oE 'https://[^/]+' "$REPO_ROOT/apps/api/src/finance/nbu-rate-sources.ts" | sort -u | tr '\n' ';')"
+}
+assert_contract "the API asks for rates only on the host that the stub answers" \
+  --contains "hosts=https://bank.gov.ua;" -- rate_hosts
 
 guard_test_summary "test-run-bombadil.sh"

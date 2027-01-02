@@ -1,5 +1,5 @@
 # Nightly UI fuzz run: Bombadil (property-based testing) clicks and types at random in the seeded CRM, ten
-# minutes as ADMIN and ten as SENIOR. The properties are in apps/e2e/bombadil/spec.ts.
+# minutes as SENIOR and ten as ADMIN. The properties are in apps/e2e/bombadil/spec.ts.
 # Not a PR gate: every run is random, so a red run can come from a defect an older commit made. A failure
 # (of a fuzz step or of any setup step) opens or comments on the alert issue through
 # scripts/devops/post-merge-alert.sh (KIND=bombadil); a green night closes it.
@@ -29,7 +29,7 @@ env:
 jobs:
   bombadil:
     name: Bombadil UI fuzz
-    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -78,12 +78,13 @@ jobs:
         with:
           version: 7.32.4
 
+      # This job runs a third-party binary, so it saves no cache: jobs with secrets restore what main saves.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-          cache: 'pnpm'
+          package-manager-cache: false
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -125,29 +126,31 @@ jobs:
         run: pnpm --filter @crm/api db:seed
 
       # env -u GITHUB_EVENT_PATH: the reason is at the `Start API` step in ci.yml.
+      # stub-nbu.cjs answers the API's exchange rate lookups, so no fuzzed date goes to bank.gov.ua.
       - name: Start API and web
         run: |
-          nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
+          nohup env -u GITHUB_EVENT_PATH NODE_OPTIONS="--require=$PWD/scripts/devops/lib/stub-nbu.cjs" \
+            pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
           nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
           timeout 60 bash -c 'until curl -sf http://localhost:3001/api/health; do sleep 2; done'
           timeout 30 bash -c 'until curl -sf -o /dev/null http://localhost:3000; do sleep 2; done'
 
-      - name: Fuzz as ADMIN
-        id: admin
+      # SENIOR first: an ADMIN can change or archive the SENIOR's account, a SENIOR cannot change an ADMIN's.
+      - name: Fuzz as SENIOR
+        id: senior
         # A hang fails the step, so the traces still upload. The job limit would skip the upload.
+        timeout-minutes: 15
+        run: scripts/devops/run-bombadil.sh senior artem.kravchenko@cheekycheese.dev 10m 1000
+
+      # Runs after a red SENIOR step too: one night reports both roles.
+      - name: Fuzz as ADMIN
+        if: ${{ !cancelled() && steps.senior.outcome != 'skipped' }}
         timeout-minutes: 15
         env:
           PGPASSWORD: password
         run: |
           email=$(psql -h localhost -U crm_user -d crm_ci -Atc "SELECT email FROM users WHERE role = 'ADMIN' LIMIT 1")
           scripts/devops/run-bombadil.sh admin "$email" 10m 1000
-
-      # Runs after a red ADMIN step too: one night reports both roles.
-      - name: Fuzz as SENIOR
-        id: senior
-        if: ${{ !cancelled() && steps.admin.outcome != 'skipped' }}
-        timeout-minutes: 15
-        run: scripts/devops/run-bombadil.sh senior artem.kravchenko@cheekycheese.dev 10m 1000
 
       - name: Upload traces and logs
         if: ${{ failure() }}
@@ -159,6 +162,10 @@ jobs:
             /tmp/api.log
             /tmp/web.log
           retention-days: 7
+
+      - name: Stop S3 stand
+        if: always()
+        run: docker rm -f s3-stand || true
 
   # Its own job: the PAT never shares a runner with dependency code, the built app or Bombadil.
   # Only for main: a branch dispatch must neither read the PAT nor close or open main's alert.
