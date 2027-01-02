@@ -193,7 +193,7 @@ describe('попап рисует строку по типу', () => {
     items = [
       makeNotification({
         type: 'INVOICE_SIGN_REQUIRED',
-        title: 'Инвойс ожидает вашей подписи',
+        title: 'Рахунок очікує вашого підпису',
         subjectType: null,
         subjectId: null,
         data: null,
@@ -519,7 +519,7 @@ async function navigateTargetFor(link: string): Promise<unknown> {
   items = [
     makeNotification({
       type: 'INVOICE_SIGN_REQUIRED',
-      title: 'Инвойс ожидает вашей подписи',
+      title: 'Рахунок очікує вашого підпису',
       subjectType: null,
       subjectId: null,
       data: null,
@@ -536,20 +536,20 @@ describe('сохранённые адреса времён префикса /crm
     expect(await navigateTargetFor('/crm')).toEqual({ to: '/' })
   })
 
-  it('старый путь до инвойса разворачивается в документы с открытой транзакцией', async () => {
+  it('старый путь до счёта разворачивается в документы с открытой транзакцией', async () => {
     expect(await navigateTargetFor(`/crm/finance/invoices/${UUID}`)).toEqual({
       to: `/documents?category=INVOICE&openTx=${UUID}`,
     })
   })
 
-  it('тот же путь НЕ в начале строки инвойсом не считается', async () => {
+  it('тот же путь НЕ в начале строки счётом не считается', async () => {
     // Якорь `^`: иначе чужой адрес, внутри которого случайно встретился наш
     // старый путь, увёл бы человека в документы по чужому идентификатору.
     const link = `/external/crm/finance/invoices/${UUID}`
     expect(await navigateTargetFor(link)).toEqual({ to: link })
   })
 
-  it('хвост после идентификатора инвойсом не считается', async () => {
+  it('хвост после идентификатора счётом не считается', async () => {
     // Якорь `$`. Ссылка остаётся старой `/crm/*`, поэтому префикс всё же
     // снимается — но идентификатор из неё не выдёргивается.
     expect(await navigateTargetFor(`/crm/finance/invoices/${UUID}/print`)).toEqual({
@@ -557,7 +557,7 @@ describe('сохранённые адреса времён префикса /crm
     })
   })
 
-  it('огрызок вместо идентификатора инвойсом не считается', async () => {
+  it('огрызок вместо идентификатора счётом не считается', async () => {
     // Длина ровно 36 символов: один символ того же алфавита — не идентификатор.
     expect(await navigateTargetFor('/crm/finance/invoices/a')).toEqual({
       to: '/finance/invoices/a',

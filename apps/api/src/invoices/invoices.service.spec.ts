@@ -1133,7 +1133,7 @@ describe('InvoicesService', () => {
       // ONE call, not two: `sigQueueRoles` is a FIFO the COUNTERPARTY/COMPANY
       // sig checks each `.shift()` from — a second `signInvoice` call would
       // find the queue drained (`role` falls back to `null`, matching ANY
-      // signature) and misreport "Инвойс уже подписан" instead of re-hitting
+      // signature) and misreport "already signed" instead of re-hitting
       // this branch, which is exactly what a first draft of this test did.
       const err: unknown = await h.svc
         .signInvoice(SENIOR, 'tx-payout-sign-no-req', mkReq())
