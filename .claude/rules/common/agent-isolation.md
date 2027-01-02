@@ -44,7 +44,8 @@ Mutate only in **your own** checkout, at a literal path with a name of your own,
 `git worktree add` yourself:
 
 ```bash
-git worktree add --detach /abs/scratchpad/<agent-dir>/co-pr<N> <sha of the real PR commit>
+mktemp -d /abs/scratchpad/<agent-dir>/checkout.XXXXXX     # paste the path it prints below
+git worktree add --detach /abs/scratchpad/<agent-dir>/checkout.<suffix> <sha of the real PR commit>
 ```
 
 Also forbidden: forcing a branch that another tree has checked out, moving the HEAD of a tree you share (such

@@ -191,7 +191,7 @@ grep '\[P0\]' .claude/agents/memory/coder/lessons.md
 | `git add .` / `git add -A` in the Coder workflow | An explicit list of files from the task spec |
 | A reference to a label in .md without adding it to `.github/labels.yml` | First labels.yml + sync workflow, then the reference |
 | An AutoTest skip without a recorded reason | Skip + reason (reason code) in the task file / PR body |
-| Appending a lesson without a priority tag | `[P0                                                                           | P1                                                                            | P2] [<task-id>] (#tag) <lesson>` mandatory |
+| Appending a lesson without a priority tag | `[P0] [<task-id>] (#tag) <lesson>` mandatory (P0, P1 or P2) |
 | An intent marker on every Edit | Only before an operation > 30 sec / a milestone / a risky moment |
 | `pkill -f vite` for cleanup | Find the PID by your port, check that it is yours, then `kill <PID>`: `agent-isolation.md` rule 5; on Windows, §C4 |
 | `git checkout BRANCH` without a pre-flight worktree check | `git worktree list --porcelain` → if there is a worktree → `cd` into it |
