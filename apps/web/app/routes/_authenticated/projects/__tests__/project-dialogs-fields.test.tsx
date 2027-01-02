@@ -3,7 +3,7 @@
  * same logo, rate and name fields, so every case runs in each of them, with the real fields and a
  * real form. Only the transport and the file upload are mocked.
  */
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InterviewDto, ProjectDetailDto } from '@crm/shared'
@@ -13,6 +13,12 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const { send, upload } = vi.hoisted(() => ({ send: vi.fn(), upload: vi.fn() }))
 
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
+// The router's guard is tested in `use-leave-guard.test.tsx`; here nobody leaves.
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), post: send, patch: send },
@@ -24,9 +30,11 @@ vi.mock('@/components/documents/document-image', () => ({
   DocumentImage: ({ docId }: { docId: string }) => <img alt={docId} src="mock" />,
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { CreateProjectFromHiredDialog } from '../../interviews/components/CreateProjectFromHiredDialog'
 import { ProjectCreateDialog } from '../components/ProjectCreateDialog'
+import { clearWrites } from '../project-writes'
 import { ProjectEditDialog } from '../ProjectEditDialog'
 import { useCreateProjectForm } from '../use-create-project-form'
 
@@ -61,7 +69,7 @@ const project = (over: Record<string, unknown> = {}) =>
 
 function CreateHarness() {
   const [open, setOpen] = useState(true)
-  const { createForm, createMutation } = useCreateProjectForm({
+  const form = useCreateProjectForm({
     canEditPaymentType: true,
     canEditSeniorShare: true,
     setShowCreate: setOpen,
@@ -69,9 +77,7 @@ function CreateHarness() {
   return (
     <ProjectCreateDialog
       showCreate={open}
-      setShowCreate={setOpen}
-      createForm={createForm}
-      createMutation={createMutation}
+      form={form}
       canEditPaymentType
       canEditSeniorShare
       seniorUsers={[{ id: SENIOR_ID, displayName: 'Sen One' }]}
@@ -161,10 +167,15 @@ const DIALOGS = [
 ]
 
 beforeEach(async () => {
+  clearWrites()
   await loadCatalog('uk')
   vi.clearAllMocks()
   send.mockReset()
   send.mockResolvedValue({ data: { id: 'proj-1' } })
+  // The edit form reads the project again before it asks about new money.
+  vi.mocked(api.get).mockImplementation((url) =>
+    Promise.resolve({ data: url.startsWith('/projects/') ? project() : [] }),
+  )
   upload.mockResolvedValue({ id: 'doc-1' })
   qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -174,6 +185,10 @@ afterEach(cleanup)
 
 describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
   const submit = () => user.click(screen.getByRole('button', { name: button }))
+  /** A new rate of an existing project is asked about before it is sent. */
+  const agree = async () => {
+    if (dialog === 'edit') await user.click(await screen.findByTestId('project-money-confirm-act'))
+  }
   const sent = (count = 1) => waitFor(() => expect(send).toHaveBeenCalledTimes(count))
 
   // B-M-21: `Number('45.')` dropped the point while the user typed, so 455 was stored.
@@ -203,6 +218,7 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
     await user.clear(rateBox())
     await (how === 'typed' ? user.type(rateBox(), '1000') : user.paste('1000'))
     await submit()
+    await agree()
     await sent()
     expect(body().rate).toBe(1000)
   })
@@ -248,6 +264,7 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
     expect(onClose).not.toHaveBeenCalled()
     await user.type(rateBox(), '2147483647')
     await submit()
+    await agree()
     await sent()
     expect(body().rate).toBe(2147483647)
   })
@@ -291,7 +308,7 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
   })
 
   it('a refused logo link can be cleared, and the next save passes', async () => {
-    send.mockRejectedValueOnce({})
+    send.mockRejectedValueOnce({ response: { status: 400, data: {} } })
     await open()
     await urlMode()
     await user.type(urlBox(), 'http://bad')
@@ -331,6 +348,114 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
       expect(date).toHaveAccessibleDescription('Виберіть дату')
       expect(send).not.toHaveBeenCalled()
     })
+})
+
+describe.each(DIALOGS.slice(0, 2))('$dialog dialog, a refused logo', ({ dialog, button, open }) => {
+  const field = () => within(screen.getByTestId(`${dialog}-project-logo`))
+  const submit = () => user.click(screen.getByRole('button', { name: button }))
+  const choose = async (id: string) => {
+    upload.mockResolvedValueOnce({ id })
+    await user.upload(
+      screen.getByTestId('image-upload-field-file-input'),
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    )
+    await screen.findByRole('img', { name: id })
+  }
+  const refusal = (code: string) => ({
+    response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+  })
+
+  it.each([
+    ['LOGO_DOCUMENT_NOT_FOUND', 'Документ логотипа не знайдено'],
+    ['LOGO_DOCUMENT_DELETED', 'Документ логотипа видалено'],
+    ['LOGO_DOCUMENT_WRONG_CATEGORY', 'Цей документ не логотип'],
+    ['LOGO_DOCUMENT_WRONG_PROJECT', 'Цей документ належить іншому проєкту'],
+  ])('%s: the reason stands at the logo until the logo changes', async (code, text) => {
+    await open()
+    await choose('doc-1')
+    send.mockRejectedValue(refusal(code))
+    await submit()
+    expect(await field().findByText(text)).toBeInTheDocument()
+    expect(field().getByRole('img', { name: 'doc-1' })).toBeInTheDocument()
+    await user.click(field().getByTestId('image-upload-field-reset'))
+    expect(field().queryByText(text)).not.toBeInTheDocument()
+  })
+
+  it('the next save takes the reason away, and another refusal leaves the logo alone', async () => {
+    await open()
+    await choose('doc-1')
+    send.mockRejectedValueOnce(refusal('LOGO_DOCUMENT_DELETED'))
+    send.mockRejectedValueOnce(refusal('PROJECT_NOT_FOUND'))
+    await submit()
+    await field().findByText('Документ логотипа видалено')
+    await submit()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    expect(field().queryByText(/Документ логотипа|Проєкт/)).not.toBeInTheDocument()
+  })
+
+  it('a logo changed while the answer was on its way gets no reason', async () => {
+    await open()
+    await choose('doc-1')
+    let refuse: (error: unknown) => void = () => {}
+    send.mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    await submit()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await user.click(field().getByTestId('image-upload-field-reset'))
+    refuse(refusal('LOGO_DOCUMENT_DELETED'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(field().queryByText('Документ логотипа видалено')).not.toBeInTheDocument()
+  })
+})
+
+describe('create dialog, a refusal and a change of the other field', () => {
+  const pick = () =>
+    user.upload(
+      screen.getByTestId('image-upload-field-file-input'),
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    )
+  const refuse = async (code: string) => {
+    send.mockRejectedValue({
+      response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+    })
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+  }
+
+  it('a new logo keeps the reason at the senior', async () => {
+    await DIALOGS[1]!.open()
+    await refuse('SENIOR_NOT_FOUND')
+    await screen.findByText('Сеньйора не знайдено')
+    await pick()
+    await screen.findByRole('img', { name: 'doc-1' })
+    expect(screen.getByLabelText('Сеньйор')).toHaveAccessibleDescription('Сеньйора не знайдено')
+  })
+
+  it('another senior keeps the reason at the logo', async () => {
+    await DIALOGS[1]!.open()
+    await pick()
+    await screen.findByRole('img', { name: 'doc-1' })
+    await refuse('LOGO_DOCUMENT_DELETED')
+    await screen.findByText('Документ логотипа видалено')
+    await user.selectOptions(screen.getByLabelText('Сеньйор'), '')
+    expect(screen.getByLabelText('Сеньйор')).toHaveValue('')
+    expect(screen.getByText('Документ логотипа видалено')).toBeInTheDocument()
+  })
+})
+
+it('edit dialog: opened again, it has no reason at the logo', async () => {
+  const { rerender } = render(editTree({ logoDocumentId: 'doc-1' }), { wrapper: I18nTestProvider })
+  await user.type(nameBox(), ' 2')
+  send.mockRejectedValue({
+    response: {
+      status: 400,
+      data: { statusCode: 400, code: 'LOGO_DOCUMENT_DELETED', message: 'refused' },
+    },
+  })
+  await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+  await screen.findByText('Документ логотипа видалено')
+  rerender(editTree({ logoDocumentId: 'doc-1' }, false))
+  rerender(editTree({ logoDocumentId: 'doc-1' }))
+  await screen.findByTestId('edit-project-logo')
+  expect(screen.queryByText('Документ логотипа видалено')).not.toBeInTheDocument()
 })
 
 describe('create dialog — start date', () => {

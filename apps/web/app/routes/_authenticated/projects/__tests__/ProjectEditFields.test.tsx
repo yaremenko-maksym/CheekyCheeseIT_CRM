@@ -26,6 +26,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
+import type { SeniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { ProjectEditFields } from '../ProjectEditFields'
 
 // task-i18n-stage3a (Task 1) blast-radius: `ProjectEditFields` renders
@@ -96,7 +97,9 @@ function Harness({
   mode = 'info',
   initial,
   noProject = false,
+  shareInForce = { percent: 26, source: 'USER_DEFAULT' },
 }: {
+  shareInForce?: SeniorShareInForce
   onSubmit: (values: HarnessValues) => void
   mode?: 'info' | 'members'
   /** Overrides for the form's default values (leaf-5 mutation coverage). */
@@ -127,6 +130,7 @@ function Harness({
           mode={mode}
           canEditOverride={canEditOverride}
           defaultSharePercent={26}
+          shareInForce={shareInForce}
           defaultDropSharePercent={defaultDropSharePercent}
           dropId={dropId}
           viewerRole={viewerRole}
@@ -141,12 +145,115 @@ function Harness({
   )
 }
 
+describe('ProjectEditFields: where the slider of the senior share starts', () => {
+  const setup = (shareInForce: SeniorShareInForce, own: number | null = null) => {
+    const onSubmit = vi.fn()
+    render(
+      <Harness
+        onSubmit={onSubmit}
+        canEditOverride
+        dropId={null}
+        viewerRole="ADMIN"
+        shareInForce={shareInForce}
+        initial={{ seniorSharePercentOverride: own }}
+      />,
+    )
+    const input = screen.getByTestId('project-edit-senior-share-override')
+    return {
+      input,
+      pick: (percent: number) => fireEvent.change(input, { target: { value: String(percent) } }),
+      stored: async () => {
+        onSubmit.mockClear()
+        fireEvent.click(screen.getByTestId('harness-submit'))
+        await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+        return onSubmit.mock.calls[0]![0].seniorSharePercentOverride
+      },
+    }
+  }
+  const TEAM = { percent: 35, source: 'TEAM' } as const
+  const TEAM_LINE = 'Зараз діє частка команди, 35%.'
+  const UNKNOWN_LINE =
+    'Частка, що діє зараз, невідома. Повзунок починається зі значення за замовчуванням.'
+
+  it.each([
+    ['an own share', { percent: 45, source: 'PROJECT' }, 45, 45, null],
+    ['the share of the team', TEAM, null, 35, TEAM_LINE],
+    ['the default', { percent: 26, source: 'USER_DEFAULT' }, null, 26, null],
+    ['a manager-owned project', { percent: 0, source: null }, null, 26, null],
+    ['an unknown share', { percent: null, source: null }, null, 26, UNKNOWN_LINE],
+  ] as const)('%s', async (_what, inForce, own, start, line) => {
+    const { input, stored } = setup(inForce, own)
+    expect(input).toHaveValue(start)
+    // Found by their beginning: a line of another state would carry another number.
+    const lines = screen.queryAllByText(/^(Зараз діє|Частка, що діє зараз)/)
+    expect(lines.map((node) => node.textContent)).toEqual(line ? [line] : [])
+    // Not touched: nothing of its own to store.
+    expect(await stored()).toBe(own)
+  })
+
+  it('says both states in English', async () => {
+    await loadCatalog('en')
+    setup(TEAM)
+    expect(screen.getByText('The team share applies now, 35%.')).toBeInTheDocument()
+    cleanup()
+    setup({ percent: null, source: null })
+    expect(
+      screen.getByText('The share that applies now is unknown. The slider starts at the default.'),
+    ).toBeInTheDocument()
+  })
+
+  it('beside the share of a team: the default is no share of its own, and the slider stays there', async () => {
+    const { input, pick, stored } = setup(TEAM)
+    pick(27)
+    expect(await stored()).toBe(27)
+    pick(26)
+    expect(input).toHaveValue(26)
+    expect(await stored()).toBeNull()
+    // On the way down it is passed, not a wall.
+    pick(25)
+    expect(input).toHaveValue(25)
+    expect(await stored()).toBe(25)
+  })
+
+  it.each([
+    ['moved away and back', [30, 35]],
+    ['over the default and back', [26, 35]],
+    ['typed', [3, 35]],
+  ])('the number of the team share, %s, is an own share', async (_how, steps) => {
+    const { input, pick, stored } = setup(TEAM)
+    steps.forEach(pick)
+    expect(input).toHaveValue(35)
+    expect(await stored()).toBe(35)
+  })
+
+  it('the arrow keys pass the team share and the default without a jump', () => {
+    const { input } = setup(TEAM)
+    const slider = screen.getByRole('slider')
+    const way = [36, 35, 34, 27, 26, 25, 26, 27, 34, 35, 36]
+    for (const percent of way) {
+      fireEvent.change(slider, { target: { value: String(percent) } })
+      expect(slider).toHaveValue(String(percent))
+      expect(input).toHaveValue(percent)
+    }
+  })
+
+  it('an own share goes back to the default as before', async () => {
+    const { input, pick, stored } = setup({ percent: 45, source: 'PROJECT' }, 45)
+    pick(26)
+    expect(input).toHaveValue(26)
+    expect(await stored()).toBeNull()
+  })
+})
+
 describe('ProjectEditFields — Surface A (drop-share ShareSlider)', () => {
   it('renders the section when dropId is set and viewer is ADMIN (editable)', () => {
     render(<Harness onSubmit={vi.fn()} canEditOverride={true} dropId="drop-1" viewerRole="ADMIN" />)
     expect(screen.getByTestId('project-edit-drop-share-section')).toBeInTheDocument()
     const input = screen.getByTestId('project-edit-drop-share-override')
     expect(input).not.toBeDisabled()
+    expect(screen.getByTestId('project-edit-drop-share-section')).toHaveTextContent(
+      'За замовчуванням 5%. Те саме значення знімає індивідуальну частку дропа за проєктом.',
+    )
   })
 
   it('hides the section entirely when dropId is null (not a drop-project)', () => {
@@ -477,7 +584,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     )
     const section = screen.getByTestId('project-edit-senior-share-section')
     // Both claims about this save are in the FUTURE, because both are.
-    expect(section).toHaveTextContent('знімає індивідуальну частку по проєкту')
+    expect(section).toHaveTextContent('знімає індивідуальну частку за проєктом')
     expect(section).toHaveTextContent('Будь-яка зміна почне діяти після підтвердження')
     // The present tense promised something that does not happen on save.
     expect(section).not.toHaveTextContent('скидає')
@@ -494,7 +601,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     // could not have caught it and cannot catch its return.
     const hint = section.textContent ?? ''
     const caveatAt = hint.indexOf('Будь-яка зміна почне діяти')
-    const clearsAt = hint.indexOf('знімає індивідуальну частку по проєкту')
+    const clearsAt = hint.indexOf('знімає індивідуальну частку за проєктом')
     expect(caveatAt).toBeGreaterThanOrEqual(0)
     expect(clearsAt).toBeGreaterThanOrEqual(0)
     expect(caveatAt).toBeLessThan(clearsAt)
@@ -504,7 +611,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     // замовчуванням —26%». Position and presence assertions both stay green
     // on that; only reading the joint does not. (Found by the mutation gate
     // on this very line, not guessed.)
-    expect(hint).toContain('За замовчуванням — 26%: те саме значення знімає')
+    expect(hint).toContain('За замовчуванням 26%: те саме значення знімає')
   })
 })
 
@@ -697,13 +804,16 @@ describe('ProjectEditFields — plain inputs reach the form', () => {
   it('free-text field inputs and the notes textarea write to the form', async () => {
     const onSubmit = vi.fn()
     render(<Harness onSubmit={onSubmit} canEditOverride={true} dropId={null} viewerRole="ADMIN" />)
-    // DOM order of the textboxes: name, company, techStack, teamSize,
-    // benefits, salaryReview, corpTech, notes (textarea), amount.
+    // DOM order of the textboxes, as in the create form: company, name, amount, techStack,
+    // teamSize, benefits, salaryReview, corpTech, notes (textarea).
     const boxes = screen.getAllByRole('textbox')
     expect(boxes).toHaveLength(9)
-    fireEvent.change(boxes[2]!, { target: { value: 'React, Nest' } })
-    expect(boxes[7]!.tagName).toBe('TEXTAREA')
-    fireEvent.change(boxes[7]!, { target: { value: 'hello notes' } })
+    expect(boxes[0]).toHaveAccessibleName('Компанія')
+    expect(boxes[1]).toHaveAccessibleName('Назва проєкту')
+    expect(boxes[2]).toBe(screen.getByTestId('amount-currency-amount-input'))
+    fireEvent.change(boxes[3]!, { target: { value: 'React, Nest' } })
+    expect(boxes[8]!.tagName).toBe('TEXTAREA')
+    fireEvent.change(boxes[8]!, { target: { value: 'hello notes' } })
     const values = await submitValues(onSubmit)
     expect(values.techStack).toBe('React, Nest')
     expect(values.notesGeneral).toBe('hello notes')
@@ -770,6 +880,25 @@ describe.each([
     cleanup()
     renderIt({ initial: { [c.field]: 40 } })
     expect(screen.getByTestId(c.inputId)).toHaveValue(40)
+  })
+
+  it('the default percent is "no share of its own": that is how the server stores it', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <Harness
+        onSubmit={onSubmit}
+        canEditOverride
+        dropId={c.dropId}
+        viewerRole="ADMIN"
+        initial={{ [c.field]: 40 }}
+      />,
+    )
+    const input = screen.getByTestId(c.inputId)
+    fireEvent.change(input, { target: { value: String(c.defaultPct) } })
+    expect(input).toHaveValue(c.defaultPct)
+    fireEvent.click(screen.getByTestId('harness-submit'))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ [c.field]: null })
   })
 
   it('treats an undefined override like no override (default shown, no error)', () => {

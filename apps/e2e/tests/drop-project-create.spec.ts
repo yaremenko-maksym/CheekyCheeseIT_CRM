@@ -72,7 +72,7 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       // Senior Select — the form renders 3 native <select> elements in
       // order: domain, senior, drop (the drop one has the data-testid).
       // Domain stays at default; senior is the SECOND select.
-      const seniorSelect = dialog.locator('select').nth(1)
+      const seniorSelect = dialog.locator('#create-project-senior')
       const seniorUser = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
       expect(seniorUser).toBeTruthy()
       await seniorSelect.selectOption(seniorUser!.id)
@@ -109,11 +109,9 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       // Navigate to detail and verify badges + breakdown.
       await page.goto(`/projects/${created.id}`)
       await expect(page.getByTestId('project-drop-badge')).toBeVisible({ timeout: 10_000 })
-      await expect(page.getByText('Проєкт з дропом', { exact: false })).toBeVisible()
+      await expect(page.getByText('З дропом', { exact: true })).toBeVisible()
 
       // Distribution breakdown lives on the «Фінанси» tab — switch to it.
-      // SegmentedToggle renders the tab as a <button role="tab"> with
-      // data-testid="tab-finance" (set on the option in $projectId.tsx).
       await page.getByTestId('tab-finance').click()
 
       const breakdown = page.getByTestId('project-drop-distribution')
@@ -121,9 +119,9 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
 
       // On a $1000 income: the drop-project senior override 20% -> $200, drop 5% -> $50,
       // $750 is left, shown as one sum.
-      await expect(breakdown.getByTestId('dist-senior-share')).toContainText('$200')
-      await expect(breakdown.getByTestId('dist-drop-share')).toContainText('$50')
-      await expect(breakdown.getByTestId('dist-remainder')).toHaveText('$750')
+      await expect(breakdown.getByTestId('dist-senior-share')).toContainText('200 USD')
+      await expect(breakdown.getByTestId('dist-drop-share')).toContainText('50 USD')
+      await expect(breakdown.getByTestId('dist-remainder')).toHaveText('750 USD')
 
       // Backend sanity (REST) — drop id matches.
       const projectRes = await page.request.get(`${REAL_API}/projects/${created.id}`)

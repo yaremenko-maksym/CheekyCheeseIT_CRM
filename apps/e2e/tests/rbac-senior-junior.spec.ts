@@ -232,7 +232,9 @@ test.describe('RBAC #1 — SENIOR does not see JUNIOR identity on project detail
     })
 
     await page.goto(`/projects/${PROJECT_WITH_JUNIOR.id}`)
-    await expect(page.getByText(PROJECT_WITH_JUNIOR.companyName)).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: PROJECT_WITH_JUNIOR.companyName }),
+    ).toBeVisible()
 
     // Navigate to the members tab («Склад», testid `tab-members`). The old spec looked for a
     // Russian «Состав» button that the product does not have, so it skipped on EVERY run and
@@ -241,6 +243,8 @@ test.describe('RBAC #1 — SENIOR does not see JUNIOR identity on project detail
 
     const effectiveTeamCard = page.getByTestId('effective-team-card')
     await expect(effectiveTeamCard).toBeVisible()
+    // The card has drawn its people: the absence below is not that of an empty card.
+    await expect(effectiveTeamCard.getByText(PROJECT_WITH_JUNIOR.seniorName)).toBeVisible()
 
     // Effective team card should show senior but NOT junior link.
     //

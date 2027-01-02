@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
+import { AlertCircle, ChevronUp, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
+import { useChangeGuard } from '@/hooks/use-press-guard'
 import {
   ANNOUNCE_DELAY_MS,
   dismissFeedback,
@@ -25,11 +26,12 @@ const SR_DONE = msg`Файли завантажено`
 const isRunning = (j: UploadJob) => j.state === 'uploading'
 
 /**
- * The one floating corner (primitives-v2 §5): the upload pill at the base, toasts stacked 8 px above
+ * The one floating layer (primitives-v2 §5): the upload pill at the base, toasts stacked 8 px above
  * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
  * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
- * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: bottom-right, 24 px
- * from both edges, 420 wide.
+ * Phone: the width of the content, 16 above the tab bar. ≥ 640: toasts at the bottom centre, as wide
+ * as their words and at most 420; the pill in the right corner, 24 px from both edges. On a tablet the
+ * layer stands above the buttons of a side panel: a toast must not come up under the finger that saved.
  */
 export function UploadIndicator() {
   const { i18n } = useLingui()
@@ -52,8 +54,8 @@ export function UploadIndicator() {
       data-testid="floating-stack"
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
-        'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
-        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        'inset-x-4 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
+        'sm:inset-x-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:items-end sm:max-lg:bottom-[calc(88px+var(--safe-bottom))]',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
@@ -131,6 +133,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   // Where focus came from when it entered the toast, so running its action never drops focus
   // to <body>.
   const returnFocus = useRef<HTMLElement | null>(null)
+  /** «Скасувати» of a toast that has just come may lie where the last press was. */
+  const guard = useChangeGuard(entry.id, true)
 
   useEffect(() => {
     if (paused) return
@@ -156,6 +160,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
 
   return (
     <div
+      {...guard}
+      data-feedback
       role="group"
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
@@ -168,9 +174,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       }}
       // The action is the toast's only focusable, so any blur leaves the toast.
       onBlur={() => setFocused(false)}
-      className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
+      className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg sm:w-fit sm:max-w-[420px] sm:self-center"
     >
-      <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-400" />
       <span id={messageId} className="min-w-0 flex-1 py-1 text-[15px] leading-snug break-words">
         {i18n._(entry.message)}
       </span>

@@ -69,6 +69,8 @@ export function handlePreloadError(deps: PreloadErrorDeps): void {
 
 /** The `vite:preloadError` listener of the app (installed in client.tsx). */
 export function reloadOnPreloadError(): void {
+  // Offline every chunk fails, a hovered link's too. A reload would only lose the open page.
+  if (!navigator.onLine) return
   handlePreloadError({
     getStorage: () => sessionStorage,
     now: Date.now,

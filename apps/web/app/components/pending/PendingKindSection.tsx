@@ -1,6 +1,7 @@
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
-import type { LucideIcon } from 'lucide-react'
+import type { RejectState } from './DecisionActions'
 import { PendingItemRow, type PendingZone } from '@/components/pending/PendingItemRow'
+import { pendingItemKey } from './pending-item-key'
 import type { PendingItemKind, PendingItemOrUnknown } from '@crm/shared'
 
 export interface PendingKindSectionProps {
@@ -15,10 +16,10 @@ export interface PendingKindSectionProps {
    * it — see `pending/index.tsx`'s `sectionKindOf`).
    */
   kind: PendingItemKind | 'OTHER'
-  icon: LucideIcon
   items: PendingItemOrUnknown[]
   zone: PendingZone
   onActed: (item: PendingItemOrUnknown) => void
+  onRejectStateChange: (item: PendingItemOrUnknown, state: RejectState) => void
 }
 
 /**
@@ -34,33 +35,30 @@ export interface PendingKindSectionProps {
 export function PendingKindSection({
   title,
   kind,
-  icon: Icon,
   items,
   zone,
   onActed,
+  onRejectStateChange,
 }: PendingKindSectionProps) {
   const shouldReduceMotion = useReducedMotion()
   if (items.length === 0) return null
   return (
-    <section className="space-y-1.5">
-      <div className="flex items-center gap-1.5">
-        <Icon className="h-3.5 w-3.5 text-amber-400" aria-hidden />
-        {/* `tabIndex={-1}` + a testid for the same reason the row has them
-            (design spec §12): when the acted row was the last one in this
-            section, focus lands on the section's own heading rather than on
-            <body>. Not in the Tab order — headings never are. */}
+    <section>
+      <div className="flex items-center justify-between pb-1 pt-3 text-xs leading-4 text-muted-foreground">
+        {/* `tabIndex={-1}`: when the acted row was the last one of this section, focus lands here
+            rather than on <body>. Not in the Tab order. */}
         <h3
-          className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+          className="font-semibold uppercase tracking-wider"
           tabIndex={-1}
           data-testid={`pending-kind-heading-${zone}-${kind}`}
         >
           {title}
         </h3>
+        <span className="tabular-nums">{items.length}</span>
       </div>
-      <ul className="space-y-1.5" data-testid={`pending-kind-section-${zone}-${kind}`}>
+      <ul data-testid={`pending-kind-section-${zone}-${kind}`}>
         {/* task-667-mutation-web: every motion prop below (the
-            `AnimatePresence`/`m.li` `initial`s, `exit`, `transition`,
-            and the list `key`) is a genuine mutation-gate equivalent in THIS
+            `AnimatePresence`/`m.li` `initial`s, `exit`, `transition`) is a genuine mutation-gate equivalent in THIS
             harness — verified empirically, not assumed: a probe test that
             dumped `container.querySelectorAll('li')[n].outerHTML` for a
             mounted, populated section showed a bare `<li>` with NO `style`
@@ -68,21 +66,14 @@ export function PendingKindSection({
             project's vitest environment, see apps/web/vitest.config.ts)
             never runs motion's real style-application path, so no
             DOM-based assertion in this suite can distinguish any of these
-            values from a mutated one. `key` is included for a second,
-            independent reason on top of that: React never renders `key` to
-            the DOM, and `PendingItemRow` is a pure function of its own
-            props with no internal/DOM state a wrong-instance reuse across a
-            re-render could visibly corrupt — the content-only assertions
-            this whole test file uses cannot tell a stable key from a
-            colliding one either. */}
+            values from a mutated one. */}
         <AnimatePresence
           // Stryker disable next-line BooleanLiteral: see the block comment above — no observable DOM effect in this test harness. (Placed on the ATTRIBUTE itself, not as a `{/* */}` JSX-child comment above the element — verified live that the latter position does NOT get picked up by Stryker's directive scanner for this node.)
           initial={false}
         >
           {items.map((item) => (
             <m.li
-              // Stryker disable next-line StringLiteral: see the block comment above — `key` is never rendered to the DOM and this component has no state a collision could visibly corrupt
-              key={`${item.kind}-${item.subjectId}`}
+              key={pendingItemKey(item)}
               // `layout="position"`, not bare `layout`: the rows only ever
               // need to SLIDE UP into a departing row's gap, and the plain
               // version animates size too — by scaling the element, which
@@ -98,7 +89,12 @@ export function PendingKindSection({
               // Stryker disable next-line ObjectLiteral: see the block comment above — no observable DOM effect in this test harness
               transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
             >
-              <PendingItemRow item={item} zone={zone} onActed={() => onActed(item)} />
+              <PendingItemRow
+                item={item}
+                zone={zone}
+                onActed={() => onActed(item)}
+                onRejectStateChange={(open) => onRejectStateChange(item, open)}
+              />
             </m.li>
           ))}
         </AnimatePresence>

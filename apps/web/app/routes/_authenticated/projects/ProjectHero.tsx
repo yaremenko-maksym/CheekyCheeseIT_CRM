@@ -1,24 +1,33 @@
-import { Link } from '@tanstack/react-router'
+import { useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Archive, ArrowLeft, Calendar, DollarSign, Globe, Pencil } from 'lucide-react'
+import { Archive, Ellipsis, Pencil } from 'lucide-react'
 import type { ProjectDetailDto, Role } from '@crm/shared'
-import { formatDate, formatNumber } from '@crm/shared'
+import { formatNumber } from '@crm/shared'
 import { type ExchangeRates, fmtUsd } from '@/routes/_authenticated/finance/constants'
+import { cn } from '@/lib/utils'
+import { PROJECT_HEADING_ID } from './constants'
+import { useDeviceClass } from '@/hooks/use-device-class'
+import { useChangeGuard } from '@/hooks/use-press-guard'
+import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
-import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge'
 import { ProjectLogo } from '@/components/projects/ProjectLogo'
-import { Badge } from '@/components/ui/badge'
+import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge'
 import { Button } from '@/components/ui/button'
-import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ProjectPill } from './components/ProjectMarks'
 import { ProjectHeaderApprovalNote } from './ProjectApprovalBanners'
 import { ProjectUnarchiveHeaderButton } from './ProjectUnarchive'
 
 export interface ProjectHeroProps {
   project: ProjectDetailDto
-  /** `user?.id` of the viewer, forwarded to `ProjectHeaderApprovalNote`. */
   viewerId: string | undefined
-  /** `user?.role` of the viewer, gates the drop badge. */
+  /** Gates the drop mark. */
   viewerRole: Role | undefined
   /** Today's exchange rates (page-owned query); undefined until loaded. */
   rates: ExchangeRates | undefined
@@ -30,11 +39,100 @@ export interface ProjectHeroProps {
   onCascadeRequired: (entities: UnarchiveCascadeEntity[]) => void
 }
 
-/**
- * Hero banner of the project detail page (logo, title, badges, header actions, stat chips),
- * moved verbatim from `$projectId.tsx`. The page keeps owning the dialog state and the
- * permission computation; it passes flags and callbacks down.
- */
+/** Edit and archive: two buttons where there is a mouse and room, one 44 px menu below that. */
+function Actions({
+  canOpenEdit,
+  canArchive,
+  onEdit,
+  onArchive,
+}: Pick<ProjectHeroProps, 'canOpenEdit' | 'canArchive' | 'onEdit' | 'onArchive'>) {
+  const { t } = useLingui()
+  const desk = useDeviceClass() === 'desktop'
+  const trigger = useRef<HTMLButtonElement>(null)
+  /** What the menu opens once it has closed: a form takes the focus, and gives it back to the menu. */
+  const chosen = useRef<(() => void) | null>(null)
+  if (!canOpenEdit && !canArchive) return null
+  if (desk) {
+    return (
+      <>
+        {canOpenEdit ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 lg:pointer-fine:h-9"
+            onClick={onEdit}
+            data-testid="project-edit-button"
+          >
+            <Pencil aria-hidden className="size-4" />
+            <Trans>Редагувати</Trans>
+          </Button>
+        ) : null}
+        {canArchive ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 lg:pointer-fine:h-9"
+            onClick={onArchive}
+            data-testid="project-archive-button"
+          >
+            <Archive aria-hidden className="size-4" />
+            <Trans>Архівувати</Trans>
+          </Button>
+        ) : null}
+      </>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={trigger}
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="-mr-2 size-11"
+          aria-label={t`Дії з проєктом`}
+          data-testid="project-actions"
+        >
+          <Ellipsis aria-hidden className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="min-w-52"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          trigger.current?.focus()
+          chosen.current?.()
+          chosen.current = null
+        }}
+      >
+        {canOpenEdit ? (
+          <DropdownMenuItem
+            className="min-h-11 text-base"
+            onSelect={() => (chosen.current = onEdit)}
+            data-testid="project-edit-button"
+          >
+            <Pencil aria-hidden />
+            <Trans>Редагувати</Trans>
+          </DropdownMenuItem>
+        ) : null}
+        {canArchive ? (
+          <DropdownMenuItem
+            className="min-h-11 text-base"
+            onSelect={() => (chosen.current = onArchive)}
+            data-testid="project-archive-button"
+          >
+            <Archive aria-hidden />
+            <Trans>Архівувати</Trans>
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Whose project this is, its state and rate, and what may be done with it. The same on every tab. */
 export function ProjectHero({
   project,
   viewerId,
@@ -46,177 +144,91 @@ export function ProjectHero({
   onArchive,
   onCascadeRequired,
 }: ProjectHeroProps) {
-  const { t } = useLingui()
   const locale = useLocale()
+  const { rate, currency } = project
+  const archived = Boolean(project.archivedAt)
+  // The buttons of the other state come to the place of the pressed one.
+  const guard = useChangeGuard(archived)
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border/40 bg-card">
-      {/* Ambient glow blob */}
-      <div
-        className="pointer-events-none absolute -top-16 -left-16 h-64 w-64 rounded-full opacity-[0.07] blur-3xl"
-        // Stryker disable next-line ObjectLiteral,StringLiteral: cosmetic glow colour, no behavior
-        style={{ background: '#f5c542' }}
-      />
-      {/* UX-H-1 / COPY-M-5 (fix-round 3): the row flip used to happen at
-            `sm:` (640px) — on a 768px tablet the title column had only
-            ~95px to work with, wrapping the "Ждёт решения" pill's own text
-            and breaking a long rejection reason into 7-20 narrow lines.
-            `scrollWidth <= clientWidth` never caught it because nothing
-            actually overflowed the viewport. Pushed to `lg:` (1024px) so
-            640-1023 stacks the header like 320 does — full-width badge row,
-            buttons on their own line below the title. */}
-      <div className="relative flex flex-col gap-4 p-6 lg:flex-row lg:items-center lg:justify-between">
-        {/* Left: back + logo + title */}
-        {/* Backlog 213: on a phone the text goes below the logo and takes the whole width. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-4 sm:flex-nowrap">
-          <Link to="/projects" className="shrink-0">
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
-          <div className="relative shrink-0">
-            <div
-              className="absolute inset-0 rounded-xl opacity-30 blur-md"
-              // Stryker disable next-line ObjectLiteral,StringLiteral: cosmetic glow colour, no behavior
-              style={{ background: '#f5c542' }}
-            />
-            <ProjectLogo
-              documentId={project.logoDocumentId}
-              externalUrl={project.logoExternalUrl}
-              companyName={project.companyName}
-              fallback={getInitialsBySpaceSplit(project.companyName)}
-              avatarClassName="relative h-14 w-14 rounded-xl shadow-lg"
-            />
+    <header
+      data-testid="project-identity"
+      className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-start gap-x-3.5 pb-1"
+    >
+      {/* On a phone the company is the large title of the page, over the full width. */}
+      <h1
+        id={PROJECT_HEADING_ID}
+        tabIndex={-1}
+        className="col-span-3 pb-2 text-[28px] font-bold leading-9 outline-none wrap-anywhere sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pb-1 sm:text-[22px] sm:leading-7"
+      >
+        {project.companyName}
+      </h1>
+      <div className="col-start-1 max-[360px]:row-start-3 sm:row-span-2 sm:row-start-1">
+        <ProjectLogo
+          documentId={project.logoDocumentId}
+          externalUrl={project.logoExternalUrl}
+          companyName={project.companyName}
+          fallback={getInitialsBySpaceSplit(project.companyName)}
+          avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
+        />
+      </div>
+      {/* On the narrowest phones the name takes a line of its own: beside the logo and the menu a long
+          word would break. */}
+      <div className="col-start-2 flex min-w-0 flex-col gap-1 max-[360px]:contents">
+        <p className="text-[17px] font-medium leading-6 wrap-anywhere max-[360px]:col-span-3 max-[360px]:row-start-2 max-[360px]:pb-2">
+          {project.name}
+        </p>
+        <div className="flex min-w-0 flex-col gap-1 max-[360px]:col-start-2 max-[360px]:row-start-3">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ProjectStatusBadge project={project} />
+            {/* Only ADMIN and HR may know that there is a drop behind the project. */}
+            {project.dropId !== null && (viewerRole === 'ADMIN' || viewerRole === 'HR') ? (
+              <ProjectPill testId="project-drop-badge">
+                <Trans>З дропом</Trans>
+              </ProjectPill>
+            ) : null}
+            {/* A JUNIOR gets no rate: the API sends null. */}
+            {rate !== null && currency !== null ? (
+              <span
+                data-testid="project-rate"
+                className="text-[13px] leading-[18px] tabular-nums text-muted-foreground"
+              >
+                {formatNumber(rate, locale)} {currency}
+                {rates && currency !== 'USD' && currency !== 'USDT' ? (
+                  <> ≈ {fmtUsd(rate, currency, rates)}</>
+                ) : null}
+              </span>
+            ) : null}
           </div>
-          <div className="w-full min-w-0 sm:w-auto">
-            <h1 className="text-2xl font-bold tracking-tight truncate leading-tight">
-              {project.companyName}
-            </h1>
-            <p className="text-sm text-muted-foreground truncate mt-0.5">{project.name}</p>
-            <div className="flex items-center gap-2 mt-2 flex-wrap">
-              {/* task-project-page-status-badge (backlog 188). Single
-                    source of truth for the label — was `!archivedAt`-only
-                    before, which called a DRAFT/REJECTED project
-                    "Активный" (see ProjectStatusBadge.tsx doc). */}
-              <ProjectStatusBadge project={project} />
-              {/* task-projects-followups-web (backlog 201, fix-round 2,
-                    COPY-M-1): mounted immediately after the status badge, not
-                    below the whole badge row — "от <синьор>" / the quoted
-                    rejection reason is a grammatical continuation of "Ждёт
-                    решения" / "Отклонён", not a standalone sentence, and
-                    reads as attached to the wrong neighbor (the domain badge)
-                    once the drop/domain badges sit between it and the status
-                    badge it explains. */}
-              <ProjectHeaderApprovalNote project={project} viewerId={viewerId} />
-              {/* Drop role - phase 2. Distinct blue/info badge for drop-
-                    projects so it's obvious at a glance that money flows
-                    through a DROP user. Hidden for regular senior-projects.
-                    RBAC: only ADMIN/HR see this badge — JUNIOR
-                    must not know the identity behind the legend is a DROP. */}
-              {project.dropId && (viewerRole === 'ADMIN' || viewerRole === 'HR') && (
-                <Badge
-                  variant="outline"
-                  className="border-blue-500/30 bg-blue-500/10 text-blue-400 text-xs"
-                  data-testid="project-drop-badge"
-                >
-                  <Trans>Проєкт з дропом</Trans>
-                </Badge>
-              )}
-              <Badge variant="outline" className="text-xs">
-                {project.domain}
-              </Badge>
-            </div>
-          </div>
+          <ProjectHeaderApprovalNote project={project} viewerId={viewerId} />
         </div>
-
-        {/* ut-28: Explicit Edit + Archive buttons (replaces «Действия» dropdown
-              and former «Завершить» button). Visible to ADMIN/HR. */}
-        <div className="flex items-center gap-2 shrink-0 self-start lg:self-center">
-          {canOpenEdit && !project.archivedAt && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onEdit}
-              className="gap-1.5"
-              data-testid="project-edit-button"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              <Trans>Редагувати</Trans>
-            </Button>
-          )}
-          {canArchive && !project.archivedAt && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onArchive}
-              className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              data-testid="project-archive-button"
-            >
-              <Archive className="h-3.5 w-3.5" />
-              <Trans>Архівувати</Trans>
-            </Button>
-          )}
-          {canArchive && project.archivedAt && (
+      </div>
+      {/* «Відновити» is wide: below the desktop it takes a line of its own, not the room of the name. */}
+      <div
+        {...guard}
+        data-testid="project-hero-actions"
+        className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes; the E2E measures the row
+          'col-start-3 row-start-2 flex items-center gap-2 max-[360px]:row-start-3 sm:row-span-2 sm:row-start-1',
+          archived &&
+            'max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-lg:pt-3 max-[360px]:row-start-4! empty:hidden',
+        )}
+      >
+        {archived ? (
+          canArchive ? (
             <ProjectUnarchiveHeaderButton
               projectId={project.id}
-              projectName={project.name}
               onCascadeRequired={onCascadeRequired}
             />
-          )}
-        </div>
-      </div>
-
-      {/* Stat chips row */}
-      <div className="flex gap-3 px-6 pb-5 flex-wrap">
-        {/* rate / currency are null for JUNIOR (finance masking, RBAC A01).
-              Only render the stat chip when finance data is available. */}
-        {project.rate != null && project.currency != null && (
-          <div className="flex items-center gap-2 rounded-xl border border-border/40 bg-muted/20 px-4 py-2.5 flex-1 min-w-[140px]">
-            <DollarSign className="h-4 w-4 text-emerald-400 shrink-0" />
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide">
-                {t`Ставка`}
-              </p>
-              <p className="text-sm font-semibold tabular-nums">
-                {formatNumber(project.rate, locale)} {project.currency}
-              </p>
-              {rates && project.currency !== 'USD' && project.currency !== 'USDT' && (
-                <p className="text-[10px] text-muted-foreground tabular-nums">
-                  ≈ {fmtUsd(project.rate, project.currency, rates)}
-                </p>
-              )}
-            </div>
-          </div>
+          ) : null
+        ) : (
+          <Actions
+            canOpenEdit={canOpenEdit}
+            canArchive={canArchive}
+            onEdit={onEdit}
+            onArchive={onArchive}
+          />
         )}
-        <div className="flex items-center gap-2 rounded-xl border border-border/40 bg-muted/20 px-4 py-2.5 flex-1 min-w-[140px]">
-          <Calendar className="h-4 w-4 text-blue-400 shrink-0" />
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{t`Старт`}</p>
-            <p className="text-sm font-semibold">
-              {formatDate(project.startDate, locale, 'short')}
-            </p>
-          </div>
-        </div>
-        {project.archivedAt && (
-          <div className="flex items-center gap-2 rounded-xl border border-border/40 bg-muted/20 px-4 py-2.5 flex-1 min-w-[140px]">
-            <Calendar className="h-4 w-4 text-amber-400 shrink-0" />
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide">
-                {t`В архіві з`}
-              </p>
-              <p className="text-sm font-semibold">
-                {formatDate(project.archivedAt, locale, 'short')}
-              </p>
-            </div>
-          </div>
-        )}
-        <div className="flex items-center gap-2 rounded-xl border border-border/40 bg-muted/20 px-4 py-2.5 flex-1 min-w-[140px]">
-          <Globe className="h-4 w-4 text-violet-400 shrink-0" />
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{t`Домен`}</p>
-            <p className="text-sm font-semibold">{project.domain}</p>
-          </div>
-        </div>
       </div>
-    </div>
+    </header>
   )
 }

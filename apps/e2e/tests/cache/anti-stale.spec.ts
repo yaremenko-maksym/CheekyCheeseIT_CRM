@@ -289,9 +289,9 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // anti-stale check is unchanged: the new card must show up through the
     // post-mutation refetch of the list we are already looking at (no reload, no tab switch).
     const uk = await loadMessages('uk')
-    const pendingTab = page.getByRole('tab', { name: assertInCatalog(uk, 'Очікують рішення') })
+    const pendingTab = page.getByRole('button', { name: assertInCatalog(uk, 'Очікують рішення') })
     await pendingTab.click()
-    await expect(pendingTab).toHaveAttribute('aria-selected', 'true')
+    await expect(pendingTab).toHaveAttribute('aria-current', 'page')
 
     // Unique sentinel name — makes the new project identifiable in the list.
     const sentinelSuffix = Date.now().toString().slice(-6)
@@ -309,24 +309,12 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // Fill project name — label is a plain text node without a `for` attr,
     // so getByLabel() doesn't resolve it. Locate via the generic wrapper that
     // contains both the label text and the textbox (confirmed from DOM snapshot).
-    await dialog
-      .locator('div, [class]')
-      .filter({ hasText: /^Назва проєкту/ })
-      .getByRole('textbox')
-      .fill(projectName)
+    await dialog.getByLabel('Назва проєкту', { exact: true }).fill(projectName)
 
-    await dialog
-      .locator('div, [class]')
-      .filter({ hasText: /^Компанія/ })
-      .getByRole('textbox')
-      .fill(companyName)
+    await dialog.getByLabel('Компанія', { exact: true }).fill(companyName)
 
     // Select senior — combobox labelled «Сеньйор» (confirmed from DOM snapshot).
-    await dialog
-      .locator('div, [class]')
-      .filter({ hasText: /^Сеньйор/ })
-      .getByRole('combobox')
-      .selectOption(SEED_SENIOR_ID)
+    await dialog.getByLabel('Сеньйор', { exact: true }).selectOption(SEED_SENIOR_ID)
 
     // Set rate — the AmountCurrencyInput amount field (task-mobile-keyboards.md:
     // `type="text"` + `inputMode="decimal"`, not `type="number"`, so this is no
@@ -363,12 +351,12 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
 
     // KEY ASSERTION: new project row appears without page reload.
     // projects list uses data-testid="projects-list" and each row has
-    // data-testid="project-card-{id}".
+    // data-testid="project-row-{id}".
     // One locator, one assertion — see the note on the same pattern above.
     // Fallback (no id captured): the project name appears somewhere in the list.
     await expect(
       createdProjectId
-        ? page.locator(`[data-testid="project-card-${createdProjectId}"]`)
+        ? page.locator(`[data-testid="project-row-${createdProjectId}"]`)
         : page.locator('[data-testid="projects-list"]').getByText(projectName),
     ).toBeVisible({ timeout: 15_000 })
 

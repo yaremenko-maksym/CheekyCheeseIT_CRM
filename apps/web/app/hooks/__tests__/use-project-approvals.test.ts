@@ -23,6 +23,8 @@ vi.mock('@/lib/axios', () => ({
 import { api } from '@/lib/axios'
 import {
   isAlreadyRespondedError,
+  isUnansweredError,
+  OfflineDecisionError,
   useApproveProjectDraft,
   useRejectProjectDraft,
   PROJECTS_DEFAULT_QUERY_KEY,
@@ -126,7 +128,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     const approved = project({ id: 'proj-1', status: 'ACTIVE' })
     mockPost.mockResolvedValue({ data: approved })
     const qc = makeQC()
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -152,7 +154,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     mockPost.mockResolvedValue({ data: project({ status: 'ACTIVE' }) })
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -167,7 +169,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -197,7 +199,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -205,13 +207,13 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     expect(invalidateSpy).not.toHaveBeenCalled()
   })
 
-  it('a genuine 500 on APPROVE does NOT invalidate — nothing actually changed server-side', async () => {
+  it('a refusal of APPROVE does NOT invalidate — nothing actually changed server-side', async () => {
     mockPost.mockRejectedValue(
-      Object.assign(new Error('boom'), { isAxiosError: true, response: { status: 500 } }),
+      Object.assign(new Error('boom'), { isAxiosError: true, response: { status: 403 } }),
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -219,9 +221,9 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     expect(invalidateSpy).not.toHaveBeenCalled()
   })
 
-  it('a genuine 500 on REJECT does NOT invalidate either', async () => {
+  it('a refusal of REJECT does NOT invalidate either', async () => {
     mockPost.mockRejectedValue(
-      Object.assign(new Error('boom'), { isAxiosError: true, response: { status: 500 } }),
+      Object.assign(new Error('boom'), { isAxiosError: true, response: { status: 403 } }),
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
@@ -241,5 +243,16 @@ describe('PROJECTS_DEFAULT_QUERY_KEY', () => {
     // would silently break cross-surface cache sharing without any test
     // failing anywhere else.
     expect(PROJECTS_DEFAULT_QUERY_KEY).toEqual(['projects', { archived: 'active' }])
+  })
+})
+
+describe('isUnansweredError', () => {
+  it.each([
+    ['no response at all', new Error('Network Error'), true],
+    ['a server that failed after it may have written', { response: { status: 502 } }, true],
+    ['a refusal', { response: { status: 409 } }, false],
+    ['a press made offline: nothing was sent', new OfflineDecisionError(), false],
+  ])('%s', (_what, error, unanswered) => {
+    expect(isUnansweredError(error)).toBe(unanswered)
   })
 })

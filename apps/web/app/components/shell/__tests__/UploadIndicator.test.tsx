@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import { msg } from '@lingui/core/macro'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -11,6 +12,7 @@ import {
   snackbar,
   undoToast,
 } from '@/lib/undo-toast'
+import { PRESS_GUARD } from '@/lib/press-guard'
 import { dismissUpload, enqueueUpload } from '@/lib/upload-queue'
 
 function renderIndicator(extra?: React.ReactNode) {
@@ -50,6 +52,23 @@ describe('undo toast', () => {
     expect(screen.getByText('Архівовано: Богдан Ткач', T)).toBeInTheDocument()
     act(() => vi.advanceTimersByTime(1))
     expect(screen.queryByText('Архівовано: Богдан Ткач', T)).not.toBeInTheDocument()
+  })
+
+  it('a toast that has just come takes no press, and a moment later it does', () => {
+    PRESS_GUARD.ms = 500
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    renderIndicator()
+    const undo = vi.fn(() => Promise.resolve())
+    act(() => undoToast({ message: msg`Архівовано: Олена Коваль`, undo }))
+    const press = (ms: number) => pressAt(screen.getByRole('button', { name: 'Скасувати' }), ms)
+    // The rule of `globals.css` finds the message by this mark.
+    expect(screen.getByRole('group')).toHaveAttribute('data-feedback')
+    press(1499)
+    expect(undo).not.toHaveBeenCalled()
+    press(1500)
+    expect(undo).toHaveBeenCalledTimes(1)
+    now.mockRestore()
+    PRESS_GUARD.ms = 0
   })
 
   it('«Скасувати» runs undo and closes the toast', () => {
@@ -452,7 +471,7 @@ afterEach(() => {
 const pillButton = () => screen.getByTestId('upload-pill')
 
 describe('floating corner placement and order', () => {
-  it('floats fixed: phone inset clear of the FAB above the tab bar, ≥ 640 the 420 px corner', () => {
+  it('floats fixed above the tab bar, over the whole content width', () => {
     renderIndicator()
     // The placement is the class contract (jsdom has no layout).
     expect(screen.getByTestId('floating-stack')).toHaveClass(
@@ -461,13 +480,10 @@ describe('floating corner placement and order', () => {
       'z-50',
       'flex-col',
       'gap-2',
-      'left-3',
-      'right-20',
+      'inset-x-4',
       'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
-      'sm:left-auto',
-      'sm:right-6',
+      'sm:inset-x-6',
       'sm:bottom-[calc(24px+var(--safe-bottom))]',
-      'sm:w-[420px]',
     )
   })
 

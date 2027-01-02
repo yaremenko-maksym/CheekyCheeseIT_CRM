@@ -32,6 +32,10 @@ import { pendingResponseClientSchema } from '@crm/shared'
  */
 export const PENDING_QUERY_KEY = ['pending'] as const
 
+/** The list as the server has it now, past the cache. */
+export const readPendingItems = () =>
+  api.get<unknown>('/pending').then((r) => pendingResponseClientSchema.parse(r.data))
+
 /**
  * The single source both the `/pending` screen, the nav-sidebar badge, and
  * `PendingProjectApprovalsPanel` (SR-L-6) read from — same query key means
@@ -71,8 +75,7 @@ export function usePendingItems() {
   const gate = useOnboardingGate()
   const query = useQuery({
     queryKey: PENDING_QUERY_KEY,
-    queryFn: () =>
-      api.get<unknown>('/pending').then((r) => pendingResponseClientSchema.parse(r.data)),
+    queryFn: readPendingItems,
     enabled: gate.isComplete,
   })
   const mine = query.data?.mine ?? []

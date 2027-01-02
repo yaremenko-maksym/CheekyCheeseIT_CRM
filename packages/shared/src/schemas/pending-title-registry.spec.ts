@@ -30,7 +30,7 @@ describe('PENDING_TITLE_MESSAGES', () => {
       'Частка за замовчуванням',
     )
     expect(renderMessage(UK, PENDING_TITLE_MESSAGES.SHARE_BASE_OTHER, params)).toBe(
-      'Частка за замовчуванням — Олексій Коваль',
+      'Частка за замовчуванням, Олексій Коваль',
     )
     expect(renderMessage(UK, PENDING_TITLE_MESSAGES.PROJECT_APPROVAL, params)).toBe(
       'TechFlow Solutions',
@@ -44,7 +44,7 @@ describe('PENDING_TITLE_MESSAGES', () => {
     )
     expect(renderMessage(EN, PENDING_TITLE_MESSAGES.SHARE_BASE_MINE)).toBe('Default share')
     expect(renderMessage(EN, PENDING_TITLE_MESSAGES.SHARE_BASE_OTHER, params)).toBe(
-      'Default share — Олексій Коваль',
+      'Default share, Олексій Коваль',
     )
     expect(renderMessage(EN, PENDING_TITLE_MESSAGES.PROJECT_APPROVAL, params)).toBe(
       'TechFlow Solutions',

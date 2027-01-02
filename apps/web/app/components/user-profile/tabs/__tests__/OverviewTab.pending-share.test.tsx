@@ -20,6 +20,7 @@ import { I18nProvider } from '@lingui/react'
 import { i18n } from '@lingui/core'
 import type { PendingSeniorShare, UserProfileDto, ViewPermissions } from '@crm/shared'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { pendingAnswer, pendingShare } from '@/test/pending-share'
 import { OverviewTab } from '../OverviewTab'
 
 // task-i18n-stage2 (Task 7): `mode='self'` now also mounts
@@ -414,6 +415,10 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // The approval reads the proposal again before it goes.
+    vi.mocked(api.get).mockResolvedValue(
+      pendingAnswer(pendingShare('user', USER_ID, 55, 'c0000000-0000-4000-8000-000000000001')),
+    )
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { user: { seniorSharePercent: CONFIRMED_PERCENT }, permissions: {}, data: {} },
     })
@@ -462,6 +467,29 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-base-share-approve-button'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('network down'))
+  })
+
+  it('approve: a refusal is said once', async () => {
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 404 } })
+    renderTab(makeUser({ role: 'SENIOR', pendingSeniorShare: PENDING }), 'self')
+    const button = screen.getByTestId('pending-base-share-approve-button')
+    await userEvent.click(button)
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('approve: the read before it gets no answer, so nothing goes and one toast says it', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('network down'))
+    renderTab(makeUser({ role: 'SENIOR', pendingSeniorShare: PENDING }), 'self')
+    await userEvent.click(screen.getByTestId('pending-base-share-approve-button'))
+    await waitFor(() =>
+      expect(vi.mocked(toast.error).mock.calls).toEqual([
+        [
+          'Не вдалося перевірити пропозицію. Підтвердження не надіслано.\nСпробуйте ще раз трохи пізніше.',
+        ],
+      ]),
+    )
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   // task-i18n-stage3b (Task 1), mutation-gate coverage — the reject-reason
@@ -676,7 +704,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
         // процент", is what got rejected.
         // COPY-M-9 (#667 fix-round 4): and the object leads the sentence,
         // as it does in the confirming half and in the row itself.
-        'Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка за замовчуванням: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.',
       ),
     )
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['user-profile', USER_ID] })

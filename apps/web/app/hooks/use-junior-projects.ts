@@ -22,11 +22,16 @@ export const JUNIOR_PROJECTS_QUERY_KEY = ['junior', 'projects'] as const
  *
  * Used on both /project (hub) and /legend to derive activeProject.
  * See query-key comment above for persist-isolation rationale.
+ *
+ * `wanted` is the project of the address: a list from before that does not know it is read again.
  */
-export function useJuniorProjects() {
+export function useJuniorProjects(wanted?: string) {
   return useQuery<ProjectDto[]>({
     queryKey: JUNIOR_PROJECTS_QUERY_KEY,
     queryFn: () => api.get<ProjectDto[]>('/projects').then((r) => r.data),
     staleTime: 5 * 60_000,
+    refetchOnMount: ({ state }) =>
+      // Stryker disable next-line OptionalChaining: without a list react-query loads it and does not ask here
+      wanted === undefined || state.data?.some((p) => p.id === wanted) ? true : 'always',
   })
 }

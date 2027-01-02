@@ -14,7 +14,7 @@
  * — `beforeEach` activates `uk` so every existing assertion below still
  * pins the ACTUAL rendered text, just translated.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
@@ -25,6 +25,7 @@ const mockApprove = vi.fn()
 const mockReject = vi.fn()
 const mockToastError = vi.fn()
 const mockToastSuccess = vi.fn()
+const mockToastWarning = vi.fn()
 let approveState: { isPending: boolean; isError: boolean; error: unknown } = {
   isPending: false,
   isError: false,
@@ -36,19 +37,49 @@ let rejectState: { isPending: boolean; isError: boolean; error: unknown } = {
   error: null,
 }
 
+interface Callbacks {
+  onSuccess: (data: never) => void
+  onError: (error: unknown) => void
+}
+function inTurn(hook: Callbacks, press: Callbacks): Callbacks {
+  return {
+    onSuccess: (data) => {
+      hook.onSuccess(data)
+      press.onSuccess(data)
+    },
+    onError: (error) => {
+      hook.onError(error)
+      press.onError(error)
+    },
+  }
+}
+
 vi.mock('@/hooks/use-project-approvals', async (orig) => {
   const real = await orig<typeof import('@/hooks/use-project-approvals')>()
   return {
     ...real,
-    useApproveProjectDraft: () => ({ mutate: mockApprove, ...approveState }),
-    useRejectProjectDraft: () => ({ mutate: mockReject, ...rejectState }),
+    // The hooks say the answer first, then the callbacks of the press run.
+    useApproveProjectDraft: (companyName: string) => ({
+      mutate: (id: string, press: Callbacks) =>
+        mockApprove(id, inTurn(real.approveAnswer(companyName), press)),
+      ...approveState,
+    }),
+    useRejectProjectDraft: () => ({
+      mutate: (vars: unknown, press: Callbacks) =>
+        mockReject(vars, inTurn(real.rejectAnswer, press)),
+      ...rejectState,
+    }),
   }
 })
+
+// The lock against a second press has its test in `ProjectApprovalActions.answers.test.tsx`.
+vi.mock('@/hooks/use-one-at-a-time', () => ({ useOneAtATime: <T,>(mutation: T) => mutation }))
 
 vi.mock('sonner', () => ({
   toast: {
     error: (msg: string) => mockToastError(msg),
     success: (msg: string) => mockToastSuccess(msg),
+    warning: (msg: string) => mockToastWarning(msg),
   },
 }))
 
@@ -79,10 +110,10 @@ function notFoundError() {
   })
 }
 
-function serverError() {
+function refusedError() {
   return Object.assign(new Error('Не удалось загрузить проекты'), {
     isAxiosError: true,
-    response: { status: 500 },
+    response: { status: 403 },
   })
 }
 
@@ -91,6 +122,7 @@ beforeEach(async () => {
   mockReject.mockReset()
   mockToastError.mockReset()
   mockToastSuccess.mockReset()
+  mockToastWarning.mockReset()
   approveState = { isPending: false, isError: false, error: null }
   rejectState = { isPending: false, isError: false, error: null }
   await loadCatalog('uk')
@@ -105,80 +137,8 @@ describe('ProjectApprovalActions — Confirm', () => {
     const reject = screen.getByTestId(`project-approval-reject-${PROJECT_ID}`)
     expect(approve).toBeInTheDocument()
     expect(approve).toHaveTextContent('Підтвердити')
-    expect(approve).not.toHaveTextContent('Підтвердження…')
     expect(reject).toBeInTheDocument()
     expect(reject).toHaveTextContent('Відхилити')
-  })
-
-  /**
-   * COPY-L-8 = UX-M-2(r5) (PR #646 fix-round 5, mutation-gate closure). The
-   * visible label span is `lg:hidden` (1024-1279px, ProjectApprovalActions.tsx)
-   * — `aria-label` is what keeps the button's accessible name unchanged in
-   * that band, so its VALUE (not just its presence) has to be pinned.
-   * `toHaveAccessibleName` is the WRONG matcher for this: happy-dom applies
-   * no real layout, so the ARIA accessible-name algorithm's OWN fallback
-   * step (an aria-label mutated to `""` counts as absent per the spec, so
-   * computation falls through to the button's TEXT CONTENT) still finds the
-   * same visible span text regardless of `lg:hidden` — the exact reason
-   * both `aria-label` StringLiteral mutants at line 257 survived even with
-   * a `toHaveAccessibleName` assertion in place (verified live). Reading
-   * the RAW `aria-label` attribute directly is what actually distinguishes
-   * "the attribute holds the real string" from "the attribute is empty and
-   * something else happens to produce the same name".
-   */
-  it('COPY-L-8 = UX-M-2(r5): the aria-label attribute itself carries the visible label exactly, in both states — Confirm at rest, Reject always static', () => {
-    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
-      wrapper: I18nTestProvider,
-    })
-    const approve = screen.getByTestId(`project-approval-approve-${PROJECT_ID}`)
-    const reject = screen.getByTestId(`project-approval-reject-${PROJECT_ID}`)
-    expect(approve).toHaveAttribute('aria-label', 'Підтвердити')
-    expect(reject).toHaveAttribute('aria-label', 'Відхилити')
-  })
-
-  /**
-   * COPY-M-14 (PR #646 fix-round 6, MED — copy review). At `lg:` (compact)
-   * the visible label hides down to icon-only — `title` is the ONLY way a
-   * mouse user hovering the button can still read the word (a screen-reader
-   * user already gets it from `aria-label`). Pinning `title === aria-label`
-   * (not just "title is present") is what actually distinguishes "the native
-   * tooltip carries the real word" from "title is set to something, and
-   * happens not to crash" — the same reasoning COPY-L-8's own test above
-   * uses for aria-label vs the ARIA accessible-name algorithm's fallback.
-   */
-  it('COPY-M-14 (PR #646 fix-round 6): title mirrors aria-label exactly on both buttons at rest', () => {
-    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
-      wrapper: I18nTestProvider,
-    })
-    const approve = screen.getByTestId(`project-approval-approve-${PROJECT_ID}`)
-    const reject = screen.getByTestId(`project-approval-reject-${PROJECT_ID}`)
-    expect(approve).toHaveAttribute('title', 'Підтвердити')
-    expect(reject).toHaveAttribute('title', 'Відхилити')
-  })
-
-  /**
-   * COPY-M-14. Without `compact` (the dashboard widget's own mount point —
-   * see PendingProjectApprovalsPanel.test.tsx for the matching assertion),
-   * the visible label must NEVER hide at `lg:` — only ProjectRow opts in.
-   */
-  it('COPY-M-14: without `compact`, the visible label never hides at lg: — only ProjectRow opts into the icon-only fallback', () => {
-    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
-      wrapper: I18nTestProvider,
-    })
-    const approveLabel = screen.getByText('Підтвердити')
-    const rejectLabel = screen.getByText('Відхилити')
-    expect(approveLabel.className).not.toContain('lg:hidden')
-    expect(rejectLabel.className).not.toContain('lg:hidden')
-  })
-
-  it('COPY-M-14: `compact` restores the lg:hidden icon-only fallback for ProjectRow’s mount point', () => {
-    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" compact />, {
-      wrapper: I18nTestProvider,
-    })
-    const approveLabel = screen.getByText('Підтвердити')
-    const rejectLabel = screen.getByText('Відхилити')
-    expect(approveLabel.className).toContain('lg:hidden')
-    expect(rejectLabel.className).toContain('lg:hidden')
   })
 
   it('mutation-gate (ProjectApprovalActions.tsx:179/183): the error paragraph is ABSENT in the normal, at-rest state — approveError/rejectError must actually gate on isError, not render unconditionally', () => {
@@ -326,21 +286,36 @@ describe('ProjectApprovalActions — Confirm', () => {
   })
 
   it('a real approve error renders the message from the mutation state, INSIDE a <p> (not as a bare text node — the `&&` must stay `&&`, not `||`)', () => {
-    approveState = { isPending: false, isError: true, error: serverError() }
+    approveState = { isPending: false, isError: true, error: refusedError() }
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
 
     // COPY-H-1 (PR #646 fix-round 2): `friendlyErrorMessage` routes anything
     // that isn't a 404 through `getUserFacingErrorMessage`, same as the
-    // toast below — `serverError()`'s hand-set `.message` string is never
+    // toast below — `refusedError()`'s hand-set `.message` string is never
     // read (that function derives the text from `response.status`/`data`,
     // never from `.message`; see its own doc for why). The assertion computes
     // the SAME real function's output rather than hardcoding its result, so
     // it can't silently drift from what the component actually calls.
-    const text = screen.getByText(getUserFacingErrorMessage(serverError()))
+    const text = screen.getByText(getUserFacingErrorMessage(refusedError()))
     expect(text.tagName).toBe('P')
     expect(text.className).toContain('text-destructive')
+  })
+
+  it('a server that failed may have saved the decision: that is said, not "it did not work"', async () => {
+    const user = userEvent.setup()
+    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+      wrapper: I18nTestProvider,
+    })
+    await user.click(screen.getByTestId(`project-approval-approve-${PROJECT_ID}`))
+    act(() =>
+      mockApprove.mock.calls[0]![1].onError(
+        Object.assign(new Error('boom'), { isAxiosError: true, response: { status: 502 } }),
+      ),
+    )
+    expect(mockToastWarning).toHaveBeenCalledTimes(1)
+    expect(mockToastError).not.toHaveBeenCalled()
   })
 
   it('a NON-"already responded" approve error does NOT call onActed — only a real resolution does', async () => {
@@ -352,7 +327,7 @@ describe('ProjectApprovalActions — Confirm', () => {
 
     await user.click(screen.getByTestId(`project-approval-approve-${PROJECT_ID}`))
     const opts = mockApprove.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
-    act(() => opts.onError(serverError()))
+    act(() => opts.onError(refusedError()))
 
     expect(onActed).not.toHaveBeenCalled()
   })
@@ -377,24 +352,16 @@ describe('ProjectApprovalActions — Confirm', () => {
     expect(() => act(() => opts.onError(conflictError()))).not.toThrow()
   })
 
-  it('approve.isPending disables the Confirm button AND swaps its label to the in-flight text', () => {
+  it('approve.isPending holds the Confirm button and keeps its words', () => {
     approveState = { isPending: true, isError: false, error: null }
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-
     const button = screen.getByTestId(`project-approval-approve-${PROJECT_ID}`)
-    expect(button).toBeDisabled()
-    expect(button).toHaveTextContent('Підтвердження…')
-    expect(button).not.toHaveTextContent('Підтвердити')
-    // COPY-L-8 = UX-M-2(r5): aria-label's OTHER ternary branch — the visible
-    // label swaps to the in-flight text, and so must the raw attribute (see
-    // the "at rest" test above for why toHaveAccessibleName cannot see this).
-    expect(button).toHaveAttribute('aria-label', 'Підтвердження…')
-    // COPY-M-14 (PR #646 fix-round 6): title mirrors aria-label's OTHER
-    // ternary branch too — a hovering mouse user gets the same in-flight
-    // wording a screen-reader user already does.
-    expect(button).toHaveAttribute('title', 'Підтвердження…')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(button).toBeEnabled()
+    expect(button).toHaveTextContent(/^Підтвердити$/)
   })
 
   /**
@@ -422,25 +389,15 @@ describe('ProjectApprovalActions — Confirm', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('COPY-L-10: the Reject trigger icon spins while its OWN dialog submit is still in flight', () => {
-    rejectState = { isPending: true, isError: false, error: null }
+  it('UX-H-2 (PR #646 fix-round 1): both buttons are 44px high, less only for a mouse on a wide page', () => {
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    expect(screen.getByTestId(`project-approval-reject-${PROJECT_ID}-spinner`)).toBeInTheDocument()
-  })
-
-  it('UX-H-2 (PR #646 fix-round 1): both buttons are h-11 (44px, responsive-design.md hard-gate) on mobile and revert to h-7 from sm: (640px+) up — same pattern as SegmentedToggle', () => {
-    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
-      wrapper: I18nTestProvider,
-    })
-    const approve = screen.getByTestId(`project-approval-approve-${PROJECT_ID}`)
-    const reject = screen.getByTestId(`project-approval-reject-${PROJECT_ID}`)
-    for (const button of [approve, reject]) {
-      expect(button.className).toContain('h-11')
-      expect(button.className).toContain('sm:h-7')
-      expect(button.className).not.toContain('h-7 min-w-11')
-    }
+    for (const name of ['approve', 'reject'])
+      expect(screen.getByTestId(`project-approval-${name}-${PROJECT_ID}`)).toHaveClass(
+        'h-11',
+        'lg:pointer-fine:h-9',
+      )
   })
 
   it('the actions container sits at z-[2] — the stretched-link escape ProjectRow relies on', () => {
@@ -538,63 +495,57 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
 
     const textarea = await screen.findByTestId('project-approval-reject-reason')
-    expect(screen.getByLabelText('Причина відмови *')).toBe(textarea)
+    expect(screen.getByLabelText('Причина відмови, обов’язково')).toBe(textarea)
   })
 
-  it('task-i18n-stage3c-pr3 fix-round A (CI-MUT): the reason field carries the "Наприклад: …" placeholder — StringLiteral mutation-gate survivor, unasserted by any prior test', async () => {
-    const user = userEvent.setup()
+  it('task-i18n-stage3c-pr3 fix-round A (CI-MUT): the reason field carries an example', async () => {
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
-
-    const textarea = await screen.findByTestId('project-approval-reject-reason')
-    expect(textarea).toHaveAttribute('placeholder', 'Наприклад: немає бюджету на Q3')
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
+    expect(await screen.findByTestId('project-approval-reject-reason')).toHaveAttribute(
+      'placeholder',
+      'Наприклад, немає бюджету на Q3',
+    )
   })
 
-  it('UX-L-1(r3) (PR #646 fix-round 3): the dialog title is line-clamp-2 — an extreme companyName must not push the reason field below the fold on 320px', async () => {
-    const user = userEvent.setup()
+  it('the title names the whole company, however long: it is what is being refused', async () => {
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
-
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
     const title = await screen.findByText('Відхилити проєкт «Acme»')
-    expect(title.className).toContain('line-clamp-2')
+    expect(title.className).not.toMatch(/clamp|truncate/)
   })
 
-  it('COPY-L-5 (PR #646 fix-round 3): the reject dialog\'s body paragraph and sr-only description are the trimmed text — no double-stating "обязательна" (the label\'s own "*" already says it), no genitive chain in the sr-only string', async () => {
-    const user = userEvent.setup()
+  it('says who reads the reason', async () => {
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
-
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
     expect(
-      await screen.findByText('Адмін побачить причину і зможе запропонувати проєкт знову.'),
+      await screen.findByText('Адміністратор побачить причину і зможе запропонувати проєкт знову.'),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/обов.язков/)).not.toBeInTheDocument()
-    expect(screen.getByText('Форма відмови: причина')).toBeInTheDocument()
   })
 
-  it('submit is disabled while the reason is empty or whitespace-only, enabled once typed', async () => {
-    const user = userEvent.setup()
+  it('a press without a reason sends nothing, says what is missing and goes to the field', async () => {
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
-
-    const submit = await screen.findByTestId('project-approval-reject-submit')
-    const textarea = screen.getByTestId('project-approval-reject-reason')
-    expect(submit).toBeDisabled()
-    // At-rest label — not the in-flight "Відхилення…" text.
-    expect(submit).toHaveTextContent('Відхилити')
-
-    fireEvent.change(textarea, { target: { value: '   ' } })
-    expect(submit).toBeDisabled()
-
-    fireEvent.change(textarea, { target: { value: 'немає бюджету' } })
-    expect(submit).not.toBeDisabled()
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
+    const field = await screen.findByTestId('project-approval-reject-reason')
+    const submit = screen.getByTestId('project-approval-reject-submit')
+    expect(submit).not.toHaveAttribute('aria-disabled')
+    expect(field).not.toHaveAttribute('aria-invalid')
+    await userEvent.type(field, '   ')
+    await userEvent.click(submit)
+    expect(mockReject).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription('3/500 Вкажіть причину відмови.')
+    await userEvent.type(field, 'ні')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('submit calls reject.mutate with the TRIMMED reason, never sends on empty (AC4: never a post-send 400)', async () => {
@@ -635,7 +586,9 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     // COPY-H-2: reject's onSuccess takes no argument (unlike approve's,
     // which branches on project.status) — there is only one outcome, so one
     // fixed toast, asserted here since this is the main reject-success test.
-    expect(mockToastSuccess).toHaveBeenCalledWith('Проєкт відхилено, адмін побачить причину')
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      'Проєкт відхилено, адміністратор побачить причину',
+    )
 
     // Reopen — the reason field must be blank, not still carrying the old text.
     await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
@@ -750,7 +703,7 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     await user.click(screen.getByTestId('project-approval-reject-submit'))
 
     const opts = mockReject.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
-    act(() => opts.onError(serverError()))
+    act(() => opts.onError(refusedError()))
 
     expect(onActed).not.toHaveBeenCalled()
     // Dialog is still mounted — the title and the reason (untouched) are both there.
@@ -759,58 +712,45 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
 
   it('a pre-set reject error renders the message INSIDE a <p> when the dialog is open', async () => {
     const user = userEvent.setup()
-    rejectState = { isPending: false, isError: true, error: serverError() }
+    rejectState = { isPending: false, isError: true, error: refusedError() }
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
     await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
 
     // COPY-H-1: same reasoning as the approve-side version of this test above.
-    const text = await screen.findByText(getUserFacingErrorMessage(serverError()))
+    const text = await screen.findByText(getUserFacingErrorMessage(refusedError()))
     expect(text.tagName).toBe('P')
     expect(text.className).toContain('text-destructive')
   })
 
-  it('reject.isPending disables the submit button and swaps its label to the in-flight text', async () => {
-    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+  it('reject.isPending holds the submit button and keeps its words', async () => {
+    const view = render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    // Open the dialog WHILE not pending — the trigger button itself is
-    // `disabled={reject.isPending}`, so flipping isPending BEFORE opening
-    // would leave the dialog unreachable through the UI.
-    fireEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
-    await screen.findByTestId('project-approval-reject-submit')
-
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
     rejectState = { isPending: true, isError: false, error: null }
-    // Force a re-render (the mocked hook is read fresh every render) without
-    // going back through the now-disabled trigger button — a keystroke in
-    // the still-open dialog's own Textarea does it.
-    fireEvent.change(screen.getByTestId('project-approval-reject-reason'), {
-      target: { value: 'немає бюджету' },
-    })
-
+    view.rerender(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />)
     const submit = screen.getByTestId('project-approval-reject-submit')
-    expect(submit).toBeDisabled()
-    expect(submit).toHaveTextContent('Відхилення…')
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    expect(submit).toHaveAttribute('aria-busy', 'true')
+    expect(submit).toHaveTextContent(/^Відхилити$/)
+    expect(submit).toHaveClass('bg-red-700')
+    expect(screen.getByTestId(`project-approval-reject-${PROJECT_ID}-spinner`)).toBeInTheDocument()
   })
 
-  it('Скасувати closes the dialog without ever calling reject.mutate, and clears whatever was typed', async () => {
-    const user = userEvent.setup()
+  it('Скасувати asks before typed text is lost, and never calls reject.mutate', async () => {
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
-    await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
-    await screen.findByText('Відхилити проєкт «Acme»')
-    fireEvent.change(screen.getByTestId('project-approval-reject-reason'), {
-      target: { value: 'чернетка причини' },
-    })
-
-    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
-
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
+    await userEvent.type(await screen.findByTestId('project-approval-reject-reason'), 'ні')
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    const question = within(await screen.findByTestId('project-approval-reject-discard'))
+    await userEvent.click(question.getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByTestId('project-approval-reject-reason')).toBeNull())
     expect(mockReject).not.toHaveBeenCalled()
-    expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()
-
-    await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
     expect(await screen.findByTestId('project-approval-reject-reason')).toHaveValue('')
   })
 })

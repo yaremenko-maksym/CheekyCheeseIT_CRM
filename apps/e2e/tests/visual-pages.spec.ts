@@ -54,7 +54,9 @@ async function projectDetail(page: Page): Promise<Page> {
   await page.goto(`/projects/${PROJECT_ID}`)
   const company = PROJECTS[0]!.companyName
   await expect(page.getByRole('heading', { level: 1, name: company })).toBeVisible()
-  await expect(page.locator('#app-content a[href^="/profile/"]').first()).toBeVisible()
+  // The facts stand on the first view of both widths; on a phone the team is behind its own tab.
+  const facts = page.getByTestId('project-details')
+  await expect(facts.getByRole('definition').filter({ hasText: company })).toBeVisible()
   return page
 }
 

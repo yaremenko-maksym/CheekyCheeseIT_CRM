@@ -126,6 +126,27 @@ describe('vite:preloadError handler', () => {
     }
   })
 
+  it('does not reload offline: the chunk is not stale, and a reload would lose the open page', () => {
+    const reloadSpy = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      reload: reloadSpy,
+    } as unknown as Location)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    sessionStorage.clear()
+    try {
+      reloadOnPreloadError()
+      expect(reloadSpy).not.toHaveBeenCalled()
+      // An offline failure does not use up the guard: a stale chunk after it still reloads.
+      expect(sessionStorage.getItem(PRELOAD_RELOAD_COUNT_KEY)).toBeNull()
+      online.mockReturnValue(true)
+      reloadOnPreloadError()
+      expect(reloadSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.restoreAllMocks()
+      sessionStorage.clear()
+    }
+  })
+
   it('does not reload when the guard storage is unusable', async () => {
     install({
       getStorage: () => ({

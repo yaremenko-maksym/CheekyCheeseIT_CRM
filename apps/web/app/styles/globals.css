@@ -328,6 +328,19 @@ input[type='number'] {
   }
 }
 
+/* The press that saved cannot also press what appears under it. Not a motion, so it stays under
+   `prefers-reduced-motion`. */
+@keyframes quiet-start {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+[data-feedback] button,
+[data-sonner-toast] :is(button, a) {
+  animation: quiet-start 500ms;
+}
+
 /* Legacy portals use the same available height as the shell, including the mobile navigation. */
 body {
   --modal-bottom: var(--safe-bottom);

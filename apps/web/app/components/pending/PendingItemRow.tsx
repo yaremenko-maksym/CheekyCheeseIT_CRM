@@ -1,28 +1,32 @@
-import { Fragment } from 'react'
-import type { I18n } from '@lingui/core'
-import { msg, select } from '@lingui/core/macro'
+import { useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
+import { Briefcase, FileSignature, HelpCircle, Percent, type LucideIcon } from 'lucide-react'
+import { DecisionButtons, type RejectState } from '@/components/pending/DecisionActions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { DOCUMENT_STATUS_MESSAGES } from '@/components/documents/document-labels'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
 import { CancelPendingShareButton } from '@/components/pending-share/cancel-pending-share'
 import { SeniorShareApprovalActions } from '@/components/pending/SeniorShareApprovalActions'
-import { renderPendingTitle, resolveProposer } from '@/components/pending/pending-title'
+import {
+  renderPendingTitle,
+  resolveProposer,
+  type DrawnPendingItem,
+} from '@/components/pending/pending-title'
 import { formatRelativeTime } from '@crm/shared'
 import type { Locale, PendingItem, PendingItemOrUnknown } from '@crm/shared'
 
 export type PendingZone = 'mine' | 'proposedByMe'
 
-/** Relative time through the shared `formatRelativeTime` (the same helper
- * the documents/invoices cards use — task-i18n-stage3e-pr4 dropped the local
- * `date-fns/ru` duplicate, which was Russian-only). `Intl.RelativeTimeFormat`
- * throws a RangeError on an unparsable date, so the raw string is shown
- * instead of crashing the whole screen. */
+const ICONS: Record<string, LucideIcon> = {
+  PROJECT_APPROVAL: Briefcase,
+  SHARE_APPROVAL: Percent,
+  CONTRACT_TO_SIGN: FileSignature,
+}
+
+/** `Intl.RelativeTimeFormat` throws on an unparsable date; the raw text beats a crashed screen. */
 function fmtRelative(iso: string, locale: Locale): string {
   try {
     return formatRelativeTime(iso, locale)
@@ -31,125 +35,91 @@ function fmtRelative(iso: string, locale: Locale): string {
   }
 }
 
-/** `subjectType` is the server's own answer to "which endpoint family does
- * this row's action belong to" — required and closed (`'USER' | 'PROJECT'`,
- * see its doc in `@crm/shared`'s `pending.ts`), so there is no missing-value
- * case to guess at any more: integration decision 1, 2026-09-11. */
+/** `subjectType` is the server's own answer to which endpoints the actions of this row belong to. */
 function shareScopeOf(item: PendingItem): 'user' | 'project' {
   return item.subjectType === 'USER' ? 'user' : 'project'
 }
 
-/**
- * One piece of the meta line. `nowrap` marks the phrases a line break must
- * never split — the relative time («меньше минуты назад») and the
- * «X% → Y%» pair — both of which the AC7 screenshot caught broken in half at
- * 320px (COPY-M-5, fix-round 3). Segments are joined by a BREAKABLE « · »,
- * so the wrap moves to the separator instead of into a phrase.
- */
-type MetaSegment = { text: string; nowrap?: boolean }
-
-/**
- * A line always has at least one segment — every branch of `metaLinesFor`
- * below ends with the relative time. Spelled as a non-empty tuple so the
- * JSX key can read `line[0].text` outright: an `?.` there would be an
- * unfalsifiable branch (no input can produce an empty line), which the
- * mutation gate rightly reports as a surviving mutant.
- */
-type MetaLine = [MetaSegment, ...MetaSegment[]]
-
-/**
- * Lines, not a string: a `proposedByMe` share row puts the numbers on their
- * own line and «Ждём: …» on the next, exactly as design spec §6.4 draws it.
- * That also removes the longest string on the screen as a class, rather than
- * making it break in a nicer place.
- */
-function metaLinesFor(
-  item: PendingItemOrUnknown,
-  zone: PendingZone,
-  locale: Locale,
-  i18n: I18n,
-): MetaLine[] {
-  const rel: MetaSegment = { text: fmtRelative(item.createdAt, locale), nowrap: true }
-  // `in` rather than a plain read: COPY-L-6's degraded row (`kind: 'UNKNOWN'`)
-  // carries no `waitingFor` at all — it carries nothing beyond the four
-  // structural fields.
-  const waiting: MetaSegment | null =
-    'waitingFor' in item && item.waitingFor?.length
-      ? { text: i18n._(msg`Чекаємо: ${item.waitingFor.join(', ')}`) }
+/** The pieces of a line keep a gap between them and wrap whole, never inside «2 год тому». */
+function Meta({ item, zone }: { item: DrawnPendingItem; zone: PendingZone }) {
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
+  // `in`: a degraded row (`kind: 'UNKNOWN'`) carries nothing beyond the structural fields.
+  const waitingFor =
+    zone === 'proposedByMe' && 'waitingFor' in item && item.waitingFor?.length
+      ? item.waitingFor.join(', ')
       : null
+  // The title of a usual share already names the one who has to answer.
+  const named = item.kind === 'SHARE_APPROVAL' && item.subjectType === 'USER'
+  const proposer =
+    zone === 'mine' && (item.kind === 'PROJECT_APPROVAL' || item.kind === 'SHARE_APPROVAL')
+      ? resolveProposer(i18n, item.proposedBy)
+      : null
+  return (
+    <p className="flex flex-wrap gap-x-3">
+      {proposer ? <span>{t`Пропонує ${proposer}`}</span> : null}
+      {waitingFor && !named ? <span>{t`Чекаємо: ${waitingFor}`}</span> : null}
+      <span className="whitespace-nowrap">{fmtRelative(item.createdAt, locale)}</span>
+    </p>
+  )
+}
 
-  if (item.kind === 'PROJECT_APPROVAL') {
-    if (zone === 'proposedByMe') {
-      return [waiting ? [waiting, rel] : [rel]]
-    }
-    // COPY-H-1 (fix-round 3): present tense. `proposedBy` is a displayName
-    // carrying no gender, so the past tense «Предложил» was wrong for half
-    // the names it can hold — the same defect #648 already fixed once by
-    // switching to «Подтверждает {имя}».
-    const proposer = resolveProposer(i18n, item.proposedBy)
-    return [proposer ? [{ text: i18n._(msg`Пропонує ${proposer}`) }, rel] : [rel]]
-  }
+function SharePart({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="w-16 text-right">
+      <dt className="text-xs leading-4">{label}</dt>
+      <dd className="text-[15px] leading-5 tabular-nums text-foreground">{children}</dd>
+    </div>
+  )
+}
 
-  if (item.kind === 'SHARE_APPROVAL') {
-    const pct = item.pendingPercent
-    const cur = item.currentPercent
-    // Four wordings of ONE phrase (task-i18n-stage3e-pr4, K-docs): who is
-    // speaking (the reader proposed it → «запропоновано»; someone proposes it
-    // to the reader → «пропонують») × whether the current figure is known.
-    // An ICU `select` keeps all four in ONE catalog entry, so each language
-    // can reorder them; the percentages are plain placeholders — a `%`
-    // figure takes no plural form.
-    const variant =
-      zone === 'proposedByMe'
-        ? cur != null
-          ? 'proposedFrom'
-          : 'proposedNew'
-        : cur != null
-          ? 'proposingFrom'
-          : 'proposingNew'
-    // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's select() macro must read this options object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs); `other` is unreachable — `variant` is one of the four keys above
-    const leadText = select(variant, {
-      // Stryker disable next-line StringLiteral: a multi-line options object needs its own per-line disable ("next-line" does not cascade past the opening brace); the select() macro must read each message as a literal at compile time — see the ObjectLiteral directive above
-      proposedFrom: `Зараз ${cur}% → запропоновано ${pct}%`,
-      // Stryker disable next-line StringLiteral: a multi-line options object needs its own per-line disable ("next-line" does not cascade past the opening brace); the select() macro must read each message as a literal at compile time — see the ObjectLiteral directive above
-      proposedNew: `Запропоновано ${pct}%`,
-      // Stryker disable next-line StringLiteral: a multi-line options object needs its own per-line disable ("next-line" does not cascade past the opening brace); the select() macro must read each message as a literal at compile time — see the ObjectLiteral directive above
-      proposingFrom: `Зараз ${cur}% → пропонують ${pct}%`,
-      // Stryker disable next-line StringLiteral: a multi-line options object needs its own per-line disable ("next-line" does not cascade past the opening brace); the select() macro must read each message as a literal at compile time — see the ObjectLiteral directive above
-      proposingNew: `Пропонують ${pct}%`,
-      // Stryker disable next-line StringLiteral: a multi-line options object needs its own per-line disable ("next-line" does not cascade past the opening brace); the select() macro must read each message as a literal at compile time — see the ObjectLiteral directive above
-      other: `${pct}%`,
-    })
-    const lead: MetaSegment = { text: leadText, nowrap: true }
-    if (zone === 'proposedByMe') {
-      // COPY-M-4: for a USER-scope share the approver IS the subject, and
-      // the title now names them («Доля по умолчанию — Имя»). Printing
-      // «Ждём: Имя» two lines below repeated the same name twice.
-      const who = item.subjectType === 'USER' ? null : waiting
-      // COPY-M-8 (fix-round 4): the two-line split earns its keep at THREE
-      // segments (numbers + «Ждём: …» + давность), which is the case
-      // COPY-M-5 measured. Once COPY-M-4 removes «Ждём» there are two left,
-      // and keeping them apart gave давность — the least significant token
-      // on the screen — a whole line, in a zone whose neighbouring rows
-      // print their meta on one. At 320px nothing changes (the wrap moves
-      // to the « · » either way); at 768+ it is one line less per row.
-      return who ? [[lead], [who, rel]] : [[lead, rel]]
-    }
-    return [[lead, rel]]
+/** What a yes would change, in numbers: the row is all there is before «Підтвердити». */
+function ShareChange({ item }: { item: DrawnPendingItem & { kind: 'SHARE_APPROVAL' } }) {
+  return (
+    <div className="flex items-end pt-1.5" data-testid={`pending-share-change-${item.subjectId}`}>
+      <span className="w-24 text-sm leading-5">
+        <Trans>Частка</Trans>
+      </span>
+      <dl className="flex">
+        <SharePart label={<Trans>Було</Trans>}>{item.currentPercent}%</SharePart>
+        <SharePart label={<Trans>Стане</Trans>}>
+          <span className="font-semibold">{item.pendingPercent}%</span>
+        </SharePart>
+      </dl>
+    </div>
+  )
+}
+
+/**
+ * The viewer's own share of the project they are asked to join. A DROP cannot open the project, so
+ * without this line, or the warning in its place, «Підтвердити» would be a yes given blind.
+ */
+function ViewerShare({ item }: { item: DrawnPendingItem & { kind: 'PROJECT_APPROVAL' } }) {
+  if (item.viewerSharePercent == null) {
+    return (
+      <p className="text-amber-300">
+        <Trans>Вашої частки тут немає. Поки не підтверджуйте, запитайте адміністратора.</Trans>
+      </p>
+    )
   }
-  // CONTRACT_TO_SIGN (§6.3) renders давность only — no "от кого" (see
-  // use-pending-items.ts's `proposedBy` doc: nobody "proposes" a contract the
-  // same way).
-  if (item.kind === 'CONTRACT_TO_SIGN') return [[rel]]
-  // Backlog 199: a kind this bundle does not know yet. A reload brings one that does.
-  return [[rel], [{ text: i18n._(msg`Оновіть сторінку, щоб побачити подробиці.`) }]]
+  return (
+    <p className="flex flex-wrap gap-x-3">
+      <span>
+        <Trans>Ваша частка: {item.viewerSharePercent}%</Trans>
+      </span>
+      {item.seniorName ? (
+        <span>
+          <Trans>Сеньйор: {item.seniorName}</Trans>
+        </span>
+      ) : null}
+    </p>
+  )
 }
 
 function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boolean }) {
   const navigate = useNavigate()
-  // Same try/catch + hard-navigation fallback as notifications-bell.tsx's
-  // `handleItemClick` — `item.link` is server data, not a route literal
-  // TanStack Router's typed `Link` can validate at compile time.
+  // `item.link` is server data, not a route the typed `Link` can check: the same fallback to a hard
+  // navigation as in the notifications bell.
   function handleOpen() {
     try {
       void navigate({ to: item.link as never })
@@ -160,204 +130,167 @@ function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boo
   return (
     <Button
       type="button"
-      // Stryker disable next-line StringLiteral: verified empirically against `class-variance-authority` (cva) — an empty-string variant key falls back to `defaultVariants.variant` ('default'), IDENTICAL output to the literal `'default'` here (`buttonVariants({variant: ''})` and `buttonVariants({variant: 'default'})` produce the same class string). Only the 'ghost' → '' half of this ternary is genuinely observable, and it already has its own killing test (see "not.toHaveClass('bg-primary')").
-      variant={primary ? 'default' : 'ghost'}
-      size="sm"
-      className="h-11 gap-1 sm:h-7"
+      variant={primary ? undefined : 'secondary'}
+      className="h-11 lg:pointer-fine:h-9"
       onClick={handleOpen}
       data-testid={`pending-item-open-${item.subjectId}`}
     >
       <Trans>Відкрити</Trans>
-      <ArrowRight className="h-3 w-3" aria-hidden />
     </Button>
   )
 }
 
-function renderActions(item: PendingItemOrUnknown, zone: PendingZone, onActed: () => void) {
+const DECISION =
+  // Stryker disable next-line StringLiteral: layout classes only, happy-dom computes no layout
+  'flex-wrap justify-start max-[374px]:gap-2 max-[374px]:*:px-3 sm:max-lg:*:flex-none lg:justify-end'
+
+function Actions({ item, zone, onActed, onRejectStateChange }: PendingItemRowProps) {
   const has = (a: PendingItemOrUnknown['actions'][number]) => item.actions.includes(a)
+  const decide = zone === 'mine' && has('approve') && has('reject')
 
-  if (item.kind === 'PROJECT_APPROVAL') {
-    if (zone === 'mine' && has('approve') && has('reject')) {
-      return (
-        <ProjectApprovalActions
-          projectId={item.subjectId}
-          companyName={item.titleParams.projectName}
-          onActed={onActed}
-        />
-      )
-    }
-    // §6.4: proposedByMe (ADMIN observer) — no revoke endpoint in main for a
-    // project draft (task «Допущения») — 'open' only.
-    return has('open') ? <OpenLink item={item} /> : null
+  if (item.kind === 'PROJECT_APPROVAL' && decide) {
+    return (
+      <ProjectApprovalActions
+        projectId={item.subjectId}
+        companyName={item.titleParams.projectName}
+        onActed={onActed}
+        onRejectStateChange={onRejectStateChange}
+        className={DECISION}
+      />
+    )
   }
-
-  if (item.kind === 'SHARE_APPROVAL') {
-    if (zone === 'mine' && has('approve') && has('reject')) {
-      return (
-        <SeniorShareApprovalActions
-          scope={shareScopeOf(item)}
-          id={item.subjectId}
-          onActed={onActed}
-        />
-      )
-    }
-    if (zone === 'proposedByMe' && has('cancel')) {
-      return (
-        <CancelPendingShareButton
-          scope={shareScopeOf(item)}
-          id={item.subjectId}
-          pendingPercent={item.pendingPercent ?? 0}
-          onActed={onActed}
-        />
-      )
-    }
-    return has('open') ? <OpenLink item={item} /> : null
+  if (item.kind === 'SHARE_APPROVAL' && decide) {
+    return (
+      <SeniorShareApprovalActions
+        scope={shareScopeOf(item)}
+        id={item.subjectId}
+        approvalId={item.approvalId}
+        percent={item.pendingPercent}
+        onActed={onActed}
+        onRejectStateChange={onRejectStateChange}
+        className={DECISION}
+      />
+    )
   }
-
-  if (item.kind === 'CONTRACT_TO_SIGN') {
-    // §6.3: single primary CTA, no approve/reject on this screen at all —
-    // signing stays in ContractTab/ContractActionBar (task «Границы»).
-    return has('open') ? <OpenLink item={item} primary /> : null
+  if (item.kind === 'SHARE_APPROVAL' && zone === 'proposedByMe' && has('cancel')) {
+    return (
+      <CancelPendingShareButton
+        scope={shareScopeOf(item)}
+        id={item.subjectId}
+        subject={item.titleParams.projectName ?? item.titleParams.seniorName}
+        currentPercent={item.currentPercent}
+        pendingPercent={item.pendingPercent}
+        onActed={onActed}
+      />
+    )
   }
-
-  // AC6 — unknown kind never crashes the screen: 'open' if offered, else
-  // nothing (no guess at what other actions would even mean).
-  return has('open') ? <OpenLink item={item} /> : null
+  // Signing stays in the contract itself. An unknown kind offers 'open' or nothing: no guess at what
+  // another action would even mean.
+  return has('open') ? <OpenLink item={item} primary={item.kind === 'CONTRACT_TO_SIGN'} /> : null
 }
 
 export interface PendingItemRowProps {
   item: PendingItemOrUnknown
   zone: PendingZone
   onActed: () => void
+  /** The reject form of this row opened or closed. */
+  onRejectStateChange: (state: RejectState) => void
 }
 
-/**
- * task-pending-screen design spec §6. One row shape for every `kind` — the
- * differences are confined to `metaFor`/`renderActions` above, not to the
- * JSX skeleton, matching §9's "один и тот же .item-row на всех классах
- * устройств" decision.
- *
- * Renders a `<div>`, not the `<li>` — `PendingKindSection` supplies the
- * `<m.li>` wrapper (design spec §11's AnimatePresence/exit animation
- * needs to own the actual list-item node so the whole row — border, padding,
- * everything — collapses together, not just its content).
- */
-export function PendingItemRow({ item, zone, onActed }: PendingItemRowProps) {
+/** One row shape for every kind: the tile, what it is about, and the decision in one fixed place. */
+export function PendingItemRow(props: PendingItemRowProps) {
+  return (
+    <RowShape item={props.item} zone={props.zone}>
+      <Actions {...props} />
+    </RowShape>
+  )
+}
+
+function RowShape({
+  item,
+  zone,
+  children,
+}: {
+  item: DrawnPendingItem
+  zone: PendingZone
+  children: ReactNode
+}) {
   const { t, i18n } = useLingui()
-  const locale = useLocale()
-  const title = renderPendingTitle(i18n, item) ?? t`Запит на дію`
+  const Icon = ICONS[item.kind] ?? HelpCircle
   return (
     <div
-      className={cn(
-        'flex flex-wrap items-center justify-between gap-2.5 rounded-md border px-3 py-2.5',
-        zone === 'proposedByMe'
-          ? 'border-amber-500/30 bg-amber-500/[0.06]'
-          : 'border-border/40 bg-muted/20',
-      )}
+      className="grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring lg:grid-cols-[36px_minmax(0,1fr)_260px]"
       data-testid={`pending-item-row-${item.kind}-${item.subjectId}`}
-      // Design spec §12: not reachable by Tab (it is a container, not a
-      // control — `-1`, never `0`), but focusable programmatically so the
-      // page can land focus HERE when the row above it disappears from
-      // under the user. Without it `.focus()` is a no-op on a plain div and
-      // focus falls back to <body>.
+      // Out of the Tab order, but the page can put the focus here when the row above goes away.
       tabIndex={-1}
     >
-      {/* Design spec §9 (mobile): "заголовок+мета на всю ширину, кнопки на
-          следующей строке". `flex-wrap` alone does not produce that — a
-          `flex-1 min-w-0` text column SHRINKS instead of forcing the actions
-          onto the next line, and at 320px that left the meta line wrapping
-          inside a ~60px gutter beside the buttons (seen in the AC7
-          screenshot, not in any assertion: nothing overflowed, it was just
-          unreadable). `w-full` below `sm:` is what actually makes the two
-          blocks stack. */}
-      <div className="w-full min-w-0 sm:flex-1">
-        {item.kind === 'CONTRACT_TO_SIGN' ? (
-          // §6.3: title and badge are SEPARATE flex items (each wraps on its
-          // own) — the exact defect the design doc's own mock caught on
-          // 320px when they shared one `<p>` (see design spec §6.3's own
-          // writeup of that fix).
-          <div className="item-title-row flex flex-wrap items-center gap-1.5">
-            <p className="min-w-10 flex-1 truncate text-sm font-medium" title={title}>
-              {title}
+      <span className="mt-2 flex size-9 items-center justify-center rounded-[10px] border border-border bg-surface text-muted-foreground">
+        <Icon aria-hidden className="size-4" />
+      </span>
+      <div className="col-start-2 grid min-w-0 gap-y-2.5 border-b border-border/60 py-2.5 lg:col-span-2 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 text-base leading-[22px] wrap-anywhere">
+              {renderPendingTitle(i18n, item) ?? t`Запит на дію`}
             </p>
-            <Badge variant="default" className="flex-none">
-              {/* COPY-M-2 (fix-round 3) / COPY-H-docs-4 (wave e): the SAME status of
-                  the same object reads the same everywhere — the wording lives
-                  in the documents hub (`DOCUMENT_STATUS_MESSAGES`), the one
-                  canon `document-status-badge` also renders. */}
-              {i18n._(DOCUMENT_STATUS_MESSAGES.READY_TO_SIGN)}
-            </Badge>
+            {item.kind === 'CONTRACT_TO_SIGN' ? (
+              <Badge variant="default" className="flex-none">
+                {i18n._(DOCUMENT_STATUS_MESSAGES.READY_TO_SIGN)}
+              </Badge>
+            ) : null}
           </div>
-        ) : (
-          // §10.4: one line + truncate from 640px up, 2-line wrap-anywhere
-          // below it — an 80-char project/share title must not push the
-          // action buttons off the row (AC7).
-          // UX-M-1: `title` = the full rendered string, so a truncated name
-          // (768px uk: «Частка за замовчуванням — {seniorName}») stays
-          // reachable by hover / long-press.
-          <p
-            className="line-clamp-2 wrap-anywhere text-sm font-medium sm:line-clamp-none sm:truncate"
-            title={title}
+          <div
+            data-testid={`pending-item-meta-${item.subjectId}`}
+            className="text-[13px] leading-[18px] text-muted-foreground"
           >
-            {/* COPY-L-4 (fix-round 3) / design spec §6.5: a forward-compatible
-                unknown kind with no title used to render a row of nothing but
-                a date — the graceful degradation stopped being honest exactly
-                where it exists for. */}
-            {title}
-          </p>
-        )}
-        <div data-testid={`pending-item-meta-${item.subjectId}`}>
-          {metaLinesFor(item, zone, locale, i18n).map((line) => (
-            <p key={line[0].text} className="mt-0.5 text-[11.5px] text-muted-foreground">
-              {line.map((seg, i) => (
-                <Fragment key={seg.text}>
-                  {i > 0 ? ' · ' : null}
-                  <span className={seg.nowrap ? 'whitespace-nowrap' : undefined}>{seg.text}</span>
-                </Fragment>
-              ))}
-            </p>
-          ))}
+            <Meta item={item} zone={zone} />
+            {item.kind === 'SHARE_APPROVAL' ? <ShareChange item={item} /> : null}
+            {item.kind === 'PROJECT_APPROVAL' && zone === 'mine' ? (
+              <ViewerShare item={item} />
+            ) : null}
+            {ICONS[item.kind] ? null : (
+              // A kind this bundle does not know yet. A reload brings one that does.
+              <p>
+                <Trans>Оновіть сторінку, щоб побачити подробиці.</Trans>
+              </p>
+            )}
+          </div>
         </div>
-        {/* UX-H-1 (fix-round 3, design review round 1): the viewer's own
-            share on the project they are being asked to join. Verbatim the
-            line `PendingProjectApprovalsPanel` already shows for the same
-            data — the two surfaces are one «все →» click apart, so one
-            wording. It matters most for a DROP: they have no route access to
-            `/projects` at all and this row offers no «Відкрити», so without
-            it «Подтвердить» is a yes given blind. `text-[11px]
-            text-amber-300/70` and not the `tabular-nums font-medium` of a
-            SHARE_APPROVAL row — here the percent is context for the
-            decision, not the decision itself. */}
-        {/* COPY-M-12 (fix-round 4): and the NEGATIVE half of it, verbatim
-            from the widget as well. A missing figure gets a whole
-            replacement sentence rather than silence: these are the same rows
-            the widget lists, so a DROP reading «Доля неизвестна» on the
-            dashboard and nothing here — with «Подтвердить» under both — is
-            the blind «да» UX-H-1 exists to prevent, just in its other
-            branch. `line-clamp-2`, not `truncate`, for the same reason the
-            widget uses it (#646 fix-round 4: at 320px truncate cut off the
-            actionable half of the sentence). */}
-        {item.kind === 'PROJECT_APPROVAL' &&
-          zone === 'mine' &&
-          (item.viewerSharePercent != null ? (
-            <p className="mt-0.5 text-[11px] text-amber-300/70">
-              {item.seniorName ? (
-                <Trans>
-                  Ваша частка: {item.viewerSharePercent}% · сеньйор: {item.seniorName}
-                </Trans>
-              ) : (
-                <Trans>Ваша частка: {item.viewerSharePercent}%</Trans>
-              )}
-            </p>
-          ) : (
-            <p className="mt-0.5 line-clamp-2 text-[11px] text-amber-300/70">
-              <Trans>
-                Частка не прийшла із сервера. Не підтверджуйте наосліп — запитайте адміна
-              </Trans>
-            </p>
-          ))}
+        <div className="min-w-0 empty:hidden lg:flex lg:flex-col lg:items-end">{children}</div>
       </div>
-      <div className="w-full sm:w-auto sm:flex-none">{renderActions(item, zone, onActed)}</div>
+    </div>
+  )
+}
+
+/** The words take their room unseen; a grey bar stands for each line, the tile and each button. */
+const GHOST =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'animate-pulse motion-reduce:animate-none [&_dl]:invisible [&_:is(p,button,div>span)]:invisible [&_:is(p,button,div>span)]:relative [&_:is(p,button,div>span)]:after:visible [&_:is(p,button,div>span)]:after:absolute [&_:is(p,button,div>span)]:after:inset-y-0.5 [&_:is(p,button,div>span)]:after:left-0 [&_:is(p,button,div>span)]:after:w-44 [&_:is(p,button,div>span)]:after:max-w-full [&_:is(p,button,div>span)]:after:rounded-md [&_:is(p,button,div>span)]:after:bg-muted'
+
+const SAMPLE_AGE_MS = 3 * 24 * 60 * 60_000
+const SAMPLE = {
+  kind: 'SHARE_APPROVAL',
+  // Stryker disable next-line StringLiteral: read only for a row of one's own proposals, never here
+  subjectType: 'USER',
+  subjectId: 'sample',
+  titleKind: 'SHARE_BASE_MINE',
+  titleParams: {},
+  proposedBy: 'Kateryna Kovalchuk',
+  currentPercent: 26,
+  pendingPercent: 31,
+} satisfies Omit<DrawnPendingItem & { kind: 'SHARE_APPROVAL' }, 'createdAt'>
+
+/**
+ * The grey stand-in of a usual share row: the row itself with sample words, so it wraps where the row
+ * does. Its buttons are the bare ones, with nothing behind them.
+ */
+export function PendingGhostRow() {
+  const [createdAt] = useState(() => new Date(Date.now() - SAMPLE_AGE_MS).toISOString())
+  return (
+    <div aria-hidden inert data-testid="pending-loading-row" className={GHOST}>
+      <RowShape item={{ ...SAMPLE, createdAt }} zone="mine">
+        <DecisionButtons held className={DECISION} />
+      </RowShape>
     </div>
   )
 }

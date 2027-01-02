@@ -17,6 +17,7 @@
  */
 
 import { test, expect, PROJECTS, USERS } from './fixtures'
+import { pressOnceRead } from './fixtures/press'
 
 // ---------------------------------------------------------------------------
 // Fixture project shapes
@@ -69,7 +70,7 @@ const PROJECT_WITH_DROP = {
  * Same project WITH a drop attached, but as the real API responds to a
  * SENIOR viewer post-#363: `effectiveTeam.drop` is masked to `null` even
  * though `dropId` is still set on the project. Used to assert the «Обзор»
- * tab team-card-drop-row (PR #365 review MED) stays unrendered for SENIOR.
+ * tab drop row (PR #365 review MED) stays unrendered for SENIOR.
  */
 const PROJECT_WITH_DROP_MASKED_FOR_SENIOR = {
   ...PROJECT_WITH_DROP,
@@ -96,7 +97,7 @@ test.describe('Drop attach — happy-path (AC1)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await expect(page.getByTestId('attach-drop-btn')).toBeVisible()
   })
@@ -114,7 +115,7 @@ test.describe('Drop attach — happy-path (AC1)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
     await page.getByTestId('attach-drop-btn').click()
 
     const dialog = page.getByTestId('attach-drop-dialog')
@@ -156,13 +157,13 @@ test.describe('Drop attach — happy-path (AC1)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
     await page.getByTestId('attach-drop-btn').click()
 
     const dialog = page.getByTestId('attach-drop-dialog')
     await expect(dialog).toBeVisible()
 
-    await page.getByTestId(`assign-drop-btn-${DROP.id}`).click()
+    await pressOnceRead(page.getByTestId(`assign-drop-btn-${DROP.id}`))
 
     // Dialog closes after success
     await expect(dialog).not.toBeVisible()
@@ -189,7 +190,7 @@ test.describe('Drop attach — happy-path (AC1)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await expect(page.getByTestId('attach-drop-btn')).toBeVisible()
     await page.getByTestId('attach-drop-btn').click()
@@ -216,7 +217,7 @@ test.describe('Drop detach — confirm flow (AC2)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await expect(page.getByTestId('effective-team-drop')).toBeVisible()
     await expect(page.getByTestId('detach-drop-btn')).toBeVisible()
@@ -233,7 +234,7 @@ test.describe('Drop detach — confirm flow (AC2)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await page.getByTestId('detach-drop-btn').click()
 
@@ -274,11 +275,11 @@ test.describe('Drop detach — confirm flow (AC2)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await page.getByTestId('detach-drop-btn').click()
     await expect(page.getByTestId('detach-drop-confirm-btn')).toBeVisible()
-    await page.getByTestId('detach-drop-confirm-btn').click()
+    await pressOnceRead(page.getByTestId('detach-drop-confirm-btn'))
 
     // Confirm dialog closes
     await expect(page.getByTestId('detach-drop-confirm-btn')).not.toBeVisible()
@@ -308,13 +309,13 @@ test.describe('Drop detach — confirm flow (AC2)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await page.getByTestId('detach-drop-btn').click()
     await expect(page.getByTestId('detach-drop-confirm-btn')).toBeVisible()
 
     // Cancel
-    await page.getByRole('button', { name: 'Скасувати' }).click()
+    await pressOnceRead(page.getByRole('button', { name: 'Скасувати' }))
     await expect(page.getByTestId('detach-drop-confirm-btn')).not.toBeVisible()
 
     // Drop row still present, no PATCH fired
@@ -339,7 +340,7 @@ test.describe('Picker hidden when drop already assigned (AC3)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     // Button must NOT appear — dropCandidates is [] when project.dropId != null
     await expect(page.getByTestId('attach-drop-btn')).not.toBeVisible()
@@ -362,13 +363,9 @@ test.describe('Regression — non-DROP members still addable (AC4)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    // "Добавить" button lives on the "Обзор" (overview) tab in the team card header
-    // (not on the "Состав" tab which shows ProjectEffectiveTeamCard)
-    // The button is wrapped in a Tooltip, scoped to the team-section area.
-    // Use tab-overview explicitly to ensure we're on the right tab.
-    await page.getByTestId('tab-overview').click()
+    // The team and its add button live on the members tab at this width.
+    await page.getByTestId('tab-members').click()
 
-    // "Добавить" in the overview team card — exclude credentials-add-btn
     const addBtn = page
       .getByRole('button', { name: /^додати до складу$/i })
       .and(page.locator(':not([data-testid="credentials-add-btn"])'))
@@ -413,8 +410,7 @@ test.describe('Regression — non-DROP members still addable (AC4)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    // "Добавить" is on overview tab, in the "Команда" card header
-    await page.getByTestId('tab-overview').click()
+    await page.getByTestId('tab-members').click()
 
     const addBtn = page
       .getByRole('button', { name: /^додати до складу$/i })
@@ -427,14 +423,11 @@ test.describe('Regression — non-DROP members still addable (AC4)', () => {
     await expect(dialog.getByText(USERS.junior.displayName)).toBeVisible()
 
     // Click "Додати" button for Junior inside the dialog (row-level action —
-    // distinct from the card-level "Додати до складу" button that opened it).
+    // it names the person, unlike the card-level button that opened the dialog).
     // The dialog has one Додати button per candidate; Junior is first in
     // availableToAdd (HR already in team, junior is free).
     // Using first() avoids strict-mode violation from nested div matches.
-    await dialog
-      .getByRole('button', { name: /^додати$/i })
-      .first()
-      .click()
+    await pressOnceRead(dialog.getByRole('button', { name: /^додати до складу: /i }).first())
 
     // POST /members must fire with junior's userId
     await expect(async () => {
@@ -466,7 +459,7 @@ test.describe('RBAC — SENIOR cannot manage drop (AC5)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     // Drop identity fully masked for SENIOR — row not rendered at all (maskedDrop = null)
     await expect(page.getByTestId('effective-team-drop')).not.toBeAttached()
@@ -487,25 +480,24 @@ test.describe('RBAC — SENIOR cannot manage drop (AC5)', () => {
     })
 
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByRole('tab', { name: 'Склад' }).click()
+    await page.getByTestId('tab-members').click()
 
     await expect(page.getByTestId('attach-drop-btn')).not.toBeAttached()
   })
 })
 
 // ---------------------------------------------------------------------------
-// PR #365 review MED — team-card-drop-row role visibility (Обзор tab)
+// PR #365 review MED — who sees the drop in the team
 //
-// team-card-drop-row is a DISPLAY-ONLY row in the "Команда" card on the
-// "Обзор" tab (distinct from effective-team-drop on the "Состав" tab).
-// It renders only when effectiveTeam.drop != null AND viewer role is
-// ADMIN/HR (see $projectId.tsx ~line 1110). For SENIOR the real
+// The page has one team block. Below 1440 px it stands on the members tab, from
+// 1440 px beside the overview. Its drop row renders only when
+// effectiveTeam.drop != null AND the viewer is ADMIN/HR. For SENIOR the real
 // API already masks effectiveTeam.drop to null (PR #363), so both guards
 // independently keep the row out of the DOM.
 // ---------------------------------------------------------------------------
 
-test.describe('Team card drop row — Обзор tab role visibility (PR #365 review MED)', () => {
-  test('ADMIN: team-card-drop-row visible with drop name + «Дроп» badge when project has drop', async ({
+test.describe('Drop row beside the overview — role visibility (PR #365 review MED)', () => {
+  test('ADMIN: effective-team-drop visible with drop name + «Дроп» badge when project has drop', async ({
     asAdmin: page,
   }) => {
     await page.route(/\/api\/projects\/[^/?]+$/, (r) => {
@@ -517,16 +509,17 @@ test.describe('Team card drop row — Обзор tab role visibility (PR #365 re
       })
     })
 
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByTestId('tab-overview').click()
+    await expect(page.getByTestId('effective-team-card')).toBeVisible()
 
-    const dropRow = page.getByTestId('team-card-drop-row')
+    const dropRow = page.getByTestId('effective-team-drop')
     await expect(dropRow).toBeVisible()
     await expect(dropRow.getByText(DROP.displayName)).toBeVisible()
     await expect(dropRow.getByText('Дроп')).toBeVisible()
   })
 
-  test('ADMIN: team-card-drop-row absent when project has no drop', async ({ asAdmin: page }) => {
+  test('ADMIN: effective-team-drop absent when project has no drop', async ({ asAdmin: page }) => {
     await page.route(/\/api\/projects\/[^/?]+$/, (r) => {
       if (r.request().method() !== 'GET') return r.fallback()
       return r.fulfill({
@@ -536,13 +529,14 @@ test.describe('Team card drop row — Обзор tab role visibility (PR #365 re
       })
     })
 
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByTestId('tab-overview').click()
+    await expect(page.getByTestId('effective-team-card')).toBeVisible()
 
-    await expect(page.getByTestId('team-card-drop-row')).not.toBeAttached()
+    await expect(page.getByTestId('effective-team-drop')).not.toBeAttached()
   })
 
-  test('SENIOR: team-card-drop-row absent even when project has a drop (API masks drop=null, #363)', async ({
+  test('SENIOR: effective-team-drop absent even when project has a drop (API masks drop=null, #363)', async ({
     asSenior: page,
   }) => {
     await page.route(/\/api\/projects\/[^/?]+$/, (r) => {
@@ -554,9 +548,10 @@ test.describe('Team card drop row — Обзор tab role visibility (PR #365 re
       })
     })
 
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/projects/${PROJECT_ID}`)
-    await page.getByTestId('tab-overview').click()
+    await expect(page.getByTestId('effective-team-card')).toBeVisible()
 
-    await expect(page.getByTestId('team-card-drop-row')).not.toBeAttached()
+    await expect(page.getByTestId('effective-team-drop')).not.toBeAttached()
   })
 })
