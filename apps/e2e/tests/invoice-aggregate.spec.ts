@@ -10,7 +10,7 @@
  *   1. Single-project SENIOR_INCOME → exactly 1 invoice references the PAYOUT.
  *   2. Two incomes paid by two payout requests → 2 PAYOUTs, 2 invoices.
  *   3. Two incomes of two projects paid by ONE payout request → 1 PAYOUT and
- *      1 invoice. The list shows the payable of the payout, not the income sum in the document.
+ *      1 invoice. The list shows the income sum the document states, not the payable of the payout.
  *
  * Note: the PAYOUT cascade auto-creates an invoice via
  * `safeAutoCreateInvoice` inside `payPayoutRequest`. We don't trigger sign
@@ -39,12 +39,13 @@ function uniqueSuffix(): string {
 /** Fetch all invoices for a counterparty (senior). */
 async function listSeniorInvoices(
   page: import('@playwright/test').Page,
-): Promise<Array<{ transactionId: string; amount: string; status: string }>> {
+): Promise<Array<{ transactionId: string; amount: string; currency: string; status: string }>> {
   const res = await page.request.get(`${REAL_API}/invoices`)
   if (res.status() !== 200) return []
   return (await res.json()) as Array<{
     transactionId: string
     amount: string
+    currency: string
     status: string
   }>
 }
@@ -166,7 +167,7 @@ test.describe('Aggregate invoice — 1 per PAYOUT', () => {
       await page.request.delete(`${REAL_API}/projects/${projB.projectId}`).catch(() => undefined)
     }
   })
-  test('one payout request over two projects → 1 PAYOUT, 1 invoice listed with the payable of both', async ({
+  test('one payout request over two projects → 1 PAYOUT, 1 invoice listed with the income sum of both', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -186,10 +187,12 @@ test.describe('Aggregate invoice — 1 per PAYOUT', () => {
       const { txId: txA } = await createSeniorIncomeViaAPI(page, {
         projectId: projA.projectId,
         amount: 1000,
+        currency: 'USD',
       })
       const { txId: txB } = await createSeniorIncomeViaAPI(page, {
         projectId: projB.projectId,
         amount: 500,
+        currency: 'USD',
       })
 
       await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -213,9 +216,8 @@ test.describe('Aggregate invoice — 1 per PAYOUT', () => {
       const invoices = await listSeniorInvoices(page)
       const matched = invoices.filter((i) => payoutIds.has(i.transactionId))
       expect(matched).toHaveLength(1)
-      // The list carries the payable (74% company part): 1000 * 0.74 + 500 * 0.74. The document itself
-      // states the income sum; invoice-signature-integrity.integration.spec.ts checks that one.
-      expect(parseFloat(matched[0]!.amount)).toBeCloseTo(1110, 2)
+      // 1000 + 500, the sum the document states. The payable is 74% of it, in USDT.
+      expect(matched[0]).toMatchObject({ amount: '1500.000000', currency: 'USD' })
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await page.request.delete(`${REAL_API}/projects/${projA.projectId}`).catch(() => undefined)

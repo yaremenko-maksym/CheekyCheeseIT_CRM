@@ -66,11 +66,11 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## H. Aggregate invoice
 
-| Sub-area                                                       | Spec                                                                                     | Status |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------ |
-| Single-project SENIOR_INCOME → 1 invoice generated             | `invoice-aggregate.spec.ts`                                                              | ✅     |
-| Multi-project PAYOUT cascade → **1** aggregate invoice (not N) | same                                                                                     | ✅     |
-| Listed amount of an aggregate invoice = payable of the payout  | same (the income sum in the document: `invoice-signature-integrity.integration.spec.ts`) | ✅     |
+| Sub-area                                                               | Spec                                                                        | Status |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------ |
+| Single-project SENIOR_INCOME → 1 invoice generated                     | `invoice-aggregate.spec.ts`                                                 | ✅     |
+| Multi-project PAYOUT cascade → **1** aggregate invoice (not N)         | same                                                                        | ✅     |
+| Listed amount of an aggregate invoice = income sum the document states | same (the signed amount: `invoice-signature-integrity.integration.spec.ts`) | ✅     |
 
 ## I. Invoice signing flow
 

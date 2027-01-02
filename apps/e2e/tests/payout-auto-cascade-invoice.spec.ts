@@ -13,8 +13,8 @@
  *      payout_request → cascade emits PAYOUT (PAID) + invoice (PENDING with
  *      COMPANY auto-sig).
  *   2. The invoice's `transactionId` equals the PAYOUT row id.
- *   3. The PAYOUT amount equals the invoice's amount (= SENIOR_INCOME × 0.74
- *      for a 26% senior share).
+ *   3. The PAYOUT amount is the payable (= SENIOR_INCOME × 0.74 for a 26%
+ *      senior share), and the invoice states the whole income.
  */
 
 import { test, expect, REAL_API_BASE } from './fixtures'
@@ -71,9 +71,8 @@ test.describe('Phase 2 PAYOUT cascade → aggregate invoice integration', () => 
       expect(payoutRows).toHaveLength(1)
       const payoutRow = payoutRows[0]!
       expect(payoutRow.status).toBe('PAID')
-      const payoutAmount = parseFloat(payoutRow.amount)
       // 1000 × (1 - 26/100) = 740.
-      expect(payoutAmount).toBeCloseTo(740, 2)
+      expect(parseFloat(payoutRow.amount)).toBeCloseTo(740, 2)
 
       // Auto-invoice on the PAYOUT id. Retry briefly to allow async PDF gen.
       let invoice: Record<string, unknown> | null = null
@@ -88,8 +87,8 @@ test.describe('Phase 2 PAYOUT cascade → aggregate invoice integration', () => 
       expect(invoice, 'PAYOUT cascade must auto-create an invoice').toBeTruthy()
       expect(invoice!['status']).toBe('PENDING')
       expect(invoice!['transactionId']).toBe(payoutRow.id)
-      // Amount equals the PAYOUT amount (74% of SENIOR_INCOME).
-      expect(parseFloat(invoice!['amount'] as string)).toBeCloseTo(payoutAmount, 2)
+      // The document states the income; the PAYOUT row holds the payable.
+      expect(invoice).toMatchObject({ amount: '1000.000000', currency: 'USDT' })
 
       // 1 COMPANY auto-signature.
       const sigs = (invoice!['signatures'] as Array<Record<string, unknown>>) ?? []
