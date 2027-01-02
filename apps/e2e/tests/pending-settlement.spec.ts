@@ -177,9 +177,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     }
   })
 
-  test('after drop-income cascade → /company surfaces the obligation for ADMIN', async ({
-    page,
-  }) => {
+  test('after drop-income cascade → /admin surfaces the obligation for ADMIN', async ({ page }) => {
     const { dropId, seniorId } = await plantCompanyDebt(page)
 
     try {
@@ -199,7 +197,9 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     }
   })
 
-  test('DROP cannot read /senior nor /company — 403', async ({ page }) => {
+  test('DROP, JUNIOR and HR cannot read /senior; DROP cannot read /admin — 403 by role', async ({
+    page,
+  }) => {
     const suffix = uniqueSuffix()
     const dropEmail = `pending-drop-${suffix}@cheekycheese.dev`
 
@@ -210,20 +210,30 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     })
 
     try {
-      await loginViaApi(page, dropEmail)
+      // Onboard first: a non-onboarded DROP gets 403 ONBOARDING_REQUIRED, which would pass for the wrong reason.
+      await onboardDropViaAPI(page, { dropId, dropEmail })
 
-      const seniorRes = await page.request.get(`${REAL_API}/pending-settlements/senior`)
-      expect(seniorRes.status()).toBe(403)
-
-      const companyRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
-      expect(companyRes.status()).toBe(403)
+      // The code must be FORBIDDEN_INSUFFICIENT_ROLE, not ONBOARDING_REQUIRED.
+      const probes: Array<{ who: string; email: string; path: string }> = [
+        { who: 'DROP', email: dropEmail, path: 'senior' },
+        { who: 'JUNIOR', email: SEED_EMAILS.juniorA, path: 'senior' },
+        { who: 'HR', email: SEED_EMAILS.hrA, path: 'senior' },
+        { who: 'DROP', email: dropEmail, path: 'admin' },
+      ]
+      for (const probe of probes) {
+        await loginViaApi(page, probe.email)
+        const res = await page.request.get(`${REAL_API}/pending-settlements/${probe.path}`)
+        expect(res.status(), `${probe.who} on /${probe.path}`).toBe(403)
+        const refusal = (await res.json()) as { code?: string }
+        expect(refusal.code, `${probe.who} on /${probe.path}`).toBe('FORBIDDEN_INSUFFICIENT_ROLE')
+      }
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
     }
   })
 
-  test('ADMIN settles COMPANY debt → SOURCE row flips in place (no second transaction) + obligation drops from /admin', async ({
+  test('ADMIN settles the ADMIN-debtor obligation → SOURCE row flips in place (no second transaction) + obligation drops from /admin', async ({
     page,
   }) => {
     const { dropId, projectId, seniorId } = await plantCompanyDebt(page)

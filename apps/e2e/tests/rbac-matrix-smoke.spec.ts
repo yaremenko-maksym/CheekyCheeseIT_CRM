@@ -4,9 +4,10 @@
  * Cross-role HTTP probe matrix for the endpoints introduced/changed by
  * Phase 4 refactor + drop-pays-company (PR #262 + #265):
  *
- *   GET  /api/balances/admin/:id                         — ADMIN 200, others 403.
- *   GET  /api/pending-settlements/admin                — ADMIN 200, others 403.
- *   POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN only.
+ *   GET  /api/balances/admin/:id                         — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403.
+ *   GET  /api/pending-settlements/admin                — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403.
+ *   POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN and MANAGER pass
+ *        the role gate; DROP, SENIOR, JUNIOR, HR 403. MANAGER's 403 comes from the scope check.
  *
  * Note (PR #262): POST /api/payments/confirm-cash and POST /api/payments/initiate-crypto
  * were deleted in PR #262. Their RBAC smoke tests have been removed accordingly.
@@ -68,6 +69,35 @@ function rbacPassed(status: number): boolean {
   // the RBAC gate (still proves role was allowed). 404 — entity missing,
   // also post-RBAC. 409 — conflict (idempotency), post-RBAC.
   return [200, 201, 204, 400, 404, 409].includes(status)
+}
+
+/** The seeded MANAGER login (apps/api/src/database/seed/users.data.ts). Not in SEED_EMAILS. */
+const MANAGER_EMAIL = 'kostya@cheekycheeseit.com'
+
+/** A status alone can pass for the wrong gate; the body `code` names the refusal. */
+async function expectRefusedBy(
+  res: import('@playwright/test').APIResponse,
+  code: string,
+  who: string,
+): Promise<void> {
+  expect(res.status(), `Expected 403 for ${who}`).toBe(403)
+  const body = (await res.json()) as { code?: string }
+  expect(body.code, `Expected ${code} for ${who}`).toBe(code)
+}
+
+/** Creates a DROP and onboards it, so the probe reaches the role gate, not ONBOARDING_REQUIRED. */
+async function createOnboardedDrop(
+  page: import('@playwright/test').Page,
+  suffix: string,
+): Promise<{ dropId: string; dropEmail: string }> {
+  const dropEmail = `rbac-matrix-${suffix}@cheekycheese.dev`
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
+  const { dropId } = await createDropViaAPI(page, {
+    email: dropEmail,
+    displayName: `RBAC Matrix ${suffix}`,
+  })
+  await onboardDropViaAPI(page, { dropId, dropEmail })
+  return { dropId, dropEmail }
 }
 
 /**
@@ -136,37 +166,70 @@ async function plantObligationForRbac(
 }
 
 test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
-  test('GET /api/balances/admin/:id — ADMIN 200, others 403', async ({ page }) => {
-    // Allowed roles
-    for (const email of [SEED_ADMIN_EMAIL]) {
-      await loginViaApi(page, email)
-      const res = await page.request.get(`${REAL_API}/balances/admin/${MAKSYM_ID}`)
-      expect(
-        rbacPassed(res.status()),
-        `Expected RBAC pass for ${email} on /balances/admin (got ${res.status()})`,
-      ).toBe(true)
-    }
+  test('GET /api/balances/admin/:id — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403', async ({
+    page,
+  }) => {
+    const { dropId, dropEmail } = await createOnboardedDrop(page, uniqueSuffix())
 
-    // Forbidden roles — SENIOR, JUNIOR, HR.
-    for (const email of [SEED_EMAILS.seniorA, SEED_EMAILS.juniorA, SEED_EMAILS.hrA]) {
-      await loginViaApi(page, email)
-      const res = await page.request.get(`${REAL_API}/balances/admin/${MAKSYM_ID}`)
-      expect(res.status(), `Expected 403 for ${email} on /balances/admin`).toBe(403)
+    try {
+      // Allowed roles
+      for (const email of [SEED_ADMIN_EMAIL]) {
+        await loginViaApi(page, email)
+        const res = await page.request.get(`${REAL_API}/balances/admin/${MAKSYM_ID}`)
+        expect(
+          rbacPassed(res.status()),
+          `Expected RBAC pass for ${email} on /balances/admin (got ${res.status()})`,
+        ).toBe(true)
+      }
+
+      // Forbidden roles — the service refuses everyone except the ADMIN viewing their own balance.
+      const forbidden: Array<[string, string]> = [
+        ['SENIOR', SEED_EMAILS.seniorA],
+        ['JUNIOR', SEED_EMAILS.juniorA],
+        ['HR', SEED_EMAILS.hrA],
+        ['DROP', dropEmail],
+        ['MANAGER', MANAGER_EMAIL],
+      ]
+      for (const [who, email] of forbidden) {
+        await loginViaApi(page, email)
+        const res = await page.request.get(`${REAL_API}/balances/admin/${MAKSYM_ID}`)
+        await expectRefusedBy(res, 'FINANCE_ADMIN_BALANCE_FORBIDDEN', who)
+      }
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
+      await cleanupDropViaAPI(page, dropId)
     }
   })
 
-  test('GET /api/pending-settlements/admin — ADMIN 200, others 403', async ({ page }) => {
-    for (const email of [SEED_ADMIN_EMAIL]) {
-      await loginViaApi(page, email)
-      const res = await page.request.get(`${REAL_API}/pending-settlements/admin`)
-      expect(res.status(), `Expected 200 for ${email}`).toBe(200)
-      expect(Array.isArray(await res.json())).toBe(true)
-    }
+  test('GET /api/pending-settlements/admin — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403', async ({
+    page,
+  }) => {
+    const { dropId, dropEmail } = await createOnboardedDrop(page, uniqueSuffix())
 
-    for (const email of [SEED_EMAILS.seniorA, SEED_EMAILS.juniorA, SEED_EMAILS.hrA]) {
-      await loginViaApi(page, email)
-      const res = await page.request.get(`${REAL_API}/pending-settlements/admin`)
-      expect(res.status(), `Expected 403 for ${email}`).toBe(403)
+    try {
+      for (const email of [SEED_ADMIN_EMAIL]) {
+        await loginViaApi(page, email)
+        const res = await page.request.get(`${REAL_API}/pending-settlements/admin`)
+        expect(res.status(), `Expected 200 for ${email}`).toBe(200)
+        expect(Array.isArray(await res.json())).toBe(true)
+      }
+
+      // Forbidden roles — the route is @Roles('ADMIN'), so the role gate refuses them.
+      const forbidden: Array<[string, string]> = [
+        ['SENIOR', SEED_EMAILS.seniorA],
+        ['JUNIOR', SEED_EMAILS.juniorA],
+        ['HR', SEED_EMAILS.hrA],
+        ['DROP', dropEmail],
+        ['MANAGER', MANAGER_EMAIL],
+      ]
+      for (const [who, email] of forbidden) {
+        await loginViaApi(page, email)
+        const res = await page.request.get(`${REAL_API}/pending-settlements/admin`)
+        await expectRefusedBy(res, 'FORBIDDEN_INSUFFICIENT_ROLE', who)
+      }
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
+      await cleanupDropViaAPI(page, dropId)
     }
   })
 
@@ -175,7 +238,7 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
   // used to live here was REMOVED along with the backend route (dead route,
   // MED-1 — see file header). The by-source-transaction test below is the
   // sole remaining coverage of this action.
-  test('POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN only; SENIOR / DROP 403', async ({
+  test('POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN and MANAGER pass the role gate; DROP, SENIOR, JUNIOR, HR 403', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -221,12 +284,27 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
         },
       }
 
-      // Forbidden roles — DROP / SENIOR / JUNIOR / HR.
-      for (const email of [dropEmail, SEED_EMAILS.seniorA, SEED_EMAILS.juniorA, SEED_EMAILS.hrA]) {
+      // Forbidden roles — DROP / SENIOR / JUNIOR / HR are refused by the role gate.
+      const forbidden: Array<[string, string]> = [
+        ['DROP', dropEmail],
+        ['SENIOR', SEED_EMAILS.seniorA],
+        ['JUNIOR', SEED_EMAILS.juniorA],
+        ['HR', SEED_EMAILS.hrA],
+      ]
+      for (const [who, email] of forbidden) {
         await loginViaApi(page, email)
         const r = await page.request.post(endpointUrl, settleBody)
-        expect(r.status(), `Expected 403 for ${email} on by-source-transaction settle`).toBe(403)
+        await expectRefusedBy(r, 'FORBIDDEN_INSUFFICIENT_ROLE', who)
       }
+
+      // MANAGER passes the role gate. The service then refuses the unknown row by scope.
+      // The unknown id keeps the real obligation untouched.
+      await loginViaApi(page, MANAGER_EMAIL)
+      const managerRes = await page.request.post(
+        `${REAL_API}/pending-settlements/by-source-transaction/11111111-1111-1111-1111-111111111111/settle-admin`,
+        settleBody,
+      )
+      await expectRefusedBy(managerRes, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE', 'MANAGER')
 
       // ADMIN is allowed.
       await loginViaApi(page, SEED_ADMIN_EMAIL)

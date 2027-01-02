@@ -47,13 +47,13 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 Removed from the product: no endpoint or screen pays a drop income through a separate cash or crypto
 channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothing to cover.
 
-## F. Phase 4-C Pending settlement (debtor=COMPANY)
+## F. Phase 4-C Pending settlement (debtor=ADMIN)
 
-| Sub-area                                                           | Spec                                                                   | Status |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------ |
-| GET /api/pending-settlements/senior + /admin RBAC + shape          | `pending-settlement.spec.ts`, `rbac-matrix-smoke.spec.ts`              | ✅     |
-| ADMIN settles COMPANY debt → source row becomes PAID SENIOR_INCOME | `pending-settlement.spec.ts` (the invoice it triggers is not asserted) | ✅     |
-| DROP cannot see senior debts (RBAC)                                | same                                                                   | ✅     |
+| Sub-area                                                                          | Spec                                                                   | Status |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------ |
+| GET /api/pending-settlements/senior + /admin RBAC + shape                         | `pending-settlement.spec.ts`, `rbac-matrix-smoke.spec.ts`              | ✅     |
+| ADMIN settles the ADMIN-debtor obligation → source row becomes PAID SENIOR_INCOME | `pending-settlement.spec.ts` (the invoice it triggers is not asserted) | ✅     |
+| DROP cannot see senior debts (RBAC)                                               | same                                                                   | ✅     |
 
 ## G. Team senior-share override
 
@@ -74,11 +74,11 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## I. Invoice signing flow
 
-| Sub-area                                                                                   | Spec                                                                              | Status        |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------- |
-| Notification → InvoiceDetailDialog → sign                                                  | `invoices-signing-flow.spec.ts` (mock-based, PR #56)                              | ⚠️ mock-based |
-| Counterparty signs on the real backend → SIGNED, 2 signatures; another SENIOR gets 401/403 | `invoice-signing-real.spec.ts` (the re-rendered PDF is not asserted)              | ✅            |
-| Hash mismatch on stale PDF → 409                                                           | unit test `invoices.service.spec.ts` only (an E2E run cannot change a stored PDF) | ⚠️ unit only  |
+| Sub-area                                                                                                        | Spec                                                                              | Status        |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
+| Notification → InvoiceDetailDialog → sign                                                                       | `invoices-signing-flow.spec.ts` (mock-based, PR #56)                              | ⚠️ mock-based |
+| Counterparty signs on the real backend → SIGNED, 2 signatures; another SENIOR gets 403 INVOICE_NOT_COUNTERPARTY | `invoice-signing-real.spec.ts` (the re-rendered PDF is not asserted)              | ✅            |
+| Hash mismatch on stale PDF → 409                                                                                | unit test `invoices.service.spec.ts` only (an E2E run cannot change a stored PDF) | ⚠️ unit only  |
 
 ## J. Public verify endpoint
 
@@ -91,11 +91,11 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## K. RBAC matrix smoke
 
-| Sub-area                                                                           | Spec                        | Status |
-| ---------------------------------------------------------------------------------- | --------------------------- | ------ |
-| `/api/balances/admin/:id`                                                          | `rbac-matrix-smoke.spec.ts` | ✅     |
-| `/api/pending-settlements/admin`                                                   | same                        | ✅     |
-| `/api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin` | same                        | ✅     |
+| Sub-area                                                                                                                                                                                   | Spec                        | Status |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ------ |
+| `/api/balances/admin/:id` — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403                                                                                                               | `rbac-matrix-smoke.spec.ts` | ✅     |
+| `/api/pending-settlements/admin` — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403                                                                                                        | same                        | ✅     |
+| `/api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin` — ADMIN and MANAGER pass the role gate (MANAGER 403 from the scope check); DROP, SENIOR, JUNIOR, HR 403 | same                        | ✅     |
 
 ## L. Admin company details
 

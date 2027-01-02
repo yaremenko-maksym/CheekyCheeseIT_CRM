@@ -144,19 +144,24 @@ test.describe('Invoice signing — real API', () => {
 
     try {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
-      // Wait for invoice to be ready.
+      // Wait for invoice to be ready; the sign call below must hit the counterparty check, not a 409.
+      let invoiceStatus = 0
       for (let attempt = 0; attempt < 5; attempt++) {
-        const r = await page.request.get(`${REAL_API}/invoices/${payoutTxId}`)
-        if (r.status() === 200) break
+        invoiceStatus = (await page.request.get(`${REAL_API}/invoices/${payoutTxId}`)).status()
+        if (invoiceStatus === 200) break
         await new Promise((res) => setTimeout(res, 500))
       }
+      expect(invoiceStatus, 'invoice should exist before the wrong-signer probe').toBe(200)
 
-      // SeniorC is NOT the counterparty (seniorA is) → 403.
+      // SeniorC is onboarded (OnboardingGuard passes), and is NOT the counterparty (seniorA is).
       await loginViaApi(page, SEED_EMAILS.seniorC)
       const res = await page.request.post(`${REAL_API}/invoices/${payoutTxId}/sign`, {
         data: {},
       })
-      expect([401, 403]).toContain(res.status())
+      expect(res.status()).toBe(403)
+      // Assert the refusal reason: an onboarding 403 would carry ONBOARDING_REQUIRED.
+      const refusal = (await res.json()) as { code?: string }
+      expect(refusal.code).toBe('INVOICE_NOT_COUNTERPARTY')
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
