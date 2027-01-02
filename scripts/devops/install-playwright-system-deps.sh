@@ -426,7 +426,7 @@ case "$HOLDER_POLL_INTERVAL_SECONDS" in
   '' | 0* | *[!0-9]*)
     # `::warning::` rather than a bare `echo` (round 4 review note 3): this is
     # a misconfiguration the step is papering over, and an `echo` reaches only
-    # a reader who opens this one step's log in a 6-shard run. The annotation
+    # a reader who opens this one shard's step log. The annotation
     # surfaces it on the run page, which is where a wiring mistake in ci.yml
     # gets noticed. It stays a warning, not a failure, for the reason the
     # comment above gives — failing the E2E job over a knob typo trades away

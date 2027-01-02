@@ -27,6 +27,15 @@ no_corepack() {
   [ -n "$stage" ] && ! grep -q corepack <<<"$stage"
 }
 
+# $1 Dockerfile, $2 package.json. The Dockerfile names one pnpm version, the one of `packageManager`.
+same_pnpm() {
+  local docker pin
+  docker=$(grep -v '^#' "$1" | grep -oE 'pnpm[@-][0-9][0-9.]*[0-9]' | sed 's/^pnpm.//' | sort -u)
+  pin=$(sed -n 's#.*"packageManager": "pnpm@\([0-9.]*\).*#\1#p' "$2")
+  echo "Dockerfile: ${docker:-none}, packageManager: ${pin:-none}"
+  [ -n "$docker" ] && [ "$docker" = "$pin" ]
+}
+
 # macOS may have no sha512sum.
 command -v sha512sum >/dev/null || sha512sum() { shasum -a 512 "$@"; }
 
@@ -60,6 +69,10 @@ assert_green "the Playwright stage does not call corepack" -- no_corepack nginx/
 sed 's#npm install -g #corepack enable \&\& npm install -g #' nginx/Dockerfile >"$WS/corepack"
 assert_red "the Playwright stage calls corepack" --contains "corepack calls: 1" -- no_corepack "$WS/corepack"
 assert_red "no Playwright stage to read" --contains "corepack calls: 0" -- no_corepack "$WS/none"
+assert_green "nginx/Dockerfile and package.json name the same pnpm" -- same_pnpm nginx/Dockerfile package.json
+sed 's#pnpm@[0-9.]*#pnpm@1.0.0#' package.json >"$WS/package.json"
+assert_red "packageManager names another pnpm" --contains "packageManager: 1.0.0" \
+  -- same_pnpm nginx/Dockerfile "$WS/package.json"
 printf 'tarball' >"$WS/served"
 assert_green "a tarball with the pinned hash is installed" --contains "npm install -g ./pnpm-7.32.4.tgz" \
   -- install_pnpm nginx/Dockerfile "$WS/served" pin

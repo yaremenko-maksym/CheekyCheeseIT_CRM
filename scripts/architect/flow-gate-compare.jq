@@ -22,14 +22,10 @@
 # The `>= 300` cap below must equal `MAX_COMPARE_FILES` in `flow-gate.mjs`, which re-checks it on
 # the arrays themselves; a test asserts the two numbers agree.
 #
-# RUNNER DEPENDENCY, named because an implicit one breaks silently on an image bump: the trailing
-# comma after `ownedAt` needs **jq >= 1.7**. `ubuntu-latest` was 26.04 with jq 1.8.1 on 2027-01-02,
-# and the unit suite runs this filter through whatever `jq` is on PATH, so a downgrade should fail the
-# "the compare filter" cases rather than the gate.
-#
-# BOTH halves of that are UNVERIFIED claims, not measurements: only jq 1.7.1 was available to me
-# and to two reviewers, so neither the 1.7 floor nor the loud-failure behaviour below it has been
-# observed. They are stated so a future reader knows what to re-check, not as evidence.
+# RUNNER DEPENDENCY: the trailing comma after `ownedAt` needs a recent jq; the assumed floor is 1.7.
+# Measured on 2027-01-02: `ubuntu-latest` was ubuntu-26.04 in the CI log, and the runner-images readme
+# lists jq 1.8.1 for it. Not measured: that 1.7 is the lowest version that works, and that an older jq
+# fails in the "the compare filter" cases, which run the `jq` on PATH.
 
 def measured: (type == "object") and ((.files | type) == "array");
 def paths: [.files[]? | .filename] + [.files[]? | .previous_filename // empty];

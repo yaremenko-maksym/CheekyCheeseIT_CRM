@@ -138,7 +138,7 @@ DURATION1=$((END1 - START1))
 CALLS1="$(cat "$COUNTER1" 2>/dev/null || echo '?')"
 if [ "$CALLS1" = "1" ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [green] the healthy path makes exactly ONE call (5-of-6-shards case, no wasted retries)\n'
+  printf 'PASS  [green] the healthy path makes exactly ONE call (the usual shard, no wasted retries)\n'
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
   printf 'FAIL  [green] the healthy path made %s calls, expected 1\n' "$CALLS1"
@@ -237,7 +237,7 @@ fi
 # ── 6: (b) THE HEADLINE CASE — a lock that NEVER clears, both tiers, ──
 # does NOT fail the job (exit 0), but is loudly flagged: a ::warning:: log
 # annotation AND a $GITHUB_STEP_SUMMARY entry, so it cannot be missed in a
-# 6-shard-deep log wall the way round 1's ambiguous `cancelled` could be.
+# wall of shard logs the way round 1's ambiguous `cancelled` could be.
 COUNTER6="$WS/counter-lock-never-clears"
 SUMMARY6="$WS/summary-lock-never-clears"
 : >"$SUMMARY6"
@@ -504,7 +504,7 @@ assert_red "(round 3) Playwright's own 'Host system is missing dependencies' ref
        DEPS_VERIFY_CMD="bash $PROBE_HOSTDEPS"
 
 COUNTER13="$WS/counter-verify-ok"
-assert_green "(round 3) deps skipped but the browser launches anyway — stays a warning, exactly as before (this is the 5-of-6-shards reality the degrade rests on)" \
+assert_green "(round 3) deps skipped but the browser launches anyway — stays a warning, exactly as before (the usual shard, which the degrade rests on)" \
   --contains "Launch probe OK" \
   --contains "::warning::" \
   --not-contains "::error::" \
