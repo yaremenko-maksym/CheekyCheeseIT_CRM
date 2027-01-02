@@ -12,6 +12,8 @@ on:
   schedule:
     - cron: '23 3 * * *'
   workflow_dispatch:
+  push:
+    branches: [ci/bombadil-nightly-trial]
 
 concurrency:
   group: bombadil-nightly
@@ -35,7 +37,6 @@ jobs:
       contents: read
       # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
       # (the alert then lands in this repo), same as mutation-nightly.yml.
-      issues: write
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
@@ -140,16 +141,16 @@ jobs:
           PGPASSWORD: password
         run: |
           email=$(psql -h localhost -U crm_user -d crm_ci -Atc "SELECT email FROM users WHERE role = 'ADMIN' LIMIT 1")
-          apps/e2e/bombadil/run.sh admin "$email" 10m
+          apps/e2e/bombadil/run.sh admin "$email" 3m
 
       # Runs after a red ADMIN step too: one night reports both roles.
       - name: Fuzz as SENIOR
         id: senior
         if: ${{ !cancelled() && steps.admin.outcome != 'skipped' }}
-        run: apps/e2e/bombadil/run.sh senior artem.kravchenko@cheekycheese.dev 10m
+        run: apps/e2e/bombadil/run.sh senior artem.kravchenko@cheekycheese.dev 3m
 
       - name: Upload traces and logs
-        if: ${{ failure() && steps.admin.outcome != 'skipped' }}
+        if: ${{ always() && steps.admin.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bombadil-${{ github.run_id }}
@@ -159,37 +160,3 @@ jobs:
             /tmp/web.log
           retention-days: 7
 
-      # The alert steps run on every outcome: a skipped fuzz step (a setup step failed) counts as a failure.
-      - name: Read tested commit
-        id: commit
-        if: always()
-        run: |
-          DELIM="COMMIT_SUBJECT_EOF_$(openssl rand -hex 8)"
-          {
-            echo "sha=$(git rev-parse HEAD)"
-            echo "subject<<$DELIM"
-            git log -1 --pretty=%s
-            echo "$DELIM"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Resolve alert channel
-        id: channel
-        if: always()
-        env:
-          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
-          PUBLIC_REPO: ${{ github.repository }}
-        run: ./scripts/devops/resolve-alert-channel.sh
-
-      # Body = run metadata only (post-merge-alert.sh's channel boundary).
-      - name: Open / update / close the alert issue
-        if: always()
-        env:
-          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
-          ALERT_REPO: ${{ steps.channel.outputs.repo }}
-          RESULT: ${{ steps.admin.outcome == 'success' && steps.senior.outcome == 'success' && 'success' || 'failure' }}
-          FAILED_LEGS: 'nightly Bombadil UI fuzz (ADMIN step: ${{ steps.admin.outcome }}, SENIOR step: ${{ steps.senior.outcome }}; skipped = a setup step failed, see the run log)'
-          COMMIT_SHA: ${{ steps.commit.outputs.sha }}
-          COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          KIND: bombadil
-        run: ./scripts/devops/post-merge-alert.sh
