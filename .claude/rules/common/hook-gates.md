@@ -109,7 +109,8 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
 - **Windows scratchpad (422).** A scratch root is `/tmp/claude-<x>/<slug>/<session>`, its Git Bash spelling
   `/tmp/claude/<slug>/<session>`, or `/<drive>/…/AppData/Local/Temp/claude/<slug>/<session>`. The `/tmp/claude`
   and `/c/…` spellings of one directory are different strings, so a remove written in the other spelling stays
-  refused (fail-safe). Unproven on a Windows host.
+  refused (fail-safe): type it as git prints it. `test-post-bash-worktree-ledger.sh` runs the same cases on
+  Windows as on Linux.
 - **`WORKTREE-JUNCTION`** (Windows only, 400) refuses removing your own tree while a link inside it (symlink or
   reparse point, walked without following links) resolves to a directory outside it, or when the walk cannot finish.
 - **Tests.** `test-post-bash-worktree-ledger.sh` (real git: failed add, literal, variable, `cd` chain, the races)
