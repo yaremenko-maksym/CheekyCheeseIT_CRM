@@ -40,6 +40,37 @@ def cmd_name(word):
 
 
 raw_cmd = sys.stdin.read()
+agent_id = os.environ.get("AGENT_ID", "").strip()
+
+# ---- FOREIGN-CWD: an agent resumed in the tree of another agent (backlog 171) ----
+# The harness can resume an isolated agent in a sibling's directory; on #648 a QA agent ran
+# half of its checks there. The state is certain only when my own `agent-<my agent_id>` is
+# on disk beside the one I stand in: an `Agent(cwd=...)` dispatch into an existing tree has
+# none, and stays allowed. Every command is refused, a read too (it would describe the
+# wrong tree), except one that begins with a literal `cd <my tree> &&`. The rest of that one
+# is judged below as a command run from there, so a step back out is caught as usual.
+beside = re.match(r"(.*/\.claude/worktrees)/agent-([^/]+)", to_posix(os.environ.get("CWD", "")))
+if beside and agent_id and not agent_id.startswith(beside.group(2)):
+    try:
+        names = os.listdir(wl.native_path(beside.group(1)) or beside.group(1))
+    except OSError:
+        names = []
+    mine = [beside.group(1) + "/" + d for d in names
+            if re.fullmatch(r"agent-[A-Za-z0-9]{8,}", d) and agent_id.startswith(d[len("agent-"):])]
+    enter = re.match(r"\s*cd[ \t]+(\x22[^\x22]*\x22|\x27[^\x27]*\x27|[^\s;&|()<>\x22\x27]+)[ \t]*&&", raw_cmd)
+    to = enter.group(1).strip("\x22\x27") if enter else ""
+    to = "" if re.search(r"[$\x60*?\[{~\\]", to) else posixpath.normpath(posixpath.join(beside.string, to))
+    if mine and not (any(tmp_norm(to + "/").startswith(tmp_norm(t + "/")) for t in mine)
+                     and os.path.isdir(wl.native_path(to) or to)):
+        print("FOREIGN-CWD|you run in %s, another agent's worktree, and your own is %s. The harness "
+              "resumed you in the wrong directory (agent-isolation.md rules 7 and 8). Do not go on "
+              "here: stop and report it. To save your work first, begin the command with `cd %s && `."
+              % (beside.group(), mine[0], mine[0]))
+        sys.exit(0)
+    if mine:
+        raw_cmd = raw_cmd[enter.end():]
+        os.environ["CWD"] = to
+
 cmd = cmdscan.join_continuations(raw_cmd)
 # The joiner is a lexer of its own (quotes one level deep, its own comment rule), so a
 # slip in it hides a command split by a continuation (F2/F3, round 2 of #1294). Judge a
@@ -48,7 +79,6 @@ cmd = cmdscan.join_continuations(raw_cmd)
 if "\\\n" in raw_cmd:
     cmd += "\n" + raw_cmd.replace("\\\n", "")
 cwd = to_posix(os.environ.get("CWD", ""))
-agent_id = os.environ.get("AGENT_ID", "").strip()
 
 # ---- identity: which worktree am I? -----------------------------------------
 # own_wt  — absolute path of my own worktree (or "" if I am not in one)
@@ -1081,7 +1111,7 @@ def sed_programs(name, args, live=r"[*?\[{(~$`<]"):
 def opens_no_path(word):
     """A quoted `/^msgid "a b"$/d`: an address, whatever else the command holds. No folder has the
     name of its first part, and nothing in it can expand or climb to another folder."""
-    top = re.match("/([^/]*[^/\w.-][^/]*)", word)
+    top = re.match(r"/([^/]*[^/\w.-][^/]*)", word)
     return bool(top) and not os.path.lexists(top.group()) and word not in unquoted(cmd) and any(q + word + q in cmd for q in "\x22\x27") and not re.search(
         r"\$[\w{(]|\x60|(^|/)\.\.(/|$)", word)
 
@@ -1542,62 +1572,65 @@ for gdirs, sub, rest in (git_runs() if agent_id else []):
         break
 
 
-# ---- predicate 8: an agent resumed in the tree of another agent (backlog 171) ---
-# The harness can resume an isolated agent in a sibling's directory; on #648 a QA agent ran
-# half of its checks there. The state is certain only when my own `agent-<my agent_id>` is
-# on disk beside the one I stand in: an `Agent(cwd=...)` dispatch into an existing tree has
-# none, and stays allowed. Every command is refused, a read too (it would describe the
-# wrong tree), except one that first enters my own tree by a literal `cd`.
-beside = re.match(r"(.*/\.claude/worktrees)/agent-", ctx.cwd) if agent_id and not own_tree else None
-if beside:
-    try:
-        names = os.listdir(wl.native_path(beside.group(1)) or beside.group(1))
-    except OSError:
-        names = []
-    my_trees = [beside.group(1) + "/" + d for d in names
-                if re.fullmatch(r"agent-[A-Za-z0-9]{8,}", d) and agent_id.startswith(d[len("agent-"):])]
-    first = first_token(scanned[0].raw) if scanned else ("", [])
-    enters = first[0] == "cd" and len(first[1]) == 1 and not NONLITERAL.search(first[1][0]) and any(
-        under(tmp_norm(resolve(first[1][0])), t) for t in my_trees)
-    if my_trees and not enters:
-        reasons.append(
-            "FOREIGN-CWD|you run in %s, another agent's worktree, and your own is %s. The harness "
-            "resumed you in the wrong directory (agent-isolation.md rules 7 and 8). Do not go on "
-            "here: stop and report it. To save your work first, start the command with `cd %s && `."
-            % (ctx.cwd, my_trees[0], my_trees[0]))
-
-
-# ---- predicate 9: a read-only agent writing into a tree it shares (backlog 400) --
+# ---- predicate 8: a read-only agent writing into a tree it shares (backlog 400) --
 # These roles have no Edit or Write, so the shell is their only way to write. They share the
 # dispatcher's directory (agent-isolation.md rule 2) and write only in their scratch
 # directory or their own checkout. A literal target alone is judged. Not seen: a program
 # that writes files itself, and delegate_task children (no agent_type).
 READ_ONLY_AGENTS = {"code-reviewer", "security-reviewer", "copy-reviewer", "spec-reviewer", "Explore", "Plan"}
-DRY_RUN = {"--check", "--stat", "--numstat", "--summary", "--dry-run"}
+# git subcommands that write, and the options that make one of them only report.
+READONLY_GIT = MUTATING_GIT - {"checkout", "switch", "reset", "restore"} | {  # those: SHARED-CWD-CHECKOUT
+    "pull", "read-tree", "checkout-index", "update-index", "update-ref", "sparse-checkout"}
+REPORTS = {"apply": {"--check", "--stat", "--numstat", "--summary"}, "commit": {"--dry-run"},
+           "add": {"-n", "--dry-run"}, "rm": {"-n", "--dry-run"}, "mv": {"-n", "--dry-run"},
+           "clean": {"-n", "--dry-run", "-nd", "-dn"}}
+REPORTS_FIRST = {"stash": {"list", "show"}, "sparse-checkout": {"list"}}
+# Options of a file command whose next word is a value, not a file.
+VALUED = {"truncate": {"-s", "-r"}, "touch": {"-t", "-d", "-r", "-A"}, "mkdir": {"-m"},
+          "install": {"-m", "-o", "-g"}, "rsync": {"-e"}}
+TARGET_DIR = re.compile(r"(?:-t|--target-directory=)(.+)")
+SED_PROGRAM = re.compile(r"[\d,$]*[sy]([/|#,@!%:;+]).*\1")
 
 
 def written_files(g):
-    """The words of a segment that name what it writes. `cp` and its like write only the last one:
+    """The words of a segment that name what it writes. `cp` and its like write only their target:
     a copy from the shared tree into the scratch directory is how a reviewer works."""
     name = cmd_name(g.name or "")
     args = cmdscan._strip_redirects(list(g.argv))[0]
     out = [t.strip("\x22\x27") for t in WRITES_TO.findall(unquoted(g.raw))]
+    if name == "gh" and args[:2] == ["pr", "checkout"]:
+        return out + ["."]
     if name == "git" or not is_mutating(name, args):
         return out
     if name == "dd":
         return out + [a[3:] for a in args if a.startswith("of=")]
     if name == "find":
         return out + list(itertools.takewhile(lambda a: not a.startswith("-"), args))
-    words = [w for w in path_words(name, args) if w]
-    return out + (words if name in ("rm", "rmdir", "mv", "tee", "unlink") else words[-1:])
+    skip = sed_programs(name, args) | {i + 1 for i, a in enumerate(args) if a in VALUED.get(name, ())}
+    words = [a for i, a in enumerate(args) if a and i not in skip and not a.startswith("-")]
+    if name == "sed":
+        return out + [w for w in words if not SED_PROGRAM.match(w) and not opens_no_path(w)]
+    if name in ("cp", "ln", "install", "rsync"):
+        into = [] if name == "rsync" else [  # rsync: -t keeps the times
+            args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-t", "--target-directory")]
+        into += [m.group(1) for m in map(TARGET_DIR.match, args) if m and name != "rsync"]
+        return out + (into or words[-1:])
+    if name == "patch":  # `patch -p1 < x.diff` names no file: it writes below the directory it runs in
+        return out if "--dry-run" in args else out + (words[:1] or ["."])
+    return out + (words[1:] if name in ("chmod", "chown") else words)
+
+
+def only_reports(sub, rest):
+    opts = set(itertools.takewhile("--".__ne__, rest))
+    return bool(REPORTS_FIRST.get(sub, set()) & set(rest[:1])
+                or REPORTS.get(sub, set()) & opts and "--apply" not in opts)
 
 
 if agent_id and os.environ.get("AGENT_TYPE", "") in READ_ONLY_AGENTS:
     hit = [resolve(w, b) for bases, g in placed() for w in written_files(g) if not NONLITERAL.search(w)
            for b in bases if b or w.startswith("/")]
     hit += [d for gdirs, sub, rest in git_runs()
-            if sub in MUTATING_GIT - {"checkout", "switch", "reset", "restore"}  # SHARED-CWD-CHECKOUT
-            and not DRY_RUN & set(rest) and not (sub == "stash" and rest[:1] in (["list"], ["show"]))
+            if sub in READONLY_GIT and not only_reports(sub, rest)
             for d in gdirs if d]
     hit = [d for d in map(tmp_norm, hit) if not wl.root_of(d) and not under(d, own_tree)
            and (under(d, project_dir) or re.search(r"/\.(?:claude|t3)/worktrees/", d, re.I))]

@@ -1465,17 +1465,24 @@ H2_WT="$H2_SCR/proj/.claude/worktrees"
 H2_SELF=a1b2c3d4e5f60718
 mkdir -p "$H2_WT/agent-$H2_SELF/apps" "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "$H2_WT/agent-c7c7c7c7"
 for c in "rm apps/x.ts" "sed -i '' s/a/b/ x.ts" "git commit -m x" "ls" "pnpm test" "cat x.ts" \
-         "cd apps && ls" "cd \"\$OWN\" && ls" "ls; cd $H2_WT/agent-$H2_SELF"; do
+         "cd apps && ls" "cd \"\$OWN\" && ls" "ls; cd $H2_WT/agent-$H2_SELF" \
+         "(cd $H2_WT/agent-$H2_SELF && ls); rm x" "cd $H2_WT/agent-$H2_SELF; rm x" \
+         "cd $H2_WT/agent-$H2_SELF/gone && ls; rm x"; do
   assert_red "171: resumed in another agent's tree: $c -> BLOCK" \
     --contains 'FOREIGN-CWD' --contains "agent-$H2_SELF" -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
 done
 assert_red "171: ...also below that tree's top, and with my tree under the older 8-character slug" \
   --contains 'FOREIGN-CWD' -- run_h2 c7c7c7c7d8d8d8d8 "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "ls"
 for c in "cd $H2_WT/agent-$H2_SELF && git status" "cd '$H2_WT/agent-$H2_SELF/apps' && ls" \
-         "cd ../agent-$H2_SELF && git status"; do
+         "cd ../agent-$H2_SELF && git status" \
+         "cd $H2_WT/agent-$H2_SELF && sed -i '' s/a/b/ apps/x.ts && git add apps/x.ts && git commit -m \"\$(date)\"" \
+         "cd $H2_WT/agent-$H2_SELF && rm $H2_WT/agent-$H2_SELF/apps/x.ts"; do
   assert_green "171: a command that first enters my own tree passes: $c" \
     --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
 done
+assert_red "171: ...and is judged from there: a step back into the other tree is refused" \
+  --contains 'FOREIGN-WORKTREE' \
+  -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "cd $H2_WT/agent-$H2_SELF && rm $H2_WT/agent-b9b9b9b9b9b9b9b9/x"
 assert_green "171: an agent dispatched with cwd= into an existing tree has no tree of its own" \
   --not-contains '"decision": "block"' -- run_h2 d0d0d0d0d0d0d0d0 "$H2_WT/agent-b9b9b9b9b9b9b9b9" "ls && pnpm test"
 assert_green "171: an agent in its own tree passes" \
@@ -1495,7 +1502,12 @@ for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x
          "echo x > $FAKE_REPO/apps/x.ts" "cd /tmp && echo x > $FAKE_REPO/x.ts" "dd if=/tmp/a of=x.ts" \
          "find apps -name '*.ts' -delete" "git stash push -u" "git add x.ts" "git commit -m x" \
          "git merge origin/main" "git apply /tmp/p.diff" "git -C $FAKE_REPO clean -fd" \
-         "git diff > review.diff" "bash -c 'echo x > apps/x.ts'"; do
+         "git diff > review.diff" "bash -c 'echo x > apps/x.ts'" \
+         "touch apps/x.ts /tmp/x" "chmod +x apps/x.sh /tmp/x" "sed -i '' s/a/b/ apps/x.ts /tmp/x" \
+         "cp -t apps /tmp/x.ts" "patch -p1 < /tmp/p.diff" "git pull" "gh pr checkout 12" \
+         "git merge --stat origin/main" "git apply --stat --apply /tmp/p.diff" "git update-ref HEAD abc1234" \
+         "git stash push -m list" "git add -- -n" "git sparse-checkout set apps" \
+         "cp --target-directory=apps /tmp/x.ts" "cp -tapps /tmp/x.ts" "rsync -t /tmp/x.ts apps/"; do
   assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
@@ -1506,7 +1518,13 @@ for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.t
          "git worktree add --detach $MY_SESSION/scratchpad/co-R abc1234" "git stash list" "git apply --check /tmp/p.diff" \
          "cd $MY_SESSION/scratchpad/co-R && sed -i '' s/a/b/ x.ts && git commit -am x" \
          "git -C $MY_SESSION/scratchpad/co-R stash push -u" "grep -rn 'a > b' apps" "echo x > \"\$OUT\"" \
-         "find apps -name '*.ts'" "git log --oneline -3" "sed -n 1,5p apps/x.ts"; do
+         "find apps -name '*.ts'" "git log --oneline -3" "sed -n 1,5p apps/x.ts" \
+         "sed -i '' 's/a/with w x/' $MY_SESSION/scratchpad/x.ts" "sed -i '' 's/a*/w x/' $MY_SESSION/scratchpad/x.ts" \
+         "chmod 755 $MY_SESSION/scratchpad/x.sh" "truncate -s 0 $MY_SESSION/scratchpad/x" \
+         "mkdir -m 700 $MY_SESSION/scratchpad/d" "touch -t 202701010000 $MY_SESSION/scratchpad/x" \
+         "git clean -nd" "git add --dry-run apps" "gh pr diff 12" \
+         "git stash list" "rsync -t apps/x.ts $MY_SESSION/scratchpad/" "cp -t $MY_SESSION/scratchpad apps/x.ts" \
+         "cd $MY_SESSION/scratchpad/co-R && gh pr checkout 12 && patch -p1 < /tmp/p.diff"; do
   assert_green "400: a reviewer's read, scratch write or variable target (stated gap): $c" \
     --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done

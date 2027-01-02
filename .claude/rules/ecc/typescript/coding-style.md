@@ -159,18 +159,15 @@ function getErrorMessage(error: unknown): string {
   return 'Unexpected error'
 }
 
-const logger = {
-  error: (message: string, error: unknown) => {
-    // Replace with your production logger (for example, pino or winston).
-  },
-}
+declare const logger: { error(message: string): void }
+declare function errorName(err: unknown): string // apps/api/src/common/error-name.ts
 
 async function loadUser(userId: string): Promise<User> {
   try {
     const result = await riskyOperation(userId)
     return result
   } catch (error: unknown) {
-    logger.error('Operation failed', error)
+    logger.error(`Operation failed: ${errorName(error)}`) // never the error itself: security.md
     throw new Error(getErrorMessage(error))
   }
 }

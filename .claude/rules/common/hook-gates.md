@@ -141,20 +141,28 @@ short groups (`-fB b`) and unique long prefixes (`--force-c b`).
 agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktrees/` or `.t3/worktrees/`
   tree, for every agent; and anything else when the agent has no tree of its own (its cwd is not in its agent
   tree, not in a scratch root, and not outside `CLAUDE_PROJECT_DIR`). The main thread and `delegate_task`
-  children (no `agent_id`) are not gated. Not covered: `gh pr checkout`, merge, rebase, pull, stash.
+  children (no `agent_id`) are not gated. Not covered: `gh pr checkout`, merge, rebase, pull, stash (for a read-only role:
+  `READONLY-WRITE`).
 - **`READONLY-WRITE`** refuses a write by a native `code-reviewer`, `security-reviewer`, `copy-reviewer`,
   `spec-reviewer`, `Explore` or `Plan` (`agent_type` of the payload, with an `agent_id`) into `CLAUDE_PROJECT_DIR` or
-  another agent's worktree: a redirect, a file command, or a git subcommand of `MUTATING_GIT` (`stash`, `commit`, `merge`, `apply` and the like). A
-  scratch root and the agent's own tree pass, and so does a copy out of the shared tree. Not seen: a target in a
-  variable, a program that writes files itself (`prettier --write`), `delegate_task` children (no `agent_type`). The
-  role list stands in the wrapper's pre-filter and in the analyzer: change both.
+  another agent's worktree: a redirect, a file command, `gh pr checkout`, or a git subcommand of `READONLY_GIT`
+  (`stash`, `commit`, `merge`, `pull` and the like; a dry run passes). A scratch root and the agent's own tree pass,
+  and so does a copy out of the shared tree. Not seen: a target in a variable, a program that writes files itself
+  (`prettier --write`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
 - **`FOREIGN-CWD`** (171) refuses every command of an agent whose cwd is in `.claude/worktrees/agent-<other>` while
-  `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts with
-  a literal `cd` into its own tree passes, so the agent can save its work. An `Agent(cwd=...)` dispatch into an
-  existing tree has no tree of its own and passes.
+  `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts
+  with a literal `cd <own tree> &&` is judged as run from there, so the agent can save its work. An
+  `Agent(cwd=...)` dispatch into an existing tree has no tree of its own and passes.
 - **`JUNCTION-FOREIGN`** refuses `mklink /J|/D` and `New-Item -ItemType Junction|SymbolicLink` whose literal
   target is neither your worktree nor a scratch tree recorded for you, also inside `cmd /c` and
   `powershell -Command`. Not read: the PowerShell tool, `-EncodedCommand`, and a script.
+
+### `pre:bash:safety` and a file written by a heredoc (backlog 148)
+
+A heredoc body is text when the command only writes it (`cat > x.mjs <<'EOF'`). When the same command also runs a
+shell, or a program the hook does not know, the body is judged as code, because that program may execute the file.
+A QA script with a `while` loop or `page.evaluate` + `fetch` is then refused. Write the file with Write, or in a
+Bash call of its own, and run it in the next one. `test-hook-prompt-commands.sh` pins both sides.
 
 ## From `verification-integrity.md`
 

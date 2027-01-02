@@ -123,9 +123,9 @@
 #                    delegate_task children (no agent_id).
 #   FOREIGN-CWD      any command of an agent resumed in another agent's worktree while its
 #                    own `agent-<id>` tree is on disk (171). Silent when that tree is gone,
-#                    for an explicit `Agent(cwd=...)`, and after a literal `cd` into it.
+#                    for an explicit `Agent(cwd=...)`, and after `cd <own tree> &&`.
 #   READONLY-WRITE   a reviewer, Explore or Plan writing into a checkout it shares, by a
-#                    redirect, a file command or git (400). Silent for a target held in a
+#                    redirect, a file command, git or `gh pr checkout` (400). Silent for a target held in a
 #                    variable, a program that writes files itself, and delegate_task
 #                    children (no agent_type).
 #   JUNCTION-FOREIGN / WORKTREE-JUNCTION  `mklink /J|/D`, `New-Item -ItemType

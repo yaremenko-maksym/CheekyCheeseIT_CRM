@@ -106,8 +106,9 @@ Parallel visual agents run their own `npx playwright` instead (`playwright-patte
 ## How we know it is violated
 
 Hooks: `pre:agent:dispatch-isolation` (rules 1-3, native `Agent` only) and `pre:bash:cross-agent-blast` (rules
-4-6, a read-only role writing into a shared checkout, and one case of rule 7). Predicates and blind spots: `hook-gates.md`; read it before you edit either hook or its tests. The rest of rules 7
-and 8 shows only in this report line, mandatory for write-agents and for reviewers that made a checkout:
+4-6, a read-only role writing into a shared checkout, and one case of rule 7). Predicates and blind spots:
+`hook-gates.md`; read it before you edit either hook or its tests. The rest of rules 7 and 8 shows only in this
+report line, mandatory for write-agents and for reviewers that made a checkout:
 
 ```
 Worktree: /abs/path (verified: toplevel == dispatched path)
