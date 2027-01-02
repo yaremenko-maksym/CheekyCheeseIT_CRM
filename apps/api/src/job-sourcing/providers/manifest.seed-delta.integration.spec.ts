@@ -430,6 +430,38 @@ describe.skipIf(!hasDatabaseUrl())('the manifest forward seed delta, against Pos
     expect(await readiness('euremotejobs.rss.feed')).toBe('BLOCKED')
   })
 
+  it('a BLOCKED an admin wrote by hand survives the claim, this deploy and the next (backlog 340)', async () => {
+    await client.query(LEGACY_SEED)
+    const block = (type: string, reason: string) =>
+      client.query(
+        `UPDATE job_sources SET readiness = 'BLOCKED', readiness_reason = $2
+          WHERE type = $1::job_source_type`,
+        [type, reason],
+      )
+    await block('REMOTEOK_API', 'the provider asked us to stop') // manifest: CANDIDATE
+    await block('EUREMOTEJOBS_RSS', 'LEGAL: not without a contract') // manifest: BLOCKED
+    await block('REMOTIVE_API', 'LEGAL: stop') // manifest: CANDIDATE
+    await block('JSEARCH_API', 'PERMISSION_UNCLEAR: stale, from an older deploy')
+    const stored = async (id: string) => {
+      const row = (await byManifestId(id))!
+      return [row['readiness'], row['readiness_reason']]
+    }
+    for (let deploy = 0; deploy < 2; deploy += 1) {
+      await client.query(delta())
+      expect(await stored('remoteok.api.latest')).toEqual([
+        'BLOCKED',
+        'the provider asked us to stop',
+      ])
+      expect(await stored('euremotejobs.rss.feed')).toEqual([
+        'BLOCKED',
+        'LEGAL: not without a contract',
+      ])
+      expect(await stored('remotive.api.software-dev')).toEqual(['BLOCKED', 'LEGAL: stop'])
+      // A block the manifest wrote still follows the manifest.
+      expect(await stored('jsearch.rapidapi.backend')).toEqual(['CANDIDATE', null])
+    }
+  })
+
   describe('step 5: a redeploy refreshes the stored readiness of a claimed row', () => {
     // Everything an admin or the runtime owns: the refresh must leave all of it as it was.
     const untouched = async (id: string) => {

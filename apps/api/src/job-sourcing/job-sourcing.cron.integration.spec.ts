@@ -46,8 +46,8 @@ vi.mock('./http/egress-lookup', async (importOriginal) =>
  * r5 Task 2.5 T5 — the two daily handlers against a REAL Postgres AS `crm_app`, with the real
  * ledger and worker. Adapters are scripted (an API type and an HTML type); the one ban case uses a
  * LOCAL fixture server. Time is moved by the aging helpers on stored instants; the windows are
- * real, a second or two long. The handlers claim with `onlyIds` (the spec seam) so a shared
- * database's other rows are never touched.
+ * real, a second or two long. `handler` narrows the claim and the count to the case's own
+ * rows, so a shared database's other rows are never touched.
  *
  * NEVER run against `crm_db` (`openCrmAppSession` refuses one):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/<scratch> \
@@ -129,18 +129,29 @@ const workers: JobRunWorker[] = []
 
 const OPTIONS = { poolSize: 4, heartbeatMs: 1_000, runDeadlineMs: 20_000, deadlineGraceMs: 500 }
 
+/** `target`, with the input of one method narrowed to `ids`. */
+const narrowed = <T extends object>(target: T, method: keyof T, ids: readonly string[]): T =>
+  Object.create(target, {
+    [method]: {
+      value: (input: object) =>
+        (target[method] as (input: object) => unknown).call(target, { ...input, onlyIds: ids }),
+    },
+  }) as T
+
 function handler(
   ids: readonly string[],
   windowMs: number,
   worker: JobRunWorker = w.worker({}, OPTIONS),
 ) {
   workers.push(worker)
-  const svc = new JobSourcingCronService(stubService as never, w.ledger, worker, {
-    get: () => windowMs,
-  } as never)
+  const svc = new JobSourcingCronService(
+    stubService as never,
+    narrowed(w.ledger, 'countDue', ids),
+    narrowed(worker, 'startDue', ids),
+    { get: () => windowMs } as never,
+  )
   svc.tuning.random = () => 0
   svc.tuning.intervalMs = 100
-  svc.tuning.onlyIds = ids
   // U3: the API types moved from 05:00 to the tick; its 9-minute window is shortened for specs
   svc.tuning.tickWindowMs = windowMs
   return { svc, worker }

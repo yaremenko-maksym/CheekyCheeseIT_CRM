@@ -505,6 +505,13 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
     expect(read(html.replace(own, drifted))).toBeNull()
   })
 
+  it.each(['<ASIDE class="x">', '<Aside>'])(
+    'reads nothing when the aside holds another one written as %s',
+    (nested) => {
+      expect(read(page({ aside: `${FACTS}${nested}${SKILLS}` }))).toBeNull()
+    },
+  )
+
   it('reads a page with whitespace around the `</div>` between the aside and </main>', () => {
     const html = page().replace('</aside></div></main>', '</aside>\n  </div>\n</main>')
     expect(read(html)?.jobLocations).toEqual(['Spain'])
