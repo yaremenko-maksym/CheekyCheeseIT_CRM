@@ -142,7 +142,7 @@ export function computeDropDistribution(
  *                             VALIDATED-but-unsettled incomes.
  *   - `pendingObligationAmount` / `pendingObligationCount` —
  *                             task-drop-sees-own-obligations. The REVERSE
- *                             direction: what the COMPANY owes THIS drop,
+ *                             direction: what the sole ADMIN owes THIS drop,
  *                             booked but not yet paid out.
  *
  * debtToCompany formula (derived from the DROP_INCOME → company lifecycle,
@@ -159,8 +159,8 @@ export function computeDropDistribution(
  * pendingObligationAmount formula (task-drop-sees-own-obligations — see
  * `bookAdminObligations`): the admin-USDT declare path and the drop-payout
  * cascade both book a DROP_PENDING_PAYOUT row (`receiverId = drop.id`,
- * `status = 'PENDING_PAYMENT'`) the moment the company recognizes the
- * drop's share is owed. `settleByAdmin` (pending-settlement.service.ts)
+ * `status = 'PENDING_PAYMENT'`) the moment the drop's share is recognized as
+ * owed by the sole ADMIN. `settleByAdmin` (pending-settlement.service.ts)
  * later flips that SAME row IN PLACE to `PAYOUT_DROP`/`PAID` — never a
  * second row — so the outstanding pending-obligation total is exactly the
  * sum of the drop's DROP_PENDING_PAYOUT rows still in 'PENDING_PAYMENT'.

@@ -45,7 +45,7 @@ export function carriesShareSnapshots(periodMonth: string): boolean {
 }
 
 /**
- * The company owes the project's senior a cut only when the senior is not an ADMIN partner and
+ * The sole ADMIN owes the project's senior a cut only when the senior is not an ADMIN partner and
  * the project is not manager-owned.
  */
 export function owesSeniorCut(
@@ -55,7 +55,7 @@ export function owesSeniorCut(
   return senior.role !== 'ADMIN' && !isManagerOwnedProject(project)
 }
 
-/** The senior cut from rows already loaded: 0 when the company owes none, else the resolved share. */
+/** The senior cut from rows already loaded: 0 when no cut is owed, else the resolved share. */
 export function resolveSeniorCut(
   project: {
     seniorId: string | null

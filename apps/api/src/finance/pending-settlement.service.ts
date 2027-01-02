@@ -9,7 +9,8 @@
  *   debtorType='ADMIN' (historical 'COMPANY'): both crypto + cash channels create a
  *   SENIOR_PENDING_PAYOUT immediately after the
  *   drop→company payment is recorded. The senior balance only moves once
- *   ADMIN closes the obligation via `settleByAdmin`, which
+ *   An ADMIN, or a MANAGER for an IOU in his own snapshot, closes the obligation
+ *   via `settleByAdmin`, which
  *   (task-settle-in-place, ADR 2026-07-14):
  *     - flips the source IOU row (SENIOR_PENDING_PAYOUT) → SENIOR_INCOME
  *       (status=PAID, the legal invoice type) IN PLACE — no second row,

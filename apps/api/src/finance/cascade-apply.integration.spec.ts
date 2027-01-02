@@ -499,8 +499,10 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await editWithPreview(source.id, 2500)
 
     const reverted = (await derivativeFor(SENIOR.id)).row
-    // Both are what term 9 is computed FROM — erasing either makes the
-    // compensation silently disappear.
+    // This row is ADMIN_PERSONAL, so term 9 (which sums COMPANY_ACCOUNT rows)
+    // does not see it. These asserts pin the row's own state: the funding marker
+    // and the settled_amount accumulator that a settle keeps. The company-funded
+    // case, where term 9 applies, is covered by the "risk 4" test above.
     expect(reverted.fundingSource).toBe('ADMIN_PERSONAL')
     expect(reverted.senderId).toBe(ADMIN.id)
     expect(parseFloat(reverted.settledAmount!)).toBeCloseTo(roundShareAmount(1000, SENIOR_SHARE), 6)

@@ -51,11 +51,11 @@ export const transactionTypeSchema = z.enum([
   // former company wallet. The company account is removed; no new rows of this
   // type are written, the value stays for historical rows.
   'COMPANY_DEPOSIT',
-  // task-drop-share-override-and-receiver (Part B). The company owes the DROP
+  // task-drop-share-override-and-receiver (Part B). The sole ADMIN owes the DROP
   // their share when a DROP_INCOME's receiver is an ADMIN (money landed on the
   // admin, not on the drop). Mirror of SENIOR_PENDING_PAYOUT: a visible IOU row
   // (status=PENDING_PAYMENT) paired with a pending_obligations row
-  // (creditor=DROP, debtor=the sole ADMIN), settled by ADMIN/MANAGER via
+  // (creditor=DROP, debtor=ADMIN), settled by ADMIN/MANAGER via
   // settleByAdmin. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.

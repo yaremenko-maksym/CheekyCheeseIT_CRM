@@ -105,9 +105,9 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   // share after an ADMIN declares USDT income on a USDT-payment project. Mirror
   // of SENIOR_PENDING_PAYOUT: a visible IOU row (status=PENDING_PAYMENT,
   // receiverId=drop) paired with a pending_obligations
-  // row (creditor=drop, debtorType='ADMIN'; pre-S2 rows: 'COMPANY'), settled by ADMIN via
-  // settleByAdmin → PAYOUT_DROP. Must stay LAST for a clean additive
-  // ALTER TYPE ... ADD VALUE.
+  // row (creditor=drop, debtorType='ADMIN'; pre-S2 rows: 'COMPANY'), settled by an
+  // ADMIN, or a MANAGER for his own snapshot, via settleByAdmin → PAYOUT_DROP.
+  // Must stay LAST for a clean additive ALTER TYPE ... ADD VALUE.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
   // Added by its own file (`2026-12-07_transaction_type_manager_payout.sql`, `ADD VALUE`).

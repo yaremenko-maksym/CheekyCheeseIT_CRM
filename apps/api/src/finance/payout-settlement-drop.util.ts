@@ -269,9 +269,9 @@ export async function applyDropProjectPayout(
     // declareUsdtProjectIncome's admin-USDT path): a DROP_PENDING_PAYOUT
     // (PENDING_PAYMENT) + a paired pending_obligations row (creditor=drop,
     // debtorType=ADMIN). The payer's kept part is booked PAID/RETAINED and
-    // never owed. An ADMIN later closes the open part via the
-    // EXISTING settleByAdmin (mandatory receipt + funding-source choice),
-    // which flips this SAME row to PAYOUT_DROP/PAID in place — byte-shape
+    // never owed. An ADMIN, or a MANAGER for his own snapshot, later closes the
+    // open part via the EXISTING settleByAdmin (a receipt; the funding source is
+    // always ADMIN_PERSONAL), which flips this SAME row to PAYOUT_DROP/PAID in place — byte-shape
     // identical to a freshly-booked admin-USDT drop IOU (task doc §2/§3).
     //
     // Senior IOU is skipped when the senior is an ADMIN (never owed an IOU —
@@ -291,9 +291,9 @@ export async function applyDropProjectPayout(
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
     })
   }
-  // Senior-project branch: nothing else to write. The PAYOUT row (flipped
-  // PAID + fundingSource credit marker in the caller) is the entire settlement —
-  // no partner-split rows.
+  // Senior-project branch: nothing else to write. The PAYOUT row (set PAID by
+  // the caller, with fundingSource null: no company marker, see
+  // payout-settlement-steps.util.ts) is the entire settlement — no partner-split rows.
 }
 
 /**

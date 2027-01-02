@@ -294,7 +294,7 @@ export const pendingObligations = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     debtorType: pendingObligationDebtorTypeEnum('debtor_type').notNull(),
     // FK populated when debtorType is DROP or ADMIN (a user). NULL for a legacy
-    // TOV row (corporate account, no user row).
+    // COMPANY or TOV row (company account, no user row).
     debtorUserId: uuid('debtor_user_id').references(() => users.id, { onDelete: 'set null' }),
     // Transaction that created this obligation (TOV_INCOME, SENIOR_PENDING_PAYOUT, …).
     sourceTransactionId: uuid('source_transaction_id')

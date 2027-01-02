@@ -975,7 +975,7 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
       })
       expect(text.length).toBeGreaterThan(1_000)
     },
-    180_000,
+    LOADED_TEST_MS,
   )
 
   /**
@@ -1168,6 +1168,8 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
  * `ResumeFileUnreadableError`, so the class alone cannot tell a budget refusal
  * from a kill. The exact message and the spawn count can. If the budget admits
  * the document, the premise fails here, so a broken cap cannot pass either.
+ * The budget message must name the parsed-content cap: an archive that is
+ * merely unreadable (a truncated zip) fails inspection too, and is not a pass.
  */
 async function expectSizeCapRefusal(doc: Buffer): Promise<void> {
   const budgetMessage = await inspectDocxZip(doc).then(
@@ -1176,6 +1178,7 @@ async function expectSizeCapRefusal(doc: Buffer): Promise<void> {
     },
     (err: unknown) => (err as Error).message,
   )
+  expect(budgetMessage).toContain('RESUME_DOCX_CONTENT_TOO_LARGE')
   const sandbox = vi.spyOn(sandboxedProcess, 'runSandboxed')
   try {
     const outcome = await service.extract(doc, RESUME_DOCX_MIME).then(
@@ -1308,7 +1311,7 @@ describe('ResumeTextExtractionService.extract', () => {
       const overTheCap = buildDocxDeflated(Array.from({ length: 80_000 }, (_, i) => `p${i}`))
       await expectSizeCapRefusal(overTheCap)
     },
-    300_000,
+    LOADED_TEST_MS,
   )
 
   /**

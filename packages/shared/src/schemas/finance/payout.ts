@@ -204,7 +204,7 @@ export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 
 // Pending obligations — table-backed, distinct lifecycle from the
 // transactions ledger. Each row: "creditor (senior) is owed `amount`
-// `currency` by debtor (DROP / COMPANY / admin)". A SENIOR_PAID
+// `currency` by debtor (ADMIN; legacy DROP or COMPANY)". A SENIOR_PAID
 // transaction closes the obligation (status → PAID + closingTransactionId).
 //
 // Post-Phase-4 refactor (task-drop-phase4-refactor-remove-tov.md AC3): the
@@ -214,7 +214,8 @@ export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 //
 // The senior share from drop-projects is owed by the sole ADMIN, not the DROP user.
 // New obligations carry `debtorType='ADMIN'`; closure happens via `settleByAdmin`
-// (ADMIN / MANAGER only). Historical 'COMPANY' and 'DROP' rows are left untouched.
+// (ADMIN, or MANAGER for his own snapshot). New code does not create 'COMPANY' or
+// 'DROP' rows; open rows of either type can still be settled.
 export const pendingObligationDebtorTypeSchema = z.enum(['DROP', 'TOV', 'ADMIN', 'COMPANY'])
 export type PendingObligationDebtorType = z.infer<typeof pendingObligationDebtorTypeSchema>
 
@@ -303,14 +304,16 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 // row, mirroring the Phase 2 `payPayoutRequest` trigger.
 //
 // Legacy values:
-//   debtorType='DROP' — historical rows from the pre-refactor cash flow.
-//   debtorType='TOV'  — historical rows from the removed bank channel.
+//   debtorType='COMPANY' — historical rows from the removed company account.
+//   debtorType='DROP'    — historical rows from the pre-refactor cash flow.
+//   debtorType='TOV'     — historical rows from the removed bank channel.
 
 export const pendingSettlementItemSchema = z.object({
   obligationId: z.string(), // pending_obligations.id
   sourceTransactionId: z.string(),
-  // New obligations carry debtorType='ADMIN'. 'COMPANY' and 'DROP' are legacy
-  // (historical rows). No code writes 'TOV' now; the value stays so existing rows parse.
+  // New obligations carry debtorType='ADMIN'. 'COMPANY' and 'DROP' are legacy:
+  // new code does not write them, and open rows of either can still be settled.
+  // No code writes 'TOV' now; the value stays so existing rows parse.
   debtorType: pendingObligationDebtorTypeSchema,
   debtorUserId: z.string().nullable(),
   debtorName: z.string().nullable(),

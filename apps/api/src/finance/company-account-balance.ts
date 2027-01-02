@@ -282,10 +282,11 @@ async function assertNoOffCurrencyCompanyRows(db: Db): Promise<void> {
         // `fundingSource` NULL, no accumulator) is not company money and must
         // not trip a gate.
         //
-        // The set is provably EMPTY under the current code — nothing anywhere
-        // writes `fundingSource='COMPANY_ACCOUNT'` onto a `*_PENDING_PAYOUT`
-        // row (the only writer is `settleByAdmin`'s flip, which sets
-        // `status='PAID'` and a PAID-form `type` in the same `.set()`).
+        // The set is EMPTY under the current code: no write path sets
+        // `fundingSource='COMPANY_ACCOUNT'` onto a `*_PENDING_PAYOUT` row.
+        // A settle writes `ADMIN_PERSONAL` (pending-settlement-tx.util.ts);
+        // the payout row writes `null` (payout-settlement-steps.util.ts).
+        // A pre-S2 row can still carry it, and then this guard throws.
         // Verified by provenance (which write paths exist), not by querying
         // data — see AC9 of the task file.
         and(
@@ -396,10 +397,11 @@ async function sumLedgerTerms(db: Db): Promise<number> {
     ),
     // Pre-S2 DROP IOU settlements (DROP_PENDING_PAYOUT with COMPANY_ACCOUNT funding)
     // debit the company account, like the senior term above.
-    // Existing drop-payout-cascade PAYOUT_DROP rows carry fundingSource=null →
-    // NOT matched here (they never touched the pool). ADMIN_PERSONAL drop
-    // settlements (senderId=admin, fundingSource=null) are caught by
-    // adminBalances.sent in getSummary, so no ledger term is needed for them.
+    // The settle flip now writes PAYOUT_DROP with fundingSource='ADMIN_PERSONAL'
+    // (pending-settlement-tx.util.ts), so it is NOT matched here. Rows with
+    // fundingSource=null never touched the pool. ADMIN_PERSONAL drop settlements
+    // (senderId=admin) are caught by adminBalances.sent in getSummary, so no
+    // ledger term is needed for them.
     sumAmount(
       db,
       and(
@@ -443,8 +445,8 @@ async function sumLedgerTerms(db: Db): Promise<number> {
     //
     // The set equals exactly "rows that lost their debit" — proved both ways
     // in addendum §1.4 (⊆ from what the revert changes, ⊇ from the fact that
-    // `*_PENDING_PAYOUT` + `COMPANY_ACCOUNT` is reachable only through a flip
-    // followed by a revert).
+    // `*_PENDING_PAYOUT` + `COMPANY_ACCOUNT` is reachable only through a pre-S2
+    // flip followed by a revert; the current flip writes `ADMIN_PERSONAL`).
     sumSettledAmount(
       db,
       and(

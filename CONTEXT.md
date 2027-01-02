@@ -61,7 +61,7 @@ A single line of money movement with a type (`transactionTypeEnum`) and a status
 _Avoid_: «платёж», «проводка», «запись баланса»
 
 **Obligation** (product term: «Обязательство»; `pendingObligations`):
-A debt that is recognized but not yet paid: it has a creditor, a debtor type (`COMPANY` for new
+A debt that is recognized but not yet paid: it has a creditor, a debtor type (`ADMIN` for new
 rows) and a lifecycle `PENDING → PAID | CANCELLED`. While `PENDING`, the creditor's balance **does
 not move**. It is closed by a transaction, referenced by `closingTransactionId`.
 _Avoid_: «долг», «IOU», «начисление», «pending-строка»
@@ -257,7 +257,7 @@ dictionary, so it does not live here; a divergence of a catalog from the journal
 - **Income validation** precedes a **payout request**; a request spawns **transactions**.
 - An **obligation** lives separately from a **transaction** and is closed by a **settlement**.
 - A **drop** receives a **drop share** and can be the creditor of an **obligation** whose debtor is
-  the company.
+  the sole ADMIN.
 - A **legend** is bound to a **project**, not to a user.
 
 ## Flagged ambiguities
@@ -266,6 +266,6 @@ dictionary, so it does not live here; a divergence of a catalog from the journal
   Resolved: `PAYOUT` is only the former; the latter is called a **settlement** (settle).
 - **«Долг»** meant both the obligation in the table and a historical value from the accounting import.
   Resolved: the entity is an **obligation**; historical import values are not the term.
-- **`DROP` / `TOV` in the debtor type** (`pendingObligationDebtorTypeEnum`) — legacy values for rows
-  from before the refactor. New obligations are always `COMPANY`. The values are kept for history, not
+- **`DROP` / `TOV` / `COMPANY` in the debtor type** (`pendingObligationDebtorTypeEnum`) — legacy
+  values for rows from before the refactor. New obligations are always `ADMIN`. The values are kept for history, not
   as a choice.

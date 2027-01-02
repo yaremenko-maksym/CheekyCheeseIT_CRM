@@ -11,22 +11,21 @@
  *   POST /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
  *                                                   — close an admin obligation by
  *                                                     its source (SENIOR_PENDING_PAYOUT)
- *                                                     transaction id; body {}.
+ *                                                     transaction id; ADMIN or MANAGER;
+ *                                                     body is the funding schema
+ *                                                     (ADMIN_PERSONAL only).
  *                                                     Used by the finance-page
  *                                                     transactions list "Pay out"
  *                                                     button (task-senior-settle-in-tx-row).
  *
  * Removed in this refactor: `GET /api/pending-settlements/drop` and
  * `POST /api/pending-settlements/:id/settle-drop`. The DROP role no longer
- * holds debts to seniors — the senior share is owed by the admin (formerly
- * the company) and closed by ADMIN only.
+ * holds debts to seniors — the senior share is owed by the sole ADMIN (formerly
+ * the company) and closed by an ADMIN, or a MANAGER for his own snapshot.
  *
  * task-receipts-backend (review round 1, MED-1): the legacy 2-segment
  * `POST /api/pending-settlements/:id/settle-company` (obligation-id) route was
- * REMOVED. It ignored its request body entirely (`@Body() _body: unknown`),
- * so it settled an admin obligation with NO funding selection and NO mandatory
- * receipt — a privileged (ADMIN-only) bypass of the mandatory-receipt
- * invariant this feature introduces everywhere else. The 3-segment
+ * REMOVED. No route with that path exists in this code. The 3-segment
  * by-source-transaction route below is the only settle route. No caller in
  * apps/web or apps/e2e still uses the removed route. The underlying
  * `PendingSettlementService.settleByAdmin` method is unchanged and still used
