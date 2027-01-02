@@ -105,7 +105,7 @@ export const READING_BUDGET = 64
 /** Any letter the table reads; a Cyrillic letter outside it stops the part (see the file note). */
 const CYRILLIC_LETTER = /\p{Script=Cyrillic}/u
 
-function escapeRegExp(value: string): string {
+export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 }
 

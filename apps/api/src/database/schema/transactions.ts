@@ -239,7 +239,7 @@ export const transactions = pgTable(
     /**
      * task-settled-amount-snapshot (Task 1 of the paid-transaction-edit-cascade
      * decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
-     * AC3 "Где хранится «сколько уже выплачено»"). Three columns, written together
+     * AC3 'Where "how much is already paid out" is stored'). Three columns, written together
      * by `PendingSettlementService.settleByAdmin` at the SAME PENDING_PAYMENT →
      * PAID flip that nulls `seniorSharePercent`/`dropSharePercent` above.
      *
@@ -261,7 +261,7 @@ export const transactions = pgTable(
      *   settled_amount        — MONOTONIC accumulator: the sum of every actual
      *                            payout this ROW has ever settled. Increments on
      *                            every settle, NEVER decreases, NEVER gets
-     *                            overwritten. "К доплате" (amount still owed) is
+     *                            overwritten. The balance due (still owed) is
      *                            deliberately NOT stored — it is the derived
      *                            `amount − settled_amount`, computed by a reader.
      *                            Storing the difference instead would go stale
@@ -569,6 +569,12 @@ export const transactions = pgTable(
     index('idx_transactions_receiver_id').on(t.receiverId),
     index('idx_transactions_recipient_id').on(t.recipientId),
     index('idx_transactions_payout_request_id').on(t.payoutRequestId),
+    index('idx_transactions_project_id')
+      .on(t.projectId)
+      .where(sql`${t.projectId} IS NOT NULL`),
+    index('idx_transactions_manager_id')
+      .on(t.managerId)
+      .where(sql`${t.managerId} IS NOT NULL`),
     // PR-3: 1:1 receipt ↔ income invariant — one receipt document can be linked
     // to at most one transaction. Partial index (WHERE IS NOT NULL) so that
     // multiple transactions with no receipt (NULL) are still allowed.

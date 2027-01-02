@@ -13,7 +13,7 @@ import { AcceptTosStep } from '@/components/onboarding/AcceptTosStep'
 
 // Search params schema — ?step=contract|tos
 const onboardingSearchSchema = z.object({
-  step: z.enum(['contract', 'tos']).optional(),
+  step: z.enum(['contract', 'tos']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/onboarding/')({

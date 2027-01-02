@@ -34,7 +34,7 @@
  * actually succeeded (`false` on any exhausted-retry failure or missing API
  * key) instead of always resolving — a caller whose only user-visible signal
  * IS the send outcome (the resend-invite/change-personal-email toasts) must
- * not report "отправлено" when nothing left this process. `createUser`
+ * not report "sent" when nothing left this process. `createUser`
  * deliberately still ignores the return value (see the comment above): user
  * creation itself must not fail on a mail-provider hiccup, and its own
  * response has no dedicated "was the invite email delivered" UI slot today.
@@ -75,7 +75,7 @@ export class PersonalEmailInviteMailerService {
   ) {
     this.frontendUrl = config.get('FRONTEND_URL', { infer: true })
     // The invite link points at the API directly (same pattern the login
-    // page's own "Войти с Google" button already uses — see
+    // page's own "Sign in with Google" button already uses — see
     // apps/web/app/routes/login.tsx's `<a href="${API_URL}/auth/google">`)
     // — GET /api/auth/invite/:token immediately 302s to Google, no
     // frontend page needed for step 1 of the flow.
@@ -130,7 +130,7 @@ export class PersonalEmailInviteMailerService {
 
     // Spec §11 rules, verbatim: one button, no thank-you/pleasantries, last
     // line is a protective disclaimer (not politeness). Table-based layout +
-    // inline styles — spec §12: "Почтовые клиенты — не браузеры".
+    // inline styles — spec §12: "Email clients are not browsers".
     // copy-review PR #623 (COPY-H-1/M-4/M-5/M-9): the button names the actual
     // outcome (the link does not mint a session, see AuthController.
     // googleCallback's invite branch); the body states the cost of doing
@@ -149,14 +149,14 @@ export class PersonalEmailInviteMailerService {
         { html: escapeHtml(greeting), spaceAfter: 16 },
         {
           html: escapeHtml(line1),
-          // Четыре, а не шестнадцать: эта строка и следующая — одна мысль,
-          // разбитая на две для читаемости.
+          // Four, not sixteen: this line and the next are one thought,
+          // split in two for readability.
           spaceAfter: 4,
         },
         { html: escapeHtml(line2), spaceAfter: 24 },
       ],
       button: { href: link, label: buttonLabel },
-      // Защитная оговорка, а не вежливость (§11) — полным весом и жирным (COPY-M-5, PR #623).
+      // A protective disclaimer, not politeness (§11): full weight and bold (COPY-M-5, PR #623).
       footer: emphasize(footer, warning),
     })
 

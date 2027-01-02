@@ -201,7 +201,8 @@ function roleItems(evidence: unknown): Array<{ role: string; widened: boolean }>
 const EVIDENCE_ITEM = /^(.+):(CORE|OPTIONAL)$/
 
 /**
- * «Чому збіг» (Task 7.3b, design §5.2): each matched keyword with its weight in the vacancy stack.
+ * "Why it matches" (Task 7.3b, design §5.2): each matched keyword with its weight in the vacancy
+ * stack.
  * An item without a known strength says nothing about why it matched, so it is left out.
  */
 export function matchEvidence(
@@ -286,7 +287,7 @@ export function toSubmission(r: Row): SeniorsPage['items'][number]['submission']
   return r['submitted_elsewhere'] === true ? { submittedElsewhere: true } : null
 }
 
-/** «Вільно з {d}» / «Зайнято» (§5.2); no row is `null`. The CHECK pairs FREE with its day. */
+/** "Free from {d}" / "Busy" (§5.2); no row is `null`. The CHECK pairs FREE with its day. */
 export function toAvailability(r: Row): SeniorsPage['items'][number]['availability'] {
   if (r['availability_status'] === 'BUSY') return { status: 'BUSY' }
   if (r['availability_status'] === 'FREE' && typeof r['available_from'] === 'string')

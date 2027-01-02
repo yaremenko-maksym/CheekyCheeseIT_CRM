@@ -258,6 +258,8 @@ function buildService(
     usersServiceUnarchive?: (tx: unknown, id: string, actorId: string) => Promise<unknown>
   } = {},
 ) {
+  // The caller of these cases: his row is locked and decides.
+  store.users.push({ id: adminUser.id, role: 'ADMIN', archivedAt: null })
   const projectAuditLogService = {
     record: vi.fn(async (_entry: unknown) => undefined),
     list: vi.fn(async () => ({ entries: [], total: 0 })),

@@ -3,9 +3,9 @@
  *
  * Strategy: mock AuditLogService and UsersService with vi.fn(), then call
  * `intercept()` directly and await the Observable the handler emits.
- * The tests verify п.2: when legalFullName changes, two audit records are
+ * The tests verify point 2: when legalFullName changes, two audit records are
  * written — one `legal_name_change` and one generic action — and both carry
- * the redacted token (п.1 enforced by the real AuditLogService.diff).
+ * the redacted token (point 1 enforced by the real AuditLogService.diff).
  */
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest'
 import { DrizzleQueryError } from 'drizzle-orm'
@@ -57,7 +57,7 @@ function makeCallHandler(): CallHandler {
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
-describe('AuditInterceptor — legal_name_change (п.2)', () => {
+describe('AuditInterceptor — legal_name_change (point 2)', () => {
   let interceptor: AuditInterceptor
   let auditLogService: AuditLogService
   let usersService: { findById: ReturnType<typeof vi.fn> }
@@ -67,7 +67,7 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
   beforeEach(() => {
     recordSpy = vi.fn<AuditLogService['record']>().mockResolvedValue(undefined)
 
-    // Use the real AuditLogService.diff to get correct PII-redaction (п.1)
+    // Use the real AuditLogService.diff to get correct PII-redaction (point 1)
     // but mock only the DB-dependent `record()` method.
     auditLogService = new AuditLogService(null as never)
     auditLogService.record = recordSpy
@@ -102,7 +102,7 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
     }
     expect(firstCall.action).toBe('legal_name_change')
     expect(firstCall.changes).toHaveProperty('legalFullName')
-    // Values must be redacted (п.1 enforced by real diff())
+    // Values must be redacted (point 1 enforced by real diff())
     expect(firstCall.changes['legalFullName']!.before).toBe(REDACTED_TOKEN)
     expect(firstCall.changes['legalFullName']!.after).toBe(REDACTED_TOKEN)
 

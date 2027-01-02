@@ -158,7 +158,7 @@ export function adminCreateDropInput(dto: CreateDropDto): CreateDropInput {
     bankUahRnokpp: dto.bankUahRnokpp ?? null,
     bankUahBankName: dto.bankUahBankName ?? null,
     // Contract data — persist so the drop's MSA contract renders the legal
-    // ФИО / registration address the admin typed (previously dropped).
+    // full name / registration address the admin typed (previously dropped).
     legalFullName: dto.legalFullName ?? null,
     registrationAddress: dto.registrationAddress ?? null,
     ...(dto.locale !== undefined && { locale: dto.locale }),

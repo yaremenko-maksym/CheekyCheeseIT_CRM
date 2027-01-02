@@ -73,7 +73,7 @@ export class TransactionTrashService {
     if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
 
     // Denial-money-operation: the reason is mandatory (owner requirement —
-    // "через полгода «почему это удалили» без причины не восстановить").
+    // "in half a year nobody can recover why this was deleted without a reason").
     // Re-checked here (defense-in-depth) even though `deleteTransactionSchema`
     // already enforces `min(3)` at the controller boundary.
     const trimmedReason = reason.trim()
@@ -328,7 +328,7 @@ export class TransactionTrashService {
   // security-review PR #456 (MED-3): `transaction_audit_log` was write-only —
   // every DELETE/RESTORE/VALIDATE/REJECT/CREATE/AMOUNT_OR_RECEIVER_CHANGE/
   // ATTACH/REPLACE/ONCHAIN_* entry landed in the table, but nothing in the API
-  // ever read it back. "Мы пишем то, что нельзя посмотреть." ADMIN-only (the
+  // ever read it back. "We write what nobody can look at." ADMIN-only (the
   // journal can name any user in the system as `actorId`, including under
   // impersonation). A full audit-log UI page is
   // out of scope for a security fix; this is the read endpoint that makes the

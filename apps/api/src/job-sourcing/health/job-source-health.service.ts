@@ -124,7 +124,9 @@ export class JobSourceHealthService {
       .orderBy(jobCollectionRuns.sourceId, desc(jobCollectionRuns.startedAt))
 
     const runsBySource = new Map<string, PassRun[]>()
+    const startedAtByRun = new Map<string | null, Date>()
     for (const r of runRows) {
+      startedAtByRun.set(r.runId, r.startedAt)
       const list = runsBySource.get(r.sourceId) ?? []
       list.push({
         runId: r.runId,
@@ -297,7 +299,7 @@ export class JobSourceHealthService {
             failures: source.consecutiveFailures,
             nearCap,
           },
-          since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
+          since: startedAtByRun.get(firstBad) ?? null,
         })
       }
       if (await this.writeForSource(source.id, recordEvent)) eventsWritten++

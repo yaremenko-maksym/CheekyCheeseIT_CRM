@@ -21,6 +21,8 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
+import { RotateCw, TriangleAlert } from 'lucide-react'
+import { STATE_ACTION_CLASS, StateBlock } from '@/components/state-block'
 import { Button } from '@/components/ui/button'
 import { reportClientError, sanitizeErrorForReport } from './errors'
 
@@ -54,19 +56,18 @@ export class TelemetryErrorBoundary extends Component<
   render(): ReactNode {
     if (!this.state.hasError) return this.props.children
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-4 text-center">
-        <p className="text-lg font-semibold text-foreground">
-          <Trans>Щось пішло не так</Trans>
-        </p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          <Trans>
-            Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку.
-          </Trans>
-        </p>
-        <Button onClick={this.handleReload}>
-          <Trans>Оновити сторінку</Trans>
-        </Button>
-      </div>
+      <StateBlock
+        icon={TriangleAlert}
+        isError
+        title={<Trans>Щось пішло не так</Trans>}
+        text={<Trans>Сталася непередбачена помилка. Спробуйте оновити сторінку.</Trans>}
+        actions={
+          <Button onClick={this.handleReload} className={STATE_ACTION_CLASS}>
+            <RotateCw aria-hidden="true" />
+            <Trans>Оновити сторінку</Trans>
+          </Button>
+        }
+      />
     )
   }
 }

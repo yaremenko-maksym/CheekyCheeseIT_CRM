@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import type { CompanyDetails, SessionUser } from '@crm/shared'
 import { LEGACY_COMPANY_DETAILS } from './company-details.store'
@@ -206,7 +207,7 @@ describe('contract PDF routes render the signed text', () => {
     })
   })
 
-  it('POST /contracts/templates/preview-pdf renders the editor body verbatim, no requisites', async () => {
+  it('POST /contracts/templates/preview-pdf renders the editor body verbatim, no requisites, unsigned', async () => {
     const h = harness()
     const reply = { status: vi.fn(), header: vi.fn(), send: vi.fn().mockResolvedValue(undefined) }
     reply.status.mockReturnValue(reply)
@@ -217,6 +218,9 @@ describe('contract PDF routes render the signed text', () => {
     await ctrl.previewPdf({ bodyMarkdown, role: 'SENIOR' }, reply as never)
 
     expect(sentText(h.generateContractPdf)).toBe(bodyMarkdown)
+    expect(h.generateContractPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ contractNumber: '', signedTypedName: '', verifyUrl: '' }),
+    )
     expect(sentCompany(h.generateContractPdf)).toMatchObject({
       companyLegalName: 'Stored Entity LLC',
     })

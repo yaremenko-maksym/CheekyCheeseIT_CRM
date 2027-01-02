@@ -180,8 +180,8 @@ describe('the sweep of stuck renders', () => {
 
 describe('a detached render', () => {
   it.each([
-    ['an Error with its message', new Error('no fonts'), 'no fonts'],
-    ['any other value as unknown', 'private text', 'unknown'],
+    ['an Error by its name only', new Error('no fonts'), 'Error'],
+    ['any other value as unknown', 'private text', 'unknown error'],
   ])('logs %s when it crashes', async (_, thrown, reason) => {
     const { runs, statements, typst, logger } = build(held)
     typst.fingerprint.mockImplementationOnce(() => {

@@ -70,6 +70,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RESUME_DOCX_MIME, RESUME_LIMITS, RESUME_PDF_MIME, encodeResumeMessage } from '@crm/shared'
 import { resolveAssetPath } from '../common/assets.util'
+import { safeErrorReason } from '../database/pg-errors'
 import { runSandboxed } from './sandboxed-process'
 import {
   MAX_PDF_PAGES,
@@ -365,7 +366,7 @@ export class ResumeTextExtractionService {
       return await parse()
     } catch (err: unknown) {
       if (err instanceof ResumeFileUnreadableError) throw err
-      this.logger.warn(`PDF extraction failed: ${err instanceof Error ? err.message : 'unknown'}`)
+      this.logger.warn(`PDF extraction failed: ${safeErrorReason(err)}`)
       throw new ResumeFileUnreadableError(encodeResumeMessage('RESUME_PDF_UNREADABLE'))
     }
   }
@@ -466,7 +467,7 @@ export class ResumeTextExtractionService {
       // The deadline is only one of them: the CPU rlimit (`ulimit -t`) and the
       // V8 heap ceiling also kill the worker, and they arrive here as a signal
       // exit with empty stdout, not as `timedOut`. That path used to answer
-      // "Не удалось прочитать файл резюме" — blaming the user's document for
+      // "Could not read the resume file" — blaming the user's document for
       // hitting OUR limit, after making them wait ~28 s for it. (The ~28 s is an
       // old reading, not re-measured on xmldom 0.8.15; the path itself still
       // applies to any kill that is not a deadline timeout.)
@@ -551,7 +552,7 @@ export class ResumeTextExtractionService {
       )
     } catch (err: unknown) {
       if (err instanceof ResumeFileUnreadableError) throw err
-      this.logger.warn(`DOCX extraction failed: ${err instanceof Error ? err.message : 'unknown'}`)
+      this.logger.warn(`DOCX extraction failed: ${safeErrorReason(err)}`)
       throw new ResumeFileUnreadableError(encodeResumeMessage('RESUME_DOCX_UNREADABLE'))
     }
   }

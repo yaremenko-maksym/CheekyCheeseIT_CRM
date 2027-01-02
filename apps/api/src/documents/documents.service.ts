@@ -412,7 +412,7 @@ export class DocumentsService {
     //   - no COUNTERPARTY signature exists yet in `invoice_signatures`
     //   - the viewer is the expected counterparty (SENIOR_INCOME ⇒ sender;
     //     SALARY ⇒ receiver)
-    // The UI uses this to render an «Требует подписи» badge + a banner at
+    // The UI uses this to render an "awaiting signature" badge + a banner at
     // the top of /crm/documents.
     const viewerId = actor.id
     // security-review PR #456 round 2: every reference below is to

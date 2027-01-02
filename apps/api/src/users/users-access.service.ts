@@ -82,7 +82,7 @@ export class UsersAccessService {
     // Drop role - phase 1: DROP also has a share (drop_share_percent default 5).
     const targetIsShareRole =
       target.role === 'SENIOR' || target.role === 'ADMIN' || target.role === 'DROP'
-    // HR has soft-skill tech stacks ("Рекрутинг", "Account Support", "1С") —
+    // HR has soft-skill tech stacks ("Recruiting", "Account Support", "1C") —
     // visible like dev stacks.
     const targetHasTechStack = true
 
@@ -120,7 +120,7 @@ export class UsersAccessService {
       fields.share = !isSelf && targetIsShareRole
       // task-648-fix-round-1 (QA-HIGH-1/QA-MED-2). A PENDING (unconfirmed)
       // share change is a narrower surface than the ACTIVE share itself —
-      // task file: "ожидающее значение — только ADMIN и сам синьор". ADMIN
+      // task file: "the pending value — only ADMIN and the senior themselves". ADMIN
       // proposed it (or is about to act on it), so ADMIN sees it for any
       // non-self target. HR gets neither flag: `fields.share` and
       // `fields.sharePending` stay unset (false) in its branch below. See
@@ -167,15 +167,15 @@ export class UsersAccessService {
         tabs.push('overview', 'requisites')
       } else if (isDrop) {
         // task-drop-profile-rbac-r2 (Finding A): DROP self-view is trimmed to an
-        // EXPLICIT allow-list — overview + requisites ONLY (UT decision: «карточка»).
+        // EXPLICIT allow-list — overview + requisites ONLY (UT decision: "a card").
         // Removed from the profile tab surface:
-        //   - 'finance'  → DROP финансы видит на /crm/routing (роутинг-хаб), не во вкладке.
-        //   - 'team'     → reachable via /crm/team/$teamId, not as a profile tab.
-        //   - 'contract' → DROP смотрит контракт через /crm/documents (page-not-tab model),
-        //                  не во вкладке профиля (раньше включался в UT finding 3a — теперь
-        //                  перенесён на documents-страницу).
-        //   - 'documents'→ already a dedicated /crm/documents page (like JUNIOR page-not-tab).
-        //   - 'projects' → routing hub (/crm/routing) is the canonical surface.
+        //   - 'finance'  → a DROP sees the finances on /routing (the routing hub), not in a tab.
+        //   - 'team'     → reachable via /team/$teamId, not as a profile tab.
+        //   - 'contract' → a DROP reads the contract on /documents (page-not-tab model), not
+        //                  in a profile tab (UT finding 3a once added the tab; the contract
+        //                  has since moved to the documents page).
+        //   - 'documents'→ already a dedicated /documents page (like JUNIOR page-not-tab).
+        //   - 'projects' → routing hub (/routing) is the canonical surface.
         tabs.push('overview', 'requisites')
       } else if (isSenior || isHr) {
         tabs.push('overview', 'projects', 'team', 'requisites', 'documents')

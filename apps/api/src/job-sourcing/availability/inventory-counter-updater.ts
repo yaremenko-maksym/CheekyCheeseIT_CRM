@@ -29,6 +29,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { MeterDb } from '../metering/account-meter.store'
 import { enqueueDirty } from '../ownership/dirty-work.store'
+import { INVENTORY_CLOSE_REASON } from '../ownership/dirty-work-reasons'
 import type { SqlExecutor } from '../scheduling/host-state'
 import { closeRecordByInventory } from '../store/source-record.store'
 import {
@@ -43,8 +44,7 @@ const READ_COMMITTED = { isolationLevel: 'read committed' } as const
 // Stryker disable next-line StringLiteral: the logger context is a cosmetic label in log output only; no behaviour depends on it, so there is nothing to assert
 const logger = new Logger('InventoryCounterUpdater')
 
-/** `job_dirty_work.reason` of the opportunity recompute a record closure enqueues (<= 100 chars). */
-export const INVENTORY_CLOSE_REASON = 'RECORD_INVENTORY_CLOSED'
+export { INVENTORY_CLOSE_REASON }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 

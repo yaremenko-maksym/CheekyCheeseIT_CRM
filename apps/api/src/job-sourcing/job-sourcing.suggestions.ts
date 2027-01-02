@@ -172,7 +172,7 @@ export async function readRankedQueue(
     // counter must not under-report what the threshold collapsed just because
     // the array is capped. Suggestions beyond the ranking window are not
     // counted here because they were not judged at all; they remain in `total`,
-    // which the dialog shows as «Осталось: N», so nothing disappears silently.
+    // which the dialog shows as "Remaining: N", so nothing disappears silently.
     lowMatchCount: below.length,
     total,
     threshold,

@@ -54,9 +54,10 @@ import { users } from './users'
 // (https-only URLs, markdown-without-raw-HTML descriptions).
 
 /**
- * SR-M-4: the FULL_INVENTORY-capable source types — the ATS board adapters whose
- * `SourceCoverageScope` is built with `query === null && window === null`, the only shape from which
- * `reporting-provider.ts` `deriveCoverage` returns `FULL_INVENTORY`. The `(type, namespace)`
+ * SR-M-4: the ATS board adapters, whose `SourceCoverageScope` is always built with
+ * `query === null && window === null`, the only shape from which `reporting-provider.ts`
+ * `deriveCoverage` returns `FULL_INVENTORY`. A sitemap source read whole can report it too
+ * (backlog 470) and is not in this list. The `(type, namespace)`
  * uniqueness index and the non-empty-namespace CHECK key directly on this list (no stored flag), so
  * they are self-maintaining. The forward DDL inlines the same list; the invariant integration spec
  * loops over every member, so a drop or typo on either side fails a test.
@@ -262,9 +263,10 @@ export const jobSources = pgTable(
      *
      * The type set is derived from the provider code, not a run property: a source produces a
      * `FULL_INVENTORY` run (reporting-provider.ts `deriveCoverage`) only when its `SourceCoverageScope`
-     * has `query === null && window === null`. The sole providers that build such a scope are the seven
-     * ATS board adapters (`INVENTORY_SOURCE_TYPES`); every other provider sets a non-null scope `query`
-     * (or `window`) marker to force WINDOW.
+     * has `query === null && window === null`. The seven ATS board adapters (`INVENTORY_SOURCE_TYPES`)
+     * always build such a scope. A sitemap source (`sitemap-jsonld.ts`) does so when it read its whole
+     * listing (backlog 470) and is outside this guard: the counter joins on the record's own
+     * `source_id`, so two sources of one namespace do not mix their runs.
      *
      * Forward DDL: `manual/2026-11-02_job_sources_inventory_uniqueness.sql` (promoted by backlog 434).
      * Its apply fails the deploy on a prod `(type, namespace)` duplicate among these ATS types or an

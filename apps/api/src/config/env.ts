@@ -130,8 +130,8 @@ const envSchema = z
       .string()
       .min(32)
       .default('dev-only-credentials-key-change-in-production-0000'),
-    // Default — для локального dev (Vite на :3000). В production должен быть задан
-    // явно через env (см. refine ниже — пустой default + NODE_ENV=production → ошибка).
+    // The default is for local dev (Vite on :3000). In production the value must be set
+    // explicitly through env: `validateEnv` below throws when it is missing.
     FRONTEND_URL: z.string().min(1).default('http://localhost:3000'),
 
     // CORS_ORIGINS: comma-separated list of exact allowed origins for CORS.
@@ -702,9 +702,9 @@ const envSchema = z
 
 export type Env = z.infer<typeof envSchema>
 
-// Note: FRONTEND_URL default 'http://localhost:3000' допустим только в dev/test.
-// В production требуется явное значение env — иначе callback Google OAuth уйдёт на
-// localhost вместо реального домена. Reach the refine via validateEnv (raw config).
+// Note: the FRONTEND_URL default 'http://localhost:3000' is acceptable only in dev/test.
+// Production needs an explicit env value, otherwise the Google OAuth callback would go to
+// localhost instead of the real domain. The check runs in validateEnv, on the raw config.
 export function validateEnv(config: Record<string, unknown>): Env {
   if (config.NODE_ENV === 'production' && !config.FRONTEND_URL) {
     throw new Error(

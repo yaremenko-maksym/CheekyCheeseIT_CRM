@@ -21,7 +21,7 @@ export interface TransactionListFilters {
   seniorId?: string
   month?: string
   /**
-   * task-soft-delete-and-money-audit (AC3). «Показать удалённые» toggle.
+   * task-soft-delete-and-money-audit (AC3). "Show deleted" toggle.
    * Default (undefined/false): the list NEVER includes a deleted row, for
    * ANY role — including ADMIN. Only when a privileged caller
    * explicitly passes `true` do deleted rows appear alongside active ones

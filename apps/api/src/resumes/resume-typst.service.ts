@@ -65,6 +65,7 @@ import {
   encodeResumeMessage,
 } from '@crm/shared'
 import { resolveAssetPath } from '../common/assets.util'
+import { safeErrorReason } from '../database/pg-errors'
 import {
   findUnrenderable,
   logDroppedGlyphs,
@@ -94,7 +95,7 @@ export const RENDER_CPU_SECONDS = 30
 /** Address-space ceiling per render (`ulimit -v`, KiB) — 1.5 GiB. */
 export const RENDER_ADDRESS_SPACE_KB = 1_536_000
 
-/** Renders allowed to run at once, process-wide (task §2: "не более одного-двух"). */
+/** Renders allowed to run at once, process-wide (task §2: "no more than one or two"). */
 export const MAX_CONCURRENT_RENDERS = 2
 
 /** Lowest scheduling priority — the API always outranks a render. */
@@ -361,7 +362,7 @@ export class ResumeTypstService {
       return [pdf]
     } catch (err: unknown) {
       if (err instanceof ResumeRenderError) throw err
-      const detail = err instanceof Error ? err.message : 'unknown'
+      const detail = safeErrorReason(err)
       this.logger.error(`Resume render failed: ${detail}`)
       throw new ResumeRenderError(encodeResumeMessage('RESUME_RENDER_FAILED'), detail)
     } finally {
@@ -433,9 +434,11 @@ export class ResumeTypstService {
  */
 export async function removeScratchDir(dir: string, logger: Pick<Logger, 'warn'>): Promise<void> {
   await rm(dir, { recursive: true, force: true }).catch((err: unknown) => {
-    logger.warn(
-      `Failed to remove resume scratch directory ${dir}: ${err instanceof Error ? err.message : 'unknown'}`,
-    )
+    // The errno says why. Only its exact shape is logged, so no path or message can pass as a code.
+    const code = (err as NodeJS.ErrnoException | null | undefined)?.code
+    const errno =
+      typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,24}$/.test(code) ? code : 'no errno'
+    logger.warn(`Failed to remove a resume scratch directory: ${safeErrorReason(err)} (${errno})`)
   })
 }
 

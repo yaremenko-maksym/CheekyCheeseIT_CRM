@@ -2,7 +2,7 @@
  * Unit tests pinning `ProjectsService.create()`'s optional-field mapping —
  * PRE-EXISTING logic (verified against `origin/main`, byte-identical) that
  * task-project-draft-status only RELOCATED inside a new `db.transaction(...)`
- * wrapper (Д1 — the insert and the approvals proposal must commit together).
+ * wrapper (decision D1 — the insert and the approvals proposal must commit together).
  * Never covered by a dedicated assertion before this file: the mutation gate
  * flagged 14 survivors here once the relocation made these lines "changed"
  * for the first time. Captures the REAL argument passed to `.values(...)`
@@ -27,6 +27,8 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   resolveTeamManagerId: vi.fn().mockResolvedValue(null),
 }))
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock('../common/lock-session-actor')
 vi.mock('../job-sourcing/dirty-producers')
 
 const ADMIN: SessionUser = {
@@ -140,7 +142,7 @@ function buildHarness() {
   }
 }
 
-describe('ProjectsService.create — optional field mapping (pre-existing, relocated by Д1)', () => {
+describe('ProjectsService.create — optional field mapping (pre-existing, relocated by decision D1)', () => {
   it('omitted optional fields all map to null, and paymentType is OMITTED (not null) from the insert', async () => {
     const { service, getCapturedValues } = buildHarness()
     await service.create(MINIMAL_DTO, ADMIN)
@@ -208,7 +210,7 @@ describe('ProjectsService.create — optional field mapping (pre-existing, reloc
     expect(notified).toBeLessThan(mark!)
   })
 
-  it('Д1: the approval is proposed to exactly [seniorId] when there is no drop', async () => {
+  it('decision D1: the approval is proposed to exactly [seniorId] when there is no drop', async () => {
     const { service, approvals } = buildHarness()
     await service.create(MINIMAL_DTO, ADMIN)
     expect(approvals.proposeInTx).toHaveBeenCalledWith(

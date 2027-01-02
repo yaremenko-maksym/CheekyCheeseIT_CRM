@@ -51,8 +51,8 @@ export function employmentTypeLabel(
  * (caller renders nothing) unless ALL 4 salary fields are set — a legacy
  * vacancy without a range (AC3) must not show a fabricated/partial one.
  *
- * Numbers/currency are deliberately NOT locale-formatted (owner: "Сами числа
- * и валюта не переводятся") — plain digits, no `Intl.NumberFormat` grouping,
+ * Numbers/currency are deliberately NOT locale-formatted (owner: "The numbers
+ * and the currency are not translated") — plain digits, no `Intl.NumberFormat` grouping,
  * so the figure reads identically on every one of the 5 site locales; only
  * the trailing period word is localized (`dict.salaryPeriodLabels`).
  *

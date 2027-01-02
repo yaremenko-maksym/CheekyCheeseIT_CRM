@@ -627,10 +627,11 @@ describe.skipIf(!hasDatabaseUrl())(
     // genuine impersonation-target token has (`jwtPayloadSchema`'s own doc,
     // `@crm/shared`, enumerates all three producers after SR-M-15's fix to
     // that same enumeration). `JwtAuthGuard` itself does not condition the
-    // skip on `impersonatorId` — it only checks `jwtUser.userEmailId`
+    // skip on `impersonatorId`: this row check reads `jwtUser.userEmailId`
     // (jwt.guard.ts) — so this still correctly pins the guard's behavior
     // for a userEmailId-less token, regardless of which producer minted it.
-    it('SR-H-6/SR-L-4: a userEmailId-less (impersonation-shaped) session is unaffected by an unrelated PERSONAL-row revocation', async () => {
+    // The checks on the ADMIN behind an impersonation are in `jwt.guard.spec.ts`.
+    it('SR-H-6/SR-L-4: a userEmailId-less session is unaffected by an unrelated PERSONAL-row revocation', async () => {
       const payload = jwtPayloadSchema.parse({
         id: USER_A_ID,
         email: USER_A_WORK_EMAIL,

@@ -212,8 +212,8 @@ export function mapProjectToDto(
     // task-648-fix-round-1 (QA-HIGH-1/QA-MED-2). Narrower allow-list than
     // `seniorSharePercentOverride`/`effectiveSeniorSharePercent` above: a
     // PENDING (unconfirmed) proposal is visible only to ADMIN and the
-    // affected SENIOR themselves — task file: "ожидающее значение — только
-    // ADMIN и сам синьор". `assertAccess` already guarantees a SENIOR
+    // affected SENIOR themselves — task file: "the pending value — only
+    // ADMIN and the senior themselves". `assertAccess` already guarantees a SENIOR
     // viewer reaching this point IS `project.seniorId` (a SENIOR can only
     // ever fetch their OWN project), so `viewerRole === 'SENIOR'` alone is
     // exactly "the affected senior" here — no extra id comparison needed.
@@ -248,7 +248,7 @@ export function mapProjectToDto(
     // reaching the senior it is deliberately hidden from is exactly the
     // "DTO itself carries no sensitive data" violation the JUNIOR-masking
     // comments a few lines up describe for finance fields. The reject
-    // dialog's own copy ("причину увидит админ") is what makes this
+    // dialog's own copy ("the admin will see the reason") is what makes this
     // narrowing correct, not just a policy choice, so viewer identity is
     // used as-is, not the project's `assertAccess` outcome — an invited
     // approver reading their OWN rejected project gets `null` here even

@@ -12,8 +12,9 @@
  * Хуки данных замоканы: проверяется рендер, а не сеть.
  */
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { Notification } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -21,7 +22,9 @@ import { NotificationsBell } from '../notifications-bell'
 
 const mockNavigate = vi.fn()
 const mockDelete = vi.fn()
+const mockMarkRead = vi.fn()
 let items: Notification[] = []
+let unreadCount = 0
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mockNavigate,
@@ -47,8 +50,8 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 vi.mock('@/hooks/use-notifications-api', () => ({
-  useNotificationsList: () => ({ data: { items, unreadCount: 0 }, isLoading: false }),
-  useMarkNotificationRead: () => ({ mutate: vi.fn(), isPending: false }),
+  useNotificationsList: () => ({ data: { items, unreadCount }, isLoading: false }),
+  useMarkNotificationRead: () => ({ mutate: mockMarkRead, isPending: false }),
   useMarkAllNotificationsRead: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteNotification: () => ({ mutate: mockDelete, isPending: false }),
 }))
@@ -76,11 +79,21 @@ function makeNotification(over: Partial<Notification>): Notification {
   } as Notification
 }
 
+const queryClient = new QueryClient()
+
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <I18nTestProvider>{children}</I18nTestProvider>
+    </QueryClientProvider>
+  )
+}
+
 async function openBell() {
   render(
-    <I18nTestProvider>
+    <Providers>
       <NotificationsBell />
-    </I18nTestProvider>,
+    </Providers>,
   )
   await userEvent.click(screen.getByTestId('notifications-bell-trigger'))
 }
@@ -88,6 +101,8 @@ async function openBell() {
 beforeEach(async () => {
   mockNavigate.mockClear()
   mockDelete.mockClear()
+  mockMarkRead.mockClear()
+  unreadCount = 0
   await loadCatalog('uk')
 })
 
@@ -146,11 +161,39 @@ describe('попап рисует строку по типу', () => {
     expect(mockNavigate).not.toHaveBeenCalled()
   })
 
+  // These flags come before the type in the registry, so the answer is the same for every notice type.
+  it.each([
+    ['is gone', { subjectMissing: true }],
+    ['is archived', { subjectArchived: true }],
+    ['is decided', { approvalDecided: true }],
+    ['is superseded', { approvalSuperseded: true }],
+  ])('a row whose object %s is announced as unavailable, but takes focus', async (_, over) => {
+    items = [makeNotification(over)]
+    await openBell()
+
+    const row = screen.getByTestId(`notification-item-${UUID}-open`)
+    expect(row).toHaveAttribute('aria-disabled', 'true')
+    row.focus()
+    expect(row).toHaveFocus()
+    await userEvent.click(row)
+    expect(mockMarkRead).toHaveBeenCalledWith(UUID)
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('a row that leads somewhere is a normal button', async () => {
+    items = [makeNotification({})]
+    await openBell()
+
+    expect(screen.getByTestId(`notification-item-${UUID}-open`)).not.toHaveAttribute(
+      'aria-disabled',
+    )
+  })
+
   it('старый тип со ссылкой `/crm/...` по-прежнему ведёт в корень', async () => {
     items = [
       makeNotification({
         type: 'INVOICE_SIGN_REQUIRED',
-        title: 'Инвойс ожидает вашей подписи',
+        title: 'Рахунок очікує вашого підпису',
         subjectType: null,
         subjectId: null,
         data: null,
@@ -392,6 +435,16 @@ describe('непрочитанное отличается от прочитан�
     expect(deleteBtn).toHaveAttribute('aria-label', 'Видалити сповіщення')
     expect(deleteBtn).toHaveAttribute('title', 'Видалити сповіщення')
   })
+
+  it('the delete button is always visible and 44 px on a small screen and on any touch screen', async () => {
+    items = [makeNotification({})]
+    await openBell()
+
+    const deleteBtn = screen.getByTestId(`notification-item-${UUID}-delete`)
+    for (const screenKind of ['max-lg', 'any-pointer-coarse'])
+      for (const rule of ['opacity-100', 'h-11', 'w-11'])
+        expect(deleteBtn).toHaveClass(`${screenKind}:${rule}`)
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -401,9 +454,9 @@ describe('непрочитанное отличается от прочитан�
 describe('колокольчик-триггер', () => {
   it('называет своё действие в aria-label', () => {
     render(
-      <I18nTestProvider>
+      <Providers>
         <NotificationsBell />
-      </I18nTestProvider>,
+      </Providers>,
     )
     expect(screen.getByTestId('notifications-bell-trigger')).toHaveAttribute(
       'aria-label',
@@ -466,7 +519,7 @@ async function navigateTargetFor(link: string): Promise<unknown> {
   items = [
     makeNotification({
       type: 'INVOICE_SIGN_REQUIRED',
-      title: 'Инвойс ожидает вашей подписи',
+      title: 'Рахунок очікує вашого підпису',
       subjectType: null,
       subjectId: null,
       data: null,
@@ -483,20 +536,20 @@ describe('сохранённые адреса времён префикса /crm
     expect(await navigateTargetFor('/crm')).toEqual({ to: '/' })
   })
 
-  it('старый путь до инвойса разворачивается в документы с открытой транзакцией', async () => {
+  it('старый путь до счёта разворачивается в документы с открытой транзакцией', async () => {
     expect(await navigateTargetFor(`/crm/finance/invoices/${UUID}`)).toEqual({
       to: `/documents?category=INVOICE&openTx=${UUID}`,
     })
   })
 
-  it('тот же путь НЕ в начале строки инвойсом не считается', async () => {
+  it('тот же путь НЕ в начале строки счётом не считается', async () => {
     // Якорь `^`: иначе чужой адрес, внутри которого случайно встретился наш
     // старый путь, увёл бы человека в документы по чужому идентификатору.
     const link = `/external/crm/finance/invoices/${UUID}`
     expect(await navigateTargetFor(link)).toEqual({ to: link })
   })
 
-  it('хвост после идентификатора инвойсом не считается', async () => {
+  it('хвост после идентификатора счётом не считается', async () => {
     // Якорь `$`. Ссылка остаётся старой `/crm/*`, поэтому префикс всё же
     // снимается — но идентификатор из неё не выдёргивается.
     expect(await navigateTargetFor(`/crm/finance/invoices/${UUID}/print`)).toEqual({
@@ -504,7 +557,7 @@ describe('сохранённые адреса времён префикса /crm
     })
   })
 
-  it('огрызок вместо идентификатора инвойсом не считается', async () => {
+  it('огрызок вместо идентификатора счётом не считается', async () => {
     // Длина ровно 36 символов: один символ того же алфавита — не идентификатор.
     expect(await navigateTargetFor('/crm/finance/invoices/a')).toEqual({
       to: '/finance/invoices/a',
@@ -615,5 +668,78 @@ describe('согласование по живому объекту больше
     )
     await userEvent.click(screen.getByTestId(`notification-item-${UUID}-open`))
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('the bell from the keyboard', () => {
+  const DEAD = '22222222-2222-4333-8444-555555555555'
+
+  function bell() {
+    return (
+      <Providers>
+        <NotificationsBell />
+      </Providers>
+    )
+  }
+
+  it('Tab reaches every control in turn, Escape gives the focus back to the bell', async () => {
+    unreadCount = 1
+    items = [makeNotification({}), makeNotification({ id: DEAD, subjectMissing: true })]
+    render(bell())
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: 'Сповіщення' })).toBeVisible()
+
+    expect(screen.getByTestId('notifications-mark-all-read')).toHaveFocus()
+    for (const id of [
+      `notification-item-${UUID}-open`,
+      `notification-item-${UUID}-delete`,
+      `notification-item-${DEAD}-open`,
+      `notification-item-${DEAD}-delete`,
+      'notifications-bell-footer-pending-link',
+    ]) {
+      await userEvent.tab()
+      expect(screen.getByTestId(id)).toHaveFocus()
+    }
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('notifications-bell-trigger')).toHaveFocus()
+  })
+
+  it('Enter opens a live row and closes the popup', async () => {
+    items = [makeNotification({})]
+    await openBell()
+    expect(screen.getByTestId(`notification-item-${UUID}-open`)).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(mockNavigate).toHaveBeenCalledWith({ to: `/projects/${UUID}` })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a dead row says why, and Enter only marks it as read', async () => {
+    items = [makeNotification({ subjectMissing: true })]
+    await openBell()
+    expect(screen.getByRole('button', { name: /Проєкт видалено/ })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(mockMarkRead).toHaveBeenCalledWith(UUID)
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('the focus stays in the popup when the row under it is deleted', async () => {
+    items = [makeNotification({}), makeNotification({ id: DEAD })]
+    const { rerender } = render(bell())
+    await userEvent.click(screen.getByTestId('notifications-bell-trigger'))
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(mockDelete).toHaveBeenCalledWith(UUID)
+
+    items = items.slice(1)
+    rerender(bell())
+    const popup = screen.getByRole('dialog')
+    await waitFor(() => expect(popup).toHaveFocus())
+    await userEvent.tab()
+    expect(screen.getByTestId(`notification-item-${DEAD}-open`)).toHaveFocus()
   })
 })

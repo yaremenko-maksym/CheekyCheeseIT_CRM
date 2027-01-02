@@ -20,9 +20,8 @@
  * cache (and were legally cacheable by any intermediate proxy) for a full
  * year regardless of how fast the link itself expired.
  *
- * Presigned URL TTL is 24h (86400s, see DEFAULT_PRESIGN_TTL_SEC). Browser
- * cache + immutable Cache-Control means a single real S3 GET per document
- * per browser session per day.
+ * AVATAR/LOGO links last 24h (see DEFAULT_PRESIGN_TTL_SEC); with the immutable
+ * Cache-Control the browser fetches such an image from S3 once per link.
  *
  * SSE: Controlled by S3_USE_SSE env flag (default false).
  *   S3_USE_SSE=true  — AWS S3: sends ServerSideEncryption: AES256 on every PutObject.
@@ -50,8 +49,8 @@ import { isS3NotFound } from './s3-not-found.util'
 
 /**
  * Default presigned URL TTL. 24 hours (86400 sec) — used for non-sensitive
- * categories (AVATAR, LOGO). TanStack Query is configured with a 4h staleTime
- * for download-url queries so the round-trip is rare.
+ * categories (AVATAR, LOGO). The web client reuses a link until shortly before it
+ * expires, so the round-trip is rare.
  */
 export const DEFAULT_PRESIGN_TTL_SEC = 24 * 60 * 60
 
@@ -199,7 +198,7 @@ export class S3Service {
    *
    * `downloadAs` (optional): when provided, the URL embeds a
    * Content-Disposition header that pins the filename in the browser's save
-   * dialog (so a file uploaded as "Договор Иванов.pdf" survives the ASCII-
+   * dialog (so a file uploaded under a Cyrillic name keeps it despite the ASCII-
    * only S3 key tail). The default disposition is **`inline`** — this lets
    * receipt previews (image / PDF) render directly inside `<img>` / `<iframe>`
    * / `<object>` tags instead of triggering an auto-download every time a

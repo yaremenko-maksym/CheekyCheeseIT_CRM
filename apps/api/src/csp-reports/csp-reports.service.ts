@@ -65,9 +65,9 @@ export interface RecordCspViolationInput {
 }
 
 /**
- * CspReportsService — task-csp-reports-and-flip §Часть A. The ONE place that
+ * CspReportsService — task-csp-reports-and-flip §Part A. The ONE place that
  * writes to `csp_reports`. Storage is AGGREGATED, not a raw event stream
- * (task §3: "недоверенный публичный ввод — хранение агрегированное") — every
+ * (task §3: "untrusted public input — storage is aggregated") — every
  * write is an upsert keyed on (effectiveDirective, blockedUri, documentPath):
  * a repeat bumps count/lastSeen instead of inserting a new row.
  *

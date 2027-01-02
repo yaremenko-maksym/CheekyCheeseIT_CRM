@@ -4,20 +4,20 @@ import { DEFAULT_LOCALE, type Locale } from '@/i18n/locale'
 
 /**
  * Per-route `<title>` + description/canonical/OG/Twitter/JSON-LD tags
- * (task-landing-redesign.md §Скоуп item 8, extended by
+ * (task-landing-redesign.md "Scope" item 8, extended by
  * task-landing-seo-prerender.md §1/§2, extended AGAIN by task-landing-i18n.md
  * with `htmlLang`/`alternates` — plan §1/§4 A4/A5). This is a plain Vite
  * SPA — no SSR, no TanStack Start `head()`/`<HeadContent>` (those only
  * render server-side) — so the document head is updated imperatively from
  * the mounted route component, per
  * docs/superpowers/specs/2026-07-22-landing-refactor-design.md §2.3
- * ("документ-хед апдейтится в роуте; SSR нет и не планируется").
+ * ("the document head is updated in the route; there is no SSR and none is planned").
  *
  * Runs identically whether the page is live in a user's browser OR being
  * captured by `scripts/prerender.mjs` (a headless-browser snapshot of this
  * same client render) — the resulting tags land in the static HTML either way.
  *
- * `htmlLang`/`alternates` do NOT participate in plan §2's "без моргания"
+ * `htmlLang`/`alternates` do NOT participate in plan §2's "no flicker"
  * concern — they never change the page's VISIBLE text (A3 only compares
  * innerText of the static prerender vs. post-hydration DOM); `lang` is an
  * a11y/SEO attribute and `alternate` links are invisible `<head>` metadata.

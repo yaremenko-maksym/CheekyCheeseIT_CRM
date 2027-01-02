@@ -462,4 +462,40 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     expect(result).toEqual({ sources: 1, eventsWritten: 1 })
     expect(h.insert).toHaveBeenCalledTimes(1)
   })
+
+  it('the alert of a new failure is dated from the first run of the bad streak', async () => {
+    const run = (runId: string, minutesAgo: number, outcome: string) => ({
+      ...gtjRun(1_000),
+      runId,
+      outcome,
+      startedAt: new Date(NOW.getTime() - minutesAgo * 60_000),
+    })
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState: 'HEALTHY', reasonCode: null },
+      runs: [
+        run('r4', 1, 'FAILED'),
+        run('r3', 2, 'FAILED'),
+        run('r2', 3, 'SUCCEEDED'),
+        run('r1', 4, 'FAILED'),
+      ],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.values.mock.calls[0]?.[0]).toMatchObject({ firstBadRunId: 'r3' })
+    expect(h.alertOnTransition.mock.calls[0]?.[1]).toMatchObject({
+      since: new Date(NOW.getTime() - 2 * 60_000),
+    })
+  })
+
+  it('a transition without a bad run in the window has no start date', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: { state: 'DEGRADED', reasonCode: null },
+      latest: { toState: 'HEALTHY', reasonCode: null },
+      runs: [gtjRun(1_000)],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition.mock.calls[0]?.[1]).toMatchObject({ since: null })
+  })
 })

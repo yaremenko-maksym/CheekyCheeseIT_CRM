@@ -10,8 +10,8 @@ import { TeamsService } from './teams.service'
   imports: [
     DatabaseModule,
     forwardRef(() => UsersModule),
-    // task-notification-types-producers (позиция 6) — производитель «вас
-    // добавили в команду» / «в команде новый участник».
+    // task-notification-types-producers (position 6): the producer of "you were
+    // added to a team" / "a new member in the team".
     NotificationsModule,
   ],
   controllers: [TeamsController],

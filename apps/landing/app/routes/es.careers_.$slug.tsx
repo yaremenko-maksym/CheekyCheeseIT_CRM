@@ -7,7 +7,7 @@ import { es } from '@/i18n/dictionaries/es'
  * `/es/careers/:slug` — Spanish vacancy detail (task-landing-i18n.md, plan §1
  * URL scheme). `hreflangExcludes` — see `lib/api.ts`
  * `fetchVacancyHreflangExcludes()` module doc for why this needs its own
- * request alongside the main `fetchVacancy` call (round-4 "дорезка").
+ * request alongside the main `fetchVacancy` call (round-4 "final trim").
  */
 export const Route = createFileRoute('/es/careers_/$slug')({
   loader: async ({ params }) => {

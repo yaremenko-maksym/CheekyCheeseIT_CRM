@@ -9,7 +9,7 @@ import { toStorableText } from './sanitize'
 import { computeSessionHash } from './session-hash'
 
 /**
- * TelemetryEventsService — task-telemetry-api §"Таблицы" (telemetry_events).
+ * TelemetryEventsService — task-telemetry-api §"Tables" (telemetry_events).
  *
  * Privacy contract: never stores the raw userId — only a daily-salted
  * `session_hash` (see `session-hash.ts`) + role, both DERIVED HERE from the

@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import 'reflect-metadata'
 import { MODULE_METADATA } from '@nestjs/common/constants'
 import { describe, expect, it } from 'vitest'

@@ -79,14 +79,17 @@ export interface ResolvedInventoryInput {
 /**
  * Map a source record to its inventory-counter key. The record↔source tie is the record's EXPLICIT
  * `source_id` (SR-H-2), not the `(source_type, namespace)` JOIN it used to be: two global sources
- * (e.g. the seeded JSearch queries) legitimately share `(JSEARCH_API, '')`, so that JOIN picked an
- * ARBITRARY source (`ORDER BY s.id LIMIT 1`). The board key is still `${source_type}:${namespace}`
+ * (e.g. the seeded JSearch queries) legitimately share `(JSEARCH_API, 'jsearch')`, so that JOIN picked
+ * an ARBITRARY source (`ORDER BY s.id LIMIT 1`). The board key is still `${source_type}:${namespace}`
  * and the configVersion the resolved source's current `config_version`. Returns `null` when the
  * record has no source — an orphan, or a row written before the `source_id` writer and not yet
  * backfilled: the resolver FAILS CLOSED (the inner JOIN yields no row on a NULL `source_id`), so the
  * dirty row is simply completed as a no-op rather than reconciled against a guessed source.
- * Owner decision 2026-12-15 (backlog 346 v): keep the OWNER-ONLY reconcile -- a sibling source still
- * listing the record neither keeps it open nor reopens it; pinned by the inventory-counter integration spec.
+ * That source's runs judge ABSENCE. PRESENCE counts from any source sharing the record (backlog
+ * 346 v, owner decision 2026-12-27, replaces the one of 2026-12-15): its listing refreshes
+ * `last_observed_at`, so the record does not expire, and reopens a closed one. It does not stop the
+ * miss counter of an owner that reads whole lists (the limit in ADR 2026-11-01, "Which source's runs
+ * count").
  */
 export async function resolveInventoryInput(
   db: SqlExecutor,
@@ -118,11 +121,11 @@ export async function reconcileSourceRecordAvailability(
   db: MeterDb,
   work: ClaimedDirtyWork,
 ): Promise<CompleteOutcome> {
-  const input = await resolveInventoryInput(db, work.entityId)
+  let input = await resolveInventoryInput(db, work.entityId)
+  // A reopen can hand the record to the source that listed it, so its owner is read again.
+  if (input !== null && (await reopenObservedRecord(db, input)).reopened)
+    input = await resolveInventoryInput(db, work.entityId)
   if (input !== null) {
-    // S8f: a CLOSED/EXPIRED record listed again reopens FIRST (own tx, idempotent), so the counter
-    // and window paths below see an OPEN record and never re-close it from stale history.
-    await reopenObservedRecord(db, input)
     const windowRun = await readLatestWindowRun(db, input)
     if (windowRun !== null) await expireWindowRecord(db, input, windowRun)
     else await updateInventoryMissCounter(db, input)

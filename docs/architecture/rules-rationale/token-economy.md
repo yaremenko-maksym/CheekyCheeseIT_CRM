@@ -266,3 +266,16 @@ Narrative blocks removed verbatim from the always-on rule to cut per-request byt
   agent**: they execute code outside every `pre:bash:*` / zone hook, so they would bypass `zone-of-write.md`,
   `live-db-access.md` and `agent-isolation.md` (SR-H-2, PR #1157). Granting them needs a guard hook on
   `mcp__plugin_context-mode_context-mode__ctx_*` first — an A3 owner decision.
+
+## Moved from the rule 2027-01-02
+
+Removed verbatim when the always-on rule was shortened. Every requirement stays in the rule in compact form.
+
+Tokens are spent three ways: what you **write**, what you **read**, and what you **re-send** (every
+step's context is billed again on the next call). Cut all three — without cutting evidence.
+
+| What is reconciled                                                                                 | Who              |
+| -------------------------------------------------------------------------------------------------- | ---------------- |
+| A report restates the diff / task in prose where the fixed lines would do                          | reviewer, Master |
+| A whole large file or unbounded log read where `codegraph` / a window / a file+`grep` would answer | reviewer, Master |
+| A new abstraction, wrapper or dependency the task did not need (the ladder was not climbed)        | code-reviewer    |

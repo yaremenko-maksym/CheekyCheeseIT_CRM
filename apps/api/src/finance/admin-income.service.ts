@@ -174,7 +174,7 @@ export class AdminIncomeService {
     // SO-2: an unknown project answers a MANAGER the same 403 as another manager's.
     await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
-    // task-project-draft-status (Д2): fused fetch+status guard — a DRAFT or
+    // task-project-draft-status (decision D2): fused fetch+status guard — a DRAFT or
     // REJECTED project must never accrue income. See project-status.util.ts's
     // own doc for why this is one call, not a fetch followed by a separate
     // check.
@@ -487,7 +487,7 @@ export class AdminIncomeService {
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
 
-    // task-project-draft-status (Д2): fused fetch+status guard.
+    // task-project-draft-status (decision D2): fused fetch+status guard.
     const project = assertProjectActive(
       // Stryker disable next-line ObjectLiteral: the `where` SHAPE is unobservable
       // from this file's mocked unit specs — they stub `query.projects.findFirst`
@@ -549,7 +549,7 @@ export class AdminIncomeService {
     }
     await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
 
-    let txId: string
+    let created: typeof transactions.$inferSelect
     let reclaimed: ReclaimRecord | null = null
     try {
       const book = async (dbtx: DrizzleTx) => {
@@ -657,13 +657,13 @@ export class AdminIncomeService {
           notePrefix: 'USDT income',
         })
 
-        return tx!.id
+        return tx!
       }
       // `book` locks the people before the project, as their archives do. The retry covers those locked
       // after it: a senior, drop or manager assigned since the project was read above (the foreign keys of
       // the income and its obligations), and the sole ADMIN who owes the obligations (`resolveSoleAdmin`)
       // when a MANAGER declares.
-      txId = await withDeadlockRetry(() => this.db.db.transaction(book))
+      created = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // PR #367 (MED-1 race): two concurrent submits with the SAME key both miss
       // the early-SELECT (it runs outside any lock); A commits, B's insert hits
@@ -688,6 +688,7 @@ export class AdminIncomeService {
     }
 
     this.onChainClaim.logReclaimAfterRelease(reclaimed)
-    return { id: txId }
+    await this.lifecycle.afterTransactionCreated(created.id, created, currentUser)
+    return { id: created.id }
   }
 }

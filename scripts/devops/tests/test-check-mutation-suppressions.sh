@@ -179,6 +179,23 @@ for after in 'elsewhere()' '{ a: 1 }' '...rest,' '(x) => x' '<br />' ': 1'; do
     -- node "$GUARD" "$(new_unbound_case "bound-$n" "$after")"
 done
 
+# A block comment between the directive and the next code is skipped like a `//` one.
+for after in '/* note */' '/* note */ }' $'/* two\n  lines */\n  }' '/* a */ /* b */ }' \
+  $'/* note */ // more\n  }' $'/* never closed\n  run()' $'/* two\r\n  lines */\r\n  }\r'; do
+  n=$((n + 1))
+  assert_red "a directive above \"$after\" binds to nothing" \
+    --contains "FAIL  src/thing.tsx:2" \
+    --contains "binds to nothing" \
+    -- node "$GUARD" "$(new_unbound_case "unbound-$n" "$after")"
+done
+for after in '/* note */ run()' $'/* two\n  lines */\n  run()' '/* a */ /* b */ run()' \
+  $'/* two\r\n  lines */\r\n  run()\r'; do
+  n=$((n + 1))
+  assert_green "control: a directive above \"$after\" is accepted" \
+    --contains "1 suppression(s)" \
+    -- node "$GUARD" "$(new_unbound_case "bound-$n" "$after")"
+done
+
 JSX="$WS/jsx"
 mkdir -p "$JSX/src"
 printf 'const a = (\n  <p>\n    {/* %s */}\n    <br />\n  </p>\n)\n' "${GOOD_DIRECTIVE#// }" >"$JSX/src/thing.tsx"
@@ -267,6 +284,9 @@ assert_red "text after the mutator names does not hide a file-scoped disable" \
 assert_green "control: a comment that only quotes the directive is not one" \
   --contains "0 suppression(s)" \
   -- node "$GUARD" "$(new_line_case quoted "// a \`// Stryker disable next-line\` comment binds to a node\nconst a = b > c\n")"
+assert_red "Windows line endings do not hide a file-scoped disable that has a reason" \
+  --contains "file-scoped" \
+  -- node "$GUARD" "$(new_line_case crlf "/**\r\n * Stryker disable all: this file is generated from a fixture\r\n */\r\nconst a = b > c\r\n")"
 
 # The known list names the comment and excuses it once.
 KNOWN_COMMENT='// Stryker disable next-line ConditionalExpression: fallback only if index is out of bounds'
@@ -285,6 +305,12 @@ assert_red "...once: a second copy in the same file is an error" \
   -- node "$GUARD" "$(new_known_case known-twice "$KNOWN_COMMENT" "$KNOWN_COMMENT")"
 assert_red "...and another comment does not take its place when it goes (CR-L-1)" \
   --contains "contact-scan.ts:1" -- node "$GUARD" "$(new_known_case known-other "$GOOD_DIRECTIVE")"
+
+# The Windows separator, provable on Linux: there `\` is a legal character of one file name.
+mkdir -p "$WS/known-backslash/apps/api/src/resumes/verification" # Windows needs the folders
+printf '%s\nelse {\n' "$KNOWN_COMMENT" >"$WS/known-backslash/apps\\api\\src\\resumes\\verification\\contact-scan.ts"
+assert_green "...also when the path is written with backslashes" \
+  --contains "1 suppression(s)" -- node "$GUARD" "$WS/known-backslash"
 
 assert_green "this repository has no unbound directive beyond the known list" \
   -- node "$GUARD"

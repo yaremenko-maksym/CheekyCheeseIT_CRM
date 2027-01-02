@@ -115,14 +115,31 @@ export function interviewCallKeyIsSet(row: InterviewCallKey): boolean {
   return row.callUrl !== null || row.scheduledAt !== null
 }
 
-/** The audit-log shape of an auto-match key: a plain, JSON-safe pair. */
-export function serializeCallKey(key: InterviewCallKey): {
-  callUrl: string | null
-  scheduledAt: string | null
+/**
+ * The audit-log shape of an auto-match key change. The link itself stays out: it can name the
+ * candidate, and audit rows outlive the 12 months a recording is kept (backlog 280).
+ */
+export function describeCallKeyChange(
+  before: InterviewCallKey,
+  after: InterviewCallKey,
+): {
+  callUrl: 'set' | 'changed' | 'cleared' | 'unchanged'
+  scheduledAt: { before: string | null; after: string | null }
 } {
+  const callUrl =
+    before.callUrl === after.callUrl
+      ? 'unchanged'
+      : before.callUrl === null
+        ? 'set'
+        : after.callUrl === null
+          ? 'cleared'
+          : 'changed'
   return {
-    callUrl: key.callUrl,
-    scheduledAt: key.scheduledAt === null ? null : key.scheduledAt.toISOString(),
+    callUrl,
+    scheduledAt: {
+      before: before.scheduledAt?.toISOString() ?? null,
+      after: after.scheduledAt?.toISOString() ?? null,
+    },
   }
 }
 
@@ -404,9 +421,8 @@ export class InterviewsService {
    * and are user-editable, so every change (including at create) is recorded in the
    * meeting-recorder audit log against the interview.
    *
-   * SR-M-2 / SPEC-L-1: the values are recorded before and after, because
-   * `interviews.call_url` is overwritten in place — otherwise the log would say
-   * that the key changed but not what it changed from.
+   * The row says who touched the link and whether they set, changed or cleared it, and gives the
+   * time before and after. Never the link (`describeCallKeyChange`).
    */
   private async auditCallChange(
     tx: DrizzleTx,
@@ -419,7 +435,7 @@ export class InterviewsService {
       action: 'interview-call-changed',
       actorUserId: actor.id,
       interviewId,
-      metadata: { before: serializeCallKey(before), after: serializeCallKey(after) },
+      metadata: describeCallKeyChange(before, after),
     })
   }
 
@@ -689,7 +705,7 @@ export class InterviewsService {
   }
 
   /**
-   * HR dashboard / HR-хаб KPI snapshot — `GET /api/interviews/hr-summary`.
+   * HR dashboard / HR hub KPI snapshot — `GET /api/interviews/hr-summary`.
    *
    * RBAC: HR + ADMIN + MANAGER (his seniors, his projects) ONLY. The ForbiddenException is thrown BEFORE any DB
    * access so no team-scoped recruiting figures ever leak to other roles.

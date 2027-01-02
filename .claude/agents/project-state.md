@@ -100,6 +100,10 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   `ACCESS_POLICY` reason (#1427). Welcome to the Jungle — 403 from CloudFront; no adapter. Both are
   technical blocks under NO_EVASION, not open work.
 - **Removed:** The Muse — vendor removed the API, 404 on 2026-11-23.
+- **Vacancy listed by a second source (owner decision 2026-12-27):** a listing by any source that shares the
+  record keeps it from expiring and reopens it when closed. Only its owner, normally the first source, judges
+  absence; an owner that is deleted or no longer collected loses the record to the next source that lists it.
+  Limit: an owner that reads whole lists can still close a record another source lists (ADR 2026-11-01).
 - **Enabling:** new sources keep seeding `enabled = false`; an ADMIN enables one with the enable switch on
   the admin sources page (#1442, which also shows real runs and resets failures).
 - **Availability reconciliation** runs hourly and is switched on in prod (#1426). Both closure paths need a
@@ -107,6 +111,7 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   `PARTIAL` and can never show that a posting is gone (backlog 470).
 - **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
   first seen); 30 days when only sources that can never show a closure still list the vacancy.
+  For a record that several sources share, its owner decides which limit applies.
 - **Owner decisions 2026-11-21 (tasks in flight):**
   - HTML sources run **4 times a day** (task sources-15).
   - SmartRecruiters host budget **10 requests a minute** (task sources-15).
@@ -235,6 +240,17 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - An HR cancel archives the card only while it is still in `SUBMITTED` (owner decision 2026-11-19).
   `ARCHIVED` does not record who archived a card, so an HR re-submit restores a card the senior archived
   themselves (backlog 468).
+- **Interview recordings are kept 12 months, then purged** (owner decision 2026-12-27, backlog 280), counted
+  from their arrival in the CRM, never from the recorder's clock. Deleting the interview purges them at
+  once. A purge clears the transcript, notes, analysis, title, meeting link, media files and file names; the
+  emptied row stays, so the CRM refuses the same recording (recorder source + recording id) when it is sent
+  again, through a second connection too. A copy already live in another connection is a recording of its own:
+  it stays until its own purge; if it is not linked, an ADMIN purges it through the API (the unmatched list in
+  the web app has no button for it). A recorder whose CRM destination was deleted and created again has a new source and new ids: what it sends counts as a
+  new recording.
+  Media that never got a recording row expires 12 months after its upload. The nightly job works in batches
+  and logs counts only. `meeting_recorder_audit_log` never holds a meeting link, only that it was set, changed
+  or cleared, so it is not pruned.
 
 ### 4.4. Finance
 

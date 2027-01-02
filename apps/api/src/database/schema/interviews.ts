@@ -376,11 +376,10 @@ export const meetingRecorderAuditLog = pgTable(
     /** The interview an `interview-call-changed` entry is about. */
     interviewId: uuid('interview_id').references(() => interviews.id, { onDelete: 'set null' }),
     /**
-     * Action-specific detail. For `interview-call-changed` it carries the auto-match
-     * key before and after the write — `{ before: { callUrl, scheduledAt }, after: … }`
-     * — because `interviews.call_url` is overwritten in place, so without this the
-     * log would say that the key changed but never what it changed from (SR-M-2 /
-     * SPEC-L-1). Contains no transcript or candidate content.
+     * Action-specific detail. For `interview-call-changed` it says how the
+     * auto-match key changed: `{ callUrl: 'set' | 'changed' | 'cleared' | 'unchanged',
+     * scheduledAt: { before, after } }`. Never the link itself, which can name the
+     * candidate: these rows are kept for good, a recording only 12 months.
      */
     metadata: jsonb('metadata'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

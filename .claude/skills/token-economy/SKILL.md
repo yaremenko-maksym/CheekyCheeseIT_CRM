@@ -12,8 +12,8 @@ allowed-tools:
 # Token economy — playbook
 
 The rule is `.claude/rules/common/token-economy.md` (always-on, short). This is the on-demand detail.
-Four levers, each adapted from a published tool but implemented as **plain habit** — no third-party
-plugin, hook or MCP server is installed (reasons: `docs/architecture/rules-rationale/token-economy.md`).
+Four levers, each a **plain habit** that works without any tool. The tools that are installed (RTK, Context Mode,
+Caveman) and who may use them: the rule, §"Installed tools". Why: `docs/architecture/rules-rationale/token-economy.md`.
 
 ## 1. Terse narration (output)
 
@@ -67,7 +67,7 @@ grep -nE "FAIL|✗|Error" "$SCRATCH/api-test.log" | head -40
 tail -n 30 "$SCRATCH/api-test.log"
 ```
 
-(`$SCRATCH` is your session scratchpad — expand it once to a literal path, `agent-isolation.md` rule 6.)
+(`$SCRATCH` is your session scratchpad — expand it once to a literal path, `agent-isolation.md` rule 3.)
 Long-running commands go `run_in_background: true` and are probed once, not polled
 (`stream-watchdog.md`, `light-track.md`). Surveys across ≥3 modules are a `codebase-audit` fan-out with
 `haiku` readers, so the raw material never enters the orchestrator's window.

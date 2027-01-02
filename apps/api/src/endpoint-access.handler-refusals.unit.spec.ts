@@ -4,6 +4,7 @@
  * These handlers carry no `@Roles`; the handler body itself refuses some signed-in
  * callers. Each case pins that refusal and that no service is called.
  */
+import './test/__test-helpers__/stub-heavy-packages'
 import { ForbiddenException } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import type { JwtService } from '@nestjs/jwt'
@@ -69,6 +70,7 @@ describe('AuthController.stopImpersonating: only back to an origin that is still
 
   it.each([
     ['demoted', { id: ORIGIN_ID, role: 'SENIOR' }],
+    ['archived', { id: ORIGIN_ID, role: 'ADMIN', archivedAt: new Date('2026-12-01T00:00:00Z') }],
     ['missing', undefined],
   ])('a %s origin → 401 IMPERSONATION_ORIGIN_UNAVAILABLE, no token minted', async (_, origin) => {
     const { controller, sign } = authController(origin)

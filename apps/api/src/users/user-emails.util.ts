@@ -56,12 +56,12 @@ export async function writeUserEmailOrConflict<T>(write: () => Promise<T>): Prom
  * message (below) was "identical Russian text" to this one — it was not:
  * that message was STILL the raw English string this fix replaced here.
  * The two messages are deliberately DIFFERENT wording, not a copy-paste
- * omission: "занят другим пользователем" is only true for THIS function's
+ * omission: "taken by another user" is only true for THIS function's
  * collision (a stranger's row) — `writeUserEmailOrConflict`'s catch fires
  * on the SAME-user, different-`kind` collision this function's own
  * `isOwnRow` branch above lets through (own WORK address set equal to
  * own PERSONAL address) — see its own doc for the reachable path. Naming
- * a caller as "другой пользователь" there would be factually wrong.
+ * a caller as "another user" there would be factually wrong.
  */
 export async function assertEmailAvailable(
   db: DatabaseService['db'] | DrizzleTx,

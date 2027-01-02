@@ -413,7 +413,7 @@ describe('данные проверяются формой своего типа
     const result = await h.svc.create({
       userId: 'u-9',
       type: 'INVOICE_SIGN_REQUIRED',
-      title: 'Инвойс ожидает вашей подписи',
+      title: 'Рахунок очікує вашого підпису',
       link: 'javascript:alert(1)',
     })
     expect(result).toBeNull()

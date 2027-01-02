@@ -534,8 +534,8 @@ describe.skipIf(!hasDatabaseUrl())('availability reconciliation worker (r5 Task 
   // ── SR-H-2 (PR #1227): explicit source_id, no arbitrary pick ──────────────────────────────────
   it('SR-H-2: resolves via source_id to the CORRECT source when two share (type, namespace)', async () => {
     // Two global sources sharing (JSEARCH_API, NAMESPACE), differing only by config_version — the
-    // exact shape (three JSearch namespace='' queries) that made the old (type, namespace) JOIN pick
-    // an arbitrary source (`ORDER BY s.id LIMIT 1`, i.e. the LOWER uuid). JSEARCH_API is a
+    // exact shape (three JSearch queries, namespace 'jsearch') that made the old (type, namespace) JOIN
+    // pick an arbitrary source (`ORDER BY s.id LIMIT 1`, i.e. the LOWER uuid). JSEARCH_API is a
     // non-inventory type, so SR-M-4's unique index does not apply.
     const { rows: s1 } = await q(
       `INSERT INTO job_sources (type, namespace, config, config_version)

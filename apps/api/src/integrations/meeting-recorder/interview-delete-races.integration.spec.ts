@@ -25,7 +25,7 @@ import * as schema from '../../database/schema'
 import { InterviewAccessPolicyService } from '../../interviews/interview-access-policy.service'
 import { InterviewsService } from '../../interviews/interviews.service'
 import type { ProjectsService } from '../../projects/projects.service'
-import { lockRace, outcomes } from '../../test/lock-race'
+import { lockRace, outcomes, trackOperations } from '../../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../../test/require-real-db'
 import { RecordingMediaPurgeService } from './media/recording-media-purge.service'
 import type { RecordingMediaStorageService } from './media/recording-media-storage.service'
@@ -97,19 +97,29 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     await raw.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [USER_IDS])
   }
 
+  let { start, settle } = trackOperations()
   const untilQueued: ReturnType<typeof lockRace>['untilQueued'] = (count) =>
     lockRace(raw, APP_NAME).untilQueued(count)
-  const whileHolding: ReturnType<typeof lockRace>['whileHolding'] = (statement, params, body) =>
-    lockRace(raw, APP_NAME).whileHolding(statement, params, body)
+  const whileHolding: ReturnType<typeof lockRace>['whileHolding'] = async (
+    statement,
+    params,
+    body,
+  ) => {
+    await settle(() => lockRace(raw, APP_NAME).whileHolding(statement, params, body))
+  }
 
   const deleteCard = () => interviewsService.remove(CARD_ID, admin(DELETER_ID))
   const link = (interviewId: string | null) =>
     recorder.linkRecording(RECORDING_ID, { interviewId }, admin(LINKER_ID))
 
   /** The first delivery of a new recording whose meeting is the one of `CARD_ID`. */
-  function firstWebhook(connectionId = CONNECTION_ID) {
+  function firstWebhook(
+    connectionId = CONNECTION_ID,
+    externalId = READY_FIXTURE.data.recording.id,
+  ) {
     const event = structuredClone(READY_FIXTURE)
     event.id = 'event-interview-delete-races'
+    event.data.recording.id = externalId
     return recorder.ingestWebhookEvent(connectionId, event, CIPHERTEXT)
   }
 
@@ -188,6 +198,8 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
   }, 20_000)
 
   beforeEach(async () => {
+    // An operation that hung in the test before must not hold up this one.
+    ;({ start, settle } = trackOperations())
     await cleanup()
     await raw.query(
       `INSERT INTO users (id, email, display_name, role, locale) VALUES
@@ -249,9 +261,11 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     if (autoMatchOriginal === undefined) delete process.env[AUTO_MATCH_KEY]
     else process.env[AUTO_MATCH_KEY] = autoMatchOriginal
     if (!raw) return
-    await cleanup()
-    await services?.end()
-    await raw.end()
+    try {
+      await cleanup()
+    } finally {
+      await Promise.all([services?.end(), raw.end()])
+    }
   }, 20_000)
 
   describe.each([
@@ -263,7 +277,7 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
         'SELECT 1 FROM meeting_recorder_connections WHERE id = $1 FOR NO KEY UPDATE',
         [CONNECTION_ID],
         async (release) => {
-          const deletion = deleteCard()
+          const deletion = start(deleteCard())
           await untilQueued(1)
           await link(target)
           await release()
@@ -280,9 +294,9 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
         'SELECT 1 FROM users WHERE id = $1 FOR UPDATE',
         [LINKER_ID],
         async (release) => {
-          const linking = link(target)
+          const linking = start(link(target))
           await untilQueued(1)
-          const deletion = deleteCard()
+          const deletion = start(deleteCard())
           await untilQueued(2)
           await release()
           await linking
@@ -297,9 +311,9 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
         'SELECT 1 FROM interview_recordings WHERE id = $1 FOR UPDATE',
         [RECORDING_ID],
         async (release) => {
-          const linking = link(target)
+          const linking = start(link(target))
           await untilQueued(1)
-          const deletion = deleteCard()
+          const deletion = start(deleteCard())
           await untilQueued(2)
           await release()
           const settled = await Promise.allSettled([linking, deletion])
@@ -320,9 +334,9 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
        VALUES ($1, $2, 1, $3, 'Blocker', now(), 'unmatched', '{}'::jsonb, '{}'::jsonb, now())`,
       [CONNECTION_ID, recording.id, READY_FIXTURE.source],
       async (release) => {
-        const ingest = firstWebhook()
+        const ingest = start(firstWebhook())
         await untilQueued(1)
-        const deletion = deleteCard()
+        const deletion = start(deleteCard())
         await untilQueued(2)
         await release()
         expect(outcomes(await Promise.allSettled([ingest, deletion]))).toEqual(['ok', 'ok'])
@@ -353,7 +367,7 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
       'SELECT 1 FROM interview_recordings WHERE id = $1 FOR UPDATE',
       [RECORDING_ID],
       async (release) => {
-        const deletion = deleteCard()
+        const deletion = start(deleteCard())
         await untilQueued(1)
         await insertConnection(NEW_CONNECTION_ID)
         await firstWebhook(NEW_CONNECTION_ID)
@@ -364,7 +378,28 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     expect(await recordingRow(READY_FIXTURE.data.recording.id, NEW_CONNECTION_ID)).toEqual(
       NEVER_LINKED,
     )
-    expect(await recordingRow()).toMatchObject({ snapshot: {}, purged: true })
+    expect(await recordingRow()).toEqual(expect.objectContaining({ snapshot: {}, purged: true }))
+  })
+
+  it('refuses the recording through another connection while the delete that purges it is running', async () => {
+    await insertConnection(NEW_CONNECTION_ID)
+    let ended!: PromiseSettledResult<void>[]
+    // The delete queues on the recording first, the webhook of the other connection behind it.
+    await whileHolding(
+      'SELECT 1 FROM interview_recordings WHERE id = $1 FOR UPDATE',
+      [RECORDING_ID],
+      async (release) => {
+        const deletion = start(deleteCard())
+        await untilQueued(1)
+        const resend = start(firstWebhook(NEW_CONNECTION_ID, EXTERNAL_ID))
+        await untilQueued(2)
+        await release()
+        ended = await Promise.allSettled([deletion, resend])
+      },
+    )
+    expect(outcomes(ended)).toEqual(['ok', 'ok'])
+    expect(await recordingRow()).toEqual(expect.objectContaining({ snapshot: {}, purged: true }))
+    expect(await recordingRow(EXTERNAL_ID, NEW_CONNECTION_ID)).toBeUndefined()
   })
 
   it('ends without a deadlock when a webhook holds the connection the delete waits for', async () => {
@@ -381,7 +416,7 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     const ingest = await Promise.allSettled([firstWebhook()])
     expect(outcomes([...ingest, ...(await deletion)])).toEqual(['ok', 'ok'])
     expect(await recordingRow(READY_FIXTURE.data.recording.id)).toEqual(NEVER_LINKED)
-    expect(await recordingRow()).toMatchObject({ snapshot: {}, purged: true })
+    expect(await recordingRow()).toEqual(expect.objectContaining({ snapshot: {}, purged: true }))
   })
 
   it('ends without a deadlock when a media cleanup of the same recording is finishing', async () => {
@@ -397,17 +432,19 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
       'SELECT 1 FROM recording_media_artifacts WHERE id = $1 FOR UPDATE',
       [ARTIFACT_ID],
       async (release) => {
-        const cleaning = media.cleanupArtifact(
-          {
-            id: ARTIFACT_ID,
-            connectionId: CONNECTION_ID,
-            externalRecordingId: EXTERNAL_ID,
-            storageKey: `meeting-recordings/${CONNECTION_ID}/${ARTIFACT_ID}/current`,
-          },
-          RECORDING_ID,
+        const cleaning = start(
+          media.cleanupArtifact(
+            {
+              id: ARTIFACT_ID,
+              connectionId: CONNECTION_ID,
+              externalRecordingId: EXTERNAL_ID,
+              storageKey: `meeting-recordings/${CONNECTION_ID}/${ARTIFACT_ID}/current`,
+            },
+            RECORDING_ID,
+          ),
         )
         await untilQueued(1)
-        const deletion = deleteCard()
+        const deletion = start(deleteCard())
         await untilQueued(2)
         await release()
         expect(outcomes(await Promise.allSettled([cleaning, deletion]))).toEqual(['ok', 'ok'])
@@ -439,10 +476,12 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
         'SELECT 1 FROM interviews WHERE id = $1 FOR UPDATE',
         [LAST_CARD_ID],
         async (release) => {
-          const moving = interviewsService.move(
-            CARD_ID,
-            { stage: 'TECH_INTERVIEW', position: 0 },
-            admin(DELETER_ID),
+          const moving = start(
+            interviewsService.move(
+              CARD_ID,
+              { stage: 'TECH_INTERVIEW', position: 0 },
+              admin(DELETER_ID),
+            ),
           )
           await untilQueued(1)
           await firstWebhook()
