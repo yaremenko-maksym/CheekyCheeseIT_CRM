@@ -35,6 +35,7 @@ import {
   approveProjectViaAPI,
   rejectProjectViaAPI,
   findUserByEmailViaApi,
+  releaseCompanyName,
 } from './fixtures'
 
 const REAL_API = `${REAL_API_BASE}/api`
@@ -199,7 +200,7 @@ test.describe('Project draft-status — confirmation gate (task-project-draft-st
         '«Условия не подходят»',
       )
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
+      await releaseCompanyName(page, projectId)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
     }
   })
@@ -230,7 +231,7 @@ test.describe('Project draft-status — confirmation gate (task-project-draft-st
       await expect(badgeAfter).toHaveText('Активний')
       await expect(badgeAfter).toHaveAttribute('data-status', 'ACTIVE')
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
+      await releaseCompanyName(page, projectId)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
     }
   })

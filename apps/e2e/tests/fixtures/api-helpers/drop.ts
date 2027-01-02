@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_EMAILS, VALID_USDT_WALLET } from './common'
-import { findUserByEmailViaApi } from './auth'
+import { findUserByEmailViaApi, loginViaApi } from './auth'
+import { softCleanup } from '../finish-after-test'
 
 /**
  * Create a DROP user + drop-team via POST /api/users/drops.
@@ -179,30 +180,27 @@ export async function getDropProjectsViaAPI(
     page.request.get(`${REAL_API_BASE}/api/projects`),
     page.request.get(`${REAL_API_BASE}/api/projects?archived=true`),
   ])
-  const active =
-    activeRes.status() === 200
-      ? ((await activeRes.json()) as Array<{
-          id: string
-          dropId: string | null
-          archivedAt: string | null
-        }>)
-      : []
-  const archived =
-    archivedRes.status() === 200
-      ? ((await archivedRes.json()) as Array<{
-          id: string
-          dropId: string | null
-          archivedAt: string | null
-        }>)
-      : []
-  return [...active, ...archived].filter((p) => p.dropId === dropId)
+  // A refused list must not read as "no projects": the archive checks would pass on nothing.
+  for (const res of [activeRes, archivedRes]) {
+    if (!res.ok()) throw new Error(`getDropProjectsViaAPI: HTTP ${res.status()} for ${res.url()}`)
+  }
+  type Row = { id: string; dropId: string | null; archivedAt: string | null }
+  const rows = [...((await activeRes.json()) as Row[]), ...((await archivedRes.json()) as Row[])]
+  return rows.filter((p) => p.dropId === dropId)
 }
 
 /**
  * Cleanup helper — archive the drop (cascade-archives the team + projects)
- * to leave the DB clean between tests. Idempotent: silently ignores
- * 4xx errors when the drop is already archived or missing.
+ * to leave the DB clean between tests. A drop that is already archived or
+ * missing is fine; any other refusal is a soft failure (`softCleanup`). Leaves the page as ADMIN.
  */
 export async function cleanupDropViaAPI(page: Page, dropId: string): Promise<void> {
-  await page.request.delete(`${REAL_API_BASE}/api/users/drops/${dropId}`).catch(() => undefined)
+  await softCleanup('cleanupDropViaAPI', async () => {
+    // A test that ends as anyone else would be refused, and the drop and its team would stay.
+    await loginViaApi(page, SEED_EMAILS.admin)
+    const res = await page.request.delete(`${REAL_API_BASE}/api/users/drops/${dropId}`)
+    if (res.ok() || res.status() === 404) return
+    const body = await res.text()
+    if (!body.includes('DROP_ARCHIVED')) throw new Error(`HTTP ${res.status()} — ${body}`)
+  })
 }

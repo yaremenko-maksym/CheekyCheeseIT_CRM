@@ -40,13 +40,14 @@ export async function acceptTosViaAPI(page: Page): Promise<APIResponse> {
 // ---------------------------------------------------------------------------
 
 /**
- * Onboard a DROP user via HTTP so they can call income endpoints.
+ * Onboard a user via HTTP so they pass OnboardingGuard. Most callers onboard a DROP;
+ * `senior-roles.spec.ts` onboards a SENIOR. `dropId` and `dropEmail` are that user's.
  *
  * Steps:
  *   1. ADMIN PATCH /api/users/:id {legalFullName} — required for contract signature
  *   2. ADMIN POST /api/users/:id/contract/ready — WITHOUT Content-Type:json (Fastify quirk)
- *   3. DROP POST /api/contracts/sign {typedName, userId, textHash} — bypass-listed in OnboardingGuard
- *   4. DROP POST /api/tos/accept — bypass-listed in OnboardingGuard
+ *   3. user POST /api/contracts/sign {typedName, userId, textHash} — bypass-listed in OnboardingGuard
+ *   4. user POST /api/tos/accept — bypass-listed in OnboardingGuard
  *
  * Restores ADMIN session on exit.
  * Safe to call multiple times — onboarding endpoints are idempotent on an

@@ -147,8 +147,7 @@ const TX_SALARY_JUNIOR: object = {
   txHash: '0xabc123def456789',
 }
 
-// A SALARY belonging to a different user — used to verify JUNIOR cannot see
-// another user's row (backend guards it; UI simply won't receive it).
+// A SALARY belonging to a different user: the junior view must drop it even if the API returns it.
 const TX_SALARY_OTHER: object = {
   ...TX_SALARY_PENDING,
   id: 'tx-salary-other',
@@ -940,20 +939,15 @@ test.describe('Finance — RBAC', () => {
     await expect(asJunior.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
   })
 
-  test('JUNIOR: не видит чужих SALARY строк (мок бэкенда фильтрует по receiverId)', async ({
+  test('JUNIOR: does not see another user SALARY row, even if the API returns it', async ({
     page,
   }) => {
-    // Бэкенд при PR #167 возвращает JUNIOR только его строки.
-    // Мокаем ответ как если бы сервер уже отфильтровал — только своя строка.
     await mockAuthAs(page, USERS.junior)
-    await mockTransactions(page, [TX_SALARY_JUNIOR])
+    await mockTransactions(page, [TX_SALARY_JUNIOR, TX_SALARY_OTHER])
     await page.goto('/finance')
-    // Ждём рендер страницы финансов
-    await expect(page.getByTestId('finance-page')).toBeVisible()
-    // Чужая сумма (HR row) — не видна в JUNIOR-view (бэкенд не вернул её)
-    await expect(page.getByText(USERS.hr.displayName)).not.toBeVisible()
-    // Нет общей таблицы транзакций — нет других сумм/распределений
-    await expect(page.getByText('Все транзакции')).not.toBeVisible()
+    const rows = page.getByTestId('finance-page').locator('tbody tr')
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('800')
   })
 })
 

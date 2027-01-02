@@ -43,6 +43,7 @@ import {
   VALID_USDT_WALLET,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { softCleanup } from './fixtures/finish-after-test'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
@@ -154,7 +155,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // No archive needed — the project is throwaway and the senior is a
       // seed user. Test parallelism is bounded by unique project names per
       // suffix.
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
     }
   })
@@ -244,7 +245,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       expect(confirmedRows[0]!.recipientId).toBe(managerId)
       expect(parseFloat(confirmedRows[0]!.amount)).toBeCloseTo(payoutAmount, 2)
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
       await page.request.delete(`${REAL_API}/users/${managerId}`).catch(() => undefined)
     }

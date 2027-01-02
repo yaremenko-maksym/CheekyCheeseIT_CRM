@@ -690,15 +690,12 @@ test.describe('Team page', () => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
       // Check Active Projects section is present (CardTitle renders as h3)
-      await expect(
-        page.getByRole('heading', {
-          name: new RegExp(assertInCatalog(uk, 'Активні проєкти'), 'i'),
-        }),
-      ).toBeVisible()
-
-      // Badge may or may not be visible depending on whether team has active projects
-      const projectsBadge = page.locator('[data-testid="active-projects-count"]')
-      // Badge presence is optional — just checking section header
+      const title = assertInCatalog(uk, 'Активні проєкти')
+      const heading = page.getByRole('heading', { name: new RegExp(title, 'i') })
+      await expect(heading).toBeVisible()
+      // The count badge sits inside the heading. PROJECTS holds one unarchived project of the
+      // team's senior.
+      await expect(heading).toHaveText(new RegExp(`^${title}\\s*1$`))
     })
 
     test('single-column layout without sidebar statistics', async ({ asAdmin: page }) => {

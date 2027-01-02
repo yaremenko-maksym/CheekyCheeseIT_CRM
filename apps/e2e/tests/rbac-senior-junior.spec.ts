@@ -155,17 +155,6 @@ async function mockProjectDetail(
   })
 }
 
-async function mockProfileForbidden(page: import('@playwright/test').Page, userId: string) {
-  await page.route(new RegExp(`${API_RE}/users/${userId}$`), (r) => {
-    if (r.request().method() !== 'GET') return r.fallback()
-    return r.fulfill({
-      status: 403,
-      contentType: 'application/json',
-      body: JSON.stringify({ message: 'Forbidden' }),
-    })
-  })
-}
-
 // ---------------------------------------------------------------------------
 // #1 — SENIOR on team page: must NOT see junior names/links
 // ---------------------------------------------------------------------------

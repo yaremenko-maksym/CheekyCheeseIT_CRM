@@ -130,17 +130,6 @@ const STATUS_ADMIN = {
 }
 
 // ---------------------------------------------------------------------------
-// Locator helper: finds the contract preview article inside sign-contract-form.
-//
-// data-testid="contract-preview-body" was added to this <article> in PR #110.
-// In MAIN branch the attribute is absent. Locating by structural position is
-// stable across both branches.
-// ---------------------------------------------------------------------------
-function getPreviewArticle(page: Page) {
-  return page.locator('[data-testid="sign-contract-form"] article')
-}
-
-// ---------------------------------------------------------------------------
 // Mock helpers
 // ---------------------------------------------------------------------------
 
@@ -180,26 +169,6 @@ async function mockContractPdf(
       status: 200,
       contentType: 'application/pdf',
       body: Buffer.from('%PDF-1.4 mock'),
-    })
-  })
-  return { callCount: () => calls }
-}
-
-/** Legacy — kept for tests that don't navigate into sign form (harmless no-op there). */
-async function mockPreviewRenderedEndpoint(
-  page: Page,
-  opts: { succeed: boolean },
-): Promise<{ callCount: () => number }> {
-  let calls = 0
-  await page.route(new RegExp(`${API_RE}/contracts/templates/preview-rendered/[^/?]+$`), (r) => {
-    calls++
-    if (!opts.succeed) {
-      return r.fulfill({ status: 500, body: 'Internal Server Error' })
-    }
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(RENDERED_PREVIEW),
     })
   })
   return { callCount: () => calls }

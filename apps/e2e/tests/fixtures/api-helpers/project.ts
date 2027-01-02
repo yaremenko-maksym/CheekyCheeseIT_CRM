@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_EMAILS, withThrottleRetry } from './common'
 import { loginViaApi, findUserByEmailViaApi } from './auth'
 import { getUserViaAPI } from './drop'
+import { softCleanup } from '../finish-after-test'
 
 // ---------------------------------------------------------------------------
 // Phase 2 real-API helpers (task-drop-phase2-e2e — AC1)
@@ -23,6 +24,34 @@ import { getUserViaAPI } from './drop'
 // All helpers expect a real backend (CI seeds + migrations) and the caller
 // is responsible for `loginViaApi(page, ...)` before invoking. They throw on
 // any non-2xx response so tests fail fast.
+
+/**
+ * A company each matched seed senior already has. A project under any other company adds a job
+ * exclusion for its senior, which makes the seeded job matches stale for every later spec.
+ */
+export const SEEDED_COMPANY: Partial<Record<string, string>> = {
+  [SEED_EMAILS.seniorA]: 'TechCorp AI',
+  [SEED_EMAILS.seniorB]: 'Ferm',
+}
+
+/**
+ * Cleanup for a project that needed a company name of its own: archived projects still exclude
+ * their company, so rename it back to the senior's seeded one. A failure is soft (`softCleanup`).
+ * Leaves the page as ADMIN.
+ */
+export async function releaseCompanyName(page: Page, projectId: string): Promise<void> {
+  await softCleanup('releaseCompanyName', async () => {
+    await loginViaApi(page, SEED_EMAILS.admin)
+    const url = `${REAL_API_BASE}/api/projects/${projectId}`
+    const found = await page.request.get(url)
+    if (!found.ok()) throw new Error(`GET ${projectId}: HTTP ${found.status()}`)
+    const { seniorId } = (await found.json()) as { seniorId: string }
+    const companyName = SEEDED_COMPANY[(await getUserViaAPI(page, seniorId)).email]
+    if (!companyName) return
+    const res = await page.request.patch(url, { data: { companyName } })
+    if (!res.ok()) throw new Error(`PATCH ${projectId}: HTTP ${res.status()} — ${await res.text()}`)
+  })
+}
 
 /**
  * Confirm a DRAFT project as one of its invited approvers via
@@ -98,7 +127,7 @@ export async function rejectProjectViaAPI(
  *   - currency: 'USDT'
  *   - domain: 'AI / ML'
  *   - startDate: now (ISO)
- *   - companyName: 'Drop Phase 2 Co'
+ *   - companyName: the senior's `SEEDED_COMPANY`, else 'Drop Phase 2 Co'
  *
  * Returns the created project id + dropId for downstream assertions.
  *
@@ -142,7 +171,7 @@ export async function createDropProjectViaAPI(
 
   const payload = {
     name: opts.name ?? `Drop Phase 2 Project ${Date.now()}`,
-    companyName: opts.companyName ?? 'Drop Phase 2 Co',
+    companyName: opts.companyName ?? SEEDED_COMPANY[seniorEmail] ?? 'Drop Phase 2 Co',
     domain: opts.domain ?? 'AI / ML',
     seniorId: senior.id,
     dropId: opts.dropId,
@@ -212,7 +241,7 @@ export async function createSeniorProjectViaAPI(
 
   const payload = {
     name: opts.name ?? `Senior Regression Project ${Date.now()}`,
-    companyName: opts.companyName ?? 'Senior Regression Co',
+    companyName: opts.companyName ?? SEEDED_COMPANY[seniorEmail] ?? 'Senior Regression Co',
     domain: opts.domain ?? 'AI / ML',
     seniorId: senior.id,
     rate: opts.rate ?? 5000,

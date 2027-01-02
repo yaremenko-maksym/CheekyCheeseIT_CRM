@@ -33,6 +33,7 @@ import {
   onboardDropViaAPI,
 } from './fixtures'
 import { settled } from '../fixtures/settled'
+import { softCleanup } from './fixtures/finish-after-test'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -126,7 +127,7 @@ test.describe('/pending — AC4: project approval actions', () => {
 
       await expect(page.getByTestId('nav-pending-badge')).toHaveCount(0)
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
       await deleteProjectViaAPI(page, projectId)
     }
   })
@@ -167,7 +168,7 @@ test.describe('/pending — AC4: project approval actions', () => {
         page.getByText(assertInCatalog(uk, 'Проєкт відхилено, адмін побачить причину')),
       ).toBeVisible()
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
       await deleteProjectViaAPI(page, projectId)
     }
   })
@@ -254,7 +255,6 @@ test.describe('/pending — AC5: nav badge + notifications-bell footer link', ()
       await page.goto('/')
       await expect(page.getByTestId('nav-pending-badge')).toHaveCount(0)
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await cleanupDropViaAPI(page, dropId)
     }
   })
@@ -359,7 +359,7 @@ test.describe('/pending — AC7: responsive', () => {
           .toBeGreaterThanOrEqual(44)
       }
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
       await deleteProjectViaAPI(page, projectId)
     }
   })
@@ -416,7 +416,6 @@ test.describe('/pending — SR-L-6: dashboard widget reads GET /pending, never G
       // measured on the live stack, not assumed.
       expect(requestedUrls.filter((u) => /\/api\/projects(\?|$)/.test(u))).toEqual([])
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       await cleanupDropViaAPI(page, dropId)
     }
   })

@@ -37,6 +37,7 @@ import {
   createSeniorIncomeViaAPI,
   REAL_API_BASE,
 } from './fixtures'
+import { softCleanup } from './fixtures/finish-after-test'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
@@ -121,7 +122,7 @@ test.describe('Drop confirm-payout — edge cases (AC5)', () => {
       const { status } = await confirmPayoutRawViaAPI(page, txId, MAKSYM_ID)
       expect(status).toBe(400)
     } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await softCleanup('cleanup login', () => loginViaApi(page, SEED_ADMIN_EMAIL))
       await page.request.delete(`${REAL_API_BASE}/api/projects/${projectId}`).catch(() => undefined)
     }
   })

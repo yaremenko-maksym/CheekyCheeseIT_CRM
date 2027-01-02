@@ -30,6 +30,7 @@ import {
   createDropViaAPI,
   cleanupDropViaAPI,
   findUserByEmailViaApi,
+  SEEDED_COMPANY,
 } from './fixtures'
 
 function uniqueSuffix(): string {
@@ -67,7 +68,7 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       // via `for/id` so we match on placeholder text instead — same text
       // the seed users see ("AI Platform v2" / "TechCorp AI").
       await dialog.getByPlaceholder('AI Platform v2').fill(projectName)
-      await dialog.getByPlaceholder('TechCorp AI').fill('Drop UI Co')
+      await dialog.getByPlaceholder('TechCorp AI').fill(SEEDED_COMPANY[SEED_EMAILS.seniorA]!)
 
       // Senior Select — the form renders 3 native <select> elements in
       // order: domain, senior, drop (the drop one has the data-testid).

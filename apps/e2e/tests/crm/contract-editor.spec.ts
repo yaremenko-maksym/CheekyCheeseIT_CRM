@@ -12,7 +12,7 @@
  */
 
 import { test, expect } from '@playwright/test'
-import { USERS, mockAuthAs, buildAdminViewingUser, buildSelfView, API_RE } from '../fixtures'
+import { USERS, mockAuthAs, buildAdminViewingUser, API_RE } from '../fixtures'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 
 // task-i18n-stage3b (Task 1) — ContractTab/ContractActionBar/UserProfileShell

@@ -2,17 +2,10 @@ import type { Page } from '@playwright/test'
 import { REAL_API_BASE } from './common'
 
 /**
- * Create a payout_request for a set of VALIDATED SENIOR_INCOME transactions
- * via POST /api/payout-requests.
+ * Create a payout_request via POST /api/payout-requests and return its id.
  *
- * feat/finance-payout-flow (#7): validateTransaction for SENIOR_INCOME no
- * longer auto-creates a payout_request. The SENIOR must call this endpoint
- * manually (or via the UI PayoutDialog) to batch one or more VALIDATED incomes
- * into a single payout. This helper replaces the implicit assumption that
- * validateTransactionViaAPI returns a non-null payoutRequestId for
- * SENIOR_INCOME flows.
- *
- * Caller must be SENIOR. Returns the new payout_request id.
+ * Call as a SENIOR with own VALIDATED SENIOR_INCOME rows, or as a DROP with own
+ * VALIDATED DROP_INCOME rows. Exact rules: `PayoutRequestService.createPayoutRequest`.
  */
 export async function createPayoutRequestViaAPI(
   page: Page,
@@ -64,22 +57,11 @@ export async function payPayoutRequestViaAPI(
 }
 
 /**
- * List a payout_request's transactions (full join) via
- * GET /api/payout-requests/:id. The payout_request endpoint surfaces every
- * transaction linked via `payout_request_id`, which is what tests need for
- * distribution assertions.
+ * List the transactions linked to one payout_request via
+ * GET /api/payout-requests/:id.
  *
- * Historical context (backlog AC5): PAYOUT_ADMIN rows for senior-projects
- * used to be inserted WITHOUT `projectId`, which meant a `?projectId=` filter
- * missed them — this helper was the workaround. The cascade now sets
- * `projectId` on every PAYOUT_ADMIN row (both drop and senior branches), so
- * `listTransactionsByProjectViaAPI` is also viable. This helper stays around
- * because it's still the simplest path to fetch a single payout's rows in
- * deterministic order.
- *
- * Caller must be ADMIN to view another user's payout request.
- * SENIOR/DROP callers can fetch their OWN payout requests (per
- * `findPayoutRequest` RBAC widened in backlog AC4).
+ * Call as ADMIN, or as the SENIOR/DROP who owns the request
+ * (`PayoutRequestReadService.findPayoutRequest`).
  */
 export async function listPayoutRequestTransactionsViaAPI(
   page: Page,
@@ -90,10 +72,6 @@ export async function listPayoutRequestTransactionsViaAPI(
     type: string
     status: string
     amount: string
-    // `currency` was undeclared here even though `mapTx` has always returned
-    // it (same class of gap as the `payoutRequestId` note above) — backlog
-    // item 139 needed it to read the placeholder PAYOUT row's currency
-    // without a second request.
     currency: string
     receiverId: string | null
     recipientId: string | null
@@ -122,24 +100,9 @@ export async function listPayoutRequestTransactionsViaAPI(
 }
 
 /**
- * List ALL transactions for a project via GET /api/transactions?projectId=
- * — used by Phase 2 specs to assert the post-payout transaction set
- * (PAYOUT/PAYOUT_DROP/PAYOUT_ADMIN amounts and types).
+ * List a project's transactions via GET /api/transactions?projectId=.
  *
- * The caller must be authenticated as ADMIN for the full
- * unfiltered list — SENIOR/DROP-scoped callers will receive a subset
- * (their own send/receive only) per the RBAC rules in TransactionsService.
- *
- * Backlog AC5 (resolved): PAYOUT_ADMIN rows for senior-projects now carry
- * `projectId` (cascade was updated to insert it explicitly), so the
- * `?projectId=` filter captures them on both drop and senior flows.
- *
- * Backlog 144 (resolved): the placeholder PAYOUT row `createPayoutRequest`
- * inserts — and the PAYOUT_CONFIRMED row `confirmPayout` snapshots from it —
- * now ALSO carry `projectId` (see `TransactionsService.createPayoutRequest`),
- * so this filter finds those too. The legacy workaround
- * (`listPayoutRequestTransactionsViaAPI`) is still useful when you want a
- * single payout's rows in deterministic order regardless of project.
+ * Call as ADMIN for the full list: other roles see only their part of it.
  */
 export async function listTransactionsByProjectViaAPI(
   page: Page,
@@ -152,11 +115,6 @@ export async function listTransactionsByProjectViaAPI(
     amount: string
     createdAt: string
     txDate: string | null
-    // backlog 144: same undeclared-field gap as `payoutRequestId` below —
-    // `mapTx` has always returned `currency`, the shape here just never said
-    // so. drop-confirm-payout.spec.ts needs it now that it reads the PAYOUT
-    // / PAYOUT_CONFIRMED rows straight off this helper (the `?projectId=`
-    // filter finds them directly — see the fixed TRAP note above).
     currency: string
     senderId: string | null
     receiverId: string | null
@@ -181,17 +139,13 @@ export async function listTransactionsByProjectViaAPI(
 }
 
 /**
- * Update a user's senior_share_percent or drop_share_percent via PATCH
- * /api/users/:id. ADMIN-only — callers must `loginViaApi(page, admin)` first.
+ * Change a user's share via PATCH /api/users/:id. Call as ADMIN or as the
+ * user's MANAGER.
  *
- * Used by AC3 edge-case tests to flip a seed senior to e.g. 50% / 60% / 0%
- * for distribution math assertions. Pass `dropSharePercent` to override
- * the drop's share simultaneously.
+ * `dropSharePercent` applies at once. `seniorSharePercent` only opens a proposal:
+ * the senior must approve it (`approveUserSeniorShareViaAPI`).
  *
- * NOTE: This mutates a seed user! Tests that use this helper should either
- *   (a) restore the original percent in a finally{} block, or
- *   (b) use a freshly-created throwaway senior — best for parallel runs.
- * AC3 picks (b) where possible by using a different seed senior per test.
+ * This mutates a seed user: restore the value or use a throwaway user.
  */
 export async function patchUserSharePercentViaAPI(
   page: Page,
@@ -290,32 +244,16 @@ export async function getTransactionViaAPI(
 // Phase 3 real-API helpers (task-drop-phase3-e2e — AC1)
 // ---------------------------------------------------------------------------
 //
-// Manual payout confirmation flow — ADMIN selects which admin
-// partner actually received the off-platform PAYOUT. Backend (spec §8.4):
-//   1) Flips PAYOUT row PENDING_PAYMENT → PAID + records validatedBy/At.
-//   2) Inserts a fresh PAYOUT_CONFIRMED row crediting the chosen admin.
-//
-// Phase 2 auto-50/50 PAYOUT_ADMIN distribution is NOT replaced — the manual
-// flow runs in parallel as a safety-net / audit-trail for the actual on-chain
-// recipient. These helpers let tests trigger the endpoint without UI clicks
-// (for RBAC sweeps and edge-case probes).
+// Manual confirmation of a payout: `PayoutConfirmationService.confirmPayout`.
 
 /**
- * Confirm a PAYOUT via POST /api/transactions/:id/confirm-payout.
+ * Confirm a PAYOUT via POST /api/transactions/:id/confirm-payout, method CASH.
  *
- * Pre-conditions:
- *   - Caller is ADMIN (anyone else → 403).
- *   - `payoutTxId` references a row with type=PAYOUT, status=PENDING_PAYMENT.
- *   - `recipientAdminId` is an active (non-archived) ADMIN — pass
- *     `MAKSYM_ID`, the sole seed ADMIN (S2).
+ * Call as ADMIN, or as the MANAGER whom the payout belongs to. `payoutTxId` is a
+ * PAYOUT row in PENDING_PAYMENT. Rules for the caller and for `recipientAdminId`:
+ * `PayoutConfirmationService.confirmPayout`.
  *
- * Returns the parsed `{ payout, confirmed }` body (matches the controller
- * response shape — `confirmed` may be `null` if the post-write lookup races
- * a transaction commit, but the cascade itself is atomic).
- *
- * Throws on any non-2xx response so tests surface backend regressions loudly.
- * Use `confirmPayoutRawViaAPI` below when the spec needs to assert a specific
- * non-2xx status (RBAC 403, validation 400).
+ * Throws on any non-2xx status. To assert one, use `confirmPayoutRawViaAPI`.
  */
 export async function confirmPayoutViaAPI(
   page: Page,
@@ -333,10 +271,7 @@ export async function confirmPayoutViaAPI(
     projectId: string | null
   } | null
 }> {
-  // Phase 4 refactor (AC4): confirmPayout now requires a payment method.
-  // Tests don't care about the method semantics, so default to CASH which
-  // doesn't need a real txHash. RBAC/edge specs override status assertions
-  // anyway.
+  // The API defaults `method` to CRYPTO, which needs a txHash. CASH needs none.
   const res = await page.request.post(
     `${REAL_API_BASE}/api/transactions/${payoutTxId}/confirm-payout`,
     { data: { recipientAdminId, method: 'CASH' } },
@@ -361,8 +296,7 @@ export async function confirmPayoutRawViaAPI(
   payoutTxId: string,
   recipientAdminId: string,
 ): Promise<{ status: number; body: unknown }> {
-  // Phase 4 refactor (AC4): same method=CASH default as above so RBAC tests
-  // still hit the RBAC branch (which runs before the method check).
+  // CASH, as in `confirmPayoutViaAPI`.
   const res = await page.request.post(
     `${REAL_API_BASE}/api/transactions/${payoutTxId}/confirm-payout`,
     { data: { recipientAdminId, method: 'CASH' } },
@@ -377,38 +311,11 @@ export async function confirmPayoutRawViaAPI(
 }
 
 /**
- * Find PENDING_PAYMENT PAYOUT rows for a given project via
- * GET /api/transactions?projectId=. Returns the filtered array — empty if no
- * payouts are pending (e.g. the cascade hasn't fired yet, or the row was
- * already confirmed).
+ * Find a project's PAYOUT rows in PENDING_PAYMENT via
+ * GET /api/transactions?projectId=. A row carries the project of the first income
+ * in its batch (`PayoutRequestService.createPayoutRequest`).
  *
- * The endpoint returns the full transaction shape; we re-read raw JSON here
- * (instead of casting `listTransactionsByProjectViaAPI`'s narrower type) so
- * the spec assertions get `payoutRequestId` + `currency` directly, which the
- * Phase 3 helpers actually use.
- *
- * Caller must be ADMIN to see the full unfiltered list. Other
- * roles get a partial slice per RBAC and may miss PAYOUT rows.
- *
- * TRAP (backlog item 139, found while de-flaking the drop specs) — FIXED
- * 2026-08 (backlog item 144, `TransactionsService.createPayoutRequest`,
- * apps/api/src/finance/transactions.service.ts). The placeholder PAYOUT row
- * `createPayoutRequest` inserts (and later flips to PAID in
- * `applyPayoutPaidCascade`) used to be inserted WITHOUT `projectId` — unlike
- * PAYOUT_ADMIN / SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT, which the same
- * cascade DOES stamp (see `bookAdminObligations` in
- * transactions.service.ts) — so this helper's `?projectId=` filter (same one
- * `listTransactionsByProjectViaAPI` uses) never returned it, at any status,
- * before or after payment. `createPayoutRequest` now stamps `projectId` on
- * that row (the batch's "primary project" — first linked income's project,
- * same convention `applyPayoutPaidCascade` already used), and `confirmPayout`
- * inherits it onto PAYOUT_CONFIRMED via its existing `projectId:
- * payoutTx.projectId` snapshot, so both are found by this filter (and by
- * `listTransactionsByProjectViaAPI`) directly now. `listPayoutRequestTransactionsViaAPI(page,
- * payoutRequestId)` (joins on `payoutRequestId`, not `projectId`) remains a
- * valid alternative when you want a single payout's rows in deterministic
- * order regardless of project — it was never REQUIRED for this, just the
- * only thing that worked before the fix.
+ * Call as ADMIN: other roles see only their part of the rows.
  */
 export async function findPendingPayoutsForProjectViaAPI(
   page: Page,

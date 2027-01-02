@@ -35,9 +35,9 @@
  *
  * Seeded SENIORs carry NO technical roles (`seed.ts` never writes the column, whose default is
  * `'{}'`), so they are the plan's "legacy senior" case. The API refuses to put a senior back to
- * none (`assertSeniorRoleFloor`), so the self-edit tests do not try to restore that: each sets its
- * own `BASELINE_ROLES` first and restores it afterwards, and each uses a senior of its own
- * (`fullyParallel: true` lets two tests of this file run at once).
+ * none (`assertSeniorRoleFloor`), so the self-edit tests do not try to restore that. They start
+ * from `BASELINE_ROLES`, and each uses a senior of its own (`fullyParallel: true` lets two tests of
+ * this file run at once). The only seeded one they edit is seniorC, who has no seeded job match.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -50,12 +50,14 @@ import {
   VALID_USDT_WALLET,
   loginViaApi,
   findUserByEmailViaApi,
+  onboardDropViaAPI,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page } from '@playwright/test'
 import { card, cardSenior, mockJobQueue, MOCK_IDS } from '../fixtures/job-queue'
 import type { QueueCardSenior } from '../fixtures/job-queue'
 import { SENIOR_ROLES, pickRoles } from './fixtures/senior-roles'
+import { softCleanup } from './fixtures/finish-after-test'
 
 /**
  * The state a profile test starts from and restores. Set, never read: a seeded senior holds none
@@ -72,9 +74,11 @@ function uniqueEmail(tag: string): string {
 
 /** Archives a user created by a test, so the next run starts from the same state. */
 async function archiveUserViaApi(page: import('@playwright/test').Page, id: string): Promise<void> {
-  await loginViaApi(page, SEED_ADMIN_EMAIL)
-  const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
-  expect(res.status(), 'cleanup: archive the created senior').toBeLessThan(400)
+  await softCleanup('cleanup: archive the created senior', async () => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+    expect(res.status()).toBeLessThan(400)
+  })
 }
 
 /** The roles the API currently stores for `email`. */
@@ -336,7 +340,7 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
       // (`ProfileEditFields` cancels the pending save, so there is nothing in flight to outrun.)
       expect(await rolesOf(page, id)).toEqual([role])
     } finally {
-      await setRolesViaApi(page, id, BASELINE_ROLES)
+      await softCleanup('restore the seeded roles', () => setRolesViaApi(page, id, BASELINE_ROLES))
     }
   })
 
@@ -420,15 +424,26 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
       page,
     }) => {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
-      // A senior of its own: two workers editing one senior's roles would race (the local matrix
-      // runs several).
-      const senior = await findUserByEmailViaApi(page, SEED_EMAILS.seniorShared)
-      expect(senior, `seed senior ${SEED_EMAILS.seniorShared} must exist`).not.toBeNull()
-      const id = senior!.id
-      await setRolesViaApi(page, id, BASELINE_ROLES)
+      // A senior of its own: two workers editing one senior's roles would race, and roles cannot be
+      // taken off a seeded senior again, which leaves its seeded job matches stale.
+      const email = uniqueEmail('mobile')
+      const created = await page.request.post(`${REAL_API_BASE}/api/users`, {
+        data: {
+          email,
+          displayName: 'Roles Mobile E2E',
+          role: 'SENIOR',
+          technicalRoles: [...BASELINE_ROLES],
+          legalFullName: 'Roles Mobile Testovych',
+          paymentMethod: 'USDT_ERC20',
+          walletUsdtErc20: VALID_USDT_WALLET,
+        },
+      })
+      expect(created.status(), await created.text()).toBe(201)
+      const { id } = (await created.json()) as { id: string }
 
       try {
-        await loginViaApi(page, SEED_EMAILS.seniorShared)
+        await onboardDropViaAPI(page, { dropId: id, dropEmail: email })
+        await loginViaApi(page, email)
         await page.goto('/profile')
         await expect(page.getByTestId('roles-section')).toBeVisible()
         for (const role of BASELINE_ROLES) {
@@ -456,7 +471,7 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
         await expect(chip).toHaveCount(0)
         await expect(page.getByTestId('roles-section-error')).toBeVisible()
       } finally {
-        await setRolesViaApi(page, id, BASELINE_ROLES)
+        await archiveUserViaApi(page, id)
       }
 
       // The other half of the plan's mobile test: the queue card's overlap label, on a MOCKED card
