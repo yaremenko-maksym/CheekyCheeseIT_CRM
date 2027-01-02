@@ -162,11 +162,13 @@ and the 3 slowest jobs); routing and `review:` lines.
    `TransactionDetailDialog.tsx` (#1859 rewrites it and it stays over the limit), `integrations.index.tsx`
    (redesign wave 7, Admin: #1936 cuts it under the limit). If the redesign is dropped, split them.
 
-   **To split:** `scripts/devops/mutation-gate.mjs` (go on with the seam that `lib/mutation-classify.mjs`
-   began: pure parts to `scripts/devops/lib`, guard tests unchanged).
+   **To split:** `scripts/devops/mutation-gate.mjs` was split in PR #2071 (`lib/mutation-*.mjs`);
+   `apps/api/src/users/user-archive.service.ts` was split in PR #2077 (`user-archive-cascade.util.ts`
+   and `user-archive-impact.util.ts`). `invoice-detail-dialog.tsx` is waiting on open PRs that touch
+   `messages.po`.
 
-   **Not assessed yet** (over 800 on 2027-01-02, in none of the lists above): `invoice-detail-dialog.tsx`,
-   `CreateTransactionDialog.tsx`, `job-run-worker.ts`.
+   **Not assessed yet** (over 800 on 2027-01-02, in none of the lists above): `CreateTransactionDialog.tsx`,
+   `job-run-worker.ts` (spec locked by open PR #2062).
 
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on

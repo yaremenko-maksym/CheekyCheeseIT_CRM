@@ -3,7 +3,7 @@
  *
  * A MANAGER reaches the forms the API now allows him, and nothing else:
  *   - the create dialog offers ADMIN_INCOME, SALARY and EXPENSE (owner 2026-12-12, #1629) only;
- *   - "Розрахуватися" on a SALARY reminder and on a company IOU of his snapshot opens the dialog
+ *   - "Розрахуватися" on a SALARY reminder and on an ADMIN-debtor IOU of his snapshot opens the dialog
  *     with himself as the default payer (ADMIN_PERSONAL) — never the company account;
  *   - manager finance parity (D2 / D4 / D-WEB): he may pick an active ADMIN from
  *     `/finance/cash-parties` as the payer, and his expense scope is PROJECT or MANAGER_SETTLEMENT
@@ -123,7 +123,9 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: MANAGER.id })
   })
 
-  test('he settles a company IOU of his snapshot from his own pocket only', async ({ page }) => {
+  test('he settles an ADMIN-debtor IOU of his snapshot from his own pocket only', async ({
+    page,
+  }) => {
     let payload: Record<string, unknown> | undefined
     await page.route(
       `${API_GLOB}/pending-settlements/by-source-transaction/${IOU.id}/settle-admin`,

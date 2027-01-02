@@ -19,7 +19,7 @@ import type { DatabaseService } from '../database/database.service'
 import { approvals, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
-import { lockRace } from '../test/lock-race'
+import { lockRace, trackOperations } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { SeniorShareChangeService } from './senior-share-change.service'
 
@@ -51,30 +51,20 @@ describe.skipIf(!hasDatabaseUrl())('proposeSeniorShareChangeInTx under its own l
   /** `first` queues for the senior's row before `second`. */
   async function race(first: () => Promise<unknown>, second: () => Promise<unknown>) {
     const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
-    const started: Promise<unknown>[] = []
-    const start = (operation: () => Promise<unknown>) => {
-      const running = operation()
-      // It can reject before `allSettled` listens.
-      running.catch(() => undefined)
-      started.push(running)
-    }
-    try {
-      await whileHolding(
+    const { start, settle } = trackOperations()
+    return settle(() =>
+      whileHolding(
         'SELECT id FROM users WHERE id = $1 FOR UPDATE',
         [SENIOR_ID],
         async (release) => {
-          start(first)
+          void start(first())
           await untilQueued(1)
-          start(second)
+          void start(second())
           await untilQueued(2)
           await release()
         },
-      )
-    } finally {
-      // After a queue timeout too: `clean()` must not meet a proposal that still runs.
-      await Promise.allSettled(started)
-    }
-    return Promise.allSettled(started)
+      ),
+    )
   }
 
   async function clean(): Promise<void> {
