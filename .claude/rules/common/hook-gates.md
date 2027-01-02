@@ -168,7 +168,7 @@ agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR`, the main checkout (asked fro
   `[[ ]]` or `(( ))` is a comparison, unless the command also holds a substitution or a heredoc, or parentheses stand inside
   the test: `(( (a+1) > 2 ))` is refused, so write `[ $((a+1)) -gt 2 ]`. A scratch root and the agent's own tree pass,
   and so does a copy out of the shared tree. A doubtful option spelling is refused, not read: this role can always write
-  in its scratch directory. Not seen: a target that starts with `~-` or a variable other than `$PWD`, paths from a pipe (`| xargs rm`), a link in
+  in its scratch directory. Not seen: a target that starts with `~-`, `$(pwd)` command substitution, or a variable other than `$PWD`, `declare -x` / `typeset -x` exports, `env -S` split-string flags, paths from a pipe (`| xargs rm`), a link in
   a scratch directory that leads into the checkout, a glob that matches the checkout's own name (`cd ../Cheeky*`,
   `> ../Cheeky*/f`: judged by the folder before it), git in a scratch worktree of this repository that changes the shared
   refs (`push`, `branch -D`), a git subcommand in a variable, a program that writes files itself
