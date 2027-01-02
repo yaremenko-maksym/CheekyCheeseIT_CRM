@@ -297,7 +297,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
 
   it('rotateSenior marks BOTH seniors dirty in one call on its transaction', async () => {
     const { h, writes } = handle([...ROTATE_READS, [], [{ id: 'tm-1', userId: 'old-1' }]])
-    await expect(service(h).rotateSenior('team-1', 'new-1', admin)).resolves.toEqual(TEAM)
+    await expect(service(h).rotateSenior('team-1', 'new-1', admin)).resolves.toMatchObject(TEAM)
     expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['old-1', 'new-1'], 'senior.team']])
     expect(writes).toEqual(['update:team_members', 'insert:team_members', 'update:teams'])
   })

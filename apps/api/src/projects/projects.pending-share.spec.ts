@@ -265,6 +265,10 @@ function buildHarness(
       lockOrder.push('approvals:rejectInTx')
     }),
     getStatus: vi.fn(async (): Promise<ApprovalGroupStatus> => 'PENDING'),
+    findOpenShare: vi.fn(async () => ({
+      approvalId: 'approval-1',
+      percent: projectRow.pendingSeniorSharePercentOverride,
+    })),
     // task-648-fix-round-1 (SR-H-1): default succeeds, matching this
     // harness's own `getStatus: 'PENDING'` default (a live proposal exists
     // to cancel in most of this file's scenarios).
@@ -704,6 +708,7 @@ describe('ProjectsService.findOne — pendingSeniorShare (JUNIOR skip-the-lookup
       effectivePercentAfterApproval: 40,
       approverId: 'senior-1',
       approverName: 'Senior One',
+      approvalId: 'approval-1',
     })
   })
 
@@ -718,6 +723,7 @@ describe('ProjectsService.findOne — pendingSeniorShare (JUNIOR skip-the-lookup
       effectivePercentAfterApproval: 40,
       approverId: 'senior-1',
       approverName: 'Senior One',
+      approvalId: 'approval-1',
     })
   })
 
@@ -742,6 +748,7 @@ describe('ProjectsService.findOne — pendingSeniorShare (JUNIOR skip-the-lookup
       effectivePercentAfterApproval: 26,
       approverId: 'senior-1',
       approverName: 'Senior One',
+      approvalId: 'approval-1',
     })
   })
 
@@ -1193,6 +1200,7 @@ describe('ProjectsService.cancelSeniorShareChange — RBAC + actual effect', () 
       h.txHandle,
       'PROJECT_SENIOR_SHARE',
       'proj-1',
+      undefined,
     )
     expect(h.projectRow.pendingSeniorSharePercentOverride).toBeNull()
     // The ACTIVE override is untouched — cancel withdraws the PROPOSAL,

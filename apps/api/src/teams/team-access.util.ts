@@ -19,6 +19,14 @@ export function isHrOfTeam(team: Pick<TeamWithMembers, 'members'>, userId: strin
   return team.members.some((m) => m.userId === userId && m.user?.role === 'HR' && m.leftAt === null)
 }
 
+/** Who gets the edit form of a team: an ADMIN, and an active HR of the team. */
+export function hasTeamEditForm(
+  team: Pick<TeamWithMembers, 'members'>,
+  viewer: Pick<SessionUser, 'id' | 'role'>,
+): boolean {
+  return viewer.role === 'ADMIN' || (viewer.role === 'HR' && isHrOfTeam(team, viewer.id))
+}
+
 /** Roles a team membership row grants team access to. A MANAGER member row grants nothing (default deny). */
 export const MEMBER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
 

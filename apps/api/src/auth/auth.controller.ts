@@ -294,6 +294,7 @@ export class AuthController {
     const emailRow = await this.usersService.findLoginableEmailRow(googleUser.email)
     const user = emailRow ? await this.usersService.findById(emailRow.userId) : undefined
     if (!emailRow || !user) {
+      this.logger.warn('Sign-in refused: no account has this address')
       await reply.redirect(`${this.frontendUrl}/login?error=unauthorized`, 302)
       return
     }
@@ -302,8 +303,10 @@ export class AuthController {
     // handed a full 7-day session here — only the NEXT request's
     // JwtAuthGuard (DB re-hydration, up to CACHE_TTL_MS stale) rejected them.
     // Reject at issuance so a fired user never gets a session at all.
+    // The address carries one code for every person without access; the log names the reason.
     if (user.archivedAt) {
-      await reply.redirect(`${this.frontendUrl}/login?error=account_disabled`, 302)
+      this.logger.warn(`Sign-in refused: the account is archived, user id=${user.id}`)
+      await reply.redirect(`${this.frontendUrl}/login?error=unauthorized`, 302)
       return
     }
 
@@ -455,6 +458,7 @@ export class AuthController {
    *  - Only ADMIN can call this (RolesGuard + @Roles).
    *  - Target must not be ADMIN (no impersonating admins).
    *  - Target must not be the caller themselves.
+   *  - Target must not be archived.
    *  - No nesting: if the current JWT already has `impersonatorId`, reject.
    *
    * Starting/stopping impersonation itself is not written as its own audit
@@ -507,6 +511,11 @@ export class AuthController {
     // ADMIN → cannot impersonate another ADMIN.
     if (target.role === 'ADMIN') {
       throw apiError('IMPERSONATION_TARGET_ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+
+    // JwtAuthGuard refuses every request of an archived user, so no session is issued for one.
+    if (target.archivedAt) {
+      throw apiError('IMPERSONATION_TARGET_ARCHIVED', HttpStatus.FORBIDDEN)
     }
 
     const jwtPayload = jwtPayloadSchema.parse({

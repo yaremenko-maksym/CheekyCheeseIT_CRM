@@ -114,6 +114,47 @@ describe('TeamsService.update — MANAGER (design §5)', () => {
   )
 })
 
+describe('TeamsService.update: the senior share is a field of the edit form', () => {
+  const members = [{ userId: 'hr-1', leftAt: null, user: { role: 'HR' } }]
+  const stored = { managerId: MGR, members, seniorSharePercentOverride: 26 }
+
+  it.each([26, 30, null])('a MANAGER sending %s: 403, nothing is written', async (value) => {
+    const h = harness(stored)
+    await expect(
+      h.svc.update('t1', 'Team', undefined, who(MGR, 'MANAGER'), {
+        seniorSharePercentOverride: value,
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN' },
+    })
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['MANAGER', MGR],
+    ['HR', 'hr-1'],
+    ['ADMIN', 'admin-1'],
+  ])('%s, the share is not in the body: the rest is written, the share stays', async (role, id) => {
+    const h = harness(stored)
+    await h.svc.update('t1', 'Renamed', undefined, who(id, role), {
+      seniorSharePercentOverride: undefined,
+      managerId: undefined,
+    })
+    expect(h.set.mock.calls[0]![0]).toMatchObject({ name: 'Renamed' })
+    expect(h.set.mock.calls[0]![0]).not.toHaveProperty('seniorSharePercentOverride')
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('an HR of the team sending the stored value back: saved', async () => {
+    const h = harness(stored)
+    await h.svc.update('t1', 'Renamed', undefined, who('hr-1', 'HR'), {
+      seniorSharePercentOverride: 26,
+    })
+    expect(h.set).toHaveBeenCalledOnce()
+  })
+})
+
 describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
   it('ADMIN sets a new manager: written and audited with before/after, the real operator as actor', async () => {
     const h = harness({ managerId: MGR })
@@ -248,9 +289,38 @@ describe('TeamsService writes — response allow-list (#1578 SR-H-1)', () => {
     await h.svc.update('t1', 'Renamed', undefined, who(MGR, 'MANAGER'))
     expect(h.returning).toHaveBeenCalledWith(TEAM_RESPONSE_COLUMNS)
   })
+
+  it.each([
+    ['ADMIN', 'admin-1', true],
+    ['HR', 'hr-1', true],
+    ['MANAGER', MGR, false],
+  ])('the fields of the edit form come with the form: %s', async (role, id, has) => {
+    const members = [{ userId: 'hr-1', leftAt: null, user: { role: 'HR' } }]
+    const h = harness({ managerId: MGR, members })
+    const answer = await h.svc.update('t1', 'Renamed', 'text', who(id, role))
+    expect(answer).toMatchObject({ id: 't1', name: 'Renamed' })
+    expect(answer?.notes).toBe(has ? 'text' : undefined)
+    expect('notes' in answer!).toBe(has)
+    expect('seniorSharePercentOverride' in answer!).toBe(has)
+  })
 })
 
 describe('TeamsService.update — the locked session user decides', () => {
+  it('the fields of the edit form follow the locked role', async () => {
+    const h = harness({ managerId: MGR, seniorSharePercentOverride: 40 })
+    const operator = who(MGR, 'ADMIN')
+    const answer = await h.svc.update('t1', 'X', 'text', operator)
+    expect(answer).toMatchObject({ id: 't1', name: 'X' })
+    expect('notes' in answer!).toBe(false)
+    await expect(
+      h.svc.update('t1', 'X', undefined, operator, { seniorSharePercentOverride: 40 }),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN' },
+    })
+    expect(h.set).toHaveBeenCalledOnce()
+  })
+
   const HR = 'hr-1'
   const seated = [{ userId: HR, leftAt: null, user: { role: 'HR' } }]
   const plain = { status: 403, message: 'Forbidden' }

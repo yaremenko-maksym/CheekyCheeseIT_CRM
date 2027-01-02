@@ -42,9 +42,9 @@ describe('mapInviteAcceptError', () => {
   })
 
   describe('ForbiddenException sentinels', () => {
-    it('target archived sentinel -> account_disabled', () => {
+    it('target archived sentinel -> unauthorized', () => {
       expect(mapInviteAcceptError(new ForbiddenException(INVITE_TARGET_ARCHIVED_MESSAGE))).toBe(
-        'account_disabled',
+        'unauthorized',
       )
     })
 

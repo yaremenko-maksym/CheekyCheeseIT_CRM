@@ -96,6 +96,8 @@ interface HarnessOpts {
   pendingPayout?: boolean
   /** The target's role read under the row lock; default: the one `existing` has */
   lockedRole?: string | null // null: the row is gone
+  /** The whole row read under the lock; default: `existing`; null: the row is gone */
+  lockedRow?: Row | null
   /** The regular teams the target is an active member of */
   regularTeams?: string[]
 }
@@ -104,6 +106,8 @@ function makeHarness(opts: HarnessOpts = {}) {
   const log: Log = []
   const existing = 'existing' in opts ? opts.existing : makeUser()
   const updatedRows = opts.updated ?? [makeUser({ ...(existing ?? {}) })]
+  const lockedRow = (on: 'tx' | 'db') =>
+    on === 'db' || opts.lockedRow === undefined ? existing : opts.lockedRow
 
   const makeHandle = (on: 'tx' | 'db') => ({
     select: (fields?: unknown) => ({
@@ -138,7 +142,11 @@ function makeHarness(opts: HarnessOpts = {}) {
             rows = opts.walletOwner ? [opts.walletOwner] : []
           else if (c.sql === '"users"."id" = $1')
             rows =
-              fields === undefined ? (existing ? [existing] : []) : opts.reread ? [opts.reread] : []
+              fields === undefined
+                ? [lockedRow(on)].filter((r) => r != null)
+                : opts.reread
+                  ? [opts.reread]
+                  : []
           else if (getTableName(t) === 'payout_requests')
             rows = opts.pendingPayout ? [{ id: 'p-1' }] : []
           const out = Promise.resolve(rows)
@@ -1646,5 +1654,38 @@ describe('UsersService.adminUpdateUser — the write records itself', () => {
     h.audit.record.mockRejectedValue(new Error('audit insert failed'))
 
     await expect(run(h)).rejects.toThrow('audit insert failed')
+  })
+})
+
+describe('UsersService.adminUpdateUser: the `updatedAt` the form was opened with', () => {
+  const OPENED = new Date('2026-02-01T10:00:00.000Z')
+  const NEWER = new Date('2026-02-01T11:00:00.000Z')
+  const save = (h: ReturnType<typeof makeHarness>) =>
+    edit(h, { displayName: 'New', expectedUpdatedAt: OPENED.toISOString() })
+
+  it('the stored one: saved, the row is locked and read before the write', async () => {
+    const h = makeHarness({ existing: makeUser({ updatedAt: OPENED }) })
+    await save(h)
+    const steps = ops(h.log)
+    expect(steps.indexOf('lock')).toBeLessThan(steps.indexOf('row-read'))
+    expect(steps.indexOf('row-read')).toBeLessThan(steps.indexOf('update'))
+    expect(userUpdateSet(h.log)).not.toHaveProperty('expectedUpdatedAt')
+  })
+
+  it('a newer one on the locked row: 409, nothing is written', async () => {
+    const h = makeHarness({
+      existing: makeUser({ updatedAt: OPENED }),
+      lockedRow: makeUser({ updatedAt: NEWER }),
+    })
+    await expect(save(h)).rejects.toMatchObject(
+      code('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', 409),
+    )
+    expect(ops(h.log)).not.toContain('update')
+    expect(ops(h.log)).not.toContain('tx-end')
+  })
+
+  it('the row is gone: 404', async () => {
+    const h = makeHarness({ lockedRow: null })
+    await expect(save(h)).rejects.toMatchObject(code('USER_NOT_FOUND', 404))
   })
 })

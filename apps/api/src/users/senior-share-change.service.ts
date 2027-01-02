@@ -200,7 +200,11 @@ export class SeniorShareChangeService {
    * wrapper. It assumes the caller has already authorized; any external caller must gate via
    * the public method.
    */
-  async cancelSeniorShareChangeCore(tx: DrizzleTx, userId: string): Promise<void> {
+  async cancelSeniorShareChangeCore(
+    tx: DrizzleTx,
+    userId: string,
+    approvalId?: string,
+  ): Promise<void> {
     // task-648-fix-round-2 (SR-M-6): `users` BEFORE `approvals`, the same
     // order the propose path takes (`updateUserRow` → `proposeInTx`). See
     // the lock-order note on `approveSeniorShareChange` below.
@@ -211,7 +215,7 @@ export class SeniorShareChangeService {
       .for('update')
       .limit(1)
     if (!locked) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    await this.approvals.cancelInTx(tx, SENIOR_SHARE_SUBJECT_TYPE, userId)
+    await this.approvals.cancelInTx(tx, SENIOR_SHARE_SUBJECT_TYPE, userId, approvalId)
     // Reaching this line means `cancelInTx` found a real PENDING proposal —
     // same "no separate existence check needed" reasoning
     // `approveSeniorShareChange` below documents.
@@ -254,7 +258,7 @@ export class SeniorShareChangeService {
     await this.projectShare.cancelPendingOfSeniorInTx(tx, userId, operatorId, team, alsoProjectIds)
   }
 
-  async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
+  async cancelSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
     // Manager-role design §5 "Senior share change: in scope, as today": a MANAGER proposes a share
     // change on a user exclusively his (`changeSalary`), so he may withdraw it there too.
     if (currentUser.role === 'MANAGER') {
@@ -266,7 +270,7 @@ export class SeniorShareChangeService {
       throw apiError('SHARE_CANCEL_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
     await withDeadlockRetry(() =>
-      this.db.db.transaction((tx) => this.cancelSeniorShareChangeCore(tx, id)),
+      this.db.db.transaction((tx) => this.cancelSeniorShareChangeCore(tx, id, approvalId)),
     )
     // SR-M-3 (task-648-fix-round-1): route through the allow-list, not a
     // raw row — same reasoning as approve/reject below.
@@ -291,7 +295,7 @@ export class SeniorShareChangeService {
    * the swap instead of silently minting a new entitlement for someone who
    * no longer works here.
    */
-  async approveSeniorShareChange(id: string, currentUser: SessionUser) {
+  async approveSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
     if (currentUser.impersonatorId) {
       // task-648-fix-round-1 (COPY-H-1) / round-2 (COPY-M-13): the reader
       // seeing this 403 has `ImpersonationBanner`'s «Вы вошли как «X»»
@@ -322,6 +326,7 @@ export class SeniorShareChangeService {
           subjectType: SENIOR_SHARE_SUBJECT_TYPE,
           subjectId: id,
           approverUserId: currentUser.id,
+          approvalId,
         })
         // Second line of defence for a proposal left on a person who is no longer a SENIOR. After
         // `approveInTx` (the throw rolls it back), so a caller with nothing to approve still gets 404.
@@ -355,7 +360,12 @@ export class SeniorShareChangeService {
    * "При отказе ожидающее отбрасывается, действующее не трогается" (task
    * file, "Что сделать" §1).
    */
-  async rejectSeniorShareChange(id: string, reason: string, currentUser: SessionUser) {
+  async rejectSeniorShareChange(
+    id: string,
+    reason: string,
+    currentUser: SessionUser,
+    approvalId?: string,
+  ) {
     if (currentUser.impersonatorId) {
       // task-648-fix-round-1 (COPY-H-1): same reasoning as approve above.
       // task-i18n-stage2-task5: same code, see approveSeniorShareChange's
@@ -382,6 +392,7 @@ export class SeniorShareChangeService {
           subjectType: SENIOR_SHARE_SUBJECT_TYPE,
           subjectId: id,
           approverUserId: currentUser.id,
+          approvalId,
           reason,
         })
         const [updated] = await tx

@@ -17,8 +17,8 @@ import { BrandMark } from '@/components/brand-mark'
 // `searchSchema` below DERIVES its accepted values from these keys instead
 // of maintaining a second, hand-written list. Before this, the two lists
 // were independent: `AuthController.googleCallback`'s ordinary login path
-// (NOT the invite branch) started emitting `account_mismatch` /
-// `account_disabled`, nobody added them here, and `z.enum([...])` — which
+// (NOT the invite branch) started emitting `account_mismatch`,
+// nobody added it here, and `z.enum([...])` — which
 // `validateSearch` calls `.parse()` on internally — threw `SearchParamError`
 // on a REAL redirect, crashing to the generic error boundary. That is the
 // exact same crash class `?invited=1` hit (see the comment on `searchSchema` below) —
@@ -87,15 +87,12 @@ export const ERROR_MESSAGES = {
   // including `api-error.GOOGLE_ACCOUNT_MISMATCH`, and it's the term
   // Google's own uk interface uses.
   invite_account_taken: msg`Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора.`,
-  // COPY-M-8: both codes below are emitted by the ORDINARY (non-invite)
+  // COPY-M-8: the code below is emitted by the ORDINARY (non-invite)
   // login path (`AuthController.googleCallback`) and previously had no
   // text at all — an unrecognised `error` value crashed `validateSearch`
   // the same way `?invited=1` once did (see the module doc above).
   // copy round 1 (COPY-M-1): "обліковий запис Google" — see comment above.
   account_mismatch: msg`Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору.`,
-  // LOW-2 (security-review PR #623 round 4): also reachable from the
-  // invite-accept branch when the target was archived AFTER the invite was
-  // issued — same code, same text, same "nothing to retry" framing.
   account_disabled: msg`Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору.`,
 } satisfies Record<string, MessageDescriptor>
 

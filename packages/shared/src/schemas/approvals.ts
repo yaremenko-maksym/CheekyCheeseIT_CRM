@@ -107,11 +107,19 @@ export const proposeApprovalInputSchema = z
   })
 export type ProposeApprovalInput = z.infer<typeof proposeApprovalInputSchema>
 
+/**
+ * The proposal a decision answers, as the person saw it: `approvalId` of `/pending` or of the pending
+ * block of a project or a profile. The decision is kept only while that proposal is the open one.
+ */
+export const approvalRefSchema = z.object({ approvalId: z.string().uuid().optional() })
+export type ApprovalRefDto = z.infer<typeof approvalRefSchema>
+
 /** One approver saying yes to their own row. */
 export const approveApprovalInputSchema = z.object({
   subjectType: approvalSubjectTypeSchema,
   subjectId: z.string().uuid(),
   approverUserId: z.string().uuid(),
+  ...approvalRefSchema.shape,
 })
 export type ApproveApprovalInput = z.infer<typeof approveApprovalInputSchema>
 
@@ -144,5 +152,6 @@ export const rejectApprovalInputSchema = z.object({
   subjectId: z.string().uuid(),
   approverUserId: z.string().uuid(),
   reason: rejectionReasonSchema,
+  ...approvalRefSchema.shape,
 })
 export type RejectApprovalInput = z.infer<typeof rejectApprovalInputSchema>

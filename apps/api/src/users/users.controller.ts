@@ -34,6 +34,7 @@ import {
   hrCreateSeniorSchema,
   managerCreateUserSchema,
   paymentRequisitesSchema,
+  approvalRefSchema,
   rejectPendingShareSchema,
   rejoinTeamSchema,
   setNoteSchema,
@@ -474,10 +475,12 @@ export class UsersController {
   @AuditLog('salary_change')
   approveSeniorShareChange(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
     @CurrentUser() currentUser: SessionUser,
   ) {
+    const { approvalId } = approvalRefSchema.parse(body ?? {})
     return this.usersService
-      .approveSeniorShareChange(id, currentUser)
+      .approveSeniorShareChange(id, currentUser, approvalId)
       .then((view) => this.withProfileResponse(view))
   }
 
@@ -493,9 +496,9 @@ export class UsersController {
     @Body() body: unknown,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    const { reason } = rejectPendingShareSchema.parse(body)
+    const { reason, approvalId } = rejectPendingShareSchema.parse(body)
     return this.usersService
-      .rejectSeniorShareChange(id, reason, currentUser)
+      .rejectSeniorShareChange(id, reason, currentUser, approvalId)
       .then((view) => this.withProfileResponse(view))
   }
 
@@ -516,10 +519,12 @@ export class UsersController {
   @AuditLog('salary_change')
   cancelSeniorShareChange(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
     @CurrentUser() currentUser: SessionUser,
   ) {
+    const { approvalId } = approvalRefSchema.parse(body ?? {})
     return this.usersService
-      .cancelSeniorShareChange(id, currentUser)
+      .cancelSeniorShareChange(id, currentUser, approvalId)
       .then((view) => this.withProfileResponse(view))
   }
 

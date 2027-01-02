@@ -20,6 +20,8 @@ const compile = (cond: SQL) => dialect.sqlToQuery(cond)
 
 interface HarnessOpts {
   owner?: { role: string; walletUsdtErc20: string | null }
+  /** `updatedAt` of the row read under the lock. */
+  updatedAt?: Date
   pending?: boolean
 }
 
@@ -38,7 +40,8 @@ function makeTx(log: unknown[], rows: unknown[], opts: HarnessOpts) {
       from: (table: never) => ({
         where: (cond: SQL) => {
           // `readUserRow` (no projection): the locked before-row of the audit record.
-          if (!fields) return Promise.resolve([{ id: 'u-1', adminNote: 'before' }])
+          if (!fields)
+            return Promise.resolve([{ id: 'u-1', adminNote: 'before', updatedAt: opts.updatedAt }])
           const q = compile(cond)
           const at = [getTableName(table), Object.keys(fields), q.sql, q.params]
           return {
@@ -127,6 +130,34 @@ describe('AdminUserUpdateService.updateRequisites', () => {
       updatedAt: expect.any(Date),
       ...USDT,
       ...nulls(BANK),
+    })
+  })
+
+  describe('the `updatedAt` the form was opened with', () => {
+    const AT = '2026-12-25T10:00:00.123Z'
+    const opts = { owner: { role: 'JUNIOR', walletUsdtErc20: null }, updatedAt: new Date(AT) }
+    const save = (h: ReturnType<typeof harness>, expectedUpdatedAt?: string) =>
+      h.svc.updateRequisites(
+        'u-1',
+        { paymentMethod: 'USDT_ERC20', ...USDT, expectedUpdatedAt },
+        ACTOR,
+      )
+
+    it.each([AT, undefined])('%s: written, and not a column itself', async (expected) => {
+      const h = harness([{ id: 'u-1' }], opts)
+      await save(h, expected)
+      expect(h.set.mock.calls[0]![0]).not.toHaveProperty('expectedUpdatedAt')
+      expect(h.log.at(-1)).toEqual(['commit'])
+    })
+
+    it('an earlier one: 409 under the row lock, nothing written', async () => {
+      const h = harness([{ id: 'u-1' }], opts)
+      await expect(save(h, '2026-12-25T09:00:00.000Z')).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.log.at(-1)).toEqual(LOCK_STEP)
+      expect(h.set).not.toHaveBeenCalled()
     })
   })
 

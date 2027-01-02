@@ -1,4 +1,10 @@
-import { ConflictException, ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpStatus,
+  Injectable,
+  Logger,
+} from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { resolveLocale, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -29,9 +35,9 @@ export const GOOGLE_ACCOUNT_ALREADY_BOUND_MESSAGE =
  * message `acceptPersonalEmailInvite` throws when the invited address's
  * OWNING user was archived (fired) after the invite was issued — distinct
  * from "wrong Google account" (same exception TYPE, different message).
- * `AuthController.mapInviteAcceptError` maps this to `account_disabled`,
- * the SAME `?error=` code the ordinary login path already uses for a fired
- * user (`login.tsx`'s `ERROR_MESSAGES`).
+ * `AuthController.mapInviteAcceptError` maps this to `unauthorized`, the
+ * SAME `?error=` code the ordinary login path uses for every person without
+ * access (`login.tsx`'s `ERROR_MESSAGES`).
  */
 export const INVITE_TARGET_ARCHIVED_MESSAGE = 'Обліковий запис звільнено — запрошення недійсне'
 
@@ -44,6 +50,8 @@ export const INVITE_TARGET_ARCHIVED_MESSAGE = 'Обліковий запис з�
  */
 @Injectable()
 export class PersonalEmailInviteService {
+  private readonly logger = new Logger(PersonalEmailInviteService.name)
+
   constructor(
     private readonly db: DatabaseService,
     private readonly auditLogService: AuditLogService,
@@ -334,8 +342,8 @@ export class PersonalEmailInviteService {
    *     sentinel) with the exported `INVITE_TARGET_ARCHIVED_MESSAGE`
    *     message — (LOW-2, security-review PR #623 round 4) the target
    *     account was archived (fired) after the invite was issued, mapped
-   *     to `account_disabled` (the SAME code the ordinary login path
-   *     already uses for a fired user).
+   *     to `unauthorized` (the SAME code the ordinary login path uses
+   *     for every person without access).
    *
    * On success: ONE transaction marks the invite used AND flips
    * `canLogin`/`verifiedAt`/`googleId` on the `user_emails` row — either
@@ -373,6 +381,7 @@ export class PersonalEmailInviteService {
     // account is archived; a mismatched-account prober does not.
     const owner = await loadUserById(this.db.db, row.userId)
     if (owner?.archivedAt) {
+      this.logger.warn(`Invite refused: the account is archived, user id=${row.userId}`)
       throw new ForbiddenException(INVITE_TARGET_ARCHIVED_MESSAGE)
     }
 

@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { assertNotChangedSince } from '../common/expected-updated-at'
 import { lockUserRowFirst } from '../common/lock-order'
 import {
   assertSeniorShareSettable,
@@ -77,14 +78,7 @@ export class ProjectFinanceSettingsService {
         const existing = await tx.query.projectFinanceSettings.findFirst({
           where: eq(projectFinanceSettings.projectId, projectId),
         })
-        // Whole milliseconds: the column keeps microseconds, the answer the form read does not.
-        if (
-          data.expectedUpdatedAt !== undefined &&
-          (existing?.updatedAt.getTime() ?? null) !==
-            (data.expectedUpdatedAt === null ? null : Date.parse(data.expectedUpdatedAt))
-        ) {
-          throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
-        }
+        assertNotChangedSince(existing?.updatedAt ?? null, data.expectedUpdatedAt)
         // SO-1: a field left out changes nothing, null puts the default back, a value is written.
         // A left-out share takes the projects row's value (what the senior income reads), so the
         // two rows never split, and a row split by an older call is repaired.
@@ -118,7 +112,10 @@ export class ProjectFinanceSettingsService {
         if (data.seniorSharePercentOverride !== undefined) {
           await tx
             .update(projects)
-            .set({ seniorSharePercentOverride: data.seniorSharePercentOverride ?? null })
+            .set({
+              seniorSharePercentOverride: data.seniorSharePercentOverride ?? null,
+              updatedAt: fsValues.updatedAt,
+            })
             .where(eq(projects.id, projectId))
         }
       }),

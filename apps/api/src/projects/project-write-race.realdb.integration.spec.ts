@@ -49,6 +49,7 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { captureRejection } from '../common/testing/capture-rejection'
 import { DocumentsService } from '../documents/documents.service'
 import { ProjectFinanceSettingsService } from '../finance/project-finance-settings.service'
 import { NotificationsService } from '../notifications/notifications.service'
@@ -1137,6 +1138,54 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       const result = await race(editProject(patch), () => removeMember(second, JUNIOR_ID, actor))
       expect(result).toMatchObject(outcome)
       expect(await active()).toEqual(['a 7'])
+    })
+  })
+
+  describe('the rate and the `updatedAt` its form was opened with', () => {
+    const rateOf = async () => (await projectRow())?.rate
+    const opened = async () => (await projectRow())!.updatedAt.toISOString()
+
+    it('two saves from the same updatedAt: the second gets 409 and writes nothing', async () => {
+      // The column keeps microseconds, the form got whole milliseconds.
+      await observer.query(
+        `UPDATE projects SET updated_at = updated_at + interval '7 microseconds' WHERE id = $1`,
+        [PROJECT_ID],
+      )
+      const expectedUpdatedAt = await opened()
+      const result = await race(
+        () => edit(first, { rate: 2000, expectedUpdatedAt }, ADMIN),
+        () => edit(second, { rate: 3000, expectedUpdatedAt }, ADMIN),
+      )
+      expect(result).toMatchObject(refused(409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'))
+      expect(await rateOf()).toBe(2000)
+    })
+
+    it('the answer of a save carries the updatedAt the next one needs', async () => {
+      const saved = await edit(first, { rate: 2000, expectedUpdatedAt: await opened() }, ADMIN)
+      await edit(first, { rate: 3000, expectedUpdatedAt: saved.updatedAt }, ADMIN)
+      expect(await rateOf()).toBe(3000)
+    })
+
+    it('a save of the finance settings moves the updatedAt: a form opened before it gets 409', async () => {
+      const expectedUpdatedAt = await opened()
+      await new ProjectFinanceSettingsService(first.svc).upsertProjectFinanceSettings(
+        PROJECT_ID,
+        { seniorSharePercentOverride: 25 },
+        ADMIN,
+      )
+      const refusal = await captureRejection(() =>
+        edit(second, { rate: 3000, expectedUpdatedAt }, ADMIN),
+      )
+      expect(refusal).toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+    })
+
+    it('no `expectedUpdatedAt`: the rate is written', async () => {
+      await edit(first, { rate: 2000 }, ADMIN)
+      await edit(second, { rate: 3000 }, ADMIN)
+      expect(await rateOf()).toBe(3000)
     })
   })
 })

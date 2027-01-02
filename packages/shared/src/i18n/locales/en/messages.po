@@ -2566,6 +2566,11 @@ msgid "api-error.APPROVAL_NOT_FOUND_OR_CLOSED"
 msgstr "Approval not found or already closed"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.APPROVAL_PROPOSAL_CHANGED"
+msgstr "Could not save the decision: the proposal has changed. Review the new one"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_PROJECT"
 msgstr "The user is archived — they can't be added to the project"
@@ -3801,6 +3806,11 @@ msgid "api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN"
 msgstr "You can't sign in as another admin"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.IMPERSONATION_TARGET_ARCHIVED"
+msgstr "This employee's account is archived"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_DROP_FORBIDDEN"
 msgstr "Drops can't access interviews"
@@ -4807,6 +4817,11 @@ msgstr "You're signed in as another employee — only they can accept the terms.
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_TEXT_UNCHANGED"
+msgstr "Could not publish the terms: the text has not changed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.TOS_VERSION_CHANGED"
 msgstr "The terms have changed, so they were not accepted. Read the new version and accept it"
 
@@ -5155,6 +5170,7 @@ msgstr "uneven spacing"
 msgid "На сайті"
 msgstr "On the site"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
@@ -5195,6 +5211,10 @@ msgstr "Confirm the change"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/OwnerHoldings.tsx
 msgid "Це не партнерський рахунок: гроші, що залишаються в руках власника, показано для довідки."
 msgstr "Not a partner account: money the owner holds, shown for reference."
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Очікує оплати або виплати"
+msgstr "Awaiting payment or payout"
 
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Проєкти, де ви дроп"
@@ -7417,6 +7437,10 @@ msgstr "Not filled in. A contract that uses this variable cannot be marked ready
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни конфігурації на версію {0}"
 msgstr "Began with a config change to version {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Очікує вашої оплати"
+msgstr "Awaiting your payment"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Показати"

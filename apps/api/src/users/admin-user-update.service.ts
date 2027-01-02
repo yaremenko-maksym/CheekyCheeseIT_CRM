@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { assertNotChangedSince } from '../common/expected-updated-at'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { assertOnAtMostOneRegularTeam } from '../teams/team-membership.util'
@@ -33,6 +34,8 @@ import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
 
 export interface AdminUpdateUserInput {
+  /** The `updatedAt` the form was opened with; see `assertNotChangedSince`. */
+  expectedUpdatedAt?: string | undefined
   email?: string
   displayName?: string
   role?: AppRole
@@ -68,6 +71,7 @@ export interface AdminUpdateUserInput {
 
 /** `PATCH /users/me/requisites` (and the ADMIN requisites edit): one payout method at a time. */
 export interface RequisitesInput {
+  expectedUpdatedAt?: string | undefined
   paymentMethod: 'USDT_ERC20' | 'BANK_UAH_FOP'
   walletUsdtErc20?: string
   walletUsdtLabel?: string | null
@@ -236,6 +240,8 @@ export class AdminUserUpdateService {
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
         await assertMayBecomeSenior(tx, id, existing.role, data.role)
         const before = await readUserRow(tx, id)
+        // Before the first write of this edit: each one moves `updatedAt`.
+        assertNotChangedSince(before.updatedAt, data.expectedUpdatedAt)
         await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, data.role, actor)
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
@@ -346,6 +352,7 @@ export class AdminUserUpdateService {
           throw apiError('SENIOR_ADMIN_USDT_ONLY', HttpStatus.FORBIDDEN)
         }
         const before = await readUserRow(tx, id)
+        assertNotChangedSince(before.updatedAt, data.expectedUpdatedAt)
         const rows = await tx.update(users).set(set).where(eq(users.id, id)).returning()
         const updated = rows[0]
         if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)

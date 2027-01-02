@@ -438,24 +438,29 @@ export class ProjectsService {
     )
   }
 
-  approveDraft(id: string, currentUser: SessionUser) {
-    return this.draft.approveDraft(id, currentUser)
+  approveDraft(id: string, currentUser: SessionUser, approvalId?: string) {
+    return this.draft.approveDraft(id, currentUser, approvalId)
   }
 
-  rejectDraft(id: string, reason: string, currentUser: SessionUser) {
-    return this.draft.rejectDraft(id, reason, currentUser)
+  rejectDraft(id: string, reason: string, currentUser: SessionUser, approvalId?: string) {
+    return this.draft.rejectDraft(id, reason, currentUser, approvalId)
   }
 
-  approveSeniorShareChange(id: string, currentUser: SessionUser) {
-    return this.shareChange.approveSeniorShareChange(id, currentUser)
+  approveSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
+    return this.shareChange.approveSeniorShareChange(id, currentUser, approvalId)
   }
 
-  rejectSeniorShareChange(id: string, reason: string, currentUser: SessionUser) {
-    return this.shareChange.rejectSeniorShareChange(id, reason, currentUser)
+  rejectSeniorShareChange(
+    id: string,
+    reason: string,
+    currentUser: SessionUser,
+    approvalId?: string,
+  ) {
+    return this.shareChange.rejectSeniorShareChange(id, reason, currentUser, approvalId)
   }
 
-  cancelSeniorShareChange(id: string, currentUser: SessionUser) {
-    return this.shareChange.cancelSeniorShareChange(id, currentUser)
+  cancelSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
+    return this.shareChange.cancelSeniorShareChange(id, currentUser, approvalId)
   }
 
   async update(id: string, data: UpdateProjectDto, currentUser: SessionUser) {
@@ -584,6 +589,7 @@ export class ProjectsService {
           resolvedDropId ?? null,
           currentUser.impersonatorId ?? currentUser.id,
         ),
+      data.expectedUpdatedAt,
     )
 
     // Audited before the proposal below: a refused proposal leaves this edit committed.

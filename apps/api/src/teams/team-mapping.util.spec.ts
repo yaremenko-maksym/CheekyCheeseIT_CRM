@@ -56,6 +56,41 @@ function pm(id: string, u: ReturnType<typeof user> | null, leftAt: Date | null =
 
 const viewer = (id: string, role: string) => ({ id, role }) as unknown as SessionUser
 
+describe('mapTeam: the fields of the edit form', () => {
+  const members = [
+    member('h', user('h', 'HR')),
+    member('left', user('left', 'HR'), D2),
+    member('s', user('s', 'SENIOR')),
+    member('d', user('d', 'DROP')),
+    member('m', user('m', 'MANAGER')),
+  ]
+  const values = { notes: 'n', seniorSharePercentOverride: 40 }
+  // `Record<Role, …>`: a new role fails typecheck until its row is written.
+  const GETS: Record<Role, [string, boolean][]> = {
+    ADMIN: [['a', true]],
+    HR: [
+      ['h', true],
+      ['left', false],
+      ['other', false],
+    ],
+    SENIOR: [['s', false]],
+    DROP: [['d', false]],
+    JUNIOR: [['j', false]],
+    MANAGER: [['m', false]],
+  }
+  const cases = Object.entries(GETS).flatMap(([role, viewers]) =>
+    viewers.map(([id, gets]) => [role, id, gets] as const),
+  )
+
+  describe.each(['SENIOR', 'DROP'] as const)('%s team', (type) => {
+    it.each(cases)('%s %s: present is %s', (role, id, gets) => {
+      const out = mapTeam(team(type, members, values), [], viewer(id, role))
+      const sent = Object.fromEntries(Object.entries(out).filter(([key]) => key in values))
+      expect(sent).toEqual(gets ? values : {})
+    })
+  })
+})
+
 describe('mapTeam — senior-team envelope', () => {
   it('copies scalar fields, nulls optional ones and stringifies archivedAt', () => {
     const t = team('SENIOR', [], {
@@ -388,7 +423,7 @@ describe('mapTeam — DROP branch', () => {
 
   // Owner decision 2026-12-18: a SENIOR sees the DROP of his team, like everyone but a JUNIOR.
   it.each(['DROP', 'SENIOR'] as const)(
-    '%s team: every viewer but a JUNIOR gets the whole DROP row and the team info',
+    '%s team: every viewer but a JUNIOR gets the whole DROP row',
     (type) => {
       const t = team(type, [member('d', user('d', 'DROP')), member('s', user('s', 'SENIOR'))], {
         name: 'Team of name-d',
@@ -396,10 +431,7 @@ describe('mapTeam — DROP branch', () => {
       })
       for (const role of ['ADMIN', 'HR', 'MANAGER', 'DROP', 'SENIOR']) {
         const out = mapTeam(t, [], viewer('s', role))
-        expect(out).toMatchObject({
-          name: 'Team of name-d',
-          notes: 'n',
-        })
+        expect(out.name).toBe('Team of name-d')
         expect(out.members[0]).toEqual({
           id: 'tm-d',
           userId: 'd',

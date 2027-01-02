@@ -3,7 +3,7 @@ import {
   dropProjectDtoSchema,
   dropPaymentDtoSchema,
   paginatedDropIncomesSchema,
-  type DropIncomeStatus,
+  type DropIncomeStep,
   type DropPaymentDto,
   type DropProjectDto,
   type PaginatedDropIncomes,
@@ -11,7 +11,7 @@ import {
 import { api } from '@/lib/axios'
 
 export interface DropIncomesFilters {
-  status?: DropIncomeStatus
+  status?: DropIncomeStep
   from?: string
   to?: string
   page?: number

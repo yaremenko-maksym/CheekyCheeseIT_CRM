@@ -133,10 +133,20 @@ export class ProjectReadService {
     if (!senior) return null
     const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, project.id, db)
     if (status !== 'PENDING') return null
+    const open = await this.approvals.findOpenShare(
+      PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
+      project.id,
+      db,
+    )
+    if (!open) return null
     // shortcut: on a failed overrides load (null) `effectivePercentAfterApproval` still resolves
     // without the team step — the schema field is non-nullable and hiding the proposal would block
     // the approver; widen `pendingSeniorShareSchema` (with UI copy) to fix it properly.
-    return buildPendingSeniorShareDto(project, senior, teamOverridesBySeniorId ?? new Map())
+    const proposed = { ...project, pendingSeniorSharePercentOverride: open.percent }
+    return {
+      ...buildPendingSeniorShareDto(proposed, senior, teamOverridesBySeniorId ?? new Map()),
+      approvalId: open.approvalId,
+    }
   }
 
   async findAll(currentUser: SessionUser, filter: { archived?: boolean | 'all' } = {}) {

@@ -23,7 +23,12 @@ import {
 } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { createTeam } from './team-create.util'
-import { TEAM_RESPONSE_COLUMNS, indexTeamProjects, mapTeam } from './team-mapping.util'
+import {
+  TEAM_RESPONSE_COLUMNS,
+  editFormFields,
+  indexTeamProjects,
+  mapTeam,
+} from './team-mapping.util'
 import {
   addTeamMembers,
   lockJoinedTeam,
@@ -50,6 +55,21 @@ import {
 } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
 import type { ProjectWithMembers, TeamResponse } from './team-mapping.util'
+
+type EditFormColumn = 'notes' | 'seniorSharePercentOverride'
+
+/**
+ * The answer of a team write: the fields of the edit form come with that form. `members` is for an
+ * HR; no member row decides for an ADMIN or a MANAGER.
+ */
+function writeAnswer(
+  { notes, seniorSharePercentOverride, ...row }: TeamResponse,
+  viewer: SessionUser,
+  // Stryker disable next-line ArrayDeclaration: equivalent, the callers that rely on the default serve an ADMIN or a MANAGER, whose answer never reads `members`
+  members: Parameters<typeof editFormFields>[0]['members'] = [],
+): Omit<TeamResponse, EditFormColumn> & Partial<Pick<TeamResponse, EditFormColumn>> {
+  return { ...row, ...editFormFields({ notes, seniorSharePercentOverride, members }, viewer) }
+}
 
 @Injectable()
 export class TeamsService {
@@ -83,8 +103,11 @@ export class TeamsService {
     seniorId: string,
     hrIds: string[],
     currentUser: SessionUser,
-  ): Promise<TeamResponse> {
-    return createTeam(this.db.db, name, seniorId, hrIds, currentUser)
+  ): Promise<ReturnType<typeof writeAnswer>> {
+    return writeAnswer(
+      await createTeam(this.db.db, name, seniorId, hrIds, currentUser),
+      currentUser,
+    )
   }
 
   /** Active HR users, id and name only: a SENIOR has no access to the user list. */
@@ -215,6 +238,10 @@ export class TeamsService {
     const assertMayUpdate = async (tx: DrizzleTx, user: SessionUser, lock?: 'no key update') => {
       // General mutations require ADMIN, an HR of the team or a MANAGER on his own live team.
       const team = await loadWritableTeam(tx, id, user, lock)
+      // The share is a field of the team edit form: a MANAGER edits the team without it.
+      if (user.role === 'MANAGER' && incomingOverride !== undefined) {
+        throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
+      }
       const storedOverride = team.seniorSharePercentOverride ?? null
       const overrideChanged = incomingOverride !== undefined && incomingOverride !== storedOverride
 
@@ -298,7 +325,7 @@ export class TeamsService {
           )
         }
 
-        return updated
+        return updated && writeAnswer(updated, operator, team.members)
       }),
     )
   }
@@ -600,7 +627,7 @@ export class TeamsService {
     teamId: string,
     newSeniorId: string,
     currentUser: SessionUser,
-  ): Promise<TeamResponse> {
+  ): Promise<ReturnType<typeof writeAnswer>> {
     const seniorRow = { role: users.role, archivedAt: users.archivedAt }
     const teamRow = { type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId }
     const notActiveSenior = (u?: { role: string; archivedAt: Date | null }): boolean =>
@@ -682,7 +709,7 @@ export class TeamsService {
     }
     // The ties are locked after the team row, so another write can meet them in the other order.
     // Every other known cycle is closed by the lock order above (PR #1620 fix round 3).
-    return withDeadlockRetry(() => this.db.db.transaction(rotate))
+    return writeAnswer(await withDeadlockRetry(() => this.db.db.transaction(rotate)), currentUser)
   }
 
   /**

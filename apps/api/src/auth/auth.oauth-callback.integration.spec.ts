@@ -35,7 +35,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *       NO jwt cookie, DB binding unchanged (MED code-review #297)
  *   C4  invalid state cookie → 302 to /login?error=invalid_state, no cookie
  *   C5  email not in DB → 302 to /login?error=unauthorized, no cookie
- *   C6  archived (fired) user → 302 to /login?error=account_disabled, NO jwt
+ *   C6  archived (fired) user → 302 to /login?error=unauthorized, NO jwt
  *       cookie (LOW, security-audit authz-hardening — previously only the
  *       NEXT request's JwtAuthGuard rejected an archived user; the callback
  *       itself issued a valid 7-day session on first login)
@@ -425,7 +425,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(cookieStr).not.toContain('jwt=')
     })
 
-    it('C6: archived (fired) user → 302 to /login?error=account_disabled, NO jwt cookie (LOW)', async () => {
+    it('C6: archived (fired) user → 302 to /login?error=unauthorized, NO jwt cookie (LOW)', async () => {
       exchangeGoogleCode.mockResolvedValue({
         access_token: 'access-token-archived',
         id_token: 'id-token',
@@ -441,7 +441,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const res = await callCallback({ code: 'auth-code-archived', state: VALID_STATE })
 
       expect(res.statusCode).toBe(302)
-      expect(res.headers['location']).toBe(`${FRONTEND_URL}/login?error=account_disabled`)
+      expect(res.headers['location']).toBe(`${FRONTEND_URL}/login?error=unauthorized`)
 
       // No jwt cookie must be set — an archived user must never receive a
       // session, not even for the ~60s until JwtAuthGuard's cache would have

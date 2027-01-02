@@ -38,6 +38,7 @@ export const teamSchema = z.object({
    * `'DROP'` for the drop-team (always paired with a DROP user).
    */
   type: teamTypeSchema.default('SENIOR'),
+  /** A field of the team edit form, as the share override below: it comes with that form. */
   notes: z.string().nullable().optional(),
   /**
    * Team-level senior share percent override (0-100, integer). NULL means
@@ -122,7 +123,7 @@ export const updateTeamSchema = z.object({
    * Team-level senior share percent override. Integer 0-100 or null (clear).
    * Optional — only included in PATCH bodies that touch the field.
    * Resolver hierarchy: project override > team override > user default.
-   * RBAC: only an ADMIN changes the value. An unchanged one is accepted from anyone who may edit the team.
+   * RBAC: only an ADMIN changes the value. An unchanged one is accepted from those who have the team edit form.
    */
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
   /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */

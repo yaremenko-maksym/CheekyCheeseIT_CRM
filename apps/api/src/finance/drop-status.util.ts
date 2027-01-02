@@ -1,11 +1,11 @@
 import type { DropIncomeStatus, DropPaymentStatus } from '@crm/shared'
 
 /**
- * Map a raw DB `transaction_status` to the FE-facing income status. The four
- * states a DROP_INCOME row can carry in its lifecycle are PENDING / VALIDATED
- * / PAID / REJECTED; any other DB status (PENDING_PAYMENT etc. — which belong
- * to PAYOUT rows, never DROP_INCOME rows) is not expected, so we surface it
- * as 'pending' defensively rather than leaking the internal enum. Single
+ * Map a raw DB `transaction_status` to the FE-facing income status. A
+ * DROP_INCOME row carries PENDING / VALIDATED / PENDING_PAYMENT / PAID /
+ * REJECTED. PENDING_PAYMENT is the row of an open payout request: it reads
+ * 'pending' here and the feed marks it with `awaitsPayout`. Any other DB
+ * status reads 'pending' too, so the internal enum stays inside. Single
  * source of truth so incomes feed + any future drop income view agree.
  */
 export function mapDropIncomeStatus(dbStatus: string): DropIncomeStatus {

@@ -62,6 +62,7 @@ import {
 } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
+import { safeHttpUrl } from '@/lib/safe-http-url'
 import { stripProtocol } from '@/lib/strip-protocol'
 
 interface ProjectCredentialsSectionProps {
@@ -230,11 +231,14 @@ function CredentialRow({
   onEdit: (cred: ProjectCredential) => void
 }) {
   const { t } = useLingui()
+  const href = credential.url && safeHttpUrl(credential.url)
   const reveal = useRevealCredential(projectId)
   const del = useDeleteCredential(projectId)
 
   // Plaintext lives ONLY here (component state) — never in the query cache.
-  const [plaintext, setPlaintext] = useState<string | null>(null)
+  const [shown, setShown] = useState<{ password: string; updatedAt: string } | null>(null)
+  // A password read before the account changed is not its password any more.
+  const plaintext = shown?.updatedAt === credential.updatedAt ? shown.password : null
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [clipboardStatus, setClipboardStatus] = useState('')
@@ -278,13 +282,14 @@ function CredentialRow({
   const handleToggleReveal = async () => {
     // Second click while shown → hide.
     if (plaintext !== null) {
-      setPlaintext(null)
+      setShown(null)
       return
     }
     setError(null)
     try {
       const password = await reveal.mutateAsync(credential.id)
-      setPlaintext(password)
+      setShown({ password, updatedAt: credential.updatedAt })
+      reveal.reset()
     } catch (err: unknown) {
       const status = getAxiosStatus(err)
       if (status === 403) {
@@ -319,7 +324,7 @@ function CredentialRow({
 
   const handleAutoHide = () => {
     // CSS timer finished (30s) → clear plaintext (§7 / §9.5).
-    setPlaintext(null)
+    setShown(null)
   }
 
   const handleDelete = async () => {
@@ -341,23 +346,21 @@ function CredentialRow({
           >
             {credential.label}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            {credential.login && (
-              <span className="truncate max-w-[160px] sm:max-w-[240px]" title={credential.login}>
-                {credential.login}
-              </span>
-            )}
-            {credential.login && credential.url && <span aria-hidden>·</span>}
-            {credential.url && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            {credential.login && <span className="min-w-0 wrap-anywhere">{credential.login}</span>}
+            {href && (
               <a
-                href={credential.url}
+                href={href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 truncate max-w-[120px] sm:max-w-[180px] hover:text-foreground transition-colors"
               >
-                <span className="truncate">{stripProtocol(credential.url)}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
+                <span className="truncate">{stripProtocol(href)}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" data-testid="credential-link-icon" />
               </a>
+            )}
+            {credential.url && !href && (
+              <span className="min-w-0 wrap-anywhere">{credential.url}</span>
             )}
           </div>
           {/* Static mask — NOT an input, never carries plaintext */}

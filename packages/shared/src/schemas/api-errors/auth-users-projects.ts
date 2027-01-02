@@ -59,6 +59,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'IMPERSONATION_ORIGIN_UNAVAILABLE',
   'IMPERSONATION_SELF_FORBIDDEN',
   'IMPERSONATION_TARGET_ADMIN_FORBIDDEN',
+  'IMPERSONATION_TARGET_ARCHIVED',
   'INVITE_ALREADY_USED',
   'INVITE_EXPIRED',
   'INVITE_GOOGLE_ACCOUNT_MISMATCH',
@@ -114,6 +115,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'TECHNICAL_ROLES_SENIOR_ONLY',
   'TOS_ACCEPT_ACCOUNT_CHANGED',
   'TOS_VERSION_CHANGED',
+  'TOS_TEXT_UNCHANGED',
   'USER_ALREADY_ARCHIVED',
   'USER_EMAIL_EXISTS',
   'USER_NOT_ARCHIVED',
@@ -172,6 +174,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   IMPERSONATION_ORIGIN_UNAVAILABLE: [],
   IMPERSONATION_SELF_FORBIDDEN: [],
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: [],
+  IMPERSONATION_TARGET_ARCHIVED: [],
   INVITE_ALREADY_USED: [],
   INVITE_EXPIRED: [],
   INVITE_GOOGLE_ACCOUNT_MISMATCH: [],
@@ -227,6 +230,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   TECHNICAL_ROLES_SENIOR_ONLY: [],
   TOS_ACCEPT_ACCOUNT_CHANGED: [],
   TOS_VERSION_CHANGED: [],
+  TOS_TEXT_UNCHANGED: [],
   USER_ALREADY_ARCHIVED: [],
   USER_EMAIL_EXISTS: [],
   USER_NOT_ARCHIVED: [],
@@ -427,6 +431,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: /* i18n */ {
     id: 'api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN',
     message: 'Увійти як інший адміністратор не можна',
+  },
+  IMPERSONATION_TARGET_ARCHIVED: /* i18n */ {
+    id: 'api-error.IMPERSONATION_TARGET_ARCHIVED',
+    message: 'Обліковий запис цього співробітника в архіві',
   },
   INVITE_ALREADY_USED: /* i18n */ {
     id: 'api-error.INVITE_ALREADY_USED',
@@ -648,6 +656,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     message:
       'У цьому браузері вже інший акаунт, тому умови не прийнято. Оновіть сторінку й перевірте, під ким ви увійшли',
   },
+  TOS_TEXT_UNCHANGED: /* i18n */ {
+    id: 'api-error.TOS_TEXT_UNCHANGED',
+    message: 'Не вдалося опублікувати умови: текст не змінено',
+  },
   TOS_VERSION_CHANGED: /* i18n */ {
     id: 'api-error.TOS_VERSION_CHANGED',
     message: 'Умови змінилися, тому їх не прийнято. Прочитайте нову версію й прийміть її',
@@ -736,6 +748,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   IMPERSONATION_ORIGIN_UNAVAILABLE: "Couldn't return to your own account. Sign in again",
   IMPERSONATION_SELF_FORBIDDEN: "You can't sign in as yourself",
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: "You can't sign in as another admin",
+  IMPERSONATION_TARGET_ARCHIVED: "This employee's account is archived",
   INVITE_ALREADY_USED: 'The invitation has already been used',
   INVITE_EXPIRED: 'The invitation has expired',
   INVITE_GOOGLE_ACCOUNT_MISMATCH:
@@ -800,6 +813,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   TECHNICAL_ROLES_SENIOR_ONLY: 'Technical roles can only be set for a senior',
   TOS_ACCEPT_ACCOUNT_CHANGED:
     'This browser is now signed in to another account, so the terms were not accepted. Refresh the page and check who you are signed in as',
+  TOS_TEXT_UNCHANGED: 'Could not publish the terms: the text has not changed',
   TOS_VERSION_CHANGED:
     'The terms have changed, so they were not accepted. Read the new version and accept it',
   USER_ALREADY_ARCHIVED: 'The user is already archived',

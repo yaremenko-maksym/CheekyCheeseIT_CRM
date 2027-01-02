@@ -813,18 +813,24 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(body.items[0]!.status).toBe('validated')
     })
 
-    it('INCOMES: status filter =pending returns the declared PENDING row AND the pending obligation', async () => {
+    it.each([
+      ['pending', 'the declared row that waits for the validation', INCOME_A2_ID, false],
+      [
+        'pending_payment',
+        'the obligation that waits for the payout',
+        OBLIGATION_PENDING_A_ID,
+        true,
+      ],
+    ])('INCOMES: status filter =%s returns %s', async (status, _what, id, awaitsPayout) => {
       const res = await app.inject({
         method: 'GET',
-        url: '/api/finance/drop/me/incomes?status=pending',
+        url: `/api/finance/drop/me/incomes?status=${status}`,
         cookies: { jwt: tokenFor(DROP_A) },
       })
       expect(res.statusCode).toBe(200)
-      const body = res.json() as { items: Array<{ id: string }>; total: number }
-      const ids = body.items.map((i) => i.id)
-      expect(ids).toContain(INCOME_A2_ID)
-      expect(ids).toContain(OBLIGATION_PENDING_A_ID)
-      expect(body.total).toBe(2)
+      const body = res.json() as { items: Array<{ id: string; status: string }>; total: number }
+      expect(body.items).toMatchObject([{ id, status: 'pending', awaitsPayout }])
+      expect(body.total).toBe(1)
     })
 
     it('INCOMES: pagination — limit=1 returns 1 item, total reflects full count', async () => {

@@ -23,8 +23,8 @@ const T = 'target-1'
 const WALLET = '0x1234567890abcdef1234567890abcdef12345678'
 
 const ROW = { id: T, role: 'JUNIOR', notInSchema: 'row-only' }
-// The read projection; `updatedAt` is the one key it carries that the schema does not declare.
-const VIEW_USER = { id: T, displayName: 'Projected', updatedAt: new Date(0) }
+// The read projection, with a key that the schema does not declare.
+const VIEW_USER = { id: T, displayName: 'Projected', notDeclared: true }
 const ANSWER = { id: T, displayName: 'Projected' }
 const VIEW = { user: VIEW_USER, permissions: { tabs: ['overview'] }, data: { x: 1 } }
 
@@ -123,9 +123,9 @@ describe('UsersController user writes answer the read projection (audit §K)', (
 
   it('senior-share approve, reject and cancel keep the view and cut its user to the schema', async () => {
     const views = [
-      await controller.approveSeniorShareChange(T, JUNIOR),
+      await controller.approveSeniorShareChange(T, undefined, JUNIOR),
       await controller.rejectSeniorShareChange(T, { reason: 'no' }, JUNIOR),
-      await controller.cancelSeniorShareChange(T, ADMIN),
+      await controller.cancelSeniorShareChange(T, undefined, ADMIN),
     ]
     expect(views).toEqual(Array(3).fill({ ...VIEW, user: ANSWER }))
   })

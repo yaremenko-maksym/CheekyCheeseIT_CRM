@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common'
 import {
   addProjectMemberSchema,
+  approvalRefSchema,
   createProjectSchema,
   rejectPendingShareSchema,
   rejectProjectSchema,
@@ -89,8 +90,13 @@ export class ProjectsController {
    * existence-oracle reasoning.
    */
   @Post(':id/approve')
-  approveDraft(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
-    return this.projectsService.approveDraft(id, user)
+  approveDraft(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
+    const { approvalId } = approvalRefSchema.parse(body ?? {})
+    return this.projectsService.approveDraft(id, user, approvalId)
   }
 
   /**
@@ -104,8 +110,8 @@ export class ProjectsController {
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
-    const { reason } = rejectProjectSchema.parse(body)
-    return this.projectsService.rejectDraft(id, reason, user)
+    const { reason, approvalId } = rejectProjectSchema.parse(body)
+    return this.projectsService.rejectDraft(id, reason, user, approvalId)
   }
 
   /**
@@ -118,9 +124,11 @@ export class ProjectsController {
   @Post(SENIOR_SHARE_ROUTES.approve)
   approveSeniorShareChange(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
-    return this.projectsService.approveSeniorShareChange(id, user)
+    const { approvalId } = approvalRefSchema.parse(body ?? {})
+    return this.projectsService.approveSeniorShareChange(id, user, approvalId)
   }
 
   /**
@@ -133,8 +141,8 @@ export class ProjectsController {
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
-    const { reason } = rejectPendingShareSchema.parse(body)
-    return this.projectsService.rejectSeniorShareChange(id, reason, user)
+    const { reason, approvalId } = rejectPendingShareSchema.parse(body)
+    return this.projectsService.rejectSeniorShareChange(id, reason, user, approvalId)
   }
 
   /**
@@ -148,9 +156,11 @@ export class ProjectsController {
   @Post(SENIOR_SHARE_ROUTES.cancel)
   cancelSeniorShareChange(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
-    return this.projectsService.cancelSeniorShareChange(id, user)
+    const { approvalId } = approvalRefSchema.parse(body ?? {})
+    return this.projectsService.cancelSeniorShareChange(id, user, approvalId)
   }
 
   @Delete(':id')

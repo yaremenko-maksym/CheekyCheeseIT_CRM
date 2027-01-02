@@ -234,9 +234,10 @@ export class DropSelfService {
       with: { project: { columns: { companyName: true } } },
     })
 
-    // The status filter stays in memory: it compares the MAPPED status so the
-    // FE contract (pending|validated|paid|rejected) is honoured for EITHER
-    // income model, and that mapping lives in `drop-status.util`. Pushing it to
+    // The status filter stays in memory: it compares the step (the MAPPED status, or
+    // `pending_payment` for a row that waits for a payment: of the DROP for a declared
+    // income, of the company for an obligation) for EITHER income model, and that
+    // mapping lives in `drop-status.util`. Pushing it to
     // SQL would mean duplicating the DB-status → FE-status table in a CASE
     // expression, i.e. two places to keep in step for no correctness gain.
     const mappedStatusOf = (tx: { type: string; status: string }): DropIncomeStatus =>
@@ -244,7 +245,11 @@ export class DropSelfService {
         ? mapDropIncomeStatus(tx.status)
         : mapDropObligationStatus(tx.status)
 
-    const filtered = query.status ? rows.filter((tx) => mappedStatusOf(tx) === query.status) : rows
+    const awaitsPayout = (tx: { status: string }) => tx.status === 'PENDING_PAYMENT'
+    const stepOf = (tx: { type: string; status: string }) =>
+      awaitsPayout(tx) ? 'pending_payment' : mappedStatusOf(tx)
+
+    const filtered = query.status ? rows.filter((tx) => stepOf(tx) === query.status) : rows
 
     const total = filtered.length
     const start = (query.page - 1) * query.limit
@@ -268,6 +273,7 @@ export class DropSelfService {
       // every row that predates #809.
       txDate: toIso(tx.txDate),
       status: mappedStatusOf(tx),
+      awaitsPayout: awaitsPayout(tx),
       model: tx.type === 'DROP_INCOME' ? 'declared' : 'obligation',
     }))
 

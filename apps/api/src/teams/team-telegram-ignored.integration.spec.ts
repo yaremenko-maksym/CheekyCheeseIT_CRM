@@ -150,7 +150,11 @@ describe.skipIf(!hasDatabaseUrl())('team telegram fields are ignored by the API'
           ...fields,
         })
         expect(res.status, JSON.stringify(res.body)).toBe(200)
-        expect(res.body).toMatchObject({ id: TEAM_A, notes })
+        expect(res.body).toMatchObject({ id: TEAM_A })
+        // `notes` come with the edit form of the team.
+        expect((res.body as { notes?: string }).notes).toBe(role === 'ADMIN' ? notes : undefined)
+        const { rows } = await q(`SELECT notes FROM teams WHERE id = $1`, [TEAM_A])
+        expect(rows).toEqual([{ notes }])
         expectNoTeamTelegram(res.body)
         expect(await stored(TEAM_A)).toEqual(STORED)
       },

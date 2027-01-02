@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { ProjectsController } from './projects.controller'
 
+/** The proposal the person saw. */
+const SEEN = '7f000000-0000-4000-a000-000000000001'
+
 /**
  * task-648-fix-round-1 (mutation-gate NoCoverage gap-fill). The three
  * senior-share routes (`approve`/`reject`/`cancel`) are thin
@@ -56,9 +59,9 @@ describe('ProjectsController — senior-share approve/reject/cancel delegate to 
     const projectsService = { approveSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(projectsService)
 
-    const result = await controller.approveSeniorShareChange('proj-1', senior)
+    const result = await controller.approveSeniorShareChange('proj-1', { approvalId: SEEN }, senior)
 
-    expect(projectsService.approveSeniorShareChange).toHaveBeenCalledWith('proj-1', senior)
+    expect(projectsService.approveSeniorShareChange).toHaveBeenCalledWith('proj-1', senior, SEEN)
     expect(result).toBe(resolved)
   })
 
@@ -69,7 +72,7 @@ describe('ProjectsController — senior-share approve/reject/cancel delegate to 
 
     const result = await controller.rejectSeniorShareChange(
       'proj-1',
-      { reason: 'не согласовано' },
+      { reason: 'не согласовано', approvalId: SEEN },
       senior,
     )
 
@@ -77,6 +80,7 @@ describe('ProjectsController — senior-share approve/reject/cancel delegate to 
       'proj-1',
       'не согласовано',
       senior,
+      SEEN,
     )
     expect(result).toBe(resolved)
   })
@@ -96,9 +100,9 @@ describe('ProjectsController — senior-share approve/reject/cancel delegate to 
     const projectsService = { cancelSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(projectsService)
 
-    const result = await controller.cancelSeniorShareChange('proj-1', admin)
+    const result = await controller.cancelSeniorShareChange('proj-1', { approvalId: SEEN }, admin)
 
-    expect(projectsService.cancelSeniorShareChange).toHaveBeenCalledWith('proj-1', admin)
+    expect(projectsService.cancelSeniorShareChange).toHaveBeenCalledWith('proj-1', admin, SEEN)
     expect(result).toBe(resolved)
   })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
+import type { OpenShareProposal } from '../approvals/approvals.service'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
@@ -14,10 +15,18 @@ type TeamRow = {
   team: { id: string; seniorSharePercentOverride: number | null; archivedAt: Date | null } | null
 }
 
+const APPROVAL_ID = 'b1000000-0000-4000-a000-000000000101'
+
 function build(findMany: (arg: unknown) => Promise<TeamRow[]> = async () => []) {
   const findManySpy = vi.fn(findMany)
   const db = { db: { query: { teamMembers: { findMany: findManySpy } } } }
-  const approvals = { getStatus: vi.fn(async () => 'PENDING' as string) }
+  const approvals = {
+    getStatus: vi.fn(async () => 'PENDING' as string),
+    findOpenShare: vi.fn(async (): Promise<OpenShareProposal | null> => ({
+      approvalId: APPROVAL_ID,
+      percent: 30,
+    })),
+  }
   const access = { assertAccess: vi.fn(async () => undefined) }
   const service = new ProjectReadService(db as never, access as never, approvals as never)
   return { service, findMany: findManySpy, approvals, access }
@@ -216,13 +225,31 @@ describe('ProjectReadService.loadPendingSeniorShare', () => {
       effectivePercentAfterApproval: 30,
       approverId: 's1',
       approverName: 'Senior One',
+      approvalId: APPROVAL_ID,
     })
+    h.approvals.findOpenShare.mockResolvedValueOnce({ approvalId: APPROVAL_ID, percent: null })
     const cleared = await h.service.loadPendingSeniorShare(project(senior, null), new Map())
     expect(cleared?.percent).toBeNull()
   })
 
+  it('the percent and the id come from one read of the open proposal', async () => {
+    const h = build()
+    h.approvals.findOpenShare.mockResolvedValueOnce({ approvalId: 'newer', percent: 20 })
+    const tx = { tx: true }
+    const dto = await h.service.loadPendingSeniorShare(project(senior, 30), new Map(), tx as never)
+    expect(dto).toMatchObject({ percent: 20, approvalId: 'newer' })
+    expect(h.approvals.findOpenShare).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'p1', tx)
+  })
+
+  it('returns null when the proposal closed before it was read', async () => {
+    const h = build()
+    h.approvals.findOpenShare.mockResolvedValueOnce(null)
+    expect(await h.service.loadPendingSeniorShare(project(senior, 30), new Map())).toBeNull()
+  })
+
   it('still builds the DTO when the overrides load failed (null) — residual of backlog 187', async () => {
     const h = build()
+    h.approvals.findOpenShare.mockResolvedValueOnce({ approvalId: APPROVAL_ID, percent: null })
     const dto = await h.service.loadPendingSeniorShare(project(senior, null), null)
     expect(dto?.effectivePercentAfterApproval).toBe(40)
   })

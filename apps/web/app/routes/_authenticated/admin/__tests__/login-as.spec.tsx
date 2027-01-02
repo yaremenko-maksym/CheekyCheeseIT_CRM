@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
 
@@ -146,10 +147,13 @@ const ARCHIVED_SENIOR: UserProfileDto = {
 // Helper
 // ---------------------------------------------------------------------------
 
-function renderPage() {
-  const qc = new QueryClient({
+function newClient() {
+  return new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+}
+
+function renderPage(qc = newClient()) {
   return render(<LoginAsPage />, {
     wrapper: ({ children }) => (
       <I18nTestProvider>
@@ -256,8 +260,12 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER, JUNIOR_USER] })
   })
 
-  async function openDialogFor(user: ReturnType<typeof userEvent.setup>, targetUserId: string) {
-    renderPage()
+  async function openDialogFor(
+    user: ReturnType<typeof userEvent.setup>,
+    targetUserId: string,
+    qc = newClient(),
+  ) {
+    renderPage(qc)
     await screen.findByTestId(`login-as-row-${targetUserId}`)
     await user.click(screen.getByTestId(`login-as-btn-${targetUserId}`))
     await waitFor(() => {
@@ -373,5 +381,44 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: user is archived')
     })
+    await waitFor(() =>
+      expect(screen.queryByTestId('login-as-confirm-dialog')).not.toBeInTheDocument(),
+    )
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId(`login-as-btn-${SENIOR_USER.id}`)).toHaveFocus()
+  })
+
+  it('a refusal for an archived person reads only that list again, the focus goes to the next row', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      new AxiosError('archived', undefined, undefined, undefined, {
+        status: 403,
+        statusText: '',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: {
+          statusCode: 403,
+          code: 'IMPERSONATION_TARGET_ARCHIVED',
+          message: 'archived',
+        },
+      }),
+    )
+    const user = userEvent.setup()
+    const qc = newClient()
+    qc.setQueryData(['another-list'], [])
+    await openDialogFor(user, SENIOR_USER.id, qc)
+    vi.mocked(api.get).mockResolvedValue({
+      data: [{ ...SENIOR_USER, archivedAt: '2026-01-01T00:00:00.000Z' }, JUNIOR_USER],
+    })
+
+    await user.click(screen.getByTestId('login-as-confirm-ok'))
+
+    await waitFor(() =>
+      expect(screen.queryByTestId(`login-as-row-${SENIOR_USER.id}`)).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId(`login-as-row-${JUNIOR_USER.id}`)).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: archived')
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(qc.getQueryState(['another-list'])?.isInvalidated).toBe(false)
+    await waitFor(() => expect(screen.getByTestId(`login-as-btn-${JUNIOR_USER.id}`)).toHaveFocus())
   })
 })

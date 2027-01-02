@@ -242,7 +242,7 @@ export class ProjectShareChangeService {
    * mirrors `approveDraft` exactly — consent must come from the invited
    * approver's own session, not an admin impersonating them.
    */
-  async approveSeniorShareChange(id: string, currentUser: SessionUser) {
+  async approveSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
     if (currentUser.impersonatorId) {
       // task-648-fix-round-1 (COPY-H-1): its own Russian string — see
       // `UsersService.approveSeniorShareChange`'s identical comment.
@@ -265,6 +265,7 @@ export class ProjectShareChangeService {
           subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
           subjectId: id,
           approverUserId: currentUser.id,
+          approvalId,
         })
         const [row] = await tx
           .select()
@@ -325,7 +326,12 @@ export class ProjectShareChangeService {
    * "При отказе ожидающее отбрасывается, действующее не трогается" (task
    * file, "Что сделать" §1).
    */
-  async rejectSeniorShareChange(id: string, reason: string, currentUser: SessionUser) {
+  async rejectSeniorShareChange(
+    id: string,
+    reason: string,
+    currentUser: SessionUser,
+    approvalId?: string,
+  ) {
     if (currentUser.impersonatorId) {
       // task-648-fix-round-1 (COPY-H-1): same reasoning as approve above.
       return denyUnderImpersonation(this.db, {
@@ -345,6 +351,7 @@ export class ProjectShareChangeService {
           subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
           subjectId: id,
           approverUserId: currentUser.id,
+          approvalId,
           reason,
         })
         await tx
@@ -417,7 +424,7 @@ export class ProjectShareChangeService {
    * cancel: with `update()` no longer calling in, there was exactly one
    * caller left and the indirection bought nothing.
    */
-  async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
+  async cancelSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
     // Manager-role design §4.3 / §5: a MANAGER proposes a senior-share change on his own live
     // project (`update()`), so he may withdraw it there too.
     if (currentUser.role === 'MANAGER') {
@@ -448,7 +455,12 @@ export class ProjectShareChangeService {
         // `before`. A project deleted in the instant between the two now
         // throws AFTER `cancelInTx` ran — harmless, because the throw aborts
         // this transaction and the withdrawal rolls back with it.
-        await this.approvals.cancelInTx(tx, ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE, id)
+        await this.approvals.cancelInTx(
+          tx,
+          ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+          id,
+          approvalId,
+        )
         const [row] = await tx
           .select()
           .from(projects)

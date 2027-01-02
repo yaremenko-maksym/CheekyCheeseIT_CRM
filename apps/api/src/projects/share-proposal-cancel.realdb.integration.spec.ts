@@ -144,6 +144,7 @@ function build(pool: Pool) {
   ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
   return {
     db: db.db,
+    approvals: approvalsService,
     share,
     usersService,
     teamsService,
@@ -320,6 +321,126 @@ describe.skipIf(!hasDatabaseUrl())(
       if (db) await clean()
       await pool?.end()
       await raw?.end()
+    })
+
+    // ---------------------------------------------------------------------------------------------
+    // Which proposal a decision answers
+    // ---------------------------------------------------------------------------------------------
+
+    const openId = async (subjectId: string, subjectType = PROJECT_SENIOR_SHARE_SUBJECT_TYPE) =>
+      (await svc.approvals.listLive(subjectType, subjectId))[0]!.id
+    const PROJECT_DECISIONS: [string, (approvalId: string) => Promise<unknown>][] = [
+      ['approve', (seen) => svc.share.approveSeniorShareChange(P1, senior, seen)],
+      ['reject', (seen) => svc.share.rejectSeniorShareChange(P1, 'No', senior, seen)],
+      ['cancel', (seen) => svc.share.cancelSeniorShareChange(P1, admin, seen)],
+    ]
+
+    it('the pending block of a project and of a person names the open proposal', async () => {
+      await propose(P1, 20)
+      await propose(P1)
+      await proposePersonal()
+      const found = await svc.projectsService.findOne(P1, senior)
+      const profile = await svc.usersService.buildProfileView(await person(ADMIN_ID), SENIOR_ID)
+
+      expect(found.pendingSeniorShare).toMatchObject({
+        percent: PROPOSED,
+        approvalId: await openId(P1),
+      })
+      expect(profile.user.pendingSeniorShare).toMatchObject({
+        percent: PROPOSED,
+        approvalId: await openId(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE),
+      })
+    })
+
+    describe.each(PROJECT_DECISIONS)(
+      '%s of a project share names its proposal',
+      (_name, decide) => {
+        it('409 while a newer proposal is open, and that one stays open', async () => {
+          await propose(P1, 20)
+          const seen = await openId(P1)
+          await propose(P1)
+
+          const err = await captureRejection(() => decide(seen))
+
+          expect(err).toMatchObject({
+            status: 409,
+            response: { code: 'APPROVAL_PROPOSAL_CHANGED' },
+          })
+          expect(await statuses(P1)).toEqual(['PENDING', 'PENDING live'])
+          expect(await project(P1)).toMatchObject({
+            pendingSeniorSharePercentOverride: PROPOSED,
+            seniorSharePercentOverride: ACTIVE,
+          })
+          expect(await edits(P1)).toEqual([])
+        })
+
+        it('decides the proposal it names', async () => {
+          await propose(P1)
+          await decide(await openId(P1))
+          expect((await project(P1)).pendingSeniorSharePercentOverride).toBeNull()
+        })
+      },
+    )
+
+    it.each(PROJECT_DECISIONS)(
+      '%s that waits while its proposal is replaced leaves the new one open',
+      async (_name, decide) => {
+        const { untilQueued } = lockRace(raw, APP_NAME)
+        await propose(P1)
+        const seen = await openId(P1)
+        const other = await raw.connect()
+        try {
+          await other.query('BEGIN')
+          await other.query('UPDATE approvals SET superseded_at = now() WHERE id = $1', [seen])
+          await other.query(
+            `INSERT INTO approvals (subject_type, subject_id, approver_user_id, proposed_by_user_id)
+             VALUES ($1, $2, $3, $4)`,
+            [PROJECT_SENIOR_SHARE_SUBJECT_TYPE, P1, SENIOR_ID, ADMIN_ID],
+          )
+          const refusal = captureRejection(() => decide(seen))
+          await untilQueued(1)
+          await other.query('COMMIT')
+          expect(await refusal).toMatchObject({
+            response: { code: 'APPROVAL_NOT_FOUND_OR_CLOSED' },
+          })
+        } finally {
+          other.release()
+        }
+        expect((await statuses(P1)).sort()).toEqual(['PENDING', 'PENDING live'])
+        expect((await project(P1)).seniorSharePercentOverride).toBe(ACTIVE)
+      },
+    )
+
+    const PERSONAL_DECISIONS: [string, (approvalId: string) => Promise<unknown>][] = [
+      ['approve', (seen) => svc.usersService.approveSeniorShareChange(SENIOR_ID, senior, seen)],
+      ['reject', (seen) => svc.usersService.rejectSeniorShareChange(SENIOR_ID, 'No', senior, seen)],
+      ['cancel', (seen) => svc.usersService.cancelSeniorShareChange(SENIOR_ID, admin, seen)],
+    ]
+
+    describe.each(PERSONAL_DECISIONS)('%s of a base share names its proposal', (_name, decide) => {
+      it('409 while a newer proposal is open, and that one stays open', async () => {
+        await proposePersonal()
+        const seen = await openId(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)
+        await svc.usersService.changeSalary(SENIOR_ID, { seniorSharePercent: 20 }, ADMIN_ID, admin)
+
+        const err = await captureRejection(() => decide(seen))
+
+        expect(err).toMatchObject({ status: 409, response: { code: 'APPROVAL_PROPOSAL_CHANGED' } })
+        expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual([
+          'PENDING',
+          'PENDING live',
+        ])
+        expect(await person(SENIOR_ID)).toMatchObject({
+          seniorSharePercent: ACTIVE,
+          pendingSeniorSharePercent: 20,
+        })
+      })
+
+      it('decides the proposal it names', async () => {
+        await proposePersonal()
+        await decide(await openId(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE))
+        expect((await person(SENIOR_ID)).pendingSeniorSharePercent).toBeNull()
+      })
     })
 
     // ---------------------------------------------------------------------------------------------

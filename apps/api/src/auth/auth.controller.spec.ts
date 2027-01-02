@@ -881,10 +881,10 @@ describe('AuthController.googleCallback — invite-accept branch (task-user-emai
   })
 
   // LOW-2 (security-review PR #623 round 4): a ForbiddenException with the
-  // DISTINCT archived-target message must map to account_disabled — the
-  // SAME code the ordinary login path uses for a fired user, not the
+  // DISTINCT archived-target message must map to unauthorized — the
+  // SAME code the ordinary login path uses for a person without access, not the
   // generic mismatch message.
-  it('invite cookie present, target account archived → redirects with account_disabled (NOT invite_email_mismatch)', async () => {
+  it('invite cookie present, target account archived → redirects with unauthorized (NOT invite_email_mismatch)', async () => {
     const authService = makeAuthService()
     setupGoogleUser(authService, TEST_USER.email, 'google-sub')
     const usersService = makeUsersServiceWithEmailRow(TEST_USER)
@@ -902,7 +902,7 @@ describe('AuthController.googleCallback — invite-accept branch (task-user-emai
 
     await controller.googleCallback('code', 'state-value', request, reply)
 
-    expect(redirectsOf(reply)).toEqual(['http://localhost:3000/login?error=account_disabled'])
+    expect(redirectsOf(reply)).toEqual(['http://localhost:3000/login?error=unauthorized'])
   })
 
   // exceptionMessage's defensive fallback (`typeof message === 'string' ?
@@ -1130,7 +1130,33 @@ describe('AuthController.googleCallback — invite-accept branch (task-user-emai
 })
 
 describe('AuthController.googleCallback — normal login, no matching row (kills the !emailRow||!user survivors)', () => {
-  it('no loginable row for this email → redirects unauthorized, mints no session', async () => {
+  it('archived user → the same address as an unknown email, mints no session, the log names the reason', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const authService = makeAuthService()
+    setupGoogleUser(authService, TEST_USER.email, 'google-sub')
+    const jwtService = makeJwtService()
+    const controller = new AuthController(
+      authService,
+      makeUsersServiceWithEmailRow(
+        Object.assign({}, TEST_USER, { archivedAt: new Date('2026-01-01T00:00:00Z') }),
+      ),
+      jwtService,
+      makeConfig('production'),
+    )
+    const reply = makeFullReply()
+
+    await controller.googleCallback('code', 'state-value', makeInviteRequest('state-value'), reply)
+
+    expect(redirectsOf(reply)).toEqual(['http://localhost:3000/login?error=unauthorized'])
+    expect(jwtService.sign).not.toHaveBeenCalled()
+    expect(warn.mock.calls).toEqual([
+      [`Sign-in refused: the account is archived, user id=${TEST_USER.id}`],
+    ])
+    warn.mockRestore()
+  })
+
+  it('no loginable row for this email → redirects unauthorized, mints no session, the log names the reason', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const authService = makeAuthService()
     setupGoogleUser(authService, 'nobody@example.com', 'google-sub')
     const usersService = makeUsersServiceWithEmailRow(null) // findLoginableEmailRow -> undefined
@@ -1148,6 +1174,8 @@ describe('AuthController.googleCallback — normal login, no matching row (kills
 
     expect(redirectsOf(reply)).toEqual(['http://localhost:3000/login?error=unauthorized'])
     expect(jwtService.sign).not.toHaveBeenCalled()
+    expect(warn.mock.calls).toEqual([['Sign-in refused: no account has this address']])
+    warn.mockRestore()
   })
 
   it('emailRow found but the user row is GONE (race between the two lookups) → still redirects unauthorized (kills the || → && mutant)', async () => {
@@ -1587,6 +1615,29 @@ describe('AuthController.impersonate / stopImpersonating — SR-M-13 (round-trip
 
     const payload = signedPayload(jwtService)
     expect(payload['impersonatorUserEmailId']).toBeUndefined()
+  })
+
+  it('impersonate: archived target → 403 IMPERSONATION_TARGET_ARCHIVED, no JWT signed, no cookie', async () => {
+    const jwtService = makeJwtService()
+    const controller = new AuthController(
+      makeAuthService(),
+      makeUsersService(
+        Object.assign({}, TARGET_USER, { archivedAt: new Date('2026-01-01T00:00:00Z') }),
+      ),
+      jwtService,
+      makeConfig('development'),
+    )
+    const reply = makeReply()
+
+    await expect(
+      controller.impersonate(
+        { userId: TARGET_USER.id },
+        { id: ADMIN_USER.id, email: ADMIN_USER.email, role: 'ADMIN' },
+        reply,
+      ),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'IMPERSONATION_TARGET_ARCHIVED' } })
+    expect(jwtService.sign).not.toHaveBeenCalled()
+    expect(reply._cookies).toEqual({})
   })
 
   // task-i18n-stage4-task1 (mutation-gate finding): the "target not found"

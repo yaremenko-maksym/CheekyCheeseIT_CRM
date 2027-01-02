@@ -307,6 +307,8 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     expect(reachedReason(res)).toBeNull()
     expect((res.body as { id: string }).id).toBe(DROP_A)
     expect(res.body).not.toHaveProperty('managerSharePercentOverride')
+    expect(res.body).not.toHaveProperty('notes')
+    expect(res.body).not.toHaveProperty('seniorSharePercentOverride')
     expect(await activeMembers(DROP_A)).toEqual([FREE_A])
     const old = await q(
       `SELECT left_at IS NOT NULL AS left FROM team_members WHERE team_id = $1 AND user_id = $2`,

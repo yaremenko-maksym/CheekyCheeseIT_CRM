@@ -298,6 +298,40 @@ describe('getDropSelfIncomes — obligation status mapping', () => {
     })
   }
 
+  it('a row that waits for a payment is `pending` with `awaitsPayout`, in both models', async () => {
+    const svc = makeSvc([
+      obligationRow({ status: 'PENDING_PAYMENT' }),
+      income({ status: 'PENDING_PAYMENT' }),
+      income({ status: 'PENDING' }),
+    ])
+    const { items } = await svc.getDropSelfIncomes(user('DROP', DROP_ID), q())
+    expect(items).toMatchObject([
+      { status: 'pending', awaitsPayout: true, model: 'obligation' },
+      { status: 'pending', awaitsPayout: true, model: 'declared' },
+      { status: 'pending', awaitsPayout: false, model: 'declared' },
+    ])
+  })
+
+  it.each([
+    ['pending', [{ model: 'declared', awaitsPayout: false }]],
+    [
+      'pending_payment',
+      [
+        { model: 'obligation', awaitsPayout: true },
+        { model: 'declared', awaitsPayout: true },
+      ],
+    ],
+  ] as const)('the filter %s gives the rows of that step', async (status, rows) => {
+    const svc = makeSvc([
+      obligationRow({ status: 'PENDING_PAYMENT' }),
+      income({ status: 'PENDING_PAYMENT' }),
+      income({ status: 'PENDING' }),
+    ])
+    const { items, total } = await svc.getDropSelfIncomes(user('DROP', DROP_ID), q({ status }))
+    expect(items).toMatchObject(rows)
+    expect(total).toBe(rows.length)
+  })
+
   it('PAYOUT_DROP maps DB PAID → paid', async () => {
     const svc = makeSvc([obligationRow({ type: 'PAYOUT_DROP', status: 'PAID' })])
     const res = await svc.getDropSelfIncomes(user('DROP', DROP_ID), q())

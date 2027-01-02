@@ -272,16 +272,21 @@ export class UsersService {
     return (this._teamMembersPreview ??= new TeamMembersPreviewService(this.db))
   }
 
-  cancelSeniorShareChange(id: string, currentUser: SessionUser) {
-    return this.seniorShare.cancelSeniorShareChange(id, currentUser)
+  cancelSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
+    return this.seniorShare.cancelSeniorShareChange(id, currentUser, approvalId)
   }
 
-  approveSeniorShareChange(id: string, currentUser: SessionUser) {
-    return this.seniorShare.approveSeniorShareChange(id, currentUser)
+  approveSeniorShareChange(id: string, currentUser: SessionUser, approvalId?: string) {
+    return this.seniorShare.approveSeniorShareChange(id, currentUser, approvalId)
   }
 
-  rejectSeniorShareChange(id: string, reason: string, currentUser: SessionUser) {
-    return this.seniorShare.rejectSeniorShareChange(id, reason, currentUser)
+  rejectSeniorShareChange(
+    id: string,
+    reason: string,
+    currentUser: SessionUser,
+    approvalId?: string,
+  ) {
+    return this.seniorShare.rejectSeniorShareChange(id, reason, currentUser, approvalId)
   }
 
   findByEmail(email: string): Promise<User | undefined> {

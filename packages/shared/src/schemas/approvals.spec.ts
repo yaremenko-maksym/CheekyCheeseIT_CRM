@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   approvalGroupStatusSchema,
+  approvalRefSchema,
   approvalSchema,
   approvalStatusSchema,
   approvalSubjectTypeSchema,
@@ -219,5 +220,13 @@ describe('rejectApprovalInputSchema', () => {
   it('SR-L-1: accepts a reason at exactly the 500-character bound', () => {
     const atBound = 'а'.repeat(500)
     expect(() => rejectApprovalInputSchema.parse({ ...validReject, reason: atBound })).not.toThrow()
+  })
+})
+
+describe('approvalRefSchema', () => {
+  it('keeps the id of the proposal, refuses an id that is not a uuid, passes a body without it', () => {
+    expect(approvalRefSchema.parse({ approvalId: uuid1 })).toEqual({ approvalId: uuid1 })
+    expect(approvalRefSchema.safeParse({ approvalId: 'not-a-uuid' }).success).toBe(false)
+    expect(approvalRefSchema.parse({})).toEqual({})
   })
 })

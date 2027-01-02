@@ -14,6 +14,9 @@ import { z } from 'zod'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 
+/** The variables or the answer hold a password: the value lives in the state of the row. */
+const NO_MUTATION_CACHE = { gcTime: 0 } as const
+
 const credentialListSchema = z.array(projectCredentialSchema)
 
 /** React Query key prefix — list cache per project. */
@@ -55,6 +58,7 @@ export function useCreateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
+    ...NO_MUTATION_CACHE,
     mutationFn: (data: CreateCredentialDto) => {
       const dto = createCredentialSchema.parse(data)
       return api
@@ -74,6 +78,7 @@ export function useUpdateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
+    ...NO_MUTATION_CACHE,
     mutationFn: ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
       return api
@@ -109,11 +114,13 @@ export function useDeleteCredential(projectId: string) {
  * Returns a mutation; the caller invokes `.mutateAsync(credentialId)` on the
  * eye-click and keeps the plaintext in LOCAL component state only. The plaintext
  * is intentionally NOT written to the QueryClient cache (design §15 anti-pattern:
- * never cache plaintext). On 403/429/network the caller renders an inline error
+ * never cache plaintext) and calls `.reset()`, which drops the answer from the
+ * mutation. On 403/429/network the caller renders an inline error
  * — no toast here so the component owns the messaging.
  */
 export function useRevealCredential(projectId: string) {
   return useMutation<string, unknown, string>({
+    ...NO_MUTATION_CACHE,
     mutationFn: (credentialId: string) =>
       api
         .get<unknown>(`/projects/${projectId}/credentials/${credentialId}/reveal`)
@@ -155,6 +162,7 @@ export function useUpdateUserCredential(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
+    ...NO_MUTATION_CACHE,
     mutationFn: ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
       return api
@@ -172,6 +180,7 @@ export function useUpdateUserCredential(userId: string) {
 
 export function useRevealUserCredential(userId: string) {
   return useMutation<string, unknown, string>({
+    ...NO_MUTATION_CACHE,
     mutationFn: (credentialId: string) =>
       api
         .get<unknown>(`/users/${userId}/credentials/${credentialId}/reveal`)

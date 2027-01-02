@@ -57,7 +57,7 @@ export class ProjectDraftService {
    * reject (a fabricated rejection reason would be the mirror of the same
    * problem).
    */
-  async approveDraft(id: string, currentUser: SessionUser) {
+  async approveDraft(id: string, currentUser: SessionUser, approvalId?: string) {
     if (currentUser.impersonatorId) {
       // task-i18n-stage2-task5: envelope code, not this prose — the client
       // re-translates by `code` (`getApiErrorMessage`); see
@@ -77,6 +77,7 @@ export class ProjectDraftService {
           subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
           subjectId: id,
           approverUserId: currentUser.id,
+          approvalId,
         },
         lockedUserIds,
       )
@@ -93,7 +94,7 @@ export class ProjectDraftService {
    * security-review round 2 (SR-H-5): same impersonation refusal as
    * `approveDraft` above — see that method's comment for the full reasoning.
    */
-  async rejectDraft(id: string, reason: string, currentUser: SessionUser) {
+  async rejectDraft(id: string, reason: string, currentUser: SessionUser, approvalId?: string) {
     if (currentUser.impersonatorId) {
       // task-i18n-stage2-task5: same code, see approveDraft's comment above.
       return denyUnderImpersonation(this.db, {
@@ -118,6 +119,7 @@ export class ProjectDraftService {
             subjectId: id,
             approverUserId: currentUser.id,
             reason,
+            approvalId,
           },
           lockedUserIds,
         )

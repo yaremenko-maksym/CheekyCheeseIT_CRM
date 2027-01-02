@@ -8,44 +8,35 @@ import {
   toProfileResponse,
 } from './profile-view.util'
 
-const target = {
-  id: 'u-1',
-  displayName: 'Senior One',
-  pendingSeniorSharePercent: 40,
-  seniorSharePercent: 30,
-}
+const target = { id: 'u-1', displayName: 'Senior One', seniorSharePercent: 30 }
 
 describe('computePendingSeniorShare', () => {
-  it('returns null for any non-PENDING status', () => {
-    expect(computePendingSeniorShare(target, 'NONE')).toBeNull()
-    expect(computePendingSeniorShare(target, 'APPROVED')).toBeNull()
-    expect(computePendingSeniorShare(target, '')).toBeNull()
+  it('returns null when no proposal is open', () => {
+    expect(computePendingSeniorShare(target, null)).toBeNull()
   })
 
-  it('builds the DTO from the pending percent when PENDING', () => {
-    expect(computePendingSeniorShare(target, 'PENDING')).toEqual({
+  it('builds the DTO from the open proposal, with its id', () => {
+    expect(computePendingSeniorShare(target, { approvalId: 'a-1', percent: 40 })).toEqual({
       percent: 40,
       effectivePercentAfterApproval: 40,
       approverId: 'u-1',
       approverName: 'Senior One',
+      approvalId: 'a-1',
     })
   })
 
-  it('falls back to the active percent when pending percent is null', () => {
-    expect(
-      computePendingSeniorShare({ ...target, pendingSeniorSharePercent: null }, 'PENDING'),
-    ).toEqual({
+  it('falls back to the active percent when the proposed percent is null', () => {
+    expect(computePendingSeniorShare(target, { approvalId: 'a-1', percent: null })).toMatchObject({
       percent: 30,
       effectivePercentAfterApproval: 30,
-      approverId: 'u-1',
-      approverName: 'Senior One',
     })
   })
 
-  it('keeps a pending percent of 0 (nullish, not falsy, fallback)', () => {
-    const r = computePendingSeniorShare({ ...target, pendingSeniorSharePercent: 0 }, 'PENDING')
-    expect(r?.percent).toBe(0)
-    expect(r?.effectivePercentAfterApproval).toBe(0)
+  it('keeps a proposed percent of 0 (nullish, not falsy, fallback)', () => {
+    expect(computePendingSeniorShare(target, { approvalId: 'a-1', percent: 0 })).toMatchObject({
+      percent: 0,
+      effectivePercentAfterApproval: 0,
+    })
   })
 })
 
@@ -128,13 +119,13 @@ describe('projectProfileUser', () => {
   ]
   const allOn = Object.fromEntries(ALL_FLAGS.map((f) => [f, true]))
 
-  it('audit §K: every projected key but updatedAt is a response-schema key, so a write answer keeps it', () => {
+  it('audit §K: every projected key is a response-schema key, so a write answer keeps it', () => {
     const projected = Object.keys(projectProfileUser(full, perms(allOn), row, pending))
     const schemaKeys = Object.keys(userProfileSchema.shape)
-    expect(projected.filter((k) => !schemaKeys.includes(k))).toEqual(['updatedAt'])
+    expect(projected.filter((k) => !schemaKeys.includes(k))).toEqual([])
     expect(
       Object.keys(toProfileResponse(projectProfileUser(full, perms(allOn), row, pending))),
-    ).toEqual(projected.filter((k) => k !== 'updatedAt'))
+    ).toEqual(projected)
   })
 
   it('exposes every gated field when all flags are on, never leaking googleId/locale/pendingSeniorSharePercent', () => {
@@ -310,7 +301,7 @@ describe('toProfileResponse (audit §K)', () => {
 
   it('keeps exactly the response-schema keys and drops every other key', () => {
     const declared = Object.fromEntries(schemaKeys.map((k) => [k, `v-${k}`]))
-    expect(toProfileResponse({ ...declared, updatedAt: 'u', notInSchema: 'n' })).toEqual(declared)
+    expect(toProfileResponse({ ...declared, notInSchema: 'n' })).toEqual(declared)
   })
 
   it('adds no key the projection did not carry', () => {

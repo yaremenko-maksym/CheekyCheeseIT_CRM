@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { ProjectsController } from './projects.controller'
 
+/** The proposal the person saw. */
+const SEEN = '7f000000-0000-4000-a000-000000000001'
+
 /**
  * task-project-draft-status — mutation-gate closes the one real (non-heuristic)
  * NoCoverage gap left after the full-scope run: `POST :id/approve` and
@@ -42,10 +45,24 @@ describe('ProjectsController.approveDraft', () => {
     const { controller, projectsService } = buildController()
     const user = session()
 
-    const result = await controller.approveDraft('proj-1', user)
+    const result = await controller.approveDraft('proj-1', { approvalId: SEEN }, user)
 
-    expect(projectsService.approveDraft).toHaveBeenCalledWith('proj-1', user)
+    expect(projectsService.approveDraft).toHaveBeenCalledWith('proj-1', user, SEEN)
     expect(result).toEqual({ id: 'proj-1', status: 'ACTIVE' })
+  })
+
+  it('takes a request without a body', async () => {
+    const { controller, projectsService } = buildController()
+    const user = session()
+
+    await controller.approveDraft('proj-1', undefined, user)
+
+    expect(projectsService.approveDraft).toHaveBeenCalledWith('proj-1', user, undefined)
+  })
+
+  it('refuses an approvalId that is not a uuid', () => {
+    const { controller } = buildController()
+    expect(() => controller.approveDraft('proj-1', { approvalId: '1' }, session())).toThrow()
   })
 })
 
@@ -54,12 +71,17 @@ describe('ProjectsController.rejectDraft', () => {
     const { controller, projectsService } = buildController()
     const user = session()
 
-    const result = await controller.rejectDraft('proj-1', { reason: 'Бюджет не подтверждён' }, user)
+    const result = await controller.rejectDraft(
+      'proj-1',
+      { reason: 'Бюджет не подтверждён', approvalId: SEEN },
+      user,
+    )
 
     expect(projectsService.rejectDraft).toHaveBeenCalledWith(
       'proj-1',
       'Бюджет не подтверждён',
       user,
+      SEEN,
     )
     expect(result).toEqual({ id: 'proj-1', status: 'REJECTED' })
   })

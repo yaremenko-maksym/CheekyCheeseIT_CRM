@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { buildApprovalsService } from './__test-helpers__/build-approvals-service'
-import { approvals } from '../database/schema'
+import { approvals, projects, users } from '../database/schema'
 import type { DatabaseService } from '../database/database.service'
 
 const SUBJECT_TYPE = 'TEST_SUBJECT'
@@ -623,6 +623,168 @@ describe('ApprovalsService.cancel', () => {
 
     await service.cancel(SUBJECT_TYPE, SUBJECT_ID)
     expect(txHandle.update).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ApprovalsService: a decision names the proposal it answers', () => {
+  const OPEN_ID = 'b1000000-0000-4000-a000-000000000101'
+  const EARLIER_ID = 'b1000000-0000-4000-a000-000000000199'
+  const own = { subjectType: SUBJECT_TYPE, subjectId: SUBJECT_ID, approverUserId: SENIOR_ID }
+  type Service = ReturnType<typeof makeService>
+  const DECISIONS = [
+    {
+      name: 'approve',
+      selectChain: () => makeSelectForUpdateChain(makeRow()),
+      decide: (service: Service, approvalId?: string) => service.approve({ ...own, approvalId }),
+    },
+    {
+      name: 'reject',
+      selectChain: () => makeSelectAllForUpdateChain([makeRow()]),
+      decide: (service: Service, approvalId?: string) =>
+        service.reject({ ...own, reason: 'No', approvalId }),
+    },
+    {
+      name: 'cancel',
+      selectChain: () => makeSelectAllForUpdateChain([makeRow()]),
+      decide: (service: Service, approvalId?: string) =>
+        service.cancel(SUBJECT_TYPE, SUBJECT_ID, approvalId),
+    },
+  ]
+  const build = (selectChain: () => unknown) => {
+    const txHandle = {
+      select: vi.fn(selectChain),
+      update: vi.fn(() => makeUpdateChain([makeRow({ status: 'APPROVED' })])),
+    }
+    return { txHandle, service: makeService(txHandle) }
+  }
+
+  it.each(DECISIONS)('$name: another proposal is open, 409 and no write', async (c) => {
+    const { txHandle, service } = build(c.selectChain)
+    const err = await catchRejection(async () => c.decide(service, EARLIER_ID))
+    expect(err).toMatchObject({
+      response: expect.objectContaining({ code: 'APPROVAL_PROPOSAL_CHANGED', statusCode: 409 }),
+    })
+    expect(txHandle.update).not.toHaveBeenCalled()
+  })
+
+  it.each(DECISIONS)('$name: the named proposal is open, it is decided', async (c) => {
+    const { txHandle, service } = build(c.selectChain)
+    await c.decide(service, OPEN_ID)
+    expect(txHandle.update).toHaveBeenCalled()
+  })
+
+  it('cancel: a proposal with two open approvals is named by the id of one of them', async () => {
+    const { txHandle, service } = build(() =>
+      makeSelectAllForUpdateChain([
+        makeRow(),
+        makeRow({ id: 'b1000000-0000-4000-a000-000000000102', approverUserId: DROP_ID }),
+      ]),
+    )
+    await service.cancel(SUBJECT_TYPE, SUBJECT_ID, OPEN_ID)
+    expect(txHandle.update).toHaveBeenCalled()
+  })
+
+  it.each(DECISIONS)('$name: no id, the open proposal is decided', async (c) => {
+    const { txHandle, service } = build(c.selectChain)
+    await c.decide(service)
+    expect(txHandle.update).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no id', undefined, 1],
+    ['a named proposal', OPEN_ID, 2],
+  ])(
+    'cancel with %s: the live rows are read as often as it needs',
+    async (_name, approvalId, reads) => {
+      const { txHandle, service } = build(() => makeSelectAllForUpdateChain([makeRow()]))
+      await service.cancel(SUBJECT_TYPE, SUBJECT_ID, approvalId)
+      expect(txHandle.select).toHaveBeenCalledTimes(reads)
+    },
+  )
+
+  it('cancel: nothing is open, the named proposal is closed (404)', async () => {
+    const { service } = build(() =>
+      makeSelectAllForUpdateChain([makeRow({ status: 'APPROVED', decidedAt: new Date() })]),
+    )
+    const err = await catchRejection(() => service.cancel(SUBJECT_TYPE, SUBJECT_ID, EARLIER_ID))
+    expect(err).toMatchObject({
+      response: expect.objectContaining({ code: 'APPROVAL_NOT_FOUND_OR_CLOSED', statusCode: 404 }),
+    })
+  })
+})
+
+describe('ApprovalsService.findOpenShare', () => {
+  const compile = (sql: unknown) => {
+    const { sql: text, params } = new PgDialect().sqlToQuery(sql as never)
+    return { text, params }
+  }
+  const build = (rows: unknown[]) => {
+    const joins: unknown[] = []
+    const chain = {
+      from: vi.fn(() => chain),
+      leftJoin: vi.fn((_table: unknown, on: unknown) => {
+        joins.push(on)
+        return chain
+      }),
+      where: vi.fn(async (_condition: unknown) => rows),
+    }
+    const handle = { select: vi.fn(() => chain) }
+    const service = buildApprovalsService({ db: handle } as unknown as DatabaseService)
+    return { chain, joins, handle, service }
+  }
+  const row = (projectPercent: number | null, personPercent: number | null) => ({
+    approvalId: 'open-id',
+    projectPercent,
+    personPercent,
+  })
+
+  it('reads the open proposal of this subject, joined to its project and person', async () => {
+    const h = build([])
+    await h.service.findOpenShare(SUBJECT_TYPE, SUBJECT_ID)
+    expect(h.handle.select).toHaveBeenCalledWith({
+      approvalId: approvals.id,
+      projectPercent: projects.pendingSeniorSharePercentOverride,
+      personPercent: users.pendingSeniorSharePercent,
+    })
+    expect(compile(h.chain.where.mock.calls[0]![0])).toEqual(
+      compile(
+        and(
+          eq(approvals.subjectType, SUBJECT_TYPE),
+          eq(approvals.subjectId, SUBJECT_ID),
+          eq(approvals.status, 'PENDING'),
+          isNull(approvals.supersededAt),
+        ),
+      ),
+    )
+    expect(h.joins.map(compile)).toEqual([
+      compile(eq(projects.id, approvals.subjectId)),
+      compile(eq(users.id, approvals.subjectId)),
+    ])
+  })
+
+  it.each([
+    ['a project proposal', row(35, null), 35],
+    ['a project proposal of 0', row(0, null), 0],
+    ['a person proposal', row(null, 40), 40],
+    ['a proposal to clear the project share', row(null, null), null],
+  ])('%s: its id and its percent', async (_name, found, percent) => {
+    const h = build([found])
+    expect(await h.service.findOpenShare(SUBJECT_TYPE, SUBJECT_ID)).toEqual({
+      approvalId: 'open-id',
+      percent,
+    })
+  })
+
+  it('nothing is open: null', async () => {
+    expect(await build([]).service.findOpenShare(SUBJECT_TYPE, SUBJECT_ID)).toBeNull()
+  })
+
+  it('reads on the handle of the caller', async () => {
+    const own = build([])
+    const caller = build([row(35, null)])
+    const open = await own.service.findOpenShare(SUBJECT_TYPE, SUBJECT_ID, caller.handle as never)
+    expect(open).toMatchObject({ percent: 35 })
+    expect(own.handle.select).not.toHaveBeenCalled()
   })
 })
 
