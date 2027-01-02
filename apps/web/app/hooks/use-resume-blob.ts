@@ -150,7 +150,10 @@ export function useApplicationResumeBlob(
     blobUrl,
     isLoading: isLoading || (open && Boolean(appId) && urlQuery.isLoading),
     // Not `isError`: a link that fails when it is asked for again leaves the loaded file on the screen.
-    hasError: hasError || (open && urlQuery.isLoadingError),
+    // Without a network the first request for the link only waits: say so, the preview is not empty.
+    hasError:
+      hasError ||
+      (open && (urlQuery.isLoadingError || (urlQuery.isPending && urlQuery.isPaused))),
     isUnsupportedFormat,
   }
 }

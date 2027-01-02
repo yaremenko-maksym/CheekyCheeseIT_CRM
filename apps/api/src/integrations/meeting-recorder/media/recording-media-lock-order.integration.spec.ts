@@ -12,7 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { DatabaseService } from '../../../database/database.service'
 import * as schema from '../../../database/schema'
-import { lockRace, outcomes } from '../../../test/lock-race'
+import { lockRace, outcomes, trackOperations } from '../../../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../../../test/require-real-db'
 import { RecordingMediaAuthService } from './recording-media-auth.service'
 import { purgeRecordingsInTx } from './recording-media-purge.service'
@@ -64,6 +64,17 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
     }
     await raw.query('DELETE FROM meeting_recorder_connections WHERE id = $1', [CONNECTION_ID])
     await raw.query('DELETE FROM users WHERE id = $1', [ADMIN_ID])
+  }
+
+  const { start, settle } = trackOperations()
+  const untilQueued: ReturnType<typeof lockRace>['untilQueued'] = (count) =>
+    lockRace(raw, APP_NAME).untilQueued(count)
+  const whileHolding: ReturnType<typeof lockRace>['whileHolding'] = async (
+    statement,
+    params,
+    body,
+  ) => {
+    await settle(() => lockRace(raw, APP_NAME).whileHolding(statement, params, body))
   }
 
   const artifactStatus = async () =>
@@ -129,9 +140,11 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
 
   afterAll(async () => {
     if (!raw) return
-    await cleanup()
-    await services?.end()
-    await raw.end()
+    try {
+      await cleanup()
+    } finally {
+      await Promise.all([services?.end(), raw.end()])
+    }
   }, 20_000)
 
   it('a restart of an expired transfer and the expiry sweep end without a deadlock', async () => {
@@ -141,11 +154,10 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
         WHERE artifact_id IN (SELECT id FROM recording_media_artifacts WHERE connection_id = $1)`,
       [CONNECTION_ID],
     )
-    const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
     await whileHolding(HOLD_ARTIFACT, [CONNECTION_ID], async (release) => {
-      const sweep = reconciliation.sweepExpiredCompletions()
+      const sweep = start(reconciliation.sweepExpiredCompletions())
       await untilQueued(1)
-      const restart = uploads.create(CONNECTION_ID, REQUEST)
+      const restart = start(uploads.create(CONNECTION_ID, REQUEST))
       await untilQueued(2)
       await release()
       expect(outcomes(await Promise.allSettled([sweep, restart]))).toEqual(['ok', 'ok'])
@@ -162,19 +174,21 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
         return new Promise((answer) => (listed = answer))
       })
     })
-    const completion = uploads.complete(CONNECTION_ID, uploadId, { parts: [PART] })
+    const completion = start(uploads.complete(CONNECTION_ID, uploadId, { parts: [PART] }))
     await asked
 
-    const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
     await whileHolding(HOLD_ARTIFACT, [CONNECTION_ID], async (release) => {
       // An hour on, the provider still has not answered and the lease is long over.
-      const sweep = reconciliation.sweepExpiredCompletions(new Date(Date.now() + 3_600_000))
-      await untilQueued(1)
-      const settled = Promise.allSettled([sweep, completion])
-      listed([])
+      const sweep = start(reconciliation.sweepExpiredCompletions(new Date(Date.now() + 3_600_000)))
+      try {
+        await untilQueued(1)
+      } finally {
+        // After a queue timeout too: the completion never ends without an answer.
+        listed([])
+      }
       await untilQueued(2)
       await release()
-      const [swept, completed] = await settled
+      const [swept, completed] = await Promise.allSettled([sweep, completion])
       expect(outcomes([swept])).toEqual(['ok'])
       expect(completed).toMatchObject({
         status: 'rejected',
@@ -196,16 +210,13 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
       leaseStart = rows[0].updated_at
       return []
     })
-    const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
     await whileHolding(HOLD_ARTIFACT, [CONNECTION_ID], async (release) => {
-      const settled = Promise.allSettled([
-        uploads.complete(CONNECTION_ID, uploadId, { parts: [PART] }),
-      ])
+      const completion = start(uploads.complete(CONNECTION_ID, uploadId, { parts: [PART] }))
       await untilQueued(1)
       await new Promise((resolve) => setTimeout(resolve, 5))
       const freed = Date.now()
       await release()
-      await settled
+      await Promise.allSettled([completion])
       expect(leaseStart?.getTime()).toBeGreaterThanOrEqual(freed)
     })
   })
@@ -285,7 +296,6 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
 
   it('a whole transfer and a new media token pass the foreign key lock of an open audit insert', async () => {
     // `FOR UPDATE` on the connection would wait here, and deadlock where the holder waits back (CR-M-1).
-    const { whileHolding } = lockRace(raw, APP_NAME)
     await whileHolding(
       'SELECT 1 FROM meeting_recorder_connections WHERE id = $1 FOR KEY SHARE',
       [CONNECTION_ID],
