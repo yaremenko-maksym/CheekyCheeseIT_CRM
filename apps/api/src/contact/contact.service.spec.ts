@@ -6,7 +6,7 @@
  * is exercised in isolation, deterministically, without a real Postgres/Resend
  * — mirrors `applications.service.spec.ts`'s harness pattern. Real-DB ADMIN
  * lookup + real-Turnstile-dummy-secret + rate-limit-429 coverage lives in
- * `contact.integration.spec.ts` (feedback_mocked_e2e_guards lesson: a mocked
+ * `contact.integration.spec.ts` (a mocked
  * spec alone cannot prove the real SQL `WHERE role = 'ADMIN'` or the real
  * ThrottlerGuard actually enforce the contract).
  */

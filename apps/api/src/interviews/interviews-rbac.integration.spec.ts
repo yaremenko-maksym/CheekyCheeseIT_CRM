@@ -46,7 +46,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 /**
  * Interviews RBAC — real-backend integration spec (HR-2 hardening).
  *
- * WHY this exists (HR audit gap + feedback_mocked_e2e_guards, recurred 3×):
+ * WHY this exists (HR audit gap that mocked E2E misses, recurred 3×):
  *   InterviewsController carries NO @Roles decorator — every access decision
  *   lives in InterviewsService (assertNotDrop at the controller boundary +
  *   team-scope via getAccessibleSeniorIds / assertUpdateAccess in the service).

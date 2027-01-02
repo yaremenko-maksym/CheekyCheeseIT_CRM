@@ -47,7 +47,7 @@ import { buildProjectsService } from '../projects/__test-helpers__/build-project
  * DROP RBAC — real-backend integration spec (real DB, no mocks).
  * task-drop-1-backend AC6.
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. This spec exercises the REAL
  * TransactionsService / TeamsService against REAL
  * PostgreSQL so the DROP ownership SQL is actually enforced. It pins the

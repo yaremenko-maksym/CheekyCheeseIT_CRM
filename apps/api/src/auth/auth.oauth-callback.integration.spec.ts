@@ -26,7 +26,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * Drives the REAL AuthController.googleCallback through the real Fastify
  * request lifecycle (app.inject) + real DB lookups. Only the external Google
  * boundary (exchangeGoogleCode / getGoogleUserInfo) is mocked — guards and
- * DB are NOT mocked (lesson: feedback_mocked_e2e_guards).
+ * DB are NOT mocked (a mock does not prove a guard).
  *
  * COVERED:
  *   C1  valid OAuth flow, no prior googleId → 302 to /, jwt cookie set, binding persisted

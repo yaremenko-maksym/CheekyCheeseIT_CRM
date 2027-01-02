@@ -30,7 +30,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 /**
  * Legends RBAC — real-backend integration spec.
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson, 2026-06-09):
+ * WHY this test exists:
  *   The controller integration spec (legends.controller.integration.spec.ts)
  *   mocks LegendsService entirely — it proves guard-stack wiring (JwtAuthGuard +
  *   OnboardingGuard) but CANNOT verify that the actual canAccess() logic,
@@ -38,7 +38,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *
  *   This spec uses the REAL LegendsService + real PostgreSQL.
  *   It catches the class of IDOR/data-leak bugs that mocked tests miss
- *   (see project memory: #157 getProfile, #158 getSummary real data-leaks
+ *   (#157 getProfile, #158 getSummary real data-leaks
  *   found post-merge).
  *
  * WHAT it covers:

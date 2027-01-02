@@ -13,7 +13,7 @@
  *
  * Drives the REAL UsersService against real Postgres — no mocked DB layer,
  * per the same "mocked-guards give false confidence" lesson the auth
- * integration specs already follow (feedback_mocked_e2e_guards).
+ * integration specs already follow.
  *
  * DB-SKIP-GUARD: describe.skipIf(!hasDatabaseUrl()) when DATABASE_URL is
  * unset (reports SKIPPED, not silently-passed-with-no-assertions).

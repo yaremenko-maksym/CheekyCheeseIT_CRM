@@ -2,7 +2,7 @@
  * Telemetry — real-backend integration spec (real Postgres, real Fastify
  * HTTP pipeline, real ThrottlerGuard/JwtAuthGuard/TelemetryDigestTokenGuard).
  *
- * WHY this spec exists (feedback_mocked_e2e_guards lesson): the unit specs
+ * WHY this spec exists: the unit specs
  * (telemetry-errors.service.spec.ts, telemetry-digest.service.spec.ts,
  * telemetry-exception.filter.spec.ts, ...) prove the ORCHESTRATION logic
  * against a mocked DB, but cannot prove the REAL upsert/regression semantics

@@ -19,7 +19,7 @@
  *       the new effective %.
  *     - The slider section is entirely absent on a non-drop project.
  *
- * Per feedback_mocked_e2e_guards: field-scoped RBAC 403s (HR/SENIOR/JUNIOR
+ * Mocked E2E does not prove a backend guard: field-scoped RBAC 403s (HR/SENIOR/JUNIOR
  * attempting to PATCH `paymentType`/`dropSharePercentOverride`) are already
  * covered by backend unit/integration tests (task-drop-share-backend AC6).
  * These specs check the RENDERED UI (Select disabled state / field presence

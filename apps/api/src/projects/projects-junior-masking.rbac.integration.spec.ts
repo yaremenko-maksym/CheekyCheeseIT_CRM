@@ -37,8 +37,8 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *   EXTRA:     paymentType, salaryReview, notesGeneral
  *   MEMBERS:   members array (must be empty)
  *
- *   Mocked-service tests cannot catch this class of leak (feedback_mocked_e2e_guards,
- *   2026-06-09 — incidents #157 + #158 were real data-leaks behind guards).
+ *   Mocked-service tests cannot catch this class of leak (2026-06-09:
+ *   incidents #157 + #158 were real data-leaks behind guards).
  *   This spec proves that the backend DTO emitted to JUNIOR has ALL sensitive
  *   fields nulled out at the service layer, by construction.
  *

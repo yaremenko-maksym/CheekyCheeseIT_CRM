@@ -28,7 +28,7 @@ import { NbuCurrencyService } from './nbu-currency.service'
  * check end-to-end against a real DB — but it mounts a sentinel controller with
  * no `@UseGuards`/`@Roles` at all, so its 403s are 100% attributable to the
  * service. That is exactly the "mocked/sentinel gives false confidence for
- * endpoints behind guards" trap (feedback_mocked_e2e_guards, recurred 3×) —
+ * endpoints behind guards" trap (recurred 3×) —
  * inverted: a passing sentinel-403 test proves NOTHING about the guard layer.
  *
  * This spec mounts the REAL `FinanceSummaryController` (so the REAL `@Roles`

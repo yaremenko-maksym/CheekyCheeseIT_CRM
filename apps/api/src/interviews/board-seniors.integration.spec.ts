@@ -26,7 +26,7 @@ import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
  * task-hr-drop-team-senior-board — real-backend integration spec (real
  * Postgres, no mocks) for GET /api/interviews/seniors (AC1 + AC2 + AC3).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): a mocked-guard test gives
+ * WHY (recurred 3×): a mocked-guard test gives
  * false confidence for anything behind RBAC. This spec exercises the REAL
  * InterviewsService.getBoardSeniors through a Fastify request with the REAL
  * JwtAuthGuard + RolesGuard against REAL PostgreSQL, so the RBAC gate

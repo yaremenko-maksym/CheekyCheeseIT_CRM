@@ -45,7 +45,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 /**
  * Project Credentials RBAC — real-backend integration spec (real DB, no mocks).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. This spec exercises the REAL
  * CredentialsService + REAL PostgreSQL so the canAccess() SQL is actually
  * enforced. Covers the IDOR / data-leak class mocked tests miss.

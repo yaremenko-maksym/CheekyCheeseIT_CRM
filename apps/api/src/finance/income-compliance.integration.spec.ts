@@ -34,7 +34,7 @@ import { withPeriodMonth } from './period-month.util'
  * Postgres, no mocks). AC4 (RBAC: ADMIN → 200, everyone else → 403)
  * + AC1/AC2/AC3 (X/N correctness, VALIDATED|PAID criterion, only active projects).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): this is a COMPANY-WIDE finance
+ * WHY (recurred 3×): this is a COMPANY-WIDE finance
  * aggregate over MANY income receivers behind a guard — a mocked E2E gives false
  * confidence. A scoping/RBAC bug here leaks every senior's/drop's income status
  * to a non-privileged caller. This spec drives the REAL

@@ -16,7 +16,7 @@
  * `user-email-invites.integration.spec.ts`) calls `UsersService` /
  * `UsersController` methods DIRECTLY — none of them go through Fastify, so
  * none of them exercise `@UseGuards(RolesGuard)` at all
- * (`feedback_mocked_e2e_guards` — recurred 3× before this file).
+ * (a gap that recurred 3× before this file).
  *
  * This spec stands up the REAL `UsersController` behind the REAL
  * `JwtAuthGuard` + `RolesGuard` chain (same pattern as

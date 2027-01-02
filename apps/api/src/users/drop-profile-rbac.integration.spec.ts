@@ -18,8 +18,8 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *   DROP must have NO access to ANY other user's profile. The #202 "own-team
  *   open card" is removed — even a teammate's masked card is gone. A mocked-
  *   service test cannot prove that buildProfileView raises ForbiddenException
- *   for a real teammate row (the exact class of data-leak that bit us 3×,
- *   feedback_mocked_e2e_guards). This spec drives the REAL
+ *   for a real teammate row (the exact class of data-leak that bit us 3×
+ *   behind mocked tests). This spec drives the REAL
  *   UsersAccessService.getViewPermissions + UsersService.buildProfileView
  *   against real DB rows so a regression that re-opens the card fails loudly.
  *

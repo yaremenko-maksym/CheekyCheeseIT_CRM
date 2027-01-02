@@ -51,8 +51,7 @@ import {
 } from './fixtures'
 
 // task-settle-in-place-e2e: was hardcoded to localhost:3001 — broke any
-// isolated scratch stand (own DB + own ports, per lessons memory
-// project_e2e_flaky_and_automerge / session_ops_lessons_2026_07_14). Mirrors
+// isolated scratch stand (own DB + own ports). Mirrors
 // the same env override fixtures.ts already uses for every typed helper in
 // this file (loginViaApi, listTransactionsByProjectViaAPI, ...) so the WHOLE
 // spec — not just the typed-helper calls — is portable to a throwaway API.

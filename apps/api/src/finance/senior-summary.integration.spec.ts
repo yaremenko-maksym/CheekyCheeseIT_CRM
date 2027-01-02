@@ -28,7 +28,7 @@ import { withPeriodMonth } from './period-month.util'
  * SENIOR dashboard — senior-summary real-backend integration spec (real
  * Postgres, no mocks). AC1 (real data) + AC2 (RBAC + STRICT self-scoping).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards — especially a finance endpoint where
  * a scoping bug leaks ANOTHER senior's income. This spec drives the REAL
  * `TransactionsService.getSeniorSummary` through a Fastify request with a real

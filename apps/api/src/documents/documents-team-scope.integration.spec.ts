@@ -25,7 +25,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * DocumentsService team/project-scoped RESUME/SCAN — real-backend integration
  * spec (security-review round 1 HIGH-2, round 2 LOW-1 coverage additions).
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson + HIGH-2 finding):
+ * WHY this test exists (HIGH-2 finding):
  *   documents.service.spec.ts's team-scope tests are unit-level with a mocked
  *   DB — the mock can (and, in the first version of this fix, DID) assert a
  *   fixture shape that is IMPOSSIBLE in the real schema (a JUNIOR as an

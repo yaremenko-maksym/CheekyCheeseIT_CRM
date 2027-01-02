@@ -3,7 +3,7 @@
  *
  * E2E tests for Documents PR-3: receipt lifecycle — 1:1 invariant + replace-with-delete.
  *
- * AC coverage (against mocked API — see feedback_mocked_e2e_guards.md lesson):
+ * AC coverage (against mocked API, which does not prove the backend guards):
  *   AC1  — SENIOR sees REJECTED tx, opens edit dialog, resubmits with new receipt URL,
  *           dialog closes and tx row reflects PENDING status.
  *   AC2  — Edit button is NOT visible on a PENDING tx (only REJECTED unlocks it).

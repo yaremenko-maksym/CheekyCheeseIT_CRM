@@ -26,7 +26,7 @@ import { withPeriodMonth } from './period-month.util'
  * task-accountant-stats — GET /api/finance/summary real-backend RBAC integration
  * spec (real Postgres, no mocks). AC4.
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. The economic P&L on /crm/stats is fed by GET /api/finance/summary
  * (TransactionsService.getSummary). This spec exercises the REAL service against
  * REAL PostgreSQL so the RBAC guard is proven against an actual JWT + Fastify

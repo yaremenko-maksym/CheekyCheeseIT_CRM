@@ -1,7 +1,7 @@
 /**
  * task-i18n-stage2 (Task 3, Step 5) — real-Postgres integration spec.
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson): a unit test on
+ * WHY this test exists: a unit test on
  * `UsersService.updateProfile`/`createUser` in isolation cannot prove the
  * ROUND TRIP — that a value written through one HTTP handler is the same
  * value another handler reads back, through the REAL `sessionUserSchema`
@@ -267,7 +267,7 @@ class LocaleProbeController {
     // `resolveCurrentUser` (see that method's own doc in jwt.guard.ts) —
     // "direct-construction only, unreachable in the running app" — which
     // skips role/archivedAt re-hydration AND (per this file's own header)
-    // is exactly the shape `feedback_mocked_e2e_guards` warns against: a
+    // is exactly the false confidence a mocked guard gives: a
     // token signed for an id that does not exist in `users` at all sailed
     // through as if it were a real session. Passing the real service here is
     // what makes the file's own "REAL guard chain" claim true.
@@ -428,7 +428,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // SR-M-2 (security-review PR #693 round 1): with `new JwtAuthGuard(jwt,
     // reflector)` (no `usersService`), a structurally valid token signed for
     // an id that does not exist in `users` at all sailed through with a 201
-    // — this is the exact gap `feedback_mocked_e2e_guards` warns about. With
+    // — this is the exact gap a mocked guard hides. With
     // the real guard chain (APP_GUARD factory above), the SAME token must be
     // rejected before the handler runs at all.
     it('rejects a token for a user id that does not exist in the DB with 401', async () => {

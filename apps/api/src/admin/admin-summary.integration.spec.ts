@@ -26,7 +26,7 @@ import { withPeriodMonth } from '../finance/period-month.util'
  * ADMIN dashboard — admin-summary real-backend integration spec (real Postgres,
  * no mocks). RBAC (AC2) + shape/correctness (AC1).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. This spec mounts the REAL
  * AdminController (carrying @UseGuards(RolesGuard) + @Roles('ADMIN')) and the
  * REAL AdminSummaryService against REAL PostgreSQL, so:

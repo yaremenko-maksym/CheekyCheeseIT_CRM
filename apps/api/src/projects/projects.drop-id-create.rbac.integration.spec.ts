@@ -29,8 +29,8 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *
  * WHY this test exists (mirrors PR #362 for update()):
  *   `projects.dropId` is the money-routing field for DROP_INCOME distribution.
- *   mocked E2E cannot catch backend guard failures (feedback_mocked_e2e_guards —
- *   lesson repeated 3×). The `dropId` validation branch inside
+ *   mocked E2E cannot catch backend guard failures (lesson
+ *   repeated 3×). The `dropId` validation branch inside
  *   `ProjectsService.create()` (Drop role - phase 2, PR #186) has existed since
  *   PR #186 but had ZERO test coverage — every create-fixture across the repo
  *   passes `dropId: null`. This spec closes that gap with a real PostgreSQL DB

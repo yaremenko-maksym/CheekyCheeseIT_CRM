@@ -59,7 +59,7 @@ import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
  * the same doc) and is out of scope here.
  *
  * Proven against the REAL services + REAL DB (crm_qa), NOT mocked
- * (feedback_mocked_e2e_guards — a mocked gate would trivially "pass" without
+ * (a mocked gate would trivially "pass" without
  * ever exercising the two independent SQL reads this bug lives between).
  *
  * Run against a scratch DB (NEVER the live crm_db):

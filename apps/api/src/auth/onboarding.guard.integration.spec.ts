@@ -333,8 +333,8 @@ describe('OnboardingGuard + JwtAuthGuard (integration / real request lifecycle)'
     // (and /api/onboarding/contract/pdf) before signing — these are bypass-listed.
     //
     // Without this bypass OnboardingGuard would 403 anyone who hasn't completed
-    // onboarding yet → infinite onboarding loop. Lesson from
-    // memory/feedback_mocked_e2e_guards.md.
+    // onboarding yet → infinite onboarding loop. Mocked E2E
+    // did not catch it.
     onboardingServiceMock.getStatus.mockResolvedValue({
       requiresContract: true,
       requiresTos: false,

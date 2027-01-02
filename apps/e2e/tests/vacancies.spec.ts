@@ -6,7 +6,7 @@
  * (same `loginViaApi` / `REAL_API_BASE` convention as `drop-backend-rbac-api.spec.ts`
  * / `drop-role-end-to-end.spec.ts`). Mocked E2E cannot prove real RolesGuard
  * behaviour or exercise the real Turnstile/S3/CompressionService apply
- * pipeline (feedback_mocked_e2e_guards lesson — recurred 3×) — this spec
+ * pipeline (recurred 3×) — this spec
  * intentionally drives the real stack end-to-end, the same way those specs do.
  *
  * `E2E_REAL_API_BASE` / `PLAYWRIGHT_BASE_URL` override the API/web origin —
@@ -386,7 +386,7 @@ test.describe('Vacancies — RBAC-смоук (AC5)', () => {
 
       const nav = page.getByRole('navigation', { name: assertInCatalog(uk, 'Основна навігація') })
       // Not rendered at all by RBAC (not just hidden) — assert not.toBeAttached(),
-      // per the 2026-07-12 stale-expectation lesson (memory/autotest/lessons.md).
+      // per the 2026-07-12 stale-expectation lesson (.claude/agents/memory/autotest/lessons.md).
       await expect(
         nav.getByRole('link', { name: assertInCatalog(uk, 'Вакансії') }),
       ).not.toBeAttached()

@@ -39,8 +39,8 @@ import { CurrentUser } from '../auth/current-user.decorator'
  *      — a non-onboarded, non-ADMIN caller gets 403 ONBOARDING_REQUIRED
  *      (the class's own hard-coded prefix list, unit-tested in isolation by
  *      `onboarding.guard.spec.ts`, is proven here to actually apply to
- *      THESE specific paths — the thing #110/`feedback_mocked_e2e_guards`
- *      keeps recurring on: a global guard sitting in front of a new
+ *      THESE specific paths — the thing that keeps
+ *      recurring since #110: a global guard sitting in front of a new
  *      endpoint, never proven to still apply to it).
  */
 

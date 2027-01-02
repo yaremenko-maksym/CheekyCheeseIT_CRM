@@ -5,8 +5,8 @@
  * relational-query path as production (`with: { sender, receiver, project }`);
  * a mocked `findFirst`/`findMany` would let a regression in the actual
  * `WHERE deleted_at IS NULL` predicate or the `assertVisibleDespiteDeletion`
- * ordering pass silently. Class of incident: feedback_mocked_e2e_guards (real
- * gaps behind guards, recurred 3×).
+ * ordering pass silently. Class of incident: real gaps behind
+ * guards that mocked tests miss (recurred 3×).
  *
  * WHAT it covers:
  *   AC2  Every non-ADMIN role gets a 404 (NotFoundException) — not

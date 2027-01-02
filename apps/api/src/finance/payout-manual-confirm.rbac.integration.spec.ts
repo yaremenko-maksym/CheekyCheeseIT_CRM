@@ -29,7 +29,7 @@ import { withPeriodMonth } from './period-month.util'
  * task-payout-company-wallet (Phase 8 v2) — REAL-controller RBAC integration for
  * POST /payout-requests/:id/manual-confirm (M2 green-wash fix, FM-5).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×; lessons #227/#251): the existing
+ * WHY (recurred 3×; lessons #227/#251): the existing
  * service-call tests (`svc.manualConfirmPayout(...) → ForbiddenException`) prove
  * the SERVICE-side role check but NOT that the @Roles('ADMIN') +
  * @UseGuards(RolesGuard) metadata is actually wired on the HTTP route. This spec

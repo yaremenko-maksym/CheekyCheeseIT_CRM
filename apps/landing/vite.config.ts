@@ -58,8 +58,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Same rationale as apps/web/vite.config.ts's perf-pass manualChunks
-        // (project_ui_perf_pass memory), scaled down for the landing's much
+        // Same rationale as apps/web/vite.config.ts's perf-pass manualChunks,
+        // scaled down for the landing's much
         // smaller dependency set: split the single ~527 KB vendor bundle so a
         // route only pays parse/compile cost for what it actually uses, and
         // browsers can fetch+start-parsing chunks in parallel instead of one
@@ -111,8 +111,8 @@ export default defineConfig({
     TanStackRouterVite({
       routesDirectory: './app/routes',
       generatedRouteTree: './app/routeTree.gen.ts',
-      // Same as apps/web/vite.config.ts (perf pass, see
-      // project_ui_perf_pass memory) — each route's component/loader gets its
+      // Same as apps/web/vite.config.ts (perf pass) —
+      // each route's component/loader gets its
       // own chunk instead of one eager bundle. On the landing this keeps
       // react-markdown/remark-gfm (only used by `/careers/:slug`) out of the
       // `/` critical path (task-landing-seo-prerender.md §3).
