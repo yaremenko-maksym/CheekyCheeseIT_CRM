@@ -23,7 +23,9 @@
 
 CI hard block: `.github/workflows/check-no-skip-hooks.yml` fails on a PR if the string `--no-verify`
 appears in the diff. The reviewer issues `Verdict: BLOCK`. `merge-approved` is set only by
-Master/owner — and only on the owner's explicit "merge".
+Master/owner — and only on the owner's explicit "merge". "First X, then Y" or "ready to merge" gives an order or a
+status; it is not that approval. No monitor or script sets the label while a review finding is open, and whoever sets
+it first checks that the PR head is the reviewed sha.
 
 ## Commit message format
 

@@ -49,6 +49,9 @@ mkdir -p /abs/scratchpad/<agent-dir> && mktemp -d /abs/scratchpad/<agent-dir>/ch
 git worktree add --detach /abs/scratchpad/<agent-dir>/checkout.<suffix> <sha of the real PR commit>
 ```
 
+Run `pnpm install` and create links only inside your own checkout. Before you remove it, check that no link in the
+main checkout's `node_modules` points into it; otherwise the removal breaks the owner's tools.
+
 Also forbidden: forcing a branch that another tree has checked out, moving the HEAD of a tree you share (such
 as your dispatcher's), and a Windows directory link (junction, symlink) to a tree that is not yours.
 
@@ -88,6 +91,7 @@ The first command of a write-agent's session, and again after a resume, a cut an
 
 ```bash
 git rev-parse --show-toplevel     # must match the issued worktree; no match → rule 7
+git branch --show-current         # must be your branch; a resume can restore the harness's own branch
 ```
 
 Trust only this. The `CLAUDE.md` path, the scratchpad path and the memory dir belong to the parent, and a `locked`

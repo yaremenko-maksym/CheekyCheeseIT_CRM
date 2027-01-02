@@ -2,6 +2,7 @@
 paths:
   - 'apps/web/**'
   - 'apps/landing/**'
+  - 'docs/design/**'
 ---
 
 # Rule: Design-gate — mandatory designer-in-the-loop for any UI
@@ -31,6 +32,8 @@ The intensity of involvement is set by tier (below). The designer is ALWAYS invo
 | **2** | Edit to an existing screen                          | Edit the existing design in Claude Design OR ui-ux-designer conformance check → updated spec                                   |
 | **3** | Trivial cosmetics (text, one padding / token color) | ui-ux-designer conformance check against the synced design-system `CheekyCheeseIT CRM` (no browser round)                      |
 
+- **"Refactor" or "polish" of a page**, when the owner says it, means its UX, visuals and content. It is a design
+  task (Tier 1 or 2), not a code cleanup.
 - **Master / orchestrator sets the tier** when creating the task — the `## Design tier:` field in the task file
   (`.claude/tasks/<task>.md`). If the field is absent on a UI task — default **Tier 1** (safe).
 
@@ -40,6 +43,9 @@ The intensity of involvement is set by tier (below). The designer is ALWAYS invo
   Claude Design project, **token-map** (only our tokens from `globals.css`, not raw hex),
   component list (existing shadcn/ui + what is new), motion / a11y (WCAG 2.2) / responsive
   (320/768/1024/1440), edge cases (empty/loading/error/overflow), path to reference screenshots.
+- **Roles:** where one user sees another user's data, every section, mockup and AC names viewer role → target role
+  (`HR → SENIOR (own team)`) and lists the denied pairs separately. Without the viewer, nobody can tell which
+  sections and actions belong on the screen.
 - `docs/design/assets/<slug>/` — `design.html` (export from Claude Design) + `*.png` (state
   screenshots; `design.png` — the main fidelity reference for Mode B).
 - **The headless coder sees ONLY these files.** The browser, the Claude Design session, Chrome MCP — are an
@@ -63,7 +69,16 @@ The intensity of involvement is set by tier (below). The designer is ALWAYS invo
   ui-ux-designer looks at how a string looks, copy-reviewer at what it says and whether it says it
   equally well in all five languages. No verdict → `Verdict: BLOCK`.
 - **`merge-approved` — unchanged:** set ONLY by Master / owner on the owner's explicit "merge".
-  The reviewer / any agent does NOT touch `merge-approved` (see [[feedback_reviewer_self_merge_incident]]).
+  The reviewer / any agent does NOT touch `merge-approved` (`.claude/rules/common/git-policy.md`).
+- **Images in the PR body.** A PR that changes UI or a mockup in `docs/design/**` has a `## Final design` section, so
+  the owner sees the result without opening the repo. Put contact sheets first, then key frames per device class
+  (phone / tablet / desktop). Pin each image URL to the head sha and refresh it after a push.
+- **Design council.** Every reviewer who scores a mockup gets a checklist and fills each row with `OK`, `FINDING` or
+  `N/A <why>`. Minimum rows: frames opened (`VIEWED: n of N`), states and role variants, each device class, touch
+  targets and contrast measured from the source, copy, spec ↔ mockup ↔ code. Master rejects a score without it:
+  reviewers with a free-form brief skipped frames and judged sizes by eye.
+- **UI/UX forks in redesign v2.** Master takes the option that best serves the council score and lists it in the
+  decision brief. Money, RBAC, production data and legal questions stay A3.
 
 ## There is one theme — dark. Do NOT check the light one
 

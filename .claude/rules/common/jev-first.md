@@ -54,6 +54,16 @@ and long text (header `TypeSafe-Danger-Zone-Long-Context: true`). Verified again
 4. Record the outcome in the task file or PR body as one line:
    `Jev-first: <call> -> Jev | hosted (<why Jev cannot answer it>)`.
 
+## When a provider is down
+
+One unavailable provider must not break the whole flow (owner decision).
+
+- Raise a specific error code. Results that do not depend on that provider still reach HR, and earlier good results
+  stay: an infrastructure failure is not a failed check.
+- Write one structured log line with ids, the code, the provider or model id and the cause (error class, HTTP status
+  or a truncated message). Never log personal data.
+- "Provider down, so discard everything" is a review finding.
+
 ## How we know it is violated
 
 | What is reconciled                                                                             | Who                   |
