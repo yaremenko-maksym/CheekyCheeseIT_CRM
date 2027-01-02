@@ -5,7 +5,7 @@
 import type { Logger } from '@nestjs/common'
 import { and, eq, inArray, isNotNull, lt, notInArray, sql, type SQL } from 'drizzle-orm'
 import type { DatabaseService } from '../../database/database.service'
-import { describeDbError } from '../../database/pg-errors'
+import { safeErrorReason } from '../../database/pg-errors'
 import type { S3Service } from '../../documents/s3.service'
 import { seniorResumes, type SeniorResume } from '../../database/schema'
 import {
@@ -73,8 +73,7 @@ export async function sweepStalledVerifications(
       won = await sweepRow(db, id, runId as string, status, stalled)
     } catch (err) {
       // One bad row must not stop the tick (SR-L-3). Value-free: SQLSTATE or the error name only.
-      const why = describeDbError(err) ?? (err instanceof Error ? err.name : 'unknown')
-      logger.error(`Verification sweep of resume ${id} failed (${why})`)
+      logger.error(`Verification sweep of resume ${id} failed (${safeErrorReason(err)})`)
       continue
     }
     if (!won) continue

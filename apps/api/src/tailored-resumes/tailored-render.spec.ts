@@ -2,6 +2,7 @@
  * Tailored render (plan Task 9): the lowest-relevance bullet drop, the page limit, and the visual
  * repair loop over `renderAccepted` + `visualGate`. Typst and the extractor are the run fakes.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT, type ResumeContent } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import {

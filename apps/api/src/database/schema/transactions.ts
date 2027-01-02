@@ -569,6 +569,12 @@ export const transactions = pgTable(
     index('idx_transactions_receiver_id').on(t.receiverId),
     index('idx_transactions_recipient_id').on(t.recipientId),
     index('idx_transactions_payout_request_id').on(t.payoutRequestId),
+    index('idx_transactions_project_id')
+      .on(t.projectId)
+      .where(sql`${t.projectId} IS NOT NULL`),
+    index('idx_transactions_manager_id')
+      .on(t.managerId)
+      .where(sql`${t.managerId} IS NOT NULL`),
     // PR-3: 1:1 receipt ↔ income invariant — one receipt document can be linked
     // to at most one transaction. Partial index (WHERE IS NOT NULL) so that
     // multiple transactions with no receipt (NULL) are still allowed.

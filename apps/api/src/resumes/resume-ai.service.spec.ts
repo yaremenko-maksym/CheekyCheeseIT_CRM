@@ -177,6 +177,20 @@ describe('ResumeAiService', () => {
     })
   })
 
+  it('the quota code is found after the codes the log keeps', async () => {
+    const errors = [...Array.from({ length: 12 }, () => ({ code: 7001 })), { code: 3040 }]
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      text: () => Promise.resolve(JSON.stringify({ errors })),
+    } as unknown as Response)
+
+    await expect(makeService().extractStructure('a'.repeat(200))).resolves.toMatchObject({
+      ok: false,
+      code: 'QUOTA_EXCEEDED',
+    })
+  })
+
   it('AC5: error code 3040 inside a non-429 body is also recognised as the quota wall', async () => {
     fetchSpy.mockResolvedValueOnce({
       ok: false,
@@ -192,6 +206,43 @@ describe('ResumeAiService', () => {
     if (result.ok) throw new Error('unreachable')
     expect(result.code).toBe('QUOTA_EXCEEDED')
   })
+
+  it.each([
+    [
+      400,
+      '{"errors":[{"code":5006,"message":"SECRET-CV-TEXT"},{"code":"SECRET"},{"code":7003}]}',
+      '5006, 7003',
+    ],
+    [500, '{"success":false}', ''],
+    [502, '<html>SECRET-CV-TEXT</html>', ''],
+    [
+      400,
+      JSON.stringify({ errors: Array.from({ length: 15 }, (_, i) => ({ code: 7001 + i })) }),
+      '7001, 7002, 7003, 7004, 7005, 7006, 7007, 7008, 7009, 7010',
+    ],
+    [400, '{"errors":"SECRET-CV-TEXT"}', ''],
+    [500, '{"errors":"SECRET-CV-TEXT"}', ''],
+    [400, '{"errors":[null]}', ''],
+    [500, '{"errors":[null,"SECRET-CV-TEXT",{"code":7003}]}', '7003'],
+  ])(
+    'a %i answer is logged by at most 10 numeric codes, never its text',
+    async (status, body, codes) => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status,
+        text: () => Promise.resolve(body),
+      } as unknown as Response)
+
+      const result = await makeService().extractStructure('a'.repeat(200))
+
+      expect(result).toMatchObject({ ok: false, code: 'MODEL_ERROR' })
+      expect(JSON.stringify(result)).not.toContain('SECRET')
+      expect(error).toHaveBeenCalledWith(`Workers AI responded ${status}: error codes [${codes}]`)
+      expect(JSON.stringify(error.mock.calls)).not.toContain('SECRET')
+      error.mockRestore()
+    },
+  )
 
   describe('daily call budget', () => {
     it('blocks call N+1 with QUOTA_EXCEEDED and the next UTC midnight, without a fetch', async () => {
@@ -268,7 +319,7 @@ describe('ResumeAiService', () => {
       expect(decodeResumeMessage(result.message, 'RESUME_ERROR_DETAILS_UNAVAILABLE')).toEqual({
         code: 'RESUME_AI_UNAVAILABLE',
       })
-      expect(error).toHaveBeenCalledWith('Resume AI daily budget unreadable, call refused: db down')
+      expect(error).toHaveBeenCalledWith('Resume AI daily budget unreadable, call refused: Error')
     })
 
     it('CR-M-1: a refusal at 00:00 UTC reports the reset of the day it was refused for', async () => {
@@ -569,7 +620,7 @@ describe('ResumeAiService', () => {
 
         expect(result).toMatchObject({ ok: false, code: 'MODEL_ERROR' })
         expect(error).toHaveBeenCalledWith(
-          'Resume AI daily budget release failed; the call stays counted: db down',
+          'Resume AI daily budget release failed; the call stays counted: Error',
         )
       })
 

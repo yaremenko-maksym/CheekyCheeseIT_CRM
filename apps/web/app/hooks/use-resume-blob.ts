@@ -11,7 +11,7 @@
  * endpoint, `useApplicationResumePreviewUrl`, not a `Document.id`). Reusing
  * `useDocumentBlob` directly would mean it accepting either a `docId` or a
  * vacancy-application pair, which is a bigger, riskier refactor of an
- * existing, currently-untested hook for exactly two call sites — the
+ * existing hook for exactly two call sites — the
  * fetch→blob→revoke plumbing below is intentionally the same shape, kept in
  * sync by inspection rather than by sharing code.
  *
@@ -26,7 +26,7 @@
  * legacy row would degrade to the honest "unsupported" card instead of a
  * broken iframe.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApplicationResumePreviewUrl } from './use-vacancies'
 
 export interface UseApplicationResumeBlobResult {
@@ -63,6 +63,16 @@ export function useApplicationResumeBlob(
     revokeRef.current?.()
     revokeRef.current = null
   }, [])
+
+  const release = useCallback(
+    () => {
+      abortRef.current?.abort()
+      revokeCurrent()
+      loadedForRef.current = null
+    },
+    // Stryker disable next-line ArrayDeclaration: revokeCurrent is stable, so any constant list gives the same callback
+    [revokeCurrent],
+  )
 
   const fetchBlob = useCallback(
     async (url: string, id: string) => {
@@ -120,32 +130,27 @@ export function useApplicationResumeBlob(
     void fetchBlob(presignedUrl, appId)
   }, [open, presignedUrl, appId, fetchBlob])
 
-  useEffect(() => {
-    if (!open || !appId) {
-      abortRef.current?.abort()
-      revokeCurrent()
-      setBlobUrl(null)
-      setIsLoading(false)
-      setHasError(false)
-      setIsUnsupportedFormat(false)
-      loadedForRef.current = null
-    }
-  }, [open, appId, revokeCurrent])
+  // Closed, or another application: reset the state during render, so no frame shows a file whose
+  // ObjectURL the cleanup below revokes.
+  const activeId = open ? (appId ?? null) : null
+  const [stateForId, setStateForId] = useState(activeId)
+  if (stateForId !== activeId) {
+    setStateForId(activeId)
+    setBlobUrl(null)
+    setIsLoading(false)
+    setHasError(false)
+    setIsUnsupportedFormat(false)
+  }
 
-  const abortRefStable = abortRef
-  const revokeRefStable = revokeRef
-  useEffect(() => {
-    return () => {
-      abortRefStable.current?.abort()
-      revokeRefStable.current?.()
-      revokeRefStable.current = null
-    }
-  }, [abortRefStable, revokeRefStable])
+  // Runs on close, on an application change and on unmount, without waiting for the next link.
+  // A layout effect: a load of the old resume cannot finish between the reset and this abort.
+  useLayoutEffect(() => release, [activeId, release])
 
   return {
     blobUrl,
     isLoading: isLoading || (open && Boolean(appId) && urlQuery.isLoading),
-    hasError: hasError || (open && Boolean(appId) && urlQuery.isError),
+    // Not `isError`: a link that fails when it is asked for again leaves the loaded file on the screen.
+    hasError: hasError || (open && urlQuery.isLoadingError),
     isUnsupportedFormat,
   }
 }

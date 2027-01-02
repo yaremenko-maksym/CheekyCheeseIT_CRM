@@ -221,7 +221,7 @@ describe('ResumeOrphanSweepCron', () => {
     expect(result).toMatchObject({ deleted: 0, complete: false })
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith(
-      'Resume orphan sweep stopped: stage=list reason="ListObjectsV2 timed out" deleted=0 failed=0',
+      'Resume orphan sweep stopped: stage=list reason="Error" deleted=0 failed=0',
     )
   })
 
@@ -243,7 +243,7 @@ describe('ResumeOrphanSweepCron', () => {
     expect(result).toMatchObject({ deleted: 0, complete: false })
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith(
-      'Resume orphan sweep stopped: stage=references reason="connection terminated" deleted=0 failed=0',
+      'Resume orphan sweep stopped: stage=references reason="Error" deleted=0 failed=0',
     )
   })
 
@@ -298,7 +298,7 @@ describe('ResumeOrphanSweepCron', () => {
     expect(bucket.deleteOrThrow.mock.calls).toEqual([['senior-resumes/u/b']])
     expect(result).toMatchObject({ deleted: 1, failed: 1, complete: true })
     expect(warn).toHaveBeenCalledWith(
-      'Resume orphan not deleted: key=senior-resumes/u/a reason="HeadObject timed out"',
+      'Resume orphan not deleted: key=senior-resumes/u/a reason="Error"',
     )
   })
 
@@ -344,7 +344,7 @@ describe('ResumeOrphanSweepCron', () => {
     expect([...bucket.objects.keys()]).toEqual(['senior-resumes/u/b'])
     expect(result).toMatchObject({ deleted: 2, failed: 1, complete: true })
     expect(warn).toHaveBeenCalledWith(
-      'Resume orphan not deleted: key=senior-resumes/u/b reason="DeleteObject failed for senior-resumes/u/b"',
+      'Resume orphan not deleted: key=senior-resumes/u/b reason="Error"',
     )
   })
 
@@ -573,7 +573,7 @@ describe('ResumeOrphanSweepCron', () => {
       expect(bucket.objects.has(staged('orphan'))).toBe(true)
       expect(result).toMatchObject({ deleted: 1, complete: false })
       expect(warn).toHaveBeenCalledWith(
-        'Resume orphan sweep stopped: stage=list reason="ListObjectsV2 timed out" deleted=1 failed=0',
+        'Resume orphan sweep stopped: stage=list reason="Error" deleted=1 failed=0',
       )
     })
   })

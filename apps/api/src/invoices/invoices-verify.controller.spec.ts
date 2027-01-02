@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import 'reflect-metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IS_PUBLIC_KEY } from '../auth/public.decorator'
