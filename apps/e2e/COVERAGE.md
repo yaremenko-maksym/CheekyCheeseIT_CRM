@@ -9,18 +9,18 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## A. Drop role end-to-end
 
-| Sub-area                                                                                                      | Spec                                                                                                                                  | Status |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Create DROP via unified UserDialog                                                                            | `drop-create.spec.ts`                                                                                                                 | ✅     |
-| Create DROP — duplicate email                                                                                 | `drop-duplicate-email.spec.ts`                                                                                                        | ✅     |
-| Multi-HR drop create                                                                                          | `drop-multi-hr.spec.ts`                                                                                                               | ✅     |
-| Sidebar / route visibility (AC8)                                                                              | `drop-rbac.spec.ts`                                                                                                                   | ✅     |
-| Route guards (direct URL hits)                                                                                | `drop-route-guards.spec.ts`                                                                                                           | ✅     |
-| Backend RBAC on /transactions, /finance/summary, /payout-requests                                             | `drop-backend-rbac-api.spec.ts`                                                                                                       | ✅     |
-| Drop archive (cascade)                                                                                        | `drop-archive-cascade.spec.ts`, `drop-archive-real.spec.ts`, `drop-archive-user-real.spec.ts`, `drop-archive-impact-contract.spec.ts` | ✅     |
-| DROP submits DROP_INCOME from /crm/profile                                                                    | `drop-income-ui.spec.ts`                                                                                                              | ✅     |
-| Drop-project create via UI                                                                                    | `drop-project-create.spec.ts`                                                                                                         | ✅     |
-| End-to-end smoke (HR creates drop-team → DROP logs in → posts income → ADMIN validates → cash flow → archive) | `drop-role-end-to-end.spec.ts` (real; ADMIN creates the drop-team)                                                                    | ✅     |
+| Sub-area                                                                                                                         | Spec                                                                                                                                  | Status |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Create DROP via unified UserDialog                                                                                               | `drop-create.spec.ts`                                                                                                                 | ✅     |
+| Create DROP — duplicate email                                                                                                    | `drop-duplicate-email.spec.ts`                                                                                                        | ✅     |
+| Multi-HR drop create                                                                                                             | `drop-multi-hr.spec.ts`                                                                                                               | ✅     |
+| Sidebar / route visibility (AC8)                                                                                                 | `drop-rbac.spec.ts`                                                                                                                   | ✅     |
+| Route guards (direct URL hits)                                                                                                   | `drop-route-guards.spec.ts`                                                                                                           | ✅     |
+| Backend RBAC on /transactions, /finance/summary, /payout-requests                                                                | `drop-backend-rbac-api.spec.ts`                                                                                                       | ✅     |
+| Drop archive (cascade)                                                                                                           | `drop-archive-cascade.spec.ts`, `drop-archive-real.spec.ts`, `drop-archive-user-real.spec.ts`, `drop-archive-impact-contract.spec.ts` | ✅     |
+| DROP submits DROP_INCOME from /crm/profile                                                                                       | `drop-income-ui.spec.ts`                                                                                                              | ✅     |
+| Drop-project create via UI                                                                                                       | `drop-project-create.spec.ts`                                                                                                         | ✅     |
+| End-to-end smoke (ADMIN creates drop-team → DROP logs in → posts income → ADMIN validates → DROP pays → ADMIN settles → archive) | `drop-role-end-to-end.spec.ts` (real)                                                                                                 | ✅     |
 
 ## B. Phase 2 payout cascade
 
@@ -34,13 +34,13 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## C. Phase 3 manual confirmPayout
 
-| Sub-area                                                                           | Spec                                   | Status |
-| ---------------------------------------------------------------------------------- | -------------------------------------- | ------ |
-| ADMIN confirms drop PAYOUT happy path                                              | `drop-confirm-payout.spec.ts`          | ✅     |
-| ADMIN confirms senior PAYOUT happy path                                            | `senior-confirm-payout.spec.ts`        | ✅     |
-| RBAC matrix on confirm-payout                                                      | `drop-confirm-payout-rbac.spec.ts`     | ✅     |
-| Edge cases (already paid / wrong type / invalid recipient)                         | `drop-confirm-payout-edges.spec.ts`    | ✅     |
-| **`method=CASH` vs `method=CRYPTO` radio behavior + DB `payment_method` snapshot** | `payout-manual-confirm-method.spec.ts` | ✅     |
+| Sub-area                                                                                                                                | Spec                                   | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------ |
+| ADMIN confirms drop PAYOUT happy path                                                                                                   | `drop-confirm-payout.spec.ts`          | ✅     |
+| ADMIN confirms senior PAYOUT happy path                                                                                                 | `senior-confirm-payout.spec.ts`        | ✅     |
+| RBAC matrix on confirm-payout                                                                                                           | `drop-confirm-payout-rbac.spec.ts`     | ✅     |
+| Edge cases (already paid / wrong type / invalid recipient)                                                                              | `drop-confirm-payout-edges.spec.ts`    | ✅     |
+| **`method=CASH` vs `method=CRYPTO` radio behavior + persisted method in the confirmation note (no `payment_method` column) and txHash** | `payout-manual-confirm-method.spec.ts` | ✅     |
 
 ## D, E. Phase 4 cash and crypto channels
 
@@ -66,19 +66,19 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## H. Aggregate invoice
 
-| Sub-area                                                       | Spec                                                                                     | Status |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------ |
-| Single-project SENIOR_INCOME → 1 invoice generated             | `invoice-aggregate.spec.ts`                                                              | ✅     |
-| Multi-project PAYOUT cascade → **1** aggregate invoice (not N) | same                                                                                     | ✅     |
-| Listed amount of an aggregate invoice = payable of the payout  | same (the income sum in the document: `invoice-signature-integrity.integration.spec.ts`) | ✅     |
+| Sub-area                                                                                                                                | Spec                                                                                     | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------ |
+| Single-project SENIOR_INCOME → 1 invoice generated                                                                                      | `invoice-aggregate.spec.ts`                                                              | ✅     |
+| Multi-project PAYOUT: one payout request over two incomes → 1 PAYOUT, **1** aggregate invoice (not N); two payout requests → 2 invoices | same                                                                                     | ✅     |
+| Listed amount of an aggregate invoice = payable of the payout                                                                           | same (the income sum in the document: `invoice-signature-integrity.integration.spec.ts`) | ✅     |
 
 ## I. Invoice signing flow
 
-| Sub-area                                                                  | Spec                                                                              | Status        |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
-| Notification → InvoiceDetailDialog → sign                                 | `invoices-signing-flow.spec.ts` (mock-based, PR #56)                              | ⚠️ mock-based |
-| Counterparty signs on the real backend → SIGNED, 2 signatures; others 403 | `invoice-signing-real.spec.ts` (the re-rendered PDF is not asserted)              | ✅            |
-| Hash mismatch on stale PDF → 409                                          | unit test `invoices.service.spec.ts` only (an E2E run cannot change a stored PDF) | ⚠️ unit only  |
+| Sub-area                                                                                   | Spec                                                                              | Status        |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------- |
+| Notification → InvoiceDetailDialog → sign                                                  | `invoices-signing-flow.spec.ts` (mock-based, PR #56)                              | ⚠️ mock-based |
+| Counterparty signs on the real backend → SIGNED, 2 signatures; another SENIOR gets 401/403 | `invoice-signing-real.spec.ts` (the re-rendered PDF is not asserted)              | ✅            |
+| Hash mismatch on stale PDF → 409                                                           | unit test `invoices.service.spec.ts` only (an E2E run cannot change a stored PDF) | ⚠️ unit only  |
 
 ## J. Public verify endpoint
 
