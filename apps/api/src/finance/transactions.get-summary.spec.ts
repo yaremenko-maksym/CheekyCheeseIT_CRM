@@ -353,21 +353,17 @@ describe('getSummary — #9: monthly buckets by txDate', () => {
 
 // ── Audit 2026-06-28 (#4): mixed-currency conversion + REGRESSION GATE ─────────
 describe('getSummary — #4: currency conversion + USDT/USD regression gate', () => {
-  const MAKSYM = 'admin-maksym'
-  const KOSTYA = 'admin-kostya'
+  const PARTNER_A = 'admin-partner-a'
+  const PARTNER_B = 'admin-partner-b'
 
-  // HARD REGRESSION GATE: a USDT/USD-only ledger MUST yield byte-exact partner
-  // balances. We build a fixture whose HOLDING model (received − ALL sent) gives
-  // Максим 78238.34 and Константин 93205.82 (DEBT = |Δ|/2 = 7483.74), mixing USD
-  // and USDT rows, and assert the numbers are EXACT — the conversion (#4) must be
-  // a no-op for the peg pair.
+  // HARD REGRESSION GATE: USD and USDT are pegged, so the conversion (#4) must be a
+  // no-op for them. Partner A holds a USD row plus a USDT row, partner B one USDT row,
+  // nobody sent anything, and the balances (received − ALL sent) must come out EXACT.
   function regressionLedger(): TxStub[] {
     return [
-      // Максим received 78238.34 across a USD + a USDT row, sent nothing.
-      tx({ type: 'PAYOUT_ADMIN', amount: '40000.00', currency: 'USD', receiverId: MAKSYM }),
-      tx({ type: 'ADMIN_INCOME', amount: '38238.34', currency: 'USDT', receiverId: MAKSYM }),
-      // Константин received 93205.82 (USDT) and sent nothing.
-      tx({ type: 'PAYOUT_ADMIN', amount: '93205.82', currency: 'USDT', receiverId: KOSTYA }),
+      tx({ type: 'PAYOUT_ADMIN', amount: '20000.00', currency: 'USD', receiverId: PARTNER_A }),
+      tx({ type: 'ADMIN_INCOME', amount: '11250.40', currency: 'USDT', receiverId: PARTNER_A }),
+      tx({ type: 'PAYOUT_ADMIN', amount: '45730.76', currency: 'USDT', receiverId: PARTNER_B }),
     ]
   }
 
@@ -375,18 +371,18 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
     const svc = makeStub(
       regressionLedger(),
       [],
-      [adminUser(MAKSYM, 'Максим'), adminUser(KOSTYA, 'Константин')],
+      [adminUser(PARTNER_A, 'Partner A'), adminUser(PARTNER_B, 'Partner B')],
     )
     const result = await adminSummary(svc.getSummary(user('ADMIN')))
-    const m = result.adminBalances.find((b) => b.userId === MAKSYM)!
-    const k = result.adminBalances.find((b) => b.userId === KOSTYA)!
+    const m = result.adminBalances.find((b) => b.userId === PARTNER_A)!
+    const k = result.adminBalances.find((b) => b.userId === PARTNER_B)!
     // EXACT equality on the partner balances — not toBeCloseTo. Any sub-cent
     // drift from #4 fails here. (The DEBT = |Δ|/2 is a plain JS subtraction of two
     // exact balances done in the UI, so it carries the usual IEEE-754 tail — we
     // assert it to the cent rather than byte-exact.)
-    expect(m.balance).toBe(78238.34)
-    expect(k.balance).toBe(93205.82)
-    expect(Math.abs(m.balance - k.balance) / 2).toBeCloseTo(7483.74, 6)
+    expect(m.balance).toBe(31250.4)
+    expect(k.balance).toBe(45730.76)
+    expect(Math.abs(m.balance - k.balance) / 2).toBeCloseTo(7240.18, 6)
   })
 
   it('USDT/USD balances stay byte-exact regardless of the NBU rate (peg short-circuit)', async () => {
@@ -403,13 +399,13 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
     const svc = makeStub(
       regressionLedger(),
       [],
-      [adminUser(MAKSYM, 'Максим'), adminUser(KOSTYA, 'Константин')],
+      [adminUser(PARTNER_A, 'Partner A'), adminUser(PARTNER_B, 'Partner B')],
     )
     // Swap in the odd-rate NBU stub.
     ;(svc as unknown as { nbuCurrency: typeof oddRates }).nbuCurrency = oddRates
     const result = await adminSummary(svc.getSummary(user('ADMIN')))
-    expect(result.adminBalances.find((b) => b.userId === MAKSYM)!.balance).toBe(78238.34)
-    expect(result.adminBalances.find((b) => b.userId === KOSTYA)!.balance).toBe(93205.82)
+    expect(result.adminBalances.find((b) => b.userId === PARTNER_A)!.balance).toBe(31250.4)
+    expect(result.adminBalances.find((b) => b.userId === PARTNER_B)!.balance).toBe(45730.76)
   })
 
   it('a UAH income row is converted to USD by the NBU rate', async () => {
