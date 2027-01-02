@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cpuMs, expectScaling } from './scaling'
 
 /** The helper is an oracle for the ReDoS specs, so it is tested like one: it must be able to fail. */
@@ -40,6 +40,31 @@ describe('expectScaling (test helper)', () => {
     }
     expectScaling(() => undefined, big, 8)
     expect(runs).toBe(6)
+  })
+
+  describe('on a CPU clock that moves in 16 ms steps, as on Windows', () => {
+    const STEP_US = 16_000
+    let spentUs = 0
+    const work = (ms: number) => (): void => {
+      spentUs += ms * 1000
+    }
+    beforeEach(() => {
+      spentUs = 0
+      vi.spyOn(process, 'cpuUsage').mockImplementation((since) => {
+        spentUs += 1 // so that a loop that waits for the next step ends
+        const user = Math.floor(spentUs / STEP_US) * STEP_US
+        return { user: user - (since?.user ?? 0), system: 0 }
+      })
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('passes work within the factor although the small side reads 0', () => {
+      expect(() => expectScaling(work(14), work(7 * 14), 8)).not.toThrow()
+    })
+
+    it('still fails work that is quadratic on a 4x input', () => {
+      expect(() => expectScaling(work(14), work(16 * 14), 8)).toThrow()
+    })
   })
 
   it('counts CPU time, not time the process spends descheduled', () => {

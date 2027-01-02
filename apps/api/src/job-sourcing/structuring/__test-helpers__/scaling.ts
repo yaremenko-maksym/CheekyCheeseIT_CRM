@@ -33,22 +33,43 @@ export function fastestMs(run: () => unknown): number {
 }
 
 /**
+ * The step of the CPU clock: negligible on Linux, 15-16 ms on Windows, where a run that
+ * crosses no step reads 0. The smallest of a few, because two busy threads move it twice at once.
+ */
+function clockStepMs(): number {
+  let step = Number.POSITIVE_INFINITY
+  for (let i = 0; i < RUNS; i += 1) {
+    const started = process.cpuUsage()
+    let moved = 0
+    while (moved === 0) {
+      const { user, system } = process.cpuUsage(started)
+      moved = user + system
+    }
+    step = Math.min(step, moved / 1000)
+  }
+  return step
+}
+
+/**
  * Asserts time(big) <= maxFactor * time(small) + slack, instead of a wall-clock bound that depends
  * on the machine. Build both inputs outside `small` / `big`, so only the work is timed. Linear work
  * on a 4x input takes ~4x; a quadratic one ~16x, so a factor of 8 tells them apart on any machine.
+ * The small side counts one clock step more than it reads: it can have cost that much.
  *
  * CPU time still grows when a neighbour shares the core and its cache: linear work once read 8.6x
  * on a loaded host. So a miss is timed again, and the fastest run of each side over all rounds
  * counts. Quadratic work misses the bound in every round.
  */
 export function expectScaling(small: () => unknown, big: () => unknown, maxFactor: number): void {
+  const stepMs = clockStepMs()
   let smallMs = Number.POSITIVE_INFINITY
   let bigMs = Number.POSITIVE_INFINITY
+  const boundMs = (): number => maxFactor * (smallMs + stepMs) + SLACK_MS
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     smallMs = Math.min(smallMs, fastestMs(small))
     bigMs = Math.min(bigMs, fastestMs(big))
-    if (bigMs <= maxFactor * smallMs + SLACK_MS || bigMs >= RETRY_BELOW_MS) break
+    if (bigMs <= boundMs() || bigMs >= RETRY_BELOW_MS) break
   }
-  expect(bigMs).toBeLessThanOrEqual(maxFactor * smallMs + SLACK_MS)
+  expect(bigMs).toBeLessThanOrEqual(boundMs())
   expect(bigMs).toBeLessThan(ABSOLUTE_CAP_MS)
 }

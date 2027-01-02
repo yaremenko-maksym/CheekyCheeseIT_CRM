@@ -18,6 +18,11 @@ import { API_ROOT, REPO_ROOT } from './repo-root'
 export const CACHE_DIR = join(API_ROOT, '.build-cache', 'dist')
 const LOCK_DIR = join(API_ROOT, '.build-cache', '.lock')
 const MARKER = join(CACHE_DIR, 'app.module.js')
+/**
+ * JavaScript only: the type check (`pnpm typecheck` runs its own) and the declarations took two
+ * thirds of the compile's CPU time. The emitted `.js` is byte for byte that of a full compile.
+ */
+const JS_ONLY = ['--noCheck', '--declaration', 'false', '--declarationMap', 'false']
 const req = createRequire(join(API_ROOT, 'package.json'))
 
 /** Every file this compile's OUTPUT depends on — walked fresh each run. */
@@ -50,10 +55,8 @@ function buildDist(): void {
   try {
     // tsc through Node itself: Windows has only `pnpm.cmd`, which cannot be started without a shell.
     const tsc = req.resolve('typescript/bin/tsc')
-    execFileSync(process.execPath, [tsc, '-p', 'tsconfig.build.json', '--outDir', CACHE_DIR], {
-      cwd: API_ROOT,
-      stdio: 'pipe',
-    })
+    const args = ['-p', 'tsconfig.build.json', '--outDir', CACHE_DIR, ...JS_ONLY]
+    execFileSync(process.execPath, [tsc, ...args], { cwd: API_ROOT, stdio: 'pipe' })
   } catch (err) {
     const e = err as { stdout?: Buffer; stderr?: Buffer }
     console.error(
