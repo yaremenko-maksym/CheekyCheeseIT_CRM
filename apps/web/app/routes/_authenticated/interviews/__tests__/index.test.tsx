@@ -18,6 +18,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { DndContextProps, DragEndEvent } from '@dnd-kit/core'
+import { MEETING_RECORDER_UNMATCHED_LIMIT } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
 
@@ -405,6 +406,15 @@ describe('/interviews — the toolbar per role', () => {
     renderPage()
     expect(await screen.findByText('Неприв’язані записи')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it.each([
+    [MEETING_RECORDER_UNMATCHED_LIMIT, `${MEETING_RECORDER_UNMATCHED_LIMIT}`],
+    [MEETING_RECORDER_UNMATCHED_LIMIT + 1, `${MEETING_RECORDER_UNMATCHED_LIMIT}+`],
+  ])('%i unmatched recordings show as «%s»', async (count, shown) => {
+    unmatched.list = Array.from({ length: count }, () => ({}))
+    renderPage()
+    expect(await screen.findByText(shown)).toBeInTheDocument()
   })
 
   it('ADMIN with no unmatched recordings gets the link without a count', async () => {

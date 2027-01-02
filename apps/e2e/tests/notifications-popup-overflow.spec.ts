@@ -34,7 +34,7 @@ function makeOverflowNotification(): object {
     id: 'notif-overflow-1',
     userId: 'irrelevant-for-this-spec',
     type: 'INVOICE_SIGN_REQUIRED',
-    title: 'Требуется подпись инвойса',
+    title: 'Потрібен підпис рахунку',
     body: UNBREAKABLE_BODY,
     link: null,
     readAt: null,
@@ -70,7 +70,7 @@ test.describe('Notifications popup — horizontal overflow (positional plan item
 
     const list = asSenior.getByTestId('notifications-list')
     await expect(list).toBeVisible()
-    await expect(asSenior.getByText('Требуется подпись инвойса')).toBeVisible()
+    await expect(asSenior.getByText('Потрібен підпис рахунку')).toBeVisible()
 
     // The real assertion: the scrollable list must not have grown a
     // horizontal scrollbar. scrollWidth > clientWidth means some descendant

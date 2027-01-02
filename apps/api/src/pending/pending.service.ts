@@ -14,8 +14,8 @@ import { resolveDropShare } from '../finance/drop-share-resolver'
  * notifications-and-confirmations-design.md, §8.3). Backs `GET /pending` —
  * the one screen aggregating everything a viewer either owes a decision on
  * (`mine`) or opened and is still waiting on someone else for (`proposedByMe`,
- * ADMIN only — task file §Что сделать item 1: every other role gets `[]`,
- * never a 403, "одна форма ответа").
+ * ADMIN only — task file §What to do item 1: every other role gets `[]`,
+ * never a 403, "one response shape").
  *
  * Deliberately its own module, NOT folded into `ApprovalsModule`:
  * `ApprovalsService`'s own header says it "knows nothing about projects or
@@ -101,13 +101,13 @@ export class PendingService {
     if (contractItem) mine.push(contractItem)
     mine.sort(byCreatedAtAsc)
 
-    // task file §Что сделать item 1: "для остальных ролей — пустой массив,
-    // не 403 (одна форма ответа)" — every non-ADMIN role never even reaches
+    // task file §What to do item 1: "for the other roles — an empty array,
+    // not a 403 (one response shape)" — every non-ADMIN role never even reaches
     // `listPendingProposedBy`, not because the query would be wrong for
     // them (nothing stops a SENIOR from being `proposedByUserId` on a row
-    // today), but because the SCREEN's "Ждут решения других" section is
-    // ADMIN-only by design (task file §Разделение: "Раздел ADMIN «Ждут
-    // решения других»").
+    // today), but because the SCREEN's "Awaiting others' decisions" section is
+    // ADMIN-only by design (task file §Separation: "The ADMIN section 'Awaiting
+    // others' decisions'").
     let proposedByMe: PendingItem[] = []
     if (viewer.role === 'ADMIN') {
       const proposedRows = await this.approvals.listPendingProposedBy(viewer.id)
@@ -123,14 +123,14 @@ export class PendingService {
   // ---------------------------------------------------------------------
 
   /**
-   * task file §Что сделать item 1: "mine: listPendingForApprover(me) +
-   * READY_TO_SIGN-контракт зрителя". Self-only by construction (`userId`
+   * task file §What to do item 1: "mine: listPendingForApprover(me) +
+   * the viewer's READY_TO_SIGN contract". Self-only by construction (`userId`
    * always the viewer's own id, never client-supplied) — mirrors
    * `EmployeeContractsService.getMyStatus`'s own self-only contract. A
    * direct query rather than a call into `EmployeeContractsService`/
    * `ContractsModule`: this task's zone is `approvals/**` + a new
    * `pending/**` module, not the contracts module — see task file
-   * §Разделение — and the two columns this needs (`id`, `updatedAt`) are a
+   * §Separation — and the two columns this needs (`id`, `updatedAt`) are a
    * plain read no service method exposes today.
    *
    * `updatedAt` (not `createdAt`) for `createdAt` on the built item: the
@@ -179,17 +179,17 @@ export class PendingService {
       // contract row's id (integration decision 1's per-kind mapping).
       subjectType: 'USER',
       subjectId: row.id,
-      // COPY-M-1 (fix-round 3): «Ваш контракт» — the name `ContractActionBar`
-      // already gives this exact object one click away (where «Открыть»
+      // COPY-M-1 (fix-round 3): "Your contract" — the name `ContractActionBar`
+      // already gives this exact object one click away (where "Open"
       // lands). A CONTRACT_TO_SIGN row exists only in `mine`, so the reader
-      // IS the employee: «Контракт сотрудника» was the table's name
+      // IS the employee: "Employee contract" was the table's name
       // (`employee_contracts`) spoken to the person it belongs to, and it
       // made the screen the third different name for one document.
       titleKind: 'CONTRACT',
       titleParams: {},
       createdAt: row.updatedAt.toISOString(),
-      // Task file §Что уже есть: "Подпись не переносить на новый экран —
-      // строка ведёт туда" — the ONLY action here is navigating to the
+      // Task file §What already exists: "Do not move signing to the new screen —
+      // the row leads there" — the ONLY action here is navigating to the
       // real signing surface (ContractTab / ContractWaitScreen), never a
       // local approve/reject on this screen.
       actions: ['open'],
@@ -279,7 +279,7 @@ export class PendingService {
     const items: PendingItem[] = []
     for (const row of rows) {
       // `null` = proposer unresolvable; the client renders its own localized
-      // «Невідомо» (the server no longer ships a Russian placeholder).
+      // "Unknown" (the server no longer ships a Russian placeholder).
       const proposedByName = usersById.get(row.proposedByUserId)?.displayName ?? null
       const item = this.buildItemForSubject(row, {
         projectsById,
@@ -393,13 +393,13 @@ export class PendingService {
         isMine: false,
         // ADMIN is party to neither side of the project — the dashboard
         // widget showed them no share line either (integration decision 2:
-        // "ADMIN — как раньше в виджете").
+        // "ADMIN — as before in the widget").
         viewerId: null,
         proposedBy: undefined,
         waitingFor: waitingForNames,
         // No "withdraw a project draft" endpoint exists in main today —
-        // task file §Что сделать item 2: "для проекта — если отзыва нет в
-        // main, только «Открыть»". `senior-share/cancel` (#648) exists for
+        // task file §What to do item 2: "for a project — if main has no
+        // cancel, only 'Open'". `senior-share/cancel` (#648) exists for
         // both `*_SENIOR_SHARE` subject types.
         actionsForApprovalKinds:
           representative.subjectType === PROJECT_APPROVAL_SUBJECT_TYPE
@@ -466,7 +466,7 @@ export class PendingService {
         // ("TechFlow Solutions"), the dashboard widget's primary line was
         // `project.companyName` before SR-L-6, and the client feeds this
         // straight into `ProjectApprovalActions`'s `companyName` prop (which
-        // renders it inside "Подтвердить проект «…»"). Three consumers, one
+        // renders it inside "Confirm the project '…'"). Three consumers, one
         // answer. The project's own `name` is the internal label and is not
         // what identifies the decision to the person making it.
         titleKind: 'PROJECT_APPROVAL',
@@ -509,11 +509,11 @@ export class PendingService {
         approvalId: row.id,
         subjectType: 'PROJECT',
         subjectId: project.id,
-        // Design spec §6.2's own recommendation ("нужно решить
-        // консистентно"), settled here: a bare project title inside the
-        // «Доли» section reads as a project row, not as a share proposal —
+        // Design spec §6.2's own recommendation ("it must be decided
+        // consistently"), settled here: a bare project title inside the
+        // "Shares" section reads as a project row, not as a share proposal —
         // and it is the wording `PendingShareApprovalBanner` already uses
-        // ("доля по проекту"). Integration decision A1, 2026-09-12.
+        // ("share for the project"). Integration decision A1, 2026-09-12.
         //
         // COPY-M-10 / COPY-M-11 (fix-round 4): `companyName`, for the same
         // reason the PROJECT_APPROVAL branch above gives — one project, one
@@ -550,15 +550,15 @@ export class PendingService {
         approvalId: row.id,
         subjectType: 'USER',
         subjectId: senior.id,
-        // «Доля по умолчанию» — design spec §6.2's recommended wording, the
-        // same words `PendingBaseShareBanner` already says ("долю по
-        // умолчанию"). On `proposedByMe` the ADMIN is looking at SOMEONE
+        // "Default share" — design spec §6.2's recommended wording, the
+        // same words `PendingBaseShareBanner` already says ("default
+        // share"). On `proposedByMe` the ADMIN is looking at SOMEONE
         // ELSE's base share, hence the name — but as a QUALIFIER, not as the
         // whole title (COPY-M-4, fix-round 3): a bare display name was the
         // one title on this screen that named a person while its neighbour
-        // in the same «Доли» section named an object («Доля по проекту
-        // «X»»), and for USER_SENIOR_SHARE the approver IS the subject, so
-        // the very same name was then repeated in the row's «ждём: …» meta
+        // in the same "Shares" section named an object ("Share for project
+        // 'X'"), and for USER_SENIOR_SHARE the approver IS the subject, so
+        // the very same name was then repeated in the row's "Waiting for: …" meta
         // two lines below. `PendingItemRow` drops that duplicate half now
         // (see its `metaLinesFor`), which only works because the name is
         // guaranteed to be here.

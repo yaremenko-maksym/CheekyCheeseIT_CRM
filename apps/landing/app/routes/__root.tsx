@@ -55,8 +55,8 @@ function focusMainLandmark(): void {
  * 2026-07-26): the page-transition layer that used to live here (§M v3.1
  * "soft lift" cross-fade + §M v3.2 shared-element title morph, docs/design/
  * landing-redesign.md, now marked SUPERSEDED) is REMOVED entirely — owner:
- * "получились криво, очень быстро мигает — уберём совсем, будем просто
- * ререндерить страницу без перехода". `<Outlet/>` renders directly, no
+ * "it came out badly, it flashes very fast — we remove it completely and just
+ * re-render the page with no transition". `<Outlet/>` renders directly, no
  * `key`-remounted wrapper, no enter/exit animation of any kind.
  *
  * `LazyMotion`/`domMin` stays — unrelated bundle-composition perf
@@ -190,7 +190,7 @@ function RootDocument() {
 }
 
 /**
- * Site-wide 404 (task-landing-seo-prerender.md §1 AC2 — "404.html корректен").
+ * Site-wide 404 (task-landing-seo-prerender.md §1 AC2 — "404.html is correct").
  * Renders for any path that matches no route (TanStack Router's default
  * `notFoundComponent` slot). Also captured verbatim as the static
  * `dist/404.html` by `scripts/prerender.mjs` for static-host/CDN fallback —

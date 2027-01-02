@@ -97,6 +97,31 @@ describe('buildTeamMemberAddedNotifications', () => {
     expect(told(out)).toEqual(['keep'])
   })
 
+  // Postgres reads a uuid in any case as one value and returns it in lower case.
+  it('an added id in upper case is the same person as their member row', () => {
+    const out = build({
+      addedUserId: 'NEW',
+      addedUserRole: 'HR',
+      members: members([
+        { userId: 'new', role: 'HR' },
+        { userId: 'keep', role: 'HR' },
+      ]),
+    })
+    expect(out.map((n) => [n.type, n.userId, n.secondaryId])).toEqual([
+      ['TEAM_MEMBER_ADDED', 'new', undefined],
+      ['TEAM_NEW_MEMBER', 'keep', 'new'],
+    ])
+  })
+
+  it('an actor who adds themself in upper case gets no notification', () => {
+    const out = build({
+      addedUserId: 'ACTOR',
+      addedUserRole: 'HR',
+      members: members([{ userId: 'actor', role: 'HR' }]),
+    })
+    expect(out).toEqual([])
+  })
+
   it('an existing MANAGER member is not told who joined (his row is no teammate)', () => {
     const out = build({
       addedUserRole: 'HR',

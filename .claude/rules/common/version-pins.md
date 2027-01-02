@@ -84,6 +84,9 @@ comments** — link here.
   specs, PR #1829). The specs run with a fixed seed and a fixed run count, so a CI failure replays
   locally; a different version can draw other cases from the same seed. Bump only by itself, and
   re-run the property specs after the bump.
+- **`undici`:** 7.x, `apps/api`: the connection guard of the vacancy collector (`guardedFetch`). Not 8.x while
+  Node is 22: the built-in `fetch` of Node 22 is undici 6, and undici 8 no longer accepts its handlers as a
+  `dispatcher`. `guarded-fetch.spec.ts` runs the real pair.
 
 ### Standing advisory overrides
 

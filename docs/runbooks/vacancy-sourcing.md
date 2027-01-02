@@ -140,6 +140,13 @@ after MP-05.**
   is not written to the column; live readiness is computed by `manifest.activation.ts` at `now`, and enable and every
   run check that live answer. A row whose manifest entry was removed is not refreshed (enable refuses it with
   `MANIFEST_ENTRY_MISSING`). The seed never writes `VERIFIED`: it is earned by a smoke run.
+- **Blocking a source by hand** takes two steps, because the scheduler never reads the stored readiness: `BLOCKED` only
+  refuses the next enable, and an enabled source keeps collecting.
+  1. Set `readiness = 'BLOCKED'` with a `readiness_reason` in your own words (`LEGAL: stop` is fine). The delta keeps
+     the block on every deploy, and only a person lifts it. A reason that starts with one of the manifest's own codes
+     (`BLOCKER_CODES`, for example `KEY_REQUIRED: `) counts as the manifest's and the next deploy rewrites it.
+  2. Call `PATCH /job-sourcing/sources/:id` with `{ "enabled": false }`. It stops the source and cancels its running
+     run. A later enable is refused with `JOB_SOURCE_NOT_READY`.
 - **Admin state:** `ACTIVE`, `PAUSED`, `RETIRED`; history in `admin_state_history` (`ENABLED`, `DISABLED`,
   `RESET_FAILURES`).
 - **Health** (`HEALTH_STATE_VALUES`): `BLOCKED`, `CAPPED`, `PAUSED`, `FAILING`, `EMPTY`, `DEGRADED`, `SILENT`,
@@ -233,7 +240,10 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   at least half the inventory (`derive-availability.ts`); window expiry and reopen updaters run under the same
   consumer. Detail-gone closure (Greenhouse only) has its own flag `JOB_DETAIL_GONE_CLOSURE_ENABLED`; do not enable it
   before a source is `ON_DEMAND`. **Precondition:** `uq_job_sources_inventory_type_namespace`
-  (`manual-staged/2026-11-02_job_sources_inventory_uniqueness.sql`) — **absent in production** (§13.3).
+  (`manual/2026-11-02_job_sources_inventory_uniqueness.sql`, in the deploy list since backlog 434). Sources that share
+  a type and namespace share records: the record's own source judges absence, a listing by any of them keeps the
+  record from expiring and reopens it (owner decision 2026-12-27). A source that is switched off, paused, retired or
+  deleted, or whose failures wait for an ADMIN reset, loses a record to the next source that lists it.
 - **Retention:** legacy postings 60 days, or 90 while `VACANCY_RETENTION_ENABLED` is `false`
   (`purgeStalePostings`, after the 05:00 DOU run). Queue actions: two years,
   deleted at expiry (`JobQueueActionRetentionCronService`, daily). New store: on by default
@@ -243,8 +253,9 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   the limit is 30 days (owner decision 2026-12-27) when every source that still lists the vacancy can never show that
   a posting is gone: it read a list in the last 30 days, and no run of the last 60 days read the whole inventory or a
   whole window that reaches back further than the expiry window (Arbeitnow and TheirStack never do). A `304` and a
-  details-only run read no list and count neither way; without a list read in 30 days the limit stays 60;
-  one with logged queue actions or a tailored resume is emptied, not deleted. One an ADMIN suppressed is left as it is. `false` stops the sweep.
+  details-only run read no list and count neither way; without a list read in 30 days the limit stays 60.
+  For a record that several sources share, its owner decides which limit applies.
+  A vacancy with logged queue actions or a tailored resume is emptied, not deleted. One an ADMIN suppressed is left as it is. `false` stops the sweep.
   The same run, whatever the switch says, purges finished work of deleted records and vacancies 30 days after it
   finished, tick cycles 30 days after they closed (or started, when a crash left one open), and unclaimed availability
   work after 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off.

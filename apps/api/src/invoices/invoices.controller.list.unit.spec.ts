@@ -1,4 +1,5 @@
 /** Backlog 94: the normal path of `GET /api/invoices`, which no unit test ran. */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { InvoicesController } from './invoices.controller'

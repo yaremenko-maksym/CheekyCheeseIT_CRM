@@ -12,7 +12,7 @@
  *   - `embedQrPng()` — generate and embed a QR code PNG
  *   - `drawText()` / `drawSeparator()` — thin wrappers over pdf-lib primitives
  *
- * Invoice-specific rendering (header, signature blocks, ЗАКАЗЧИК block, etc.)
+ * Invoice-specific rendering (header, signature blocks, client block, etc.)
  * stays in `InvoicePdfService`.
  *
  * Determinism contract: same inputs → byte-identical output → same SHA-256.

@@ -122,8 +122,8 @@ export class TransactionsService {
     // amount == payable exactly).
     private readonly nbuCurrency: NbuCurrencyService,
     private readonly etherscan: EtherscanService,
-    // WC-L5a: notification plumbing (task-notification-types-producers, позиция 6:
-    // «транзакция добавлена» / «статус транзакции изменился»). Replaces the former
+    // WC-L5a: notification plumbing (task-notification-types-producers, position 6:
+    // "transaction added" / "transaction status changed"). Replaces the former
     // `notifications` ctor arg in the SAME position; the collaborator never
     // depends on this class.
     private readonly lifecycle: TransactionLifecycleService,

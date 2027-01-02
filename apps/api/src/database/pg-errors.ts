@@ -38,7 +38,7 @@ export function isUniqueViolation(err: unknown): boolean {
  * Security-review PR #438 (MED): a blanket `isUniqueViolation` catch inside a
  * multi-write transaction reports whichever message the author had in mind,
  * whatever actually collided — e.g. a payout cascade that trips the
- * receipt-uniqueness index would tell the user «этот хеш уже использован».
+ * receipt-uniqueness index would tell the user "this hash has already been used".
  * Callers that write to several constrained tables should switch on the
  * constraint and rethrow anything they did not anticipate, so an unexpected
  * collision surfaces as a real error instead of a plausible-sounding lie.
@@ -328,6 +328,14 @@ export function describeDbError(err: unknown): string | null {
     sqlstate !== PG_INSUFFICIENT_PRIVILEGE && VALUE_FREE_CLASSES.has(sqlstate.slice(0, 2))
   const message = messageIsLoggable ? ((pg['message'] as string | undefined) ?? null) : null
   return fragment(sqlstate, pg, message, statement)
+}
+
+/**
+ * What a log line may say about any caught error: the database fragment, or only the error's name.
+ * Never `err.message`: a storage or driver message can carry an object key or personal data.
+ */
+export function safeErrorReason(err: unknown): string {
+  return describeDbError(err) ?? (err instanceof Error ? err.name : 'unknown error')
 }
 
 /** `describeDbError` as a suffix ready to append to a static log message ('' if none). */

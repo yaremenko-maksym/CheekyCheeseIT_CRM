@@ -32,8 +32,8 @@ export async function getHrSeniorIds(db: DatabaseService, hrId: string): Promise
 }
 
 /**
- * task-file-storage-hardening §1 (owner decision 2026-08-01): "sузить
- * доступ к резюме/сканам до команды" for SENIOR and HR.
+ * task-file-storage-hardening §1 (owner decision 2026-08-01): "narrow
+ * access to resumes/scans to the team" for SENIOR and HR.
  *
  * HIGH-1 fix (security-review round 1): the FIRST version of this method
  * scoped to `team_members` alone, which silently excludes EVERY JUNIOR —
@@ -57,8 +57,8 @@ export async function getHrSeniorIds(db: DatabaseService, hrId: string): Promise
  *      the actor itself, if the actor IS the SENIOR) → those SENIORs'
  *      projects → active (`leftAt IS NULL`) `project_members` rows on
  *      those projects.
- * PLUS `actorId` itself always — "собственные документы у всех остаются
- * доступны всегда" must hold even with zero active team membership.
+ * PLUS `actorId` itself always — "everyone always keeps access to their own
+ * documents" must hold even with zero active team membership.
  */
 export async function getTeammateIds(
   db: DatabaseService,

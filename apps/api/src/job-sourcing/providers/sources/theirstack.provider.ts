@@ -323,7 +323,6 @@ export const billingObservationSchema = z
     creditBalanceAfter: z.number().int().min(0),
   })
   .strict()
-export type BillingObservation = z.infer<typeof billingObservationSchema>
 
 /**
  * Whether an observation SUPPORTS per-record billing - evidence, not proof (see above; this was

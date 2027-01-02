@@ -23,6 +23,7 @@
  *  - verifyInvoice: returns only public fields
  *  - verifyInvoice: 404 when invoice missing
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { Logger } from '@nestjs/common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
@@ -493,13 +494,15 @@ function buildHarness(state: HarnessState) {
       // `dbtx` inside the callback behaves identically to `db.db` itself,
       // which is accurate here: this harness does not model transactional
       // isolation, only the call SHAPE `signInvoice` depends on.
-      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) =>
-        cb({
+      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) => {
+        const dbtx = {
           select: (fields?: unknown) => buildSelectBuilder(fields),
           insert: insertHandler,
           update: (table: never) => db.db.update(table),
-        }),
-      ),
+          transaction: (run: (savepoint: unknown) => Promise<unknown>) => run(dbtx),
+        }
+        return cb(dbtx)
+      }),
     },
   } as unknown as ConstructorParameters<typeof InvoicesService>[0]
 
@@ -1131,7 +1134,7 @@ describe('InvoicesService', () => {
       // ONE call, not two: `sigQueueRoles` is a FIFO the COUNTERPARTY/COMPANY
       // sig checks each `.shift()` from — a second `signInvoice` call would
       // find the queue drained (`role` falls back to `null`, matching ANY
-      // signature) and misreport "Инвойс уже подписан" instead of re-hitting
+      // signature) and misreport "already signed" instead of re-hitting
       // this branch, which is exactly what a first draft of this test did.
       const err: unknown = await h.svc
         .signInvoice(SENIOR, 'tx-payout-sign-no-req', mkReq())

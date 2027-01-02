@@ -7,60 +7,8 @@ import { withPeriodMonth } from '../../finance/period-month.util'
 export async function seedFinance({ db, projects }: SeedCtxWithProjects): Promise<void> {
   const { proj1Id, proj2Id, proj4Id, proj6Id } = projects
 
-  // ---- 6. Finance — transactions, exchange_rate ----
+  // ---- 6. Finance — transactions ----
   console.log('\n[6/8] Inserting finance data...')
-
-  // NBU exchange rates — monthly for 12 months
-  interface ExchangeRateRow {
-    currency: 'USD' | 'EUR'
-    rateToUah: string
-    rateDate: Date
-    source: string
-  }
-  const exchangeRates: ExchangeRateRow[] = [
-    { currency: 'USD', rateToUah: '41.20', rateDate: d(2025, 6, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '44.80', rateDate: d(2025, 6, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '41.35', rateDate: d(2025, 7, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '45.10', rateDate: d(2025, 7, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '41.50', rateDate: d(2025, 8, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '45.30', rateDate: d(2025, 8, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '41.65', rateDate: d(2025, 9, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '45.55', rateDate: d(2025, 9, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '41.80', rateDate: d(2025, 10, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '45.70', rateDate: d(2025, 10, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '42.00', rateDate: d(2025, 11, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '45.90', rateDate: d(2025, 11, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '42.20', rateDate: d(2025, 12, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '46.10', rateDate: d(2025, 12, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '42.50', rateDate: d(2026, 1, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '46.40', rateDate: d(2026, 1, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '42.70', rateDate: d(2026, 2, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '46.60', rateDate: d(2026, 2, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '42.90', rateDate: d(2026, 3, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '46.80', rateDate: d(2026, 3, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '43.10', rateDate: d(2026, 4, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '47.00', rateDate: d(2026, 4, 1), source: 'NBU' },
-    { currency: 'USD', rateToUah: '43.30', rateDate: d(2026, 5, 1), source: 'NBU' },
-    { currency: 'EUR', rateToUah: '47.20', rateDate: d(2026, 5, 1), source: 'NBU' },
-  ]
-  // exchange_rate table check
-  const hasCurrencyCol = await db.execute(
-    "SELECT column_name FROM information_schema.columns WHERE table_name='exchange_rate' AND column_name='currency' LIMIT 1" as unknown as Parameters<
-      typeof db.execute
-    >[0],
-  )
-  if (hasCurrencyCol.rows.length > 0) {
-    for (const rate of exchangeRates) {
-      await db.execute(
-        `INSERT INTO exchange_rate (currency, rate_to_uah, rate_date, source) VALUES ('${rate.currency}', ${rate.rateToUah}, '${rate.rateDate.toISOString()}', '${rate.source}') ON CONFLICT DO NOTHING` as unknown as Parameters<
-          typeof db.execute
-        >[0],
-      )
-    }
-    console.log('  ✓ 24 exchange rates inserted')
-  } else {
-    console.log('  ~ exchange_rate table not in expected shape, skipping rates')
-  }
 
   // SENIOR_INCOME transactions — Oleksiy on proj1 (Jun–Nov 2025, PAID)
   interface TxInput {
@@ -452,7 +400,7 @@ export async function seedFinance({ db, projects }: SeedCtxWithProjects): Promis
   // ---- 6b. User audit log — salary change events for juniors ----
   // getSalaryMeta (users.service.ts) reads changedAt = createdAt of the latest
   // user_audit_log row where jsonb_exists(changes, 'monthlySalary').
-  // Without these rows changedAt is null and the "Изменена <дата>" UI element
+  // Without these rows changedAt is null and the "Changed <date>" UI element
   // is never visible in UT.
   const salaryAuditRows: schema.NewUserAuditLogEntry[] = [
     // Sofia — initial salary set when onboarded to proj1 (Sep 2025)

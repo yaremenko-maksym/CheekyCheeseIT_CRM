@@ -86,7 +86,7 @@ async function fails(n: number) {
 }
 /** An uploaded file is two requests: its link, then the file behind it. */
 const link = (url = 'https://files.test/a') => ({
-  data: { url, expiresAt: '2999-01-01T00:00:00.000Z' },
+  data: { url, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() },
 })
 const file = () => ({ ok: true, blob: async () => new Blob(['%PDF']) })
 

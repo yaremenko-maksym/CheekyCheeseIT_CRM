@@ -155,9 +155,9 @@ describe('apiReachabilityVerdict', () => {
     allowNoApi: false,
     apiOrigin: 'https://x',
   }
-  // Тестам важно только null-vs-не-null по каждой локали; форма элементов
-  // списка не используется, поэтому приводим к типу самого хелпера, а не
-  // конструируем фиктивные VacancyListItem.
+  // The tests only need null vs non-null per locale. The shape of the list
+  // elements is unused, so cast to the helper's own type instead of building
+  // fake VacancyListItem objects.
   const perLocale = (lists: Array<unknown[] | null>) =>
     Object.fromEntries(opts.locales.map((l, i) => [l, lists[i] ?? null])) as Parameters<
       typeof apiReachabilityVerdict
@@ -176,7 +176,7 @@ describe('apiReachabilityVerdict', () => {
   it('падает, когда не ответила НИ ОДНА локаль — это API лёг, а не «нет вакансий»', () => {
     const v = apiReachabilityVerdict(perLocale([null, null, null, null, null]), opts)
     expect(v.fatal).toBe(true)
-    expect(v.message).toMatch(/БЕЗ SEO-разметки/)
+    expect(v.message).toMatch(/WITHOUT the careers SEO markup/)
     expect(v.message).toMatch(/PRERENDER_ALLOW_NO_API=1/)
   })
 
@@ -186,6 +186,6 @@ describe('apiReachabilityVerdict', () => {
       allowNoApi: true,
     })
     expect(v.fatal).toBe(false)
-    expect(v.message).toMatch(/осознанный выбор/)
+    expect(v.message).toMatch(/a deliberate choice/)
   })
 })

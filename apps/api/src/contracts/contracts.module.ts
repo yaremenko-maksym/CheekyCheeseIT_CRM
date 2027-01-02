@@ -22,8 +22,8 @@ import { ContractPdfService } from './contract-pdf.service'
  * (sign requirement + contractReady check) without importing controllers.
  */
 @Module({
-  // task-notification-types-producers (позиция 6): EmployeeContractsService —
-  // производитель «ждёт решения: документ на подпись».
+  // task-notification-types-producers (position 6): EmployeeContractsService produces
+  // the "awaiting decision: an employee contract to sign" notification.
   // UsersModule exports AuditLogService, which CompanyDetailsService writes its audit row through.
   imports: [DatabaseModule, PdfModule, NotificationsModule, UsersModule],
   controllers: [

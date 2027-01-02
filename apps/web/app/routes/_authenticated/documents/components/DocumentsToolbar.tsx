@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select'
 import { CATEGORY_LABEL_MESSAGES } from '@/components/documents/document-labels'
 import { SORT_OPTION_MESSAGES, type SortKey } from '@/lib/documents-filter-sort'
+import { cn } from '@/lib/utils'
 import type { CategoryFilter, DocumentView } from '../types'
 
 export interface DocumentsToolbarProps {
@@ -64,7 +65,11 @@ export function DocumentsToolbar({
             placeholder={invoiceFeed ? t`Пошук за контрагентом…` : t`Пошук за назвою…`}
             value={searchInput}
             onChange={(e) => onSearchInputChange(e.target.value)}
-            className={searchInput ? 'pl-8 pr-8' : 'pl-8'}
+            // the browser's own clear icon would stand next to ours
+            className={cn(
+              'pl-8 [&::-webkit-search-cancel-button]:appearance-none',
+              searchInput && 'pr-11',
+            )}
             data-testid="documents-search"
           />
           {searchInput ? (
@@ -72,9 +77,9 @@ export function DocumentsToolbar({
               type="button"
               onClick={onClearSearch}
               aria-label={t`Очистити пошук`}
-              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <X className="h-4 w-4" />
+              <X aria-hidden="true" className="h-4 w-4" />
             </button>
           ) : null}
         </div>

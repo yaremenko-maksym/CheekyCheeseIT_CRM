@@ -29,11 +29,11 @@ export interface CreateDropInput {
   bankUahRnokpp?: string | null
   bankUahBankName?: string | null
   /**
-   * Legal full name (Cyrillic ФИО) for the drop's MSA contract. Required
+   * Legal full name (in Cyrillic) for the drop's MSA contract. Required
    * at the schema/UI boundary; persisted here so it isn't lost.
    */
   legalFullName?: string | null
-  /** Ukrainian registration address (ФОП) — optional; persisted when set. */
+  /** Ukrainian registration address (FOP) — optional; persisted when set. */
   registrationAddress?: string | null
   /** Interface language; the column default (`uk`) when omitted. */
   locale?: Locale

@@ -2,10 +2,10 @@ import { NotFoundException } from '@nestjs/common'
 import { getTableColumns } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pg-proxy'
 import { describe, expect, it, vi } from 'vitest'
-import { budgetWindowStart, type JobExclusionDto } from '@crm/shared'
+import { budgetWindowStart } from '@crm/shared'
 import type { HrAccessService } from '../common/hr-access.service'
 import type { DatabaseService } from '../database/database.service'
-import { jobPostings } from '../database/schema'
+import { jobExclusionFilters, jobPostings } from '../database/schema'
 import type { DouRssProvider } from './dou.provider'
 import type { NormalizedPosting } from './job-source.provider'
 import { JobSourcingService } from './job-sourcing.service'
@@ -52,11 +52,20 @@ const storedPosting = (): unknown[] => {
   return Object.keys(getTableColumns(jobPostings)).map((name) => row[name] ?? null)
 }
 
+const exclusionRow = (row: Record<string, unknown>): unknown[] =>
+  Object.keys(getTableColumns(jobExclusionFilters)).map((name) =>
+    name === 'createdAt' ? '2026-12-01T00:00:00.000Z' : (row[name] ?? null),
+  )
+
 interface Answers {
   /** Rows of each budget UPDATE, in order; the last one repeats. */
   readonly charges?: unknown[][][]
   readonly duplicate?: boolean
-  readonly exclusions?: JobExclusionDto[]
+  /** `[seniorId, kind, value]` rows of `job_exclusion_filters`. */
+  readonly exclusions?: [string | null, 'COMPANY' | 'KEYWORD', string][]
+  /** `[seniorId, companyName]` rows of `projects`. */
+  readonly projects?: [string, string][]
+  readonly seniors?: string[]
 }
 
 function collection(answers: Answers = {}) {
@@ -69,8 +78,17 @@ function collection(answers: Answers = {}) {
     if (text.startsWith('insert into "job_postings"')) {
       return answers.duplicate === true ? [] : [storedPosting()]
     }
-    if (text.startsWith('select distinct')) return [[SENIOR_ID]]
+    if (text.startsWith('select distinct'))
+      return (answers.seniors ?? [SENIOR_ID]).map((id) => [id])
     if (text.startsWith('insert into "job_suggestions"')) return [['suggestion-1']]
+    if (text.includes('from "job_exclusion_filters"')) {
+      return (answers.exclusions ?? []).map(([seniorId, kind, value], i) =>
+        exclusionRow({ id: `x-${i}`, seniorId, kind, value, normalizedValue: value.toLowerCase() }),
+      )
+    }
+    if (text.includes('from "projects"')) {
+      return (answers.projects ?? []).map(([seniorId, company]) => [seniorId, 'P', company, null])
+    }
     return []
   }
   const db = drizzle(async (text, params) => {
@@ -82,9 +100,6 @@ function collection(answers: Answers = {}) {
     { db } as unknown as DatabaseService,
     {} as unknown as HrAccessService,
     { type: 'DOU_RSS', collect } as unknown as DouRssProvider,
-  )
-  vi.spyOn(service, 'buildExclusionSet').mockImplementation(async (seniorId) =>
-    seniorId === SENIOR_ID ? (answers.exclusions ?? []) : [],
   )
   const sent = (start: string) => statements.filter((s) => s.text.startsWith(start))
   const chargesSent = () =>
@@ -213,12 +228,97 @@ describe('what a legacy collection stores', () => {
 
   it('does not offer a posting the exclusions of that senior cover', async () => {
     const { service, sent } = collection({
-      exclusions: [{ kind: 'COMPANY', value: 'Acme' } as JobExclusionDto],
+      exclusions: [[SENIOR_ID, 'COMPANY', 'Acme']],
     })
     await expect(service.collectSource(UNLIMITED)).resolves.toMatchObject({
       created: 1,
       suggestionsCreated: 0,
     })
     expect(sent('insert into "job_suggestions"')).toEqual([])
+  })
+})
+
+describe('the exclusion sets of many seniors', () => {
+  const OTHER = '00000000-0000-4000-8000-0000000000e2'
+  const STRANGER = '00000000-0000-4000-8000-0000000000e3'
+  const offered = (sent: ReturnType<typeof collection>['sent']) =>
+    sent('insert into "job_suggestions"').flatMap((s) => s.params)
+
+  it('are read by two queries however many seniors there are, and offered in one insert', async () => {
+    const { service, sent } = collection({ seniors: [SENIOR_ID, OTHER] })
+    await service.collectSource(UNLIMITED)
+
+    const reads = sent('select').filter((s) =>
+      /from "(job_exclusion_filters|projects)"/.test(s.text),
+    )
+    expect(reads.map((s) => [whereOf(s), s.params])).toEqual([
+      [
+        '("job_exclusion_filters"."senior_id" is null or "job_exclusion_filters"."senior_id" in ($1, $2))',
+        [SENIOR_ID, OTHER],
+      ],
+      ['"projects"."senior_id" in ($1, $2)', [SENIOR_ID, OTHER]],
+    ])
+    expect(sent('insert into "job_suggestions"')).toHaveLength(1)
+    expect(offered(sent)).toEqual([POSTING_ID, SENIOR_ID, POSTING_ID, OTHER])
+  })
+
+  it.each([
+    [
+      'an own row covers only its senior',
+      { exclusions: [[SENIOR_ID, 'COMPANY', 'Acme']] },
+      [OTHER],
+    ],
+    ['a project covers only its senior', { projects: [[OTHER, 'Acme']] }, [SENIOR_ID]],
+    ['a global row covers everyone', { exclusions: [[null, 'COMPANY', 'Acme']] }, []],
+  ] as [string, Answers, string[]][])('%s', async (_name, answers, expected) => {
+    const { service, sent } = collection({ ...answers, seniors: [SENIOR_ID, OTHER] })
+    await service.collectSource(UNLIMITED)
+    expect(offered(sent)).toEqual(expected.flatMap((id) => [POSTING_ID, id]))
+  })
+
+  it('hold the manual rows in row order, then the projects, and ignore a senior nobody asked for', async () => {
+    const { service } = collection({
+      exclusions: [
+        [SENIOR_ID, 'KEYWORD', 'php'],
+        [null, 'COMPANY', 'Globex'],
+        [STRANGER, 'COMPANY', 'Initech'],
+      ],
+      projects: [
+        [SENIOR_ID, 'Acme'],
+        [STRANGER, 'Umbrella'],
+      ],
+    })
+    const sets = await service.buildExclusionSets([SENIOR_ID, OTHER])
+    expect([...sets].map(([id, set]) => [id, set.map((e) => e.value)])).toEqual([
+      [SENIOR_ID, ['php', 'Globex', 'Acme']],
+      [OTHER, ['Globex']],
+    ])
+  })
+
+  it('match an id given in upper case to the lower-case rows', async () => {
+    const { service } = collection({
+      exclusions: [[SENIOR_ID, 'KEYWORD', 'php']],
+      projects: [[SENIOR_ID, 'Acme']],
+    })
+    const set = await service.buildExclusionSet(SENIOR_ID.toUpperCase())
+    expect(set.map((e) => e.value)).toEqual(['php', 'Acme'])
+  })
+
+  it('ask nothing for no seniors', async () => {
+    const { service, sent } = collection({ seniors: [] })
+    await expect(service.collectSource(UNLIMITED)).resolves.toMatchObject({ suggestionsCreated: 0 })
+    expect(sent('select').filter((s) => s.text.includes('"job_exclusion_filters"'))).toEqual([])
+    expect(sent('insert into "job_suggestions"')).toEqual([])
+  })
+
+  it('more than 1000 offers go out in several inserts, each counted', async () => {
+    const seniors = Array.from(
+      { length: 1001 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    )
+    const { service, sent } = collection({ seniors })
+    await expect(service.collectSource(UNLIMITED)).resolves.toMatchObject({ suggestionsCreated: 2 })
+    expect(sent('insert into "job_suggestions"').map((s) => s.params.length)).toEqual([2000, 2])
+    expect(offered(sent).filter((p) => p !== POSTING_ID)).toEqual(seniors)
   })
 })

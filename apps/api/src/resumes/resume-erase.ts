@@ -7,6 +7,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
+import { safeErrorReason } from '../database/pg-errors'
 import { seniorResumes, type SeniorResume } from '../database/schema'
 import type { S3Service } from '../documents/s3.service'
 import { markSeniorResumeDirty } from '../job-sourcing/dirty-producers'
@@ -134,7 +135,7 @@ export class ResumeErasure {
           if (stagedKey) await this.s3.deleteOrThrow(stagedKey, bounded)
         } catch (err: unknown) {
           this.logger.error(
-            `Resume ${row.id}: storage erase failed, row kept: ${err instanceof Error ? err.message : 'unknown'}`,
+            `Resume ${row.id}: storage erase failed, row kept: ${safeErrorReason(err)}`,
           )
           throw apiError('RESUME_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
         }
@@ -198,7 +199,7 @@ export class ResumeErasure {
       } while (token)
     } catch (err: unknown) {
       this.logger.warn(
-        `Resume ${resumeId}: could not list ${prefix} for deletion: ${err instanceof Error ? err.message : 'unknown'}`,
+        `Resume ${resumeId}: could not list ${prefix} for deletion: ${safeErrorReason(err)}`,
       )
     }
   }

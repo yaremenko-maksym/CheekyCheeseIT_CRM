@@ -410,7 +410,7 @@ describe('JustJoin.it', () => {
   })
 
   it('pins its budget, hosts and readiness', () => {
-    expect(JUSTJOIN_BOUNDS).toEqual({ maxDetails: 20, minGapMs: 3000 })
+    expect(JUSTJOIN_BOUNDS).toEqual({ maxDetails: 50, minGapMs: 3000 })
     expect(justJoinAllowedHosts()).toEqual(['justjoin.it', 'public.justjoin.com'])
     expect(JUSTJOIN_SOURCE_STATUS.permission).toBe('PROHIBITED')
     expect(() => justJoinProvider.parseConfig({ configVersion: 1, namespace: 'x' })).toThrow()

@@ -72,7 +72,7 @@ import {
 const LANDING_URL = import.meta.env.VITE_LANDING_URL ?? 'https://cheekycheese.tech'
 
 const detailSearchSchema = z.object({
-  tab: z.enum(['details', 'applications']).optional(),
+  tab: z.enum(['details', 'applications']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({

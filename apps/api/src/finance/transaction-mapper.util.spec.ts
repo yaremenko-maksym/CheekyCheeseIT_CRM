@@ -656,6 +656,11 @@ describe('mapTxForManager — his own expense (fix round 6)', () => {
     expect(dto.receiverLabel).toBeNull()
   })
 
+  it('names the company on an expense without a sender', () => {
+    const row = { ...expense, senderId: null, sender: null, fundingSource: 'COMPANY_ACCOUNT' }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).senderLabel).toBe('CheekyCheeseIT')
+  })
+
   it('never names him to another viewer through this projection', () => {
     const dto = mapTxForManager(makeTx(expense as never), viewer('SENIOR', ME))
     expect(dto.senderName).toBeNull()

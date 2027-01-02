@@ -19,7 +19,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { describeDbError } from '../database/pg-errors'
+import { safeErrorReason } from '../database/pg-errors'
 import { SeniorResumesService } from './resumes.service'
 import { ResumeVerificationService } from './verification/resume-verification.service'
 
@@ -45,22 +45,18 @@ export class ResumeExtractionCronService {
       // written, tested by nothing, and invoked from nowhere, so a render
       // abandoned by a container restart — which is EVERY DEPLOY — stayed
       // RUNNING for ever while the tab polled it every 2.5 s and showed
-      // "готовим PDF" indefinitely. It recovered only by accident, when some
+      // "preparing the PDF" indefinitely. It recovered only by accident, when some
       // later save or PDF request happened to re-queue the row.
       const renders = await this.resumes.sweepStuckRenders()
       if (renders > 0) this.logger.warn(`Re-queued ${renders} stuck resume render(s)`)
     } catch (err: unknown) {
-      this.logger.error(`Resume extraction sweep failed: ${reason(err)}`)
+      this.logger.error(`Resume extraction sweep failed: ${safeErrorReason(err)}`)
     }
     try {
       const stalled = await this.verification.sweepStalledVerifications(new Date())
       if (stalled > 0) this.logger.warn(`Swept ${stalled} stalled resume verification run(s)`)
     } catch (err: unknown) {
-      this.logger.error(`Resume verification sweep failed: ${reason(err)}`)
+      this.logger.error(`Resume verification sweep failed: ${safeErrorReason(err)}`)
     }
   }
-}
-
-function reason(err: unknown): string {
-  return describeDbError(err) ?? (err instanceof Error ? err.message : 'unknown error')
 }

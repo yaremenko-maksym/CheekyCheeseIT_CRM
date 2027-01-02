@@ -173,7 +173,7 @@ export const visibleProjects = pgView('visible_projects').as((qb) =>
 // confirmed_projects — DISPLAY-ONLY read surface, deliberately narrower than
 // `visible_projects`'s own filter: `status = 'ACTIVE'` ALONE, WITHOUT the
 // `archived_at IS NULL` half. security-review round 2 (SPEC-M-1,
-// task-project-draft-status): `AdminSummaryService`'s «Активные транзакции»
+// task-project-draft-status): `AdminSummaryService`'s "Active transactions"
 // widget joins each transaction to its project's NAME for display. A
 // transaction's `projectId` can only ever point at a project that was
 // `ACTIVE` at the moment the transaction was created — `assertProjectActive`

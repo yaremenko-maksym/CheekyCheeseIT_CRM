@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
  *
  * `glow` (§M.2) adds the same `box-shadow` glow used on the primary button,
  * on top of `hover` — ServiceCard ONLY (CaseStudyCard/ProcessStep stay
- * without hover entirely — see §M.2 "элементы без hover").
+ * without hover entirely — see §M.2 "elements without hover").
  *
  * §M.2a HOTFIX (2026-07-24) — `will-change-transform` on the `hover` variant
  * only (static, non-hoverable cards get no transition at all, so nothing to

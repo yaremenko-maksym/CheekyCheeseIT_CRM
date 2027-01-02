@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ContractCompanyDetails } from '../../contracts/company-details.store'
+import { assertReadyToOffer } from '../../contracts/contract-ready-check'
+import { renderContractSnapshot } from '../../contracts/contract-rendering'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import * as schema from '../schema'
-import { DMYTRO_ID, HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID } from './ids'
+import type { DrizzleTx } from '../types'
+import { DMYTRO_ID, HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID, SOFIA_ID } from './ids'
 import { seedOnboarding } from './onboarding'
 import { d, type SeedDb } from './shared'
+import { SEED_USERS } from './users.data'
 
 // The real PDF renderer is irrelevant to which rows are written; a fixed buffer stands in.
 vi.mock('../../contracts/contract-pdf.service', () => ({
@@ -69,16 +74,17 @@ describe('seedOnboarding — the job-queue E2E users', () => {
     async (userId, role, name, num, requisites, method) => {
       const { db, inserts } = recordInserts()
       await seedOnboarding({ db })
-      const templateId = inserts.find(
+      const template = inserts.find(
         (i) => i.table === schema.contractTemplates && i.values['targetRole'] === role,
-      )!.id
+      )!
       const tosVersionId = inserts.find((i) => i.table === schema.tosVersions)!.id
       const signed = inserts.filter(
         (i) => i.table === schema.signedContracts && i.values['userId'] === userId,
       )
       expect(signed.map((i) => i.values)).toEqual([
         expect.objectContaining({
-          templateId,
+          templateId: template.id,
+          bodyMarkdownSnapshot: expect.stringContaining(requisites) as unknown,
           signedTypedName: name,
           signedAt: d(2025, 11, 15),
           contractNumber: `CHK-${num}-2025`,
@@ -93,6 +99,10 @@ describe('seedOnboarding — the job-queue E2E users', () => {
         (i) => i.table === schema.employeeContracts && i.values['userId'] === userId,
       )
       expect(contract!.values['bodyMarkdown']).toContain(requisites)
+      const customVariables = template.values['customVariables'] as { key: string }[]
+      expect(Object.keys(contract!.values['customValues'] as object)).toEqual(
+        customVariables.map((v) => v.key),
+      )
       const tos = inserts.filter(
         (i) => i.table === schema.tosAcceptances && i.values['userId'] === userId,
       )
@@ -108,6 +118,54 @@ it('the contract Dmytro has not signed yet says in Ukrainian that he gave no req
     (i) => i.table === schema.employeeContracts && i.values['userId'] === DMYTRO_ID,
   )
   expect(contract!.values['bodyMarkdown']).toContain('- Реквізити: не вказано\n')
+})
+
+it('every seeded contract can be marked ready with the seeded company details', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const companyRows = inserts.filter((i) => i.table === schema.companyDetails)
+  expect(companyRows).toHaveLength(1)
+  const company = companyRows[0]!.values as ContractCompanyDetails
+  expect(company.companyContactEmail).toBe('contracts@cheekycheese.dev')
+  const contracts = inserts
+    .filter((i) => i.table === schema.employeeContracts)
+    .map((i) => i.values as schema.EmployeeContract)
+  expect(contracts).toHaveLength(20)
+
+  for (const contract of contracts) {
+    const user = SEED_USERS.find((u) => u.id === contract.userId) as schema.User
+    const rendered = renderContractSnapshot(
+      contract.bodyMarkdown,
+      user,
+      company,
+      d(2025, 6, 5),
+      contract.customValues ?? {},
+    )
+    expect(rendered).toMatchObject({ unfilledKeys: [], emptyCompanyKeys: [], complete: true })
+    await expect(
+      assertReadyToOffer({} as DrizzleTx, contract, user, company, 'en'),
+    ).resolves.toBeUndefined()
+  }
+})
+
+it('the JUNIOR contract takes the default of a custom variable from its template', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const { bodyMarkdownSnapshot } = inserts.find(
+    (i) => i.table === schema.signedContracts && i.values['userId'] === SOFIA_ID,
+  )!.values
+  expect(bodyMarkdownSnapshot).toContain('суд за місцезнаходженням Виконавця')
+  expect(bodyMarkdownSnapshot).toContain('TEST-REG-00000000')
+})
+
+it('no seeded signed contract keeps a raw {{token}} in its text', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const snapshots = inserts
+    .filter((i) => i.table === schema.signedContracts)
+    .map((i) => i.values['bodyMarkdownSnapshot'] as string)
+  expect(snapshots.length).toBeGreaterThan(0)
+  expect(snapshots.flatMap((s) => s.match(/\{\{\w+\}\}/g) ?? [])).toEqual([])
 })
 
 // Company-account removal S2 (D10): the seed MANAGER (the former second ADMIN) needs no employee

@@ -107,8 +107,26 @@ import type { ReportingWiring } from './registered-adapter'
  * here like any other reporting type.
  */
 
-/** The parsed config of a tenant or regional adapter, as its own `parseConfig` produced it. */
-const board = (config: ValidatedSourceConfig) => config as unknown as { board: string }
+/**
+ * A tenant or regional adapter's own config field. The hosts a run may reach are built from it, so a
+ * config without it is refused (the worker ends the run), never turned into an `undefined` host.
+ */
+function configText(config: ValidatedSourceConfig, key: 'board' | 'tld' | 'region'): string {
+  const value: unknown = Reflect.get(config, key)
+  if (typeof value !== 'string' || value === '') {
+    throw new TypeError(`source config ${config.namespace} has no ${key}`)
+  }
+  return value
+}
+
+const isLeverRegion = (region: string): region is keyof typeof LEVER_HOSTS =>
+  Object.hasOwn(LEVER_HOSTS, region)
+
+function leverHost(config: ValidatedSourceConfig): string {
+  const region = configText(config, 'region')
+  if (!isLeverRegion(region)) throw new TypeError(`unknown Lever region ${region}`)
+  return LEVER_HOSTS[region]
+}
 
 export const REPORTING_WIRING: Readonly<Partial<Record<JobSourceType, ReportingWiring>>> =
   Object.freeze({
@@ -137,9 +155,7 @@ export const REPORTING_WIRING: Readonly<Partial<Record<JobSourceType, ReportingW
     },
     LEVER_ATS: {
       adapterVersion: LEVER_ADAPTER_VERSION,
-      allowedHosts: (config) => [
-        LEVER_HOSTS[(config as unknown as { region: keyof typeof LEVER_HOSTS }).region],
-      ],
+      allowedHosts: (config) => [leverHost(config)],
     },
     THEHUB_HTML: {
       adapterVersion: THEHUB_ADAPTER_VERSION,
@@ -182,11 +198,14 @@ export const REPORTING_WIRING: Readonly<Partial<Record<JobSourceType, ReportingW
     PERSONIO_ATS: {
       adapterVersion: PERSONIO_ADAPTER_VERSION,
       allowedHosts: (config) =>
-        personioAllowedHosts(config as unknown as { board: string; tld: string }),
+        personioAllowedHosts({
+          board: configText(config, 'board'),
+          tld: configText(config, 'tld'),
+        }),
     },
     RECRUITEE_ATS: {
       adapterVersion: RECRUITEE_ADAPTER_VERSION,
-      allowedHosts: (config) => recruiteeAllowedHosts(board(config)),
+      allowedHosts: (config) => recruiteeAllowedHosts({ board: configText(config, 'board') }),
     },
     REED_API: { adapterVersion: REED_ADAPTER_VERSION, allowedHosts: ['www.reed.co.uk'] },
     ADZUNA_API: { adapterVersion: ADZUNA_ADAPTER_VERSION, allowedHosts: ['api.adzuna.com'] },

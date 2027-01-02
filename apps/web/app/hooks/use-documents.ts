@@ -39,6 +39,7 @@ import type {
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
+import { returnFocusFrom } from '@/hooks/use-return-focus'
 
 // ---------------------------------------------------------------------------
 // Caching constants — exported for tests / docs assertions
@@ -295,15 +296,18 @@ export function useDeleteDocument(): UseMutationResult<void, Error, string> {
 // Mutation: restore
 // ---------------------------------------------------------------------------
 
-export function useRestoreDocument(): UseMutationResult<Document, Error, string> {
+export function useRestoreDocument(): UseMutationResult<Document, Error, string, HTMLElement> {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation<Document, Error, string>({
+  return useMutation<Document, Error, string, HTMLElement>({
     mutationFn: async (id: string) => {
       const res = await api.post<Document>(`/documents/${id}/restore`)
       return res.data
     },
-    onSuccess: () => {
+    // The button that was pressed: it goes away with the restore, and the focus with it.
+    onMutate: () => document.activeElement as HTMLElement,
+    onSuccess: (_doc, _id, opener) => {
+      returnFocusFrom(opener)
       void qc.invalidateQueries({ queryKey: ['documents'] })
       toast.success(t`Документ відновлено`)
     },

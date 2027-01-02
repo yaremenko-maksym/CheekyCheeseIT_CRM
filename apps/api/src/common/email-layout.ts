@@ -1,61 +1,63 @@
 /**
- * Каркас исходящего письма — один на все письма, которые шлёт CRM.
+ * The frame of an outgoing email — one frame for every email the CRM sends.
  *
- * Спека §12 («Почтовые клиенты — не браузеры»): таблицы вместо блоков,
- * встроенные стили вместо классов, `viewport`-мета и `max-width:480px`, потому
- * что письмо читают с телефона, а фиксированная ширина даёт там горизонтальную
- * прокрутку. Всё это невозможно проверить, не отправив письмо, — поэтому
- * разметка живёт в ОДНОМ месте и закреплена дословными эталонами у обоих
- * вызывающих.
+ * Spec §12 ("Email clients are not browsers"): tables instead of blocks, inline
+ * styles instead of classes, a `viewport` meta and `max-width:480px`, because people
+ * read email on a phone, where a fixed width causes horizontal scrolling. None of
+ * this can be checked without sending an email, so the markup lives in ONE place and
+ * is pinned by verbatim snapshots at both callers.
  *
- * **Почему общий модуль, а не копия.** Приглашение на личный адрес
- * (`personal-email-invite-mailer.service.ts`) и десять писем уведомлений
- * (`notification-email-copy.ts`) собирали одну и ту же таблицу двумя копиями
- * (SPEC-M-2, spec-review PR #673 круг 1: задание требовало «каркас письма
- * вынести в общий хелпер и переиспользовать, не копировать»). Цена копии не
- * в строках, а в том, что «письма от нас выглядят одним отправителем» —
- * свойство, на котором §12 строит доставляемость, — держалось бы на том, что
- * два файла правят синхронно.
+ * **Why a shared module and not a copy.** The personal-email invite
+ * (`personal-email-invite-mailer.service.ts`) and the notification emails
+ * (`notification-email-copy.ts`) built the same table in two copies (SPEC-M-2,
+ * spec-review PR #673 round 1: the task required "move the email frame into a shared
+ * helper and reuse it, do not copy it"). The cost of a copy is not the extra lines.
+ * "Our emails look like they come from one sender" is the property §12 builds
+ * deliverability on, and with two copies it would hold only while both files were
+ * edited in sync.
  *
- * **Экранирование — на вызывающем, и это намеренно.** Хелпер принимает уже
- * готовый HTML абзаца: приглашению нужен `<strong>` внутри последней строки, а
- * письмам уведомлений — `escapeHtml` на каждой подстановке. Хелпер, который
- * экранировал бы сам, сделал бы первое невозможным; хелпер, который принимает
- * готовый HTML, оставляет решение там, где известно, что именно подставляют.
- * Оба вызывающих закрыты тестом на подстановку с `<script>`.
+ * **Escaping is the caller's job, and this is deliberate.** The helper takes the
+ * paragraph as ready HTML: the invite needs a `<strong>` inside its last line, and
+ * the notification emails need `escapeHtml` on every substitution. A helper that did
+ * the escaping itself would make the first impossible; a helper that takes ready HTML
+ * leaves the decision where it is known what is being substituted. Both callers are
+ * covered by a test that substitutes a `<script>`.
  *
- * **Слот принимает `EscapedHtml`, а не сырой `string` (SR-L-8, security-review
- * PR #673 круг 2).** До этой правки `html: string` принимал что угодно, и
- * третий вызывающий, забывший `escapeHtml` на пользовательских данных, узнал
- * бы об этом только от почтового клиента получателя. `EscapedHtml` — бренд:
- * его даёт либо `escapeHtml(value)` (данные), либо `trustedHtml(value)`
- * (литеральная разметка, которую пишет разработчик — кнопка, `<strong>` в
- * оговорке). Голая строка на месте `html`/`footer` теперь не компилируется.
+ * **The slot takes `EscapedHtml`, not a raw `string` (SR-L-8, security-review
+ * PR #673 round 2).** Before that change `html: string` accepted anything, and a
+ * third caller that forgot `escapeHtml` on user data would have learned about it only
+ * from the recipient's email client. `EscapedHtml` is a brand: it comes either from
+ * `escapeHtml(value)` (data) or from `trustedHtml(value)` (literal markup written by
+ * a developer — the button, the `<strong>` in the disclaimer). A bare string in place
+ * of `html`/`footer` no longer compiles.
  */
 import type { Locale } from '@crm/shared'
 import { escapeHtml, type EscapedHtml } from './escape-html'
 
-/** Абзац письма и отступ ПОД ним, в пикселях. */
+/** An email paragraph and the gap BELOW it, in pixels. */
 export interface EmailBlock {
-  /** Уже безопасный HTML строки: `escapeHtml` для данных, `trustedHtml` для литеральной разметки (см. заголовок файла). */
+  /**
+   * HTML of the line that is already safe: `escapeHtml` for data, `trustedHtml` for
+   * literal markup (see the file header).
+   */
   html: EscapedHtml
   spaceAfter: number
 }
 
 export interface EmailLayoutInput {
-  /** Абзацы ДО кнопки, сверху вниз. */
+  /** Paragraphs BEFORE the button, top to bottom. */
   blocks: readonly EmailBlock[]
-  /** Единственная кнопка письма — §11: «Одна кнопка на письмо». */
+  /** The only button of the email — §11: "One button per email". */
   button: { href: string; label: string }
   /**
-   * Абзац ПОСЛЕ кнопки, с отступом сверху. Нужен приглашению (защитная
-   * оговорка «если письмо пришло по ошибке…»), у писем уведомлений его нет.
+   * A paragraph AFTER the button, with a gap above it. The invite needs it (the
+   * "if you received this email by mistake…" disclaimer); notification emails have none.
    */
   footer?: EscapedHtml
   /**
-   * Язык письма — значение атрибута `<html lang>` (код локали, не текст).
-   * Обязателен и без дефолта: вызывающий, забывший локаль получателя, должен
-   * упасть на typecheck, а не отправить письмо с чужим `lang`.
+   * The email's language — the value of the `<html lang>` attribute (a locale code, not
+   * text). Required and without a default: a caller that forgot the recipient's locale
+   * must fail typecheck, not send an email with the wrong `lang`.
    */
   lang: Locale
 }
@@ -67,11 +69,11 @@ function paragraph(html: string, margin: string): string {
 }
 
 /**
- * Собрать письмо целиком.
+ * Build the whole email.
  *
- * `href` и подпись кнопки экранируются ЗДЕСЬ — в отличие от абзацев, разметки в
- * них не бывает по определению, а адрес приходит из данных (ссылка на объект) и
- * попадает в атрибут, где кавычка ломает разметку.
+ * `href` and the button label are escaped HERE. Unlike paragraphs, they never contain
+ * markup by definition, and the address comes from data (a link to the subject) and
+ * goes into an attribute, where a quote breaks the markup.
  */
 export function renderEmailLayout(input: EmailLayoutInput): string {
   const paragraphs = input.blocks

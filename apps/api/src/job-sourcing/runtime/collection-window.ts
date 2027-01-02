@@ -40,8 +40,6 @@ export interface CollectionWindowInput {
   readonly windowMs: number
   /** The longest wait between two claims. */
   readonly intervalMs: number
-  /** Spec seam only (the ledger's `onlyIds`): a spec on a shared database claims its own rows. */
-  readonly onlyIds?: readonly string[] | undefined
   /** The handler's start, on the same clock as `monotonicNow`. Default: now. */
   readonly startedAt?: number
   /**
@@ -138,7 +136,6 @@ export async function runCollectionWindow(
         .startDue({
           cycleId: input.cycleId,
           onlyTypes: input.types,
-          ...(input.onlyIds === undefined ? {} : { onlyIds: input.onlyIds }),
           ...sweep(),
           ...detailPass(),
           ...(input.detailPass === true ? { scope: 'DETAIL_ONLY' as const } : {}),
@@ -182,7 +179,6 @@ export async function runCollectionWindow(
         deps.ledger.countDue({
           onlyTypes: input.types,
           lookaheadMs: remaining(),
-          ...(input.onlyIds === undefined ? {} : { onlyIds: input.onlyIds }),
           ...sweep(),
           ...detailPass(),
         }),

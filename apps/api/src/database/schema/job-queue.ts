@@ -906,12 +906,12 @@ export const jobQueueGenerationEntries = pgTable(
     opportunityRevision: integer('opportunity_revision').notNull(),
     /**
      * The opportunity's publication date at publish time, snapshotted like `first_seen_at` so the
-     * «спочатку нові» order cannot move under a cursor. NULL: unknown date (ordered last), or
+     * "newest first" order cannot move under a cursor. NULL: unknown date (ordered last), or
      * an entry written before this column existed.
      */
     publishedAt: timestamp('published_at', { withTimezone: true }),
     /**
-     * Dense position of the entry in the «спочатку нові» order (published_at DESC NULLS LAST,
+     * Dense position of the entry in the "newest first" order (published_at DESC NULLS LAST,
      * first_seen_at DESC, id DESC), written by the same publish INSERT as `order_key`. NULL: an
      * entry written before this column existed; its published read numbers the order on the fly.
      */

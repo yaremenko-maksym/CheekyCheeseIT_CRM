@@ -54,11 +54,11 @@ export interface CreateUserInput {
    * Used in MSA contract instead of displayName. Optional at creation time.
    */
   legalFullName?: string
-  /** Ukrainian registration address (ФОП); the ADMIN and the MANAGER create path set it. */
+  /** Ukrainian registration address (FOP); the ADMIN and the MANAGER create path set it. */
   registrationAddress?: string | null
   /**
    * task-i18n-stage2 (Task 3) — interface language selected in the create
-   * wizard's "Данные" step. Defaults to 'uk' below when omitted (matches
+   * wizard's "Details" step. Defaults to 'uk' below when omitted (matches
    * the DB column default).
    */
   locale?: Locale

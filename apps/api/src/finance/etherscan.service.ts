@@ -31,8 +31,8 @@ interface EtherscanRpcLog {
  * documented shape. On a rate limit / API error it returns a STRING in
  * `result` ("Max rate limit reached"), which is truthy: the old
  * `as RpcResponse<T>` cast sailed past it, `receipt.status === '0x1'` came out
- * false, and the operator was told «Транзакция отменена на блокчейне
- * (reverted)» — a confidently WRONG diagnosis handed out exactly when the money
+ * false, and the operator was told "The transaction was cancelled on the blockchain
+ * (reverted)" — a confidently WRONG diagnosis handed out exactly when the money
  * path is degraded. Behaviour was fail-closed (no credit), the DIAGNOSIS was
  * the bug.
  *
@@ -290,8 +290,8 @@ export class EtherscanService {
    * limit → `result` is the STRING "Max rate limit reached", API error, garbage
    * body). Fail-closed exactly like every other negative path — nothing is ever
    * credited — but the operator now gets a TRUE diagnosis. Before this, a
-   * rate-limited reply flowed on and surfaced as «Транзакция отменена на
-   * блокчейне (reverted)»: a confident, wrong statement about the chain,
+   * rate-limited reply flowed on and surfaced as "The transaction was cancelled on
+   * the blockchain (reverted)": a confident, wrong statement about the chain,
    * delivered precisely when the money path was degraded.
    */
   private verifierUnavailable(raw: unknown): DepositVerification {

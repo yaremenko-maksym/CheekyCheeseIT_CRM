@@ -5,7 +5,11 @@ import { z } from 'zod'
 import { CloudAlert, IdCard, Mic, Plus, RefreshCw, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { InterviewDto, InterviewStage } from '@crm/shared'
+import {
+  MEETING_RECORDER_UNMATCHED_LIMIT,
+  type InterviewDto,
+  type InterviewStage,
+} from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
@@ -36,8 +40,9 @@ import { StagePicker } from './components/StagePicker'
 import { StateBlock } from './components/StateBlock'
 
 // `seniorId=all` (or no param) is every board the viewer can open; a uuid is one senior's board.
+// `guid` is the shape the API accepts; a cut id is dropped, so the page opens every board.
 const searchSchema = z.object({
-  seniorId: z.string().optional(),
+  seniorId: z.guid().or(z.literal(ALL_SENIORS)).optional().catch(undefined),
 })
 
 // task-sources-07c (owner, 2026-11-19): the board has NO entry point into the
@@ -355,7 +360,11 @@ function InterviewsPage() {
       <Mic aria-hidden="true" className="size-4" />
       <Trans>Неприв’язані записи</Trans>
       {unmatchedCount > 0 && (
-        <span className="tabular-nums text-muted-foreground">{unmatchedCount}</span>
+        <span className="tabular-nums text-muted-foreground">
+          {unmatchedCount > MEETING_RECORDER_UNMATCHED_LIMIT
+            ? `${MEETING_RECORDER_UNMATCHED_LIMIT}+`
+            : unmatchedCount}
+        </span>
       )}
     </Link>
   )

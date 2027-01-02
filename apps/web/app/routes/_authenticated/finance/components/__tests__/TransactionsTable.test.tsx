@@ -126,7 +126,7 @@ const COLUMN_HEADERS = ['Тип', 'Учасник / Проєкт', 'Сума', '
 describe('TransactionsTable', () => {
   const a = tx({
     id: 'a',
-    senderName: 'Alice Sender',
+    senderLabel: 'Alice Sender',
     projectName: 'Alpha',
     amount: '100',
     txDate: '2026-06-01T00:00:00.000Z',
@@ -135,7 +135,7 @@ describe('TransactionsTable', () => {
   })
   const b = tx({
     id: 'b',
-    receiverName: 'Bob Receiver',
+    receiverLabel: 'Bob Receiver',
     amount: '300',
     txDate: '2026-06-03T00:00:00.000Z',
     type: 'EXPENSE',
@@ -237,10 +237,49 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['a'])
   })
 
+  it('finds a row of the company account by the name on the screen', async () => {
+    renderTable([a, tx({ id: 'company', type: 'EXPENSE', senderLabel: 'COMPANY' })])
+    await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'рахунок комп')
+    expect(rowOrder()).toEqual(['company'])
+  })
+
+  it('finds a cash payout by the text on the screen, not by the raw method code', async () => {
+    renderTable([
+      a,
+      tx({ id: 'cash', type: 'PAYOUT_CONFIRMED', senderLabel: 'PAYOUT_METHOD:CASH' }),
+    ])
+    const input = screen.getByPlaceholderText('Пошук…')
+    await userEvent.type(input, 'виплата готівкою')
+    expect(rowOrder()).toEqual(['cash'])
+    await userEvent.clear(input)
+    await userEvent.type(input, 'payout_method')
+    expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
+  })
+
+  it('finds a row that shows no parties by its project', async () => {
+    renderTable([a, tx({ id: 'tax', type: 'DIVIDEND_TAX', projectName: 'Omega' })])
+    await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'omega')
+    expect(rowOrder()).toEqual(['tax'])
+  })
+
+  it('finds a row without a sender label by the company name it shows, not by a hidden payer', async () => {
+    renderTable([
+      a,
+      tx({ id: 'salary', type: 'SALARY', receiverName: 'Dana' }),
+      tx({ id: 'share', type: 'MANAGER_PAYOUT', senderName: 'Paying Admin' }),
+    ])
+    const input = screen.getByPlaceholderText('Пошук…')
+    await userEvent.type(input, 'cheekycheese')
+    expect(rowOrder().sort()).toEqual(['salary', 'share'])
+    await userEvent.clear(input)
+    await userEvent.type(input, 'paying admin')
+    expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
+  })
+
   it('joins the searchable fields with exactly one space and skips empty ones', async () => {
     renderTable([a, b, c])
     const input = screen.getByPlaceholderText('Пошук…')
-    // senderName + projectName of `a` are adjacent after empty fields are dropped.
+    // senderLabel + projectName of `a` are adjacent after empty fields are dropped.
     await userEvent.type(input, 'sender alpha')
     expect(rowOrder()).toEqual(['a'])
     await userEvent.clear(input)

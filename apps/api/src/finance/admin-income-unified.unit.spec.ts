@@ -69,7 +69,7 @@ function makeProjectRow(overrides: Record<string, unknown> = {}) {
     companyName: 'Test Co',
     paymentType: 'FOP',
     // task-project-draft-status: required by `assertProjectActive`'s fused
-    // fetch+status guard (Д2) — this suite tests receiver resolution, not
+    // fetch+status guard (decision D2) — this suite tests receiver resolution, not
     // project confirmation, so every row here is already confirmed.
     status: 'ACTIVE',
     ...overrides,

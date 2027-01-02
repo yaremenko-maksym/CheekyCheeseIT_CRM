@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query'
 import { CalendarX2, Hash, Plus, Wallet } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto, TransactionStatus } from '@crm/shared'
+import { z } from 'zod'
+import { transactionStatusSchema, type TransactionDto } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
 import { formatTxOrCreated } from './utils/tx-date'
 import { useLocale } from '@/lib/i18n'
@@ -52,37 +53,14 @@ import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 
-/**
- * Deep-link search params for /finance.
- *
- * `status` — optional pre-selected transaction-status filter (e.g. the
- * a deep link may carry `?status=PENDING`). Validated against
- * the known transaction statuses; anything unexpected is dropped (returns
- * undefined) so a malformed URL never poisons the filter UI.
- */
-type FinanceSearch = {
-  status?: TransactionStatus
-}
-
-const KNOWN_STATUSES: readonly TransactionStatus[] = [
-  'PENDING',
-  'VALIDATED',
-  'PENDING_PAYMENT',
-  'REJECTED',
-  'PAID',
-  'LOCKED',
-  'PENDING_CASH_CONFIRM',
-]
+/** `/finance?status=PENDING` opens the list with that status picked; an unknown one is dropped. */
+const financeSearchSchema = z.object({
+  status: transactionStatusSchema.optional().catch(undefined),
+})
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
-  validateSearch: (search: Record<string, unknown>): FinanceSearch => {
-    const raw = search['status']
-    if (typeof raw === 'string' && (KNOWN_STATUSES as readonly string[]).includes(raw)) {
-      return { status: raw as TransactionStatus }
-    }
-    return {}
-  },
+  validateSearch: financeSearchSchema,
 })
 
 // ── Main page ──────────────────────────────────────────────────────────────────

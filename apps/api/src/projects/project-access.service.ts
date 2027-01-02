@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
@@ -12,6 +12,9 @@ import type { ProjectWithRelations } from './project-map.util'
 
 /** `subjectType` the projects module registers its approvals under. */
 export const PROJECT_APPROVAL_SUBJECT_TYPE = 'PROJECT'
+
+/** Who creates a project and changes its members: asked of the session, then of the locked caller. */
+export const PROJECT_WRITE_ROLES: readonly Role[] = ['ADMIN', 'HR', 'MANAGER']
 
 /**
  * `subjectType` for a PROJECT-level senior-share-override change — distinct from
@@ -198,8 +201,8 @@ export class ProjectAccessService {
   }
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {
-    // task-project-draft-status, item 4 ("узкий путь к черновику") + decision
-    // Д1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
+    // task-project-draft-status, item 4 ("the narrow path to the draft") + decision
+    // D1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
     // ADMIN and the invited approvers (senior + drop, per the `approvals`
     // rows this.approvals.propose created in the SAME transaction as the
     // insert — see `create()`). A drop replaced while the project was a DRAFT was asked once and is
