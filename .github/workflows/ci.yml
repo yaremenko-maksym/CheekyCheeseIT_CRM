@@ -192,7 +192,7 @@ jobs:
             echo "- .claude changes (Cyrillic scan): \`$CLAUDE_DOCS\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.code == 'true' || steps.scope.outputs.claude_docs == 'true'
         with:
           version: 7.32.4
@@ -582,7 +582,7 @@ jobs:
           echo "run_guards=$RUN_GUARDS" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE hooks=$HOOKS run_guards=$RUN_GUARDS"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.run_guards == 'true'
         with:
           version: 7.32.4
@@ -657,7 +657,7 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
@@ -758,7 +758,7 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
@@ -875,7 +875,7 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Timing specs scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
@@ -978,7 +978,7 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "ATS suite scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
@@ -1091,7 +1091,7 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "ATS oracle scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
@@ -1278,7 +1278,7 @@ jobs:
             PRERENDER_ALLOW_NO_API=1
           cache-from: type=gha,scope=nginx
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
@@ -1385,7 +1385,7 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Schema parity scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
@@ -1606,7 +1606,7 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
@@ -1987,7 +1987,7 @@ jobs:
             echo "empty=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         with:
           version: 7.32.4
@@ -2655,7 +2655,7 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
