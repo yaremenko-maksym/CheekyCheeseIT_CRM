@@ -161,7 +161,7 @@ function buildHarness(
   vi.mocked(lockSessionActor).mockImplementation(async (tx, actor, others) => {
     const where = (tx as unknown) === txHandle ? '' : ':wrong-tx'
     lockOrder.push(`users:caller:${actor.id}${where}`)
-    return others.map(([id, strength]) => {
+    return [...others].map(([id, strength]) => {
       lockOrder.push(`users:${strength}:${id}`)
       return { id, role: 'SENIOR' as const, archivedAt: null }
     })
