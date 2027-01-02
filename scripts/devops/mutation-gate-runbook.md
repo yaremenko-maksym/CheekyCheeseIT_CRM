@@ -772,6 +772,9 @@ setup, build and initial run. Chunks are cheap only when they are empty, on a PR
 chunks: 13 files of equal size already fill all 13. The split goes by changed lines, not by mutants, so chunks with
 equal lines can still differ in time.
 
+**The budget of a web chunk is 4 hours now, the figures above are from 3.** On 2027-01-02 chunk 1/13 of #1859 used up 3 hours twice, at 704 and at 713 of 715 mutants, 0 survived; the same 715 had taken 2 h 16 min before.
+The initial run took 24:30 and 25:55 against 18:23 then, so the runner was slower; 63 static mutants are about 48% of the test time. The other 12 chunks took at most 1 h 56 min.
+
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
 full initial run, and that chunk can still hit the initial-run limit (45 minutes, counted inside the budget). No split helps: one such file alone
 reached 87-97% of the whole run in four large PRs (#1856, #1857, #1859, #1871; static import graph). The limit of the web chunks is the
