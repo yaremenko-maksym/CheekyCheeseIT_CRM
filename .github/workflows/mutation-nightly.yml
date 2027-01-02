@@ -252,7 +252,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-          cache: 'pnpm'
+          # No shared pnpm cache: other jobs on main write it, and this job holds TELEMETRY_ISSUES_PAT.
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 

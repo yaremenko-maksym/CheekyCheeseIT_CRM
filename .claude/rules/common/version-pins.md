@@ -105,6 +105,8 @@ in `package.json`):
 ### Infra
 
 - **PostgreSQL:** 16-alpine (Docker Compose).
+- **`@antithesishq/bombadil`:** `0.9.0`, EXACT-pinned in `apps/e2e` (nightly UI fuzz). Before 1.0 a minor can
+  change the spec API and the trace format. A bump re-runs `scripts/devops/run-bombadil.sh` for both roles.
 
 ### i18n
 

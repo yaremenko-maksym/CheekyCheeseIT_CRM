@@ -138,6 +138,12 @@
   color: b60205
   description: 'Nightly 1000-iteration ledger concurrency spec red on main'
 
+# Same fallback-channel reasoning as deploy-broken: the nightly UI fuzz alert
+# (bombadil-nightly.yml) lands here when TELEMETRY_ISSUES_PAT is absent.
+- name: bombadil-red
+  color: b60205
+  description: 'Nightly Bombadil UI fuzz run red on main'
+
 # Audit F4. Same fallback-channel reasoning as deploy-broken: the monthly
 # restore drill alert (restore-drill.yml) lands here when
 # TELEMETRY_ISSUES_PAT is absent.

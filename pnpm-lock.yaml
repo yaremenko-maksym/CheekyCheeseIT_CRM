@@ -171,6 +171,7 @@ importers:
 
   apps/e2e:
     specifiers:
+      '@antithesishq/bombadil': 0.9.0
       '@axe-core/playwright': 4.14.1
       '@playwright/test': ^1.52.0
       '@types/node': ^22.20.5
@@ -181,6 +182,7 @@ importers:
       tsx: ^4.23.15
       typescript: ^5.9.3
     devDependencies:
+      '@antithesishq/bombadil': 0.9.0
       '@axe-core/playwright': 4.14.1
       '@playwright/test': 1.59.1
       '@types/node': 22.20.5
@@ -553,6 +555,11 @@ packages:
       rxjs: 7.8.1
     transitivePeerDependencies:
       - chokidar
+    dev: true
+
+  /@antithesishq/bombadil/0.9.0:
+    resolution: {integrity: sha512-y1AYo/0XdtvEsvRjrffNGDgFPc3+yr0RiAON7aoPkGLUa75bIZqkSYbMCGkvTUOZQlX2t1wXA5nLnFpaQl9X9w==}
+    hasBin: true
     dev: true
 
   /@apideck/better-ajv-errors/0.3.7_ajv@8.20.0:
