@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { msg } from '@lingui/core/macro'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { QUIET_MS } from '@/hooks/use-quiet-list'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
 import * as telemetry from '@/lib/telemetry/errors'
 import {
@@ -37,6 +38,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => clearSnackbars())
+  // The clock starts anew in every case: a press of this one must not stand in the next.
+  fireEvent.blur(window)
   vi.useRealTimers()
 })
 
@@ -224,6 +227,22 @@ describe('feedback a11y and timing (CR #1548)', () => {
     expect(older).not.toHaveBeenCalled()
     expect(archived('Ігор Мельник')).not.toBeInTheDocument()
     expect(archived('Олена Коваль')).toBeInTheDocument()
+  })
+
+  it('a held shortcut takes back one change; pressed again, the next one', () => {
+    renderIndicator()
+    const [older, newer] = [vi.fn(() => Promise.resolve()), vi.fn(() => Promise.resolve())]
+    act(() => undoToast({ message: msg`Архівовано: Олена Коваль`, undo: older }))
+    act(() => undoToast({ message: msg`Архівовано: Ігор Мельник`, undo: newer }))
+    const keys = { key: 'z', metaKey: true }
+    fireEvent.keyDown(document.body, keys)
+    for (let i = 0; i < 3; i++)
+      // Still ours: the browser must not undo in a field either.
+      expect(fireEvent.keyDown(document.body, { ...keys, repeat: true })).toBe(false)
+    expect(newer).toHaveBeenCalledTimes(1)
+    expect(older).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, keys)
+    expect(older).toHaveBeenCalledTimes(1)
   })
 
   it('stacked undo toasts each keep their full window', () => {
@@ -465,7 +484,7 @@ describe('floating corner placement and order', () => {
       'right-20',
       'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
       'sm:left-auto',
-      'sm:right-6',
+      'sm:right-[calc(24px+var(--dock-inset,0px))]',
       'sm:bottom-[calc(24px+var(--safe-bottom))]',
       'sm:w-[420px]',
     )
@@ -499,6 +518,111 @@ describe('floating corner placement and order', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Відкрити' }))
     expect(open).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Збережено', T)).not.toBeInTheDocument()
+  })
+})
+
+describe('a message that leaves the corner', () => {
+  const button = (name: string) =>
+    within(screen.getByRole('group', { name: new RegExp(name) })).getByRole('button')
+  type Step = 'pointerDown' | 'pointerUp' | 'click'
+  /** A press as the browser sends it, with the time on the clock of the page. */
+  const press = (name: string, types: Step[] = ['pointerDown', 'pointerUp', 'click']) => {
+    const target = button(name)
+    for (const type of types) {
+      const event = createEvent[type](target, { detail: 1 })
+      Object.defineProperty(event, 'timeStamp', { value: performance.now() })
+      fireEvent(target, event)
+    }
+  }
+  const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+  const message = (name: string) => {
+    const undo = vi.fn(() => Promise.resolve())
+    act(() => undoToast({ message: msg`Архівовано: ${name}`, undo }))
+    return undo
+  }
+
+  it('makes the others take no press for a moment, as they moved under the finger', () => {
+    renderIndicator()
+    const lower = message('Олена')
+    pass(1000)
+    const upper = message('Ігор')
+    pass(1000)
+    press('Олена')
+    expect(lower).toHaveBeenCalledTimes(1)
+    press('Ігор')
+    pass(QUIET_MS - 1)
+    press('Ігор')
+    expect(upper).not.toHaveBeenCalled()
+    pass(1)
+    press('Ігор')
+    expect(upper).toHaveBeenCalledTimes(1)
+  })
+
+  it('does so too when its time is over', () => {
+    renderIndicator()
+    message('Олена')
+    pass(1000)
+    const upper = message('Ігор')
+    pass(FEEDBACK_TIMING.undoWindowMs - 1000)
+    expect(archived('Олена')).toBeNull()
+    press('Ігор')
+    expect(upper).not.toHaveBeenCalled()
+    pass(QUIET_MS)
+    press('Ігор')
+    expect(upper).toHaveBeenCalledTimes(1)
+  })
+
+  it('and when it is a file', async () => {
+    renderIndicator()
+    const { handle, fail } = upload('a.jpg')
+    await fail()
+    const undo = message('Олена')
+    pass(1000)
+    act(() => dismissUpload(handle.id))
+    press('Олена')
+    expect(undo).not.toHaveBeenCalled()
+  })
+
+  it('a file that starts to upload lifts them: no press for a moment either', () => {
+    renderIndicator()
+    const undo = message('Олена')
+    pass(1000)
+    upload('a.jpg')
+    press('Олена')
+    expect(undo).not.toHaveBeenCalled()
+    pass(QUIET_MS)
+    press('Олена')
+    expect(undo).toHaveBeenCalledTimes(1)
+  })
+
+  it('and so does the next file beside one that still uploads', () => {
+    renderIndicator()
+    const undo = message('Олена')
+    upload('a.jpg')
+    pass(1000)
+    upload('b.jpg')
+    press('Олена')
+    expect(undo).not.toHaveBeenCalled()
+  })
+
+  it('a new message moves none of them: they take a press at once', () => {
+    renderIndicator()
+    const lower = message('Олена')
+    pass(1000)
+    message('Ігор')
+    press('Олена')
+    expect(lower).toHaveBeenCalledTimes(1)
+  })
+
+  it('a click alone counts at any time, as a screen reader may send it', () => {
+    renderIndicator()
+    const lower = message('Олена')
+    const upper = message('Ігор')
+    pass(1000)
+    press('Олена', ['click'])
+    press('Ігор', ['click'])
+    expect(lower).toHaveBeenCalledTimes(1)
+    expect(upper).toHaveBeenCalledTimes(1)
   })
 })
 

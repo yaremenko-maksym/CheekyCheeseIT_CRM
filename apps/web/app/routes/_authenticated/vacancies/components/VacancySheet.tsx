@@ -1,238 +1,300 @@
-/**
- * VacancySheet — task-crm-vacancies-ui §4.2. Right-side Sheet for BOTH
- * creating a new vacancy and editing an existing one from the LIST page's
- * card «Edit» button (the DETAIL page's own edit form is a
- * separate INLINE form — spec §4.3 — reusing the same `VacancyFormFields`).
- *
- * ≈448px width — `w-full sm:max-w-md`, the closest existing Tailwind
- * breakpoint to the macet's 452px; same convention as `AttachReceiptSheet`.
- */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { toast } from 'sonner'
+import { useQueryClient } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
+import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { Vacancy } from '@crm/shared'
-import { createVacancySchema, updateVacancySchema } from '@crm/shared'
+import { toast } from 'sonner'
+import type { UpdateVacancy, Vacancy, VacancyTranslationLocale } from '@crm/shared'
+import { createVacancySchema, updateVacancySchema, vacancySchema } from '@crm/shared'
+import { FormPanel } from '@/components/recruiting/FormPanel'
 import { Button } from '@/components/ui/button'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
-import { useCreateVacancy, useUpdateVacancy } from '@/hooks/use-vacancies'
+import { VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
+import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { useFormAbandonTracking } from '@/lib/telemetry'
+import { snackbar } from '@/lib/undo-toast'
 import {
   buildVacancyDto,
-  computeVacancySubmitErrors,
   emptyVacancyFormValues,
-  type VacancyTranslationFocusRequest,
+  VACANCY_LANGUAGE_MESSAGES,
   valuesFromVacancy,
+  type VacancyFormValues,
+  type VacancyTranslationFocusRequest,
 } from '../constants'
-import { VacancyFormFields } from './VacancyFormFields'
+import { NEW_VACANCY, readVacancies, type VacancyWrites } from '../use-vacancy-writes'
+import {
+  editLanded,
+  localeOfError,
+  planVacancyEdit,
+  rebaseValues,
+  vacancySubmitErrors,
+  type VacancyUnit,
+} from '../vacancy-edit'
+import { VacancyFormFields, type VacancyFormStep } from './VacancyFormFields'
 
-interface VacancySheetProps {
-  /** `null` → create mode. Non-null → edit mode, prefilled from this vacancy. */
-  vacancy: Vacancy | null
-  open: boolean
-  onClose: () => void
+const MAIN_FIELDS = ['title', 'slug', 'salaryMin', 'salaryMax', 'descriptionMd'] as const
+
+const UNIT_LABELS = {
+  title: msg`Назва`,
+  slug: msg`Адреса на сайті`,
+  descriptionMd: msg`Опис`,
+  domain: msg`Напрям`,
+  employmentType: msg`Зайнятість`,
+  salary: msg`Зарплата`,
+  skills: msg`Навички`,
+  experienceMonths: msg`Необхідний досвід`,
+  qualifications: msg`Кваліфікація`,
+  responsibilities: msg`Обов’язки`,
+  jobBenefits: msg`Бенефіти`,
+  workHours: msg`Робочі години`,
+} satisfies Record<Exclude<VacancyUnit, `translations.${string}`>, MessageDescriptor>
+
+const seed = (vacancy: Vacancy | null): VacancyFormValues =>
+  vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues()
+
+interface Conflict {
+  from: Vacancy
+  current: Vacancy
+  units: VacancyUnit[]
 }
 
-export function VacancySheet({ vacancy, open, onClose }: VacancySheetProps) {
-  const { t } = useLingui()
-  const isEdit = vacancy !== null
-  const createMutation = useCreateVacancy()
-  const updateMutation = useUpdateVacancy()
-  const isPending = createMutation.isPending || updateMutation.isPending
-  // Auto-slug only makes sense for a brand-new title; editing an existing
-  // vacancy's already-published slug should never silently rewrite it.
-  const [slugAutoLinked, setSlugAutoLinked] = useState(!isEdit)
-  // design-review round 1 (PR #422, HIGH-2) — see VacancyTranslationFields'
-  // module doc: forces the translation Tabs to the locale of the first
-  // reported error on a failed submit, so a field error hiding behind a
-  // closed tab is never invisible.
-  const [translationFocusRequest, setTranslationFocusRequest] =
-    useState<VacancyTranslationFocusRequest | null>(null)
-  // design-review round 1 (PR #422, HIGH-2) — dot-path → catalog-resolved message
-  // from the last failed submit. Deliberately NOT stored in TanStack Form's
-  // own field state — see `VacancyTranslationFields`'s module doc for why.
-  const [submitFieldErrors, setSubmitFieldErrors] = useState<Record<string, string> | null>(null)
+interface VacancySheetProps {
+  /** `null` creates a vacancy. The caller gives every opening its own `key`. */
+  vacancy: Vacancy | null
+  open: boolean
+  writes: VacancyWrites
+  onClose: () => void
+  onDirtyChange: (dirty: boolean) => void
+}
+
+/** The form of a vacancy: a new draft, or an edit that sends only what was changed. */
+export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: VacancySheetProps) {
+  const { t, i18n } = useLingui()
+  const queryClient = useQueryClient()
+  /** The vacancy the form was filled from: what «changed» is measured against. */
+  const [base, setBase] = useState(vacancy)
+  const [conflict, setConflict] = useState<Conflict | null>(null)
+  const [step, setStep] = useState<VacancyFormStep>('main')
+  // A stored address never follows the title: the page of the vacancy would move.
+  const [slugAutoLinked, setSlugAutoLinked] = useState(vacancy === null)
+  const [focusRequest, setFocusRequest] = useState<VacancyTranslationFocusRequest | null>(null)
+  const [submitErrors, setSubmitErrors] = useState<Record<string, string> | null>(null)
+  const [reading, setReading] = useState(false)
+  const submitButton = useRef<HTMLButtonElement>(null)
+  const conflictNotice = useRef<HTMLDivElement>(null)
+  /** False once the form is closed or gone: a text discarded during the read is not sent. */
+  const shown = useRef(open)
+  useEffect(() => {
+    shown.current = open
+    return () => {
+      shown.current = false
+    }
+  }, [open])
+
+  // It is drawn above the fields, and the button that led to it is under them.
+  useEffect(() => {
+    if (conflict) conflictNotice.current!.focus()
+  }, [conflict])
 
   const form = useForm({
-    defaultValues: vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues(),
-    // design-review round 1 (PR #422, HIGH-2) — blocks `onSubmit` below from
-    // running when the dto fails schema validation (replaces the old silent
-    // `if (!parsed.success) return`). The ACTUAL error display/toast/tab-
-    // switch happens in `onSubmitInvalid` below.
+    defaultValues: seed(vacancy),
     validators: {
-      onSubmit: ({ value }) => {
-        const dto = buildVacancyDto(value)
-        const schema = isEdit ? updateVacancySchema : createVacancySchema
-        // fix-round A (CI-MUT) — `form.state.errorMap` (where this object
-        // lands) is never read anywhere in this file or `VacancyFormFields`;
-        // the actual user-visible feedback is `onSubmitInvalid`'s toast
-        // below. Only "truthy vs null" gates `handleSubmit()`'s onSubmit
-        // call — verified by the existing "apiPost not called" tests — so
-        // both the `{}` (ObjectLiteral) and `` (StringLiteral) mutants on
-        // this line are genuinely unobservable: either still yields a
-        // truthy object, which gates identically.
-        // Stryker disable next-line ObjectLiteral,StringLiteral: gating is truthy-vs-null only, this message string is never rendered — see comment above
-        return schema.safeParse(dto).success ? null : { form: t`Форма містить помилки` }
-      },
+      // Only whether there is one matters here; `onSubmitInvalid` shows the errors at the fields.
+      onSubmit: ({ value }) => (vacancySubmitErrors(value, base) ? 'invalid' : undefined),
     },
-    // Guaranteed by TanStack Form to run whenever `handleSubmit()` finds the
-    // form invalid, regardless of which validator caught it. Sets the plain
-    // `submitFieldErrors` state (see `computeVacancySubmitErrors`'s doc in
-    // `../constants` for why NOT `formApi.setFieldMeta`), force-switches the
-    // tab holding the first error, and fires a fallback toast unconditionally.
-    onSubmitInvalid: ({ value }) => {
-      const schema = isEdit ? updateVacancySchema : createVacancySchema
-      const result = computeVacancySubmitErrors(value, schema)
-      setSubmitFieldErrors(result?.fields ?? null)
-      if (result?.firstTranslationLocale) {
-        setTranslationFocusRequest({ locale: result.firstTranslationLocale, nonce: Date.now() })
-      }
-      toast.error(t`Перевірте поля форми — є помилки`)
-      // In the next frame: the errors of this submit are not rendered yet.
-      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
+    onSubmitInvalid: ({ value, formApi }) => {
+      const errors = vacancySubmitErrors(value, base) ?? {}
+      setSubmitErrors(errors)
+      const inMain = MAIN_FIELDS.some(
+        (name) => errors[name] || formApi.getFieldMeta(name)!.errors.length,
+      )
+      setStep(inMain ? 'main' : 'more')
+      const locale = localeOfError(errors)
+      if (locale) setFocusRequest({ locale, nonce: Date.now() })
+      // One message, however often it is pressed.
+      toast.error(t`Перевірте поля форми. Є помилки.`, { id: 'vacancy-form-invalid' })
+      // In the next frame: the errors and the step of this submit are not rendered yet.
+      requestAnimationFrame(() =>
+        focusFirstInvalid(document.querySelector('[data-testid="vacancy-sheet"]')),
+      )
     },
-    onSubmit: async ({ value }) => {
-      const dto = buildVacancyDto(value)
-
-      // isEdit branch validates through `updateVacancySchema` (seniority/
-      // location NOT included in `dto` → stay `undefined` → PATCH is a no-op
-      // on those two fields, the existing vacancy keeps its own value).
-      // create branch validates through `createVacancySchema` (same omission
-      // → `.default()` fills seniority: 'SENIOR' / location: 'Remote').
-      // `validators.onSubmit` above already gated this call on a successful
-      // parse, so `safeParse` here always succeeds — re-run only to get the
-      // fully-typed, defaulted `.data` the mutation needs.
-      if (isEdit && vacancy) {
-        const parsed = updateVacancySchema.safeParse(dto)
-        if (!parsed.success) return
-        await updateMutation.mutateAsync({ id: vacancy.id, dto: parsed.data })
-      } else {
-        const parsed = createVacancySchema.safeParse(dto)
-        if (!parsed.success) return
-        await createMutation.mutateAsync(parsed.data)
-      }
-      markFormSubmitted()
-      onClose()
-    },
+    onSubmit: ({ value }) => save(value),
   })
 
-  // task-telemetry-web: reference wiring for the reusable form_abandon/
-  // form_submit hook (spec §3) — opened + dirtied + closed WITHOUT submit →
-  // `form_abandon`; opened + dirtied + submitted → `form_submit`. Opening a
-  // pristine Sheet and just closing it again fires neither (see
-  // `FormAbandonTracker`/PR body table for the full rollout status across
-  // other dialogs).
-  const isFormDirty = useStore(form.store, (s) => s.isDirty)
-  const { markSubmitted: markFormSubmitted } = useFormAbandonTracking('vacancy', {
-    open,
-    isDirty: isFormDirty,
-  })
+  const baseline = JSON.stringify(seed(base))
+  const isDirty = useStore(form.store, (s) => JSON.stringify(s.values) !== baseline)
+  const { markSubmitted } = useFormAbandonTracking('vacancy', { open, isDirty })
+  const dirty = open && isDirty
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 
-  // Re-seed the form on every OPEN (plus whenever the target vacancy changes
-  // while already open — switching between two edit Sheets, or from edit
-  // back to create). `vacancy?.id` alone is NOT a sufficient key here: the
-  // parent (`vacancies/index.tsx`) keeps this Sheet permanently mounted and
-  // passes `vacancy={null}` both while CLOSED and while OPEN-for-create, so
-  // two consecutive "Create vacancy" sessions never flip the dep — without
-  // `open` in the deps the effect wouldn't re-run and the first session's
-  // field values / `slugAutoLinked` would leak into the second. `open` is
-  // deliberately the first dep specifically because it's decoupled from
-  // `vacancy` in the create case (unlike e.g. AttachReceiptSheet, whose
-  // `tx?.id` flips to `undefined` on close and back — that convention
-  // doesn't hold here).
-  useEffect(() => {
-    if (!open) return
-    form.reset(vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues())
-    setSlugAutoLinked(!vacancy)
-    setTranslationFocusRequest(null)
-    setSubmitFieldErrors(null)
-    // Keyed on [open, vacancy?.id] only — re-running on every form/state
-    // identity change would clobber in-progress edits.
-  }, [open, vacancy?.id])
-
-  // design-review round 1 (PR #422, HIGH-2) — drop a field's stale
-  // `submitFieldErrors` entry the moment the user edits it again.
-  const handleFieldEdited = (path: string) => {
-    setSubmitFieldErrors((prev) => {
-      if (!prev || !(path in prev)) return prev
-      const { [path]: _dropped, ...rest } = prev
-      return rest
-    })
+  const done = (saved: Vacancy, message: MessageDescriptor) => {
+    writes.put(saved)
+    snackbar({ message })
+    markSubmitted()
+    onClose()
   }
 
+  const create = async (values: VacancyFormValues) => {
+    const dto = buildVacancyDto(values)
+    // Before the write: a body that does not parse never went out, so it is not «no answer».
+    const body = createVacancySchema.parse(dto)
+    const known = new Set(
+      queryClient.getQueryData<Vacancy[]>(VACANCIES_QUERY_KEY)?.map((v) => v.id),
+    )
+    const result = await writes.send({
+      id: NEW_VACANCY,
+      label: dto.title,
+      send: () => api.post<unknown>('/vacancies', body).then((r) => vacancySchema.parse(r.data)),
+      landed: async () =>
+        (await readVacancies()).some((v) => !known.has(v.id) && editLanded(dto, v)),
+      refused: t`Не вдалося створити вакансію. Спробуйте ще раз.`,
+    })
+    if (result.kind === 'saved') done(result.data, msg`Чернетку створено`)
+  }
+
+  const sendEdit = async (id: string, label: string, dto: UpdateVacancy) => {
+    const body = updateVacancySchema.parse(dto)
+    const result = await writes.send({
+      id,
+      label,
+      send: () =>
+        api.patch<unknown>(`/vacancies/${id}`, body).then((r) => vacancySchema.parse(r.data)),
+      landed: async () => {
+        const now = (await readVacancies()).find((v) => v.id === id)
+        return now !== undefined && editLanded(dto, now)
+      },
+      refused: t`Не вдалося оновити вакансію. Спробуйте ще раз.`,
+    })
+    if (result.kind === 'saved') done(result.data, msg`Вакансію оновлено`)
+  }
+
+  const edit = async (values: VacancyFormValues, from: Vacancy) => {
+    if (Object.keys(planVacancyEdit(values, from, from).dto).length === 0) {
+      onClose()
+      return
+    }
+    // The API takes no version, so the newest text is read right before the write.
+    let current: Vacancy | undefined
+    setReading(true)
+    try {
+      current = (await readVacancies()).find((v) => v.id === from.id)
+    } catch {
+      if (shown.current) toast.error(t`Не вдалося перевірити вакансію. Нічого не надіслано.`)
+      return
+    } finally {
+      setReading(false)
+    }
+    if (!shown.current) return
+    if (!current) {
+      toast.error(t`Вакансію вже видалено. Нічого не надіслано.`)
+      return
+    }
+    const { dto, conflicts } = planVacancyEdit(values, from, current)
+    if (conflicts.length > 0) {
+      setConflict({ from, current, units: conflicts })
+      return
+    }
+    await sendEdit(from.id, current.title, dto)
+  }
+
+  const save = (values: VacancyFormValues, from = base) =>
+    from ? edit(values, from) : create(values)
+
+  const resolveConflict = ({ from, current }: Conflict, keepMine: boolean) => {
+    const values = rebaseValues(form.state.values, from, current, keepMine)
+    // The defaults stay: `useForm` would put its own back over new ones on the next render.
+    form.reset(values, { keepDefaultValues: true })
+    setBase(current)
+    setConflict(null)
+    // The pressed button goes with the notice.
+    submitButton.current!.focus()
+    if (keepMine) void save(values, current)
+  }
+
+  const onFieldEdited = (path: string) =>
+    setSubmitErrors(
+      (old) =>
+        old &&
+        Object.fromEntries(
+          Object.entries(old).filter(([key]) => key !== path && !key.startsWith(`${path}.`)),
+        ),
+    )
+
+  const unitLabel = (unit: VacancyUnit) => {
+    if (!unit.startsWith('translations.')) {
+      return i18n._(UNIT_LABELS[unit as keyof typeof UNIT_LABELS])
+    }
+    const locale = unit.slice('translations.'.length) as VacancyTranslationLocale
+    const language = i18n._(VACANCY_LANGUAGE_MESSAGES[locale])
+    return t`Переклад: ${language}`
+  }
+
+  const writer = writes.of(vacancy?.id ?? NEW_VACANCY)
   return (
-    <Sheet
+    <FormPanel
       open={open}
-      onOpenChange={(v) => {
-        if (!v) onClose()
+      title={vacancy ? <Trans>Редагування</Trans> : <Trans>Нова вакансія</Trans>}
+      description={
+        vacancy ? <Trans>Редагування вакансії</Trans> : <Trans>Створення нової вакансії</Trans>
+      }
+      dirty={isDirty}
+      writer={reading ? { ...writer, state: 'pending', blocked: true } : writer}
+      submitLabel={vacancy ? t`Зберегти` : t`Створити чернетку`}
+      submitRef={submitButton}
+      submitTrack={vacancy ? undefined : 'vacancy-create'}
+      onSubmit={() => void form.handleSubmit()}
+      onClose={onClose}
+      onSettled={(result) => {
+        if (result !== 'saved') return
+        markSubmitted()
+        onClose()
       }}
+      testId="vacancy-sheet"
     >
-      <SheetContent
-        side="right"
-        className="w-full sm:max-w-md flex flex-col overflow-hidden"
-        data-testid="vacancy-sheet"
-        onOpenAutoFocus={(event) => {
-          // task-crm-vacancies-ui §9 (focus order): opening the Sheet should
-          // move focus to the first field («Vacancy title»). Radix's
-          // default autofocus (first tabbable descendant) lands on the [X]
-          // close button instead, since it's rendered before the form.
-          // Query for the input directly rather than forwarding a ref
-          // through `VacancyFormFields` (shared with the detail page's
-          // inline edit form, which must NOT steal focus on mount) — keeps
-          // the fix scoped to the Sheet (PR #396 fidelity review).
-          event.preventDefault()
-          const content = event.currentTarget as HTMLElement | null
-          content?.querySelector<HTMLInputElement>('input')?.focus()
-        }}
-      >
-        <SheetHeader className="mb-2 shrink-0">
-          <SheetTitle>
-            {isEdit ? <Trans>Редагувати вакансію</Trans> : <Trans>Створити вакансію</Trans>}
-          </SheetTitle>
-          <SheetDescription className="sr-only">
-            {isEdit ? <Trans>Редагування вакансії</Trans> : <Trans>Створення нової вакансії</Trans>}
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex-1 overflow-y-auto">
-          <VacancyFormFields
-            form={form}
-            slugAutoLinked={slugAutoLinked}
-            onSlugAutoLinkedChange={setSlugAutoLinked}
-            focusRequest={translationFocusRequest}
-            submitFieldErrors={submitFieldErrors}
-            onFieldEdited={handleFieldEdited}
-          />
+      {conflict ? (
+        <div
+          ref={conflictNotice}
+          role="alert"
+          tabIndex={-1}
+          data-testid="vacancy-conflict"
+          className="space-y-3 outline-none rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[15px] leading-5"
+        >
+          <p>
+            <Trans>Поки ви редагували, вакансію змінили. Відрізняється:</Trans>{' '}
+            <span className="font-semibold">{conflict.units.map(unitLabel).join(', ')}</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => resolveConflict(conflict, true)}
+              data-testid="vacancy-conflict-mine"
+            >
+              <Trans>Зберегти мої зміни</Trans>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => resolveConflict(conflict, false)}
+              data-testid="vacancy-conflict-theirs"
+            >
+              <Trans>Взяти нову версію</Trans>
+            </Button>
+          </div>
         </div>
-
-        <SheetFooter className="mt-4 shrink-0">
-          <Button
-            variant="outline"
-            className="h-11 sm:h-9"
-            onClick={onClose}
-            data-testid="vacancy-sheet-cancel"
-          >
-            <Trans>Скасувати</Trans>
-          </Button>
-          <Button
-            className="h-11 sm:h-9 flex-1"
-            onClick={() => void form.handleSubmit()}
-            disabled={isPending}
-            data-testid="vacancy-sheet-submit"
-            data-track={isEdit ? undefined : 'vacancy-create'}
-          >
-            {isEdit ? <Trans>Зберегти зміни</Trans> : <Trans>Створити вакансію</Trans>}
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+      ) : null}
+      <VacancyFormFields
+        form={form}
+        step={step}
+        onStepChange={setStep}
+        stored={vacancy !== null}
+        slugAutoLinked={slugAutoLinked}
+        onSlugAutoLinkedChange={setSlugAutoLinked}
+        focusRequest={focusRequest}
+        submitFieldErrors={submitErrors}
+        onFieldEdited={onFieldEdited}
+      />
+    </FormPanel>
   )
 }

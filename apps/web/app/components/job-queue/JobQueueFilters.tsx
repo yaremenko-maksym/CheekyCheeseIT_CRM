@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { SlidersHorizontal } from 'lucide-react'
+import { Check, SlidersHorizontal } from 'lucide-react'
 import {
   JOB_QUEUE_SALARY_MIN_MONTHLY_MAX,
   JOB_QUEUE_SENIOR_FILTER_MAX,
@@ -13,10 +13,11 @@ import {
   jobSourceTypeSchema,
   type JobQueueListQuery,
 } from '@crm/shared'
+import { SidePanel } from '@/components/recruiting/SidePanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { sourceLabel } from './JobQueueRow'
 import { formatSalary } from './salary-format'
 
@@ -99,7 +100,7 @@ export function appliedFilterCount(value: JobQueueFilterValue): number {
   ].filter((g) => g?.length).length
 }
 
-/** «Застосовано: DOU, Djinni · Відкрита» + a reset, shown only while a filter group is applied. */
+/** «Застосовано: DOU, Djinni; Відкрита» + a reset, shown only while a filter group is applied. */
 export function JobQueueAppliedFilters({
   value,
   seniors,
@@ -146,7 +147,7 @@ export function JobQueueAppliedFilters({
     ],
   ]
     .flatMap((g) => (g?.length ? [g.join(', ')] : []))
-    .join(' · ')
+    .join('; ')
   if (!summary) return null
   return (
     <div
@@ -156,7 +157,11 @@ export function JobQueueAppliedFilters({
       <p className="min-w-0 flex-1 break-words text-pretty">
         <Trans>Застосовано: {summary}</Trans>
       </p>
-      <Button variant="link" className="min-h-11 shrink-0 whitespace-nowrap px-0" onClick={onReset}>
+      <Button
+        variant="link"
+        className="h-auto min-h-11 shrink-0 whitespace-nowrap px-0 lg:pointer-fine:min-h-6"
+        onClick={onReset}
+      >
         <Trans>Скинути фільтри</Trans>
       </Button>
     </div>
@@ -168,6 +173,31 @@ function toggle(draft: JobQueueFilterValue, group: Group, option: string): JobQu
   const next = current.includes(option) ? current.filter((v) => v !== option) : [...current, option]
   const { [group]: _dropped, ...rest } = draft
   return next.length === 0 ? rest : { ...rest, [group]: next }
+}
+
+/** One value of a multi-select group, as a chip: a real checkbox, so it reads and works as one. */
+function CheckChip({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean
+  onChange: () => void
+  children: ReactNode
+}) {
+  return (
+    <label className="relative inline-flex min-h-11 max-w-full cursor-pointer items-center rounded-full border border-input-border bg-surface px-3.5 text-[15px] leading-5 has-[:checked]:border-yellow-muted has-[:checked]:bg-yellow-subtle has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring lg:pointer-fine:min-h-8 lg:pointer-fine:px-3 lg:pointer-fine:text-[13px]">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onChange}
+        className="absolute inset-0 cursor-pointer appearance-none outline-none"
+      />
+      {/* the colour alone would be the only cue (SC 1.4.1) */}
+      {checked ? <Check aria-hidden="true" className="-ml-1 mr-1.5 size-4 shrink-0" /> : null}
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </label>
+  )
 }
 
 function CheckRow({
@@ -184,7 +214,7 @@ function CheckRow({
   children: ReactNode
 }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-muted/50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-[15px] hover:bg-muted/50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
       <input
         type="checkbox"
         checked={checked}
@@ -192,7 +222,7 @@ function CheckRow({
         onChange={onChange}
         className="size-4 shrink-0 accent-primary"
       />
-      <span title={title} className="min-w-0 truncate">
+      <span title={title} className="min-w-0 py-1.5 leading-5 wrap-anywhere">
         {children}
       </span>
     </label>
@@ -209,12 +239,18 @@ function FilterGroup({
   children: ReactNode
 }) {
   return (
-    <fieldset aria-busy={busy ? true : undefined} className="flex min-w-0 flex-col gap-0.5">
-      <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {legend}
-      </legend>
-      <div>{children}</div>
+    <fieldset aria-busy={busy ? true : undefined} className="min-w-0">
+      <legend className="mb-2 text-[13px] leading-[18px] text-muted-foreground">{legend}</legend>
+      {children}
     </fieldset>
+  )
+}
+
+function ChipGroup({ legend, children }: { legend: ReactNode; children: ReactNode }) {
+  return (
+    <FilterGroup legend={legend}>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </FilterGroup>
   )
 }
 
@@ -304,7 +340,7 @@ function SeniorRows({
           <Trans>Не вдалося завантажити сеньйорів</Trans>
         </p>
         <Button variant="outline" className="min-h-11" onClick={picker.onRetry}>
-          <Trans>Спробувати ще раз</Trans>
+          <Trans>Повторити</Trans>
         </Button>
       </div>
     )
@@ -312,20 +348,10 @@ function SeniorRows({
   return <Skeleton data-testid="job-queue-filters-seniors-loading" className="h-11 w-full" />
 }
 
-const SELECT_CLASS =
-  'min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring'
-
-/** Currency, then a monthly minimum in it; mounted only while "salary stated" alone is chosen. */
-function SalaryBounds({
-  value,
-  onChange,
-}: {
-  value: JobQueueFilterValue
-  onChange: (next: JobQueueFilterValue) => void
-}) {
+/** A monthly minimum and its currency; there only while "salary stated" alone is chosen. */
+function SalaryBounds({ draft, onChange }: { draft: Draft; onChange: (next: Draft) => void }) {
   const { t } = useLingui()
-  // the typed text, so a half-typed or out-of-range number stays visible instead of snapping away
-  const [minText, setMinText] = useState(String(value.salaryMinMonthly ?? ''))
+  const { value, minText } = draft
   const { salaryCurrency: _currency, salaryMinMonthly: _min, ...rest } = value
   // The URL accepts any ISO code; an unlisted one gets its own option so the select shows it.
   const currencyOptions: readonly string[] =
@@ -341,19 +367,23 @@ function SalaryBounds({
       : {}
   }
   return (
-    <div className="flex flex-col gap-3 px-2 pt-2">
+    <div className="-mt-3 grid grid-cols-2 gap-3">
       <label className="flex flex-col gap-1 text-sm">
         <Trans>Валюта</Trans>
         <select
           data-testid="job-queue-filters-salary-currency"
-          className={SELECT_CLASS}
-          // only this select changes the currency while it is mounted (reset unmounts it)
-          defaultValue={value.salaryCurrency}
+          className="h-12 w-full rounded-[10px] border border-input-border bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-ring"
+          // Stryker disable next-line StringLiteral: equivalent, React selects the first option, «Будь-яка», for a value that has none
+          value={value.salaryCurrency ?? ''}
           onChange={(e) => {
             const currency = e.target.value
-            if (currency === '') setMinText('')
             onChange(
-              currency === '' ? rest : { ...rest, salaryCurrency: currency, ...withMin(minText) },
+              currency === ''
+                ? { value: rest, minText: '' }
+                : {
+                    value: { ...rest, salaryCurrency: currency, ...withMin(minText) },
+                    minText,
+                  },
             )
           }}
         >
@@ -372,12 +402,15 @@ function SalaryBounds({
           inputMode="numeric"
           pattern="[0-9]*"
           autoComplete="off"
-          className="min-h-11 tabular-nums"
+          className="h-12 rounded-[10px] text-base tabular-nums"
           disabled={value.salaryCurrency === undefined}
           value={minText}
           onChange={(e) => {
-            setMinText(e.target.value)
-            onChange({ ...rest, salaryCurrency: value.salaryCurrency, ...withMin(e.target.value) })
+            const text = e.target.value
+            onChange({
+              value: { ...rest, salaryCurrency: value.salaryCurrency, ...withMin(text) },
+              minText: text,
+            })
           }}
         />
       </label>
@@ -385,145 +418,166 @@ function SalaryBounds({
   )
 }
 
-/**
- * The panel body. The popover unmounts it on close, so every open starts a fresh draft from the
- * applied value and an unapplied draft is discarded.
- */
-function FilterPanel({
-  value,
-  seniors,
-  onApply,
-}: {
+/** The choice of an open panel. It lives above the panel: another device class remounts the inside. */
+interface Draft {
   value: JobQueueFilterValue
+  /** The typed minimum, so a half-typed or out-of-range number stays visible instead of snapping away. */
+  minText: string
+}
+
+const filterOf = (draft: Draft) => coherentSalary(draft.value)
+
+const draftOf = (value: JobQueueFilterValue): Draft => ({
+  value,
+  minText: String(value.salaryMinMonthly ?? ''),
+})
+
+function FilterFields({
+  draft,
+  seniors,
+  onChange,
+}: {
+  draft: Draft
   seniors?: SeniorPicker | undefined
-  onApply: (next: JobQueueFilterValue) => void
+  onChange: (next: Draft) => void
 }) {
   const { i18n } = useLingui()
-  const [draft, setDraft] = useState<JobQueueFilterValue>(value)
+  const { value } = draft
+  const set = (group: Group, option: string) =>
+    onChange({ ...draft, value: toggle(value, group, option) })
 
-  const row = (group: Group, option: string, label: ReactNode) => (
-    <CheckRow
+  const chip = (group: Group, option: string, label: ReactNode) => (
+    <CheckChip
       key={option}
-      checked={(draft[group] as readonly string[] | undefined)?.includes(option) ?? false}
-      onChange={() => setDraft((d) => toggle(d, group, option))}
+      checked={(value[group] as readonly string[] | undefined)?.includes(option) ?? false}
+      onChange={() => set(group, option)}
     >
       {label}
-    </CheckRow>
+    </CheckChip>
   )
 
   return (
-    <>
-      {/* One scroll region (the list is too long for a phone); the footer stays pinned below it. */}
-      <div
-        data-testid="job-queue-filters-body"
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain"
-      >
-        {seniors && (
-          <FilterGroup
-            legend={<Trans>Підходить сеньйору</Trans>}
-            busy={!seniors.items && !seniors.isError}
-          >
-            <SeniorRows
-              picker={seniors}
-              selected={draft.seniorIds}
-              onToggle={(id) => setDraft((d) => toggle(d, 'seniorIds', id))}
-            />
-          </FilterGroup>
+    <div data-testid="job-queue-filters-panel" className="flex min-w-0 flex-col gap-6 pb-2">
+      <ChipGroup legend={<Trans>Джерело</Trans>}>
+        {jobSourceTypeSchema.options.map((o) => chip('source', o, sourceLabel(o)))}
+      </ChipGroup>
+      <ChipGroup legend={<Trans>Тип збігу</Trans>}>
+        {jobQueueEligibilitySchema.options.map((o) =>
+          chip('eligibility', o, i18n._(ELIGIBILITY_LABEL[o])),
         )}
-        <FilterGroup legend={<Trans>Тип збігу</Trans>}>
-          {jobQueueEligibilitySchema.options.map((o) =>
-            row('eligibility', o, i18n._(ELIGIBILITY_LABEL[o])),
-          )}
-        </FilterGroup>
-        <FilterGroup legend={<Trans>Статус на джерелі</Trans>}>
-          {jobAvailabilitySchema.options.map((o) =>
-            row('availability', o, i18n._(AVAILABILITY_LABEL[o])),
-          )}
-        </FilterGroup>
-        <FilterGroup legend={<Trans>Зарплата</Trans>}>
-          {jobQueueSalaryStatedSchema.options.map((o) => row('salary', o, i18n._(SALARY_LABEL[o])))}
-          {statedOnly(draft) && <SalaryBounds value={draft} onChange={setDraft} />}
-        </FilterGroup>
-        <FilterGroup legend={<Trans>Джерело</Trans>}>
-          {jobSourceTypeSchema.options.map((o) => row('source', o, sourceLabel(o)))}
-        </FilterGroup>
-      </div>
-      <div data-testid="job-queue-filters-footer" className="flex shrink-0 gap-2">
-        <Button
-          data-testid="job-queue-filters-clear"
-          variant="ghost"
-          className="min-h-11 flex-1"
-          onClick={() => setDraft({})}
+      </ChipGroup>
+      <ChipGroup legend={<Trans>Зарплата</Trans>}>
+        {jobQueueSalaryStatedSchema.options.map((o) => chip('salary', o, i18n._(SALARY_LABEL[o])))}
+      </ChipGroup>
+      {statedOnly(value) && <SalaryBounds draft={draft} onChange={onChange} />}
+      <ChipGroup legend={<Trans>Статус на джерелі</Trans>}>
+        {jobAvailabilitySchema.options.map((o) =>
+          chip('availability', o, i18n._(AVAILABILITY_LABEL[o])),
+        )}
+      </ChipGroup>
+      {seniors && (
+        <FilterGroup
+          legend={<Trans>Підходить сеньйору</Trans>}
+          busy={!seniors.items && !seniors.isError}
         >
-          <Trans>Скинути вибір</Trans>
-        </Button>
-        <Button
-          data-testid="job-queue-filters-apply"
-          className="min-h-11 flex-1"
-          onClick={() => onApply(coherentSalary(draft))}
-        >
-          <Trans>Застосувати</Trans>
-        </Button>
-      </div>
-    </>
+          <SeniorRows
+            picker={seniors}
+            selected={value.seniorIds}
+            onToggle={(id) => set('seniorIds', id)}
+          />
+        </FilterGroup>
+      )}
+    </div>
   )
 }
 
+export const TOOL_CHIP =
+  // Stryker disable next-line StringLiteral: layout and colour only; the count in the label says that filters apply
+  'h-11 shrink-0 gap-2 rounded-full bg-surface px-3.5 text-[15px] font-normal lg:pointer-fine:h-8 lg:pointer-fine:rounded-lg lg:pointer-fine:text-[13px]'
+const TOOL_CHIP_ON = 'border-yellow-muted bg-yellow-subtle text-primary'
+
+/** «Фільтри» and its panel: a sheet on a phone, a side panel from 640, docked from 1440. */
 export function JobQueueFilters({
   value,
   seniors,
+  cardId,
+  onOpen,
   onApply,
 }: {
   value: JobQueueFilterValue
   seniors?: SeniorPicker | undefined
+  /** The open card, which takes the place of the filters. */
+  cardId?: string | undefined
+  onOpen: () => void
   onApply: (next: JobQueueFilterValue) => void
 }) {
   const [open, setOpen] = useState(false)
+  // A choice that is not applied yet. It outlives the panel, but not a change of what is applied.
+  const [choice, setChoice] = useState<Draft>()
+  const appliedKey = JSON.stringify(value)
+  const [seenApplied, setSeenApplied] = useState(appliedKey)
+  if (seenApplied !== appliedKey) {
+    setSeenApplied(appliedKey)
+    setChoice(undefined)
+  }
+  const draft = choice ?? draftOf(value)
+  const [seenCard, setSeenCard] = useState(cardId)
+  if (seenCard !== cardId) {
+    setSeenCard(cardId)
+    if (cardId) setOpen(false)
+  }
   const applied = appliedFilterCount(value)
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          data-testid="job-queue-filters-button"
-          variant="outline"
-          className="min-h-11 min-w-11 shrink-0 gap-2 self-start px-0 @min-[560px]:px-4"
-        >
-          <SlidersHorizontal aria-hidden="true" className="size-4" />
-          {/* below 560 px of content an icon-only 44x44 button; the label stays for screen readers */}
-          <span className="sr-only @min-[560px]:not-sr-only">
-            <Trans>Фільтри</Trans>
-          </span>
-          {applied > 0 && (
-            <>
-              <span
-                aria-hidden="true"
-                className="rounded-full bg-primary px-1.5 text-xs tabular-nums text-primary-foreground"
-              >
-                {applied}
-              </span>
-              <span className="sr-only">
-                <Trans>Активних фільтрів: {applied}</Trans>
-              </span>
-            </>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        data-testid="job-queue-filters-panel"
-        align="end"
-        collisionPadding={8}
-        className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(20rem,calc(100vw-2rem))] flex-col gap-4 overflow-hidden"
+    <>
+      <Button
+        type="button"
+        data-testid="job-queue-filters-button"
+        variant="outline"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={cn(TOOL_CHIP, applied > 0 && TOOL_CHIP_ON)}
+        onClick={() => {
+          setOpen(!open)
+          if (!open) onOpen()
+        }}
       >
-        <FilterPanel
-          value={value}
-          seniors={seniors}
-          onApply={(next) => {
-            onApply(next)
-            setOpen(false)
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+        <SlidersHorizontal aria-hidden="true" className="size-4" />
+        {applied > 0 ? <Trans>Фільтри: {applied}</Trans> : <Trans>Фільтри</Trans>}
+      </Button>
+      <SidePanel
+        open={open}
+        docked
+        title={<Trans>Фільтри</Trans>}
+        description={<Trans>Фільтри черги вакансій</Trans>}
+        onClose={() => setOpen(false)}
+        footer={
+          <div data-testid="job-queue-filters-footer" className="grid w-full grid-cols-2 gap-2">
+            <Button
+              type="button"
+              data-testid="job-queue-filters-clear"
+              variant="secondary"
+              className="h-11 px-2 lg:pointer-fine:h-9"
+              onClick={() => setChoice(draftOf({}))}
+            >
+              <Trans>Скинути вибір</Trans>
+            </Button>
+            <Button
+              type="button"
+              data-testid="job-queue-filters-apply"
+              className="h-11 px-2 lg:pointer-fine:h-9"
+              onClick={() => {
+                onApply(filterOf(draft))
+                setOpen(false)
+              }}
+            >
+              <Trans>Застосувати</Trans>
+            </Button>
+          </div>
+        }
+      >
+        <FilterFields draft={draft} seniors={seniors} onChange={setChoice} />
+      </SidePanel>
+    </>
   )
 }

@@ -6,14 +6,19 @@ import { ZodError } from 'zod'
 
 const post = vi.fn()
 const del = vi.fn()
+const get = vi.fn()
 vi.mock('@/lib/axios', () => ({
   api: {
     post: (...args: unknown[]) => post(...args),
     delete: (...args: unknown[]) => del(...args),
+    get: (...args: unknown[]) => get(...args),
   },
 }))
 
 const {
+  NotSentError,
+  OfflineWriteError,
+  ViewerChangedError,
   getJobQueuePossibleDuplicateConflict,
   jobQueueCardQueryKey,
   jobQueueQueryKey,
@@ -30,6 +35,7 @@ const {
   useUndoJobQueueDismissal,
   useUnsubscribeJobQueueTeamTriage,
 } = await import('../use-job-queue')
+const { cardFixture } = await import('@/components/job-queue/__tests__/card-fixtures')
 
 /**
  * r5 Task 7.1 — the queue's write hooks against a mocked `api`: the exact route and body each one
@@ -108,6 +114,7 @@ const keyOf = (call: unknown[] | undefined) =>
 beforeEach(() => {
   post.mockReset()
   del.mockReset()
+  get.mockReset()
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -508,6 +515,107 @@ describe('the other card writes', () => {
     expect(post).toHaveBeenCalledWith(`/job-queue/${OPP}/suppress`, {
       idempotencyKey: expect.stringMatching(UUID),
     })
+  })
+})
+
+describe('whose write it is, and whether it leaves', () => {
+  const vars = { opportunityId: OPP, seniorId: SENIOR, expectedOpportunityRevision: 3 }
+  const failure = (write: () => Promise<unknown>) =>
+    act(() =>
+      write().then(
+        () => null,
+        (error: unknown) => error,
+      ),
+    )
+
+  it('is refused at the press without a connection, and nothing is sent when it returns', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const { result } = renderHook(() => useSubmitJobQueueSenior(scope), { wrapper })
+    const error = await failure(() => result.current.mutateAsync(vars))
+    expect(error).toBeInstanceOf(OfflineWriteError)
+    online.mockRestore()
+    act(() => void window.dispatchEvent(new Event('online')))
+    await client.resumePausedMutations()
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('is refused when another account holds the session', async () => {
+    client.setQueryData(['auth', 'me'], { id: SENIOR })
+    const { result } = renderHook(() => useSubmitJobQueueSenior(scope), { wrapper })
+    expect(await failure(() => result.current.mutateAsync(vars))).toBeInstanceOf(ViewerChangedError)
+    client.setQueryData(['auth', 'me'], null)
+    expect(await failure(() => result.current.mutateAsync(vars))).toBeInstanceOf(ViewerChangedError)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('goes out for its own account, and its late answer is not for the next one', async () => {
+    client.setQueryData(['auth', 'me'], { id: ACTOR })
+    post.mockResolvedValueOnce({ data: { submission } })
+    const { result } = renderHook(() => useSubmitJobQueueSenior(scope), { wrapper })
+    expect(await failure(() => result.current.mutateAsync(vars))).toBeNull()
+
+    post.mockImplementationOnce(() => {
+      client.setQueryData(['auth', 'me'], { id: SENIOR })
+      return Promise.resolve({ data: { submission } })
+    })
+    expect(await failure(() => result.current.mutateAsync(vars))).toBeInstanceOf(ViewerChangedError)
+  })
+})
+
+describe('a hide from a row', () => {
+  const vars = { opportunityId: OPP, scope: 'TEAM', reason: 'SPAM', fromRow: true } as const
+  const seen = (scope: 'TEAM' | 'STUDIO') => cardFixture({ dismissal: { scope, version: 4 } })
+
+  it.each([
+    ['the version of the same scope', seen('TEAM'), 4],
+    ['no version of another scope', seen('STUDIO'), undefined],
+    ['no version when it was never hidden', cardFixture({ dismissal: null }), undefined],
+  ])('reads the card first and sends %s', async (_name, data, version) => {
+    get.mockResolvedValueOnce({ data })
+    post.mockResolvedValueOnce({ data: dismissal })
+    const { result } = renderHook(() => useDismissJobQueueItem(scope), { wrapper })
+    await act(() => result.current.mutateAsync(vars))
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(post).toHaveBeenCalledWith(`/job-queue/${OPP}/dismiss`, {
+      teamId: TEAM,
+      scope: 'TEAM',
+      reason: 'SPAM',
+      ...(version === undefined ? {} : { expectedVersion: version }),
+      idempotencyKey: expect.stringMatching(UUID),
+    })
+  })
+
+  it('the repeat of an unanswered hide replays its version with its key, then a new one reads again', async () => {
+    get.mockResolvedValueOnce({ data: seen('TEAM') })
+    // it did land, so the card is ahead of what the repeat has to say
+    get.mockResolvedValue({ data: cardFixture({ dismissal: { scope: 'TEAM', version: 5 } }) })
+    post.mockRejectedValueOnce(lostResponse).mockResolvedValue({ data: dismissal })
+    const { result } = renderHook(() => useDismissJobQueueItem(scope), { wrapper })
+    await act(() => result.current.mutateAsync(vars).catch(() => undefined))
+    await act(() => result.current.mutateAsync(vars))
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0])
+    expect(post.mock.calls[0]![1]).toMatchObject({ expectedVersion: 4 })
+    expect(get).toHaveBeenCalledTimes(1)
+    await act(() => result.current.mutateAsync(vars))
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(keyOf(post.mock.calls[2])).not.toBe(keyOf(post.mock.calls[0]))
+  })
+
+  it('sends nothing when the card could not be read, and says so', async () => {
+    get.mockRejectedValueOnce(coded(500, 'INTERNAL'))
+    const { result } = renderHook(() => useDismissJobQueueItem(scope), { wrapper })
+    const error = await act(() => result.current.mutateAsync(vars).catch((e: unknown) => e))
+    expect(error).toBeInstanceOf(NotSentError)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('passes a lost access on as it is', async () => {
+    const lost = coded(403, 'FORBIDDEN')
+    get.mockRejectedValueOnce(lost)
+    const { result } = renderHook(() => useDismissJobQueueItem(scope), { wrapper })
+    const error = await act(() => result.current.mutateAsync(vars).catch((e: unknown) => e))
+    expect(error).toBe(lost)
+    expect(post).not.toHaveBeenCalled()
   })
 })
 

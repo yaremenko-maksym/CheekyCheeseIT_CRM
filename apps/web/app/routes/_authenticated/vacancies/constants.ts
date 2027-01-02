@@ -11,7 +11,7 @@
  */
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
-import type { MessageDescriptor } from '@lingui/core'
+import type { I18n, MessageDescriptor } from '@lingui/core'
 import type { z } from 'zod'
 import type {
   CreateVacancyInput,
@@ -36,16 +36,19 @@ import { parseStrictAmount } from '@/lib/utils'
 // never a new tab/field wired by hand.
 // ---------------------------------------------------------------------------
 
-// language names, not UI copy: a language never needs translating into
-// itself (same convention as LanguageSection.tsx's LOCALE_LABELS).
-/* eslint-disable lingui/no-unlocalized-strings -- language names, not UI copy (see comment above) */
-export const VACANCY_TRANSLATION_LOCALE_LABELS: Record<VacancyTranslationLocale, string> = {
-  uk: 'Українська',
-  ru: 'Русский',
-  es: 'Español',
-  pt: 'Português',
-}
-/* eslint-enable lingui/no-unlocalized-strings */
+/** The heading of `/vacancies`, which takes the focus from a page that is gone. */
+export const VACANCIES_TITLE_ID = 'vacancies-title'
+
+// In the language of the interface (spec §9, `langEn`): these name a text, nobody picks a language
+// for themselves here. `en` is the vacancy itself, the base text of the site.
+export const VACANCY_LANGUAGE_MESSAGES: Record<VacancyTranslationLocale | 'en', MessageDescriptor> =
+  {
+    en: msg`Англійська`,
+    uk: msg`Українська`,
+    ru: msg`Російська`,
+    es: msg`Іспанська`,
+    pt: msg`Португальська`,
+  }
 
 // ---------------------------------------------------------------------------
 // task-vacancy-i18n-jobposting — form <-> DTO conversion for translations
@@ -306,35 +309,15 @@ const TOO_BIG_MSG = msg`{n, plural, one {Максимум # символ} few {�
 const INVALID_FORMAT_MSG = msg`Неприпустимий формат`
 const INVALID_VALUE_MSG = msg`Неприпустиме значення`
 
-// `MessageOptions.message` is `message?: string` — under
-// `exactOptionalPropertyTypes`, an omitted key and an explicit `undefined`
-// are different types, so `{ message: descriptor.message }` doesn't
-// type-check even though `msg` always sets it — same guard as
-// `axios-utils.ts`'s `translateApiError`/`translateZodError`.
-//
-// fix-round A (CI-MUT) — every call site passes a `msg` descriptor's
-// `.message`, which the macro always fills in, so `message` is never
-// actually `undefined` in this codebase; the fallback branch (`{message}`
-// forced to always/never render) is unobservable through any test that
-// loads a real catalog, because `i18n._`'s own third argument is only ever
-// consulted as a raw string fallback when the catalog lookup itself fails —
-// which none of our tests do on purpose (that would defeat the point of
-// asserting the actual rendered catalog text).
-// Stryker disable next-line BlockStatement: emptying this function's body always returns `undefined` — same fallback-only reasoning as the `return` line below
-function messageOptions(message: string | undefined): { message: string } | undefined {
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,ObjectLiteral: fallback-only branch, unreachable with a loaded catalog — see comment above
-  return message !== undefined ? { message } : undefined
-}
-
 export function zodIssueRu(
   issue: z.core.$ZodIssue | undefined,
   patternMsg?: string,
 ): string | undefined {
   if (!issue) return undefined
   if (issue.code === 'too_small' && 'minimum' in issue)
-    return i18n._(TOO_SMALL_MSG.id, { n: issue.minimum }, messageOptions(TOO_SMALL_MSG.message))
+    return i18n._(TOO_SMALL_MSG.id, { n: issue.minimum })
   if (issue.code === 'too_big' && 'maximum' in issue)
-    return i18n._(TOO_BIG_MSG.id, { n: issue.maximum }, messageOptions(TOO_BIG_MSG.message))
+    return i18n._(TOO_BIG_MSG.id, { n: issue.maximum })
   if (issue.code === 'invalid_format') return patternMsg ?? i18n._(INVALID_FORMAT_MSG)
   return i18n._(INVALID_VALUE_MSG)
 }
@@ -516,7 +499,7 @@ export function computeVacancySubmitErrors(
 }
 
 // ---------------------------------------------------------------------------
-// §3.4 — domain badge text (latin) + dot color (fixed hue, not theme-derived)
+// §3.4 — domain names (latin)
 // ---------------------------------------------------------------------------
 
 /**
@@ -565,26 +548,6 @@ export const DOMAIN_OPTIONS: readonly VacancyDomain[] = [
   'OTHER',
 ]
 
-/**
- * Only the three domains the brand actually has a hue for (`--tag-ai` /
- * `--tag-edtech` / `--tag-ecommerce`, landing-redesign.md §3.3). Everything
- * else — including the 13 domains added by task-domains-expansion — renders
- * dotless, exactly as `OTHER` always has (spec §3.4: falls back to
- * muted-foreground text only). Inventing 13 more badge hues is a design
- * decision, not a side effect of widening an enum; deliberately left to the
- * designer.
- */
-const DOMAIN_DOT_COLORS: Partial<Record<VacancyDomain, string>> = {
-  AI: 'var(--tag-ai)',
-  EDTECH: 'var(--tag-edtech)',
-  ECOMMERCE: 'var(--tag-ecommerce)',
-}
-
-/** `null` when the domain has no brand hue — the caller renders no dot. */
-export function domainDotColor(domain: VacancyDomain): string | null {
-  return DOMAIN_DOT_COLORS[domain] ?? null
-}
-
 // ---------------------------------------------------------------------------
 // §3.6 — seniority stays latin (public job-title convention, not an internal
 // CRM role — do not confuse with RoleSelect's SENIOR → «Сеньйор» translation).
@@ -627,8 +590,34 @@ export const SALARY_PERIOD_LABEL_MESSAGES = {
   YEAR: msg`Рік`, // en: Year
 } satisfies Record<VacancySalaryPeriod, MessageDescriptor>
 
+const SALARY_PER_MESSAGES = {
+  HOUR: msg`{range} за годину`,
+  DAY: msg`{range} за день`,
+  WEEK: msg`{range} за тиждень`,
+  YEAR: msg`{range} за рік`,
+} satisfies Record<Exclude<VacancySalaryPeriod, 'MONTH'>, MessageDescriptor>
+const NO_SALARY = msg`Не вказано`
+
+/** «5 000–6 500 USDT»; a month is the usual period and goes without saying, another one is named. */
+export function formatVacancySalary(
+  vacancy: Pick<Vacancy, 'salaryMin' | 'salaryMax' | 'salaryCurrency' | 'salaryPeriod'>,
+  locale: string,
+  i18n: I18n,
+): string {
+  const { salaryMin, salaryMax, salaryCurrency, salaryPeriod } = vacancy
+  if (salaryMin == null || salaryMax == null || !salaryCurrency || !salaryPeriod) {
+    return i18n._(NO_SALARY)
+  }
+  const number = new Intl.NumberFormat(locale)
+  const [min, max] = [Number(salaryMin), Number(salaryMax)]
+  // `formatRange` marks equal ends as approximate («~5 000»).
+  const amount = min === max ? number.format(min) : number.formatRange(min, max)
+  const range = `${amount} ${salaryCurrency}`
+  return salaryPeriod === 'MONTH' ? range : i18n._(SALARY_PER_MESSAGES[salaryPeriod].id, { range })
+}
+
 // ---------------------------------------------------------------------------
-// §3.5 — vacancy status: label + badge variant + optional className override
+// §3.5 — vacancy status labels
 // task-i18n-stage3c-pr2 (COPY-M-proj-7) — gender agrees with «вакансія»
 // (feminine): «Опублікована», «Закрита» — not the neuter participle a
 // literal port of the old Russian text would give.
@@ -640,22 +629,12 @@ export const VACANCY_STATUS_LABEL_MESSAGES = {
   CLOSED: msg`Закрита`, // en: Closed
 } satisfies Record<VacancyStatus, MessageDescriptor>
 
-export const VACANCY_STATUS_BADGE: Record<
-  VacancyStatus,
-  { variant: 'secondary' | 'status-active'; className?: string }
-> = {
-  DRAFT: { variant: 'secondary' },
-  PUBLISHED: { variant: 'status-active' },
-  CLOSED: { variant: 'secondary', className: 'border-red-500/30 bg-red-500/15 text-red-400' },
-}
-
 // ---------------------------------------------------------------------------
 // task-vacancy-delete-closed — delete gate, mirrors `VacanciesService.remove`
 // (apps/api/src/vacancies/vacancies.service.ts). DRAFT or CLOSED with zero
 // applications may be deleted; PUBLISHED must be closed first; anything with
 // applications never can (R2 resume files + history, cleaned only by the
-// retention cron). Shared by `VacancyCard` (list) and `$vacancyId` (Опасная
-// зона) instead of duplicating the same two-branch logic in both files.
+// retention cron). Shared by the menu and by the read view.
 // ---------------------------------------------------------------------------
 
 export interface VacancyDeleteGate {
@@ -680,17 +659,14 @@ const DELETE_GATE_CLOSE_FIRST_TOOLTIP = msg`Опубліковану вакан�
 const DELETE_GATE_HAS_APPLICATIONS_TOOLTIP = msg`Неможливо видалити вакансію з відгуками`
 
 // ---------------------------------------------------------------------------
-// §3.5 — application status: label + SegmentedToggle option order
-// task-i18n-stage3c-pr2 (COPY-M-proj-7) — gender agrees with «відгук»
-// (masculine): «Переглянутий», «Відхилений» — not the neuter participle a
-// literal port of the old Russian text would give; avoids the abbreviated
-// «Откл.»/«Просм.» forms flagged by COPY-M-proj-11 too (canon table).
+// Application status: the short words of the redesign spec (vacancies.md §11), one set for every
+// width, so the segments and the pills never need a second, shorter label.
 // ---------------------------------------------------------------------------
 
 export const APPLICATION_STATUS_LABEL_MESSAGES = {
   NEW: msg`Новий`, // en: New
-  VIEWED: msg`Переглянутий`, // en: Viewed
-  REJECTED: msg`Відхилений`, // en: Rejected
+  VIEWED: msg`Переглянуто`, // en: Viewed
+  REJECTED: msg`Відмова`, // en: Rejected
 } satisfies Record<VacancyApplicationStatus, MessageDescriptor>
 
 // ---------------------------------------------------------------------------
@@ -731,6 +707,15 @@ export function slugifyTitle(title: string): string {
 // `href`. This is defense-in-depth on the READ side only; the shared Zod
 // schemas are intentionally NOT touched here (per review scope).
 // ---------------------------------------------------------------------------
+
+// The site is a separate app on its own domain. Dot access: Vite folds `import.meta.env.VITE_*`
+// only in this form, bracket access is `undefined` in a production bundle.
+const LANDING_URL = import.meta.env.VITE_LANDING_URL ?? 'https://cheekycheese.tech'
+
+/** The page of a vacancy on the site: only a published one has it, a closed one answers 410. */
+export function vacancySiteUrl(vacancy: Pick<Vacancy, 'status' | 'slug'>): string | null {
+  return vacancy.status === 'PUBLISHED' ? `${LANDING_URL}/careers/${vacancy.slug}` : null
+}
 
 /**
  * Returns `url` unchanged when it starts with `http://` or `https://`,

@@ -3,6 +3,7 @@ import { DatabaseModule } from '../database/database.module'
 import { DocumentsModule } from '../documents/documents.module'
 import { InvoicesModule } from '../invoices/invoices.module'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { TelemetryModule } from '../telemetry/telemetry.module'
 import { BalanceController, PendingObligationsController } from './balance.controller'
 import { BalanceService } from './balance.service'
@@ -96,6 +97,8 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     SalaryPaymentService,
     AdminEditService,
     ProjectFinanceSettingsService,
+    // The audit row of a saved senior share (db only, so no import of ProjectsModule).
+    ProjectAuditLogService,
     PayoutConfirmationService,
     SeniorDropIncomeService,
     IncomeReceiptService,
