@@ -43,9 +43,6 @@ export const HEALTH_REASONS = [
 
 export type HealthReason = (typeof HEALTH_REASONS)[number]
 
-/** The event kinds the append-only log carries. */
-export type HealthEventKind = 'TRANSITION' | 'NOTE'
-
 /**
  * One run of a source, reduced to the fields the detectors read. Built by the pass from
  * `job_collection_runs` (the U2 metric columns included); the detectors never touch the DB.

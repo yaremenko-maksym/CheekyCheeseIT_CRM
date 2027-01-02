@@ -135,11 +135,18 @@ after MP-05.**
 - **Checkpoint:** `job_collection_runs.checkpoint` (bounded cursors); a `config_version` bump invalidates it.
 - **Readiness** (`job_source_readiness`): `CANDIDATE`, `VERIFIED`, `BLOCKED`. The stored value is rewritten on EVERY
   deploy by step 5 of the manifest delta (`2026-10-24_job_sources_manifest_delta.sql`) for every row a manifest entry
-  claims, in both directions: an owner decision unblocks, a prohibition blocks. A `CANDIDATE` entry never overwrites
-  `VERIFIED`; a `BLOCKED` one does. The delta derives readiness at its fixed seed clock, so a deadline that passes later
+  claims, in both directions: an owner decision unblocks, a prohibition blocks — except a block written by hand (next
+  bullet). A `CANDIDATE` entry never overwrites `VERIFIED`; a `BLOCKED` one does. The delta derives readiness at its fixed seed clock, so a deadline that passes later
   is not written to the column; live readiness is computed by `manifest.activation.ts` at `now`, and enable and every
   run check that live answer. A row whose manifest entry was removed is not refreshed (enable refuses it with
   `MANIFEST_ENTRY_MISSING`). The seed never writes `VERIFIED`: it is earned by a smoke run.
+- **Blocking a source by hand** takes two steps, because the scheduler never reads the stored readiness: `BLOCKED` only
+  refuses the next enable, and an enabled source keeps collecting.
+  1. Set `readiness = 'BLOCKED'` with a `readiness_reason` in your own words (`LEGAL: stop` is fine). The delta keeps
+     the block on every deploy, and only a person lifts it. A reason that starts with one of the manifest's own codes
+     (`BLOCKER_CODES`, for example `KEY_REQUIRED: `) counts as the manifest's and the next deploy rewrites it.
+  2. Call `PATCH /job-sourcing/sources/:id` with `{ "enabled": false }`. It stops the source and cancels its running
+     run. A later enable is refused with `JOB_SOURCE_NOT_READY`.
 - **Admin state:** `ACTIVE`, `PAUSED`, `RETIRED`; history in `admin_state_history` (`ENABLED`, `DISABLED`,
   `RESET_FAILURES`).
 - **Health** (`HEALTH_STATE_VALUES`): `BLOCKED`, `CAPPED`, `PAUSED`, `FAILING`, `EMPTY`, `DEGRADED`, `SILENT`,

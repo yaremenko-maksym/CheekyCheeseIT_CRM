@@ -290,9 +290,11 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
   })
 
   afterAll(async () => {
-    if (db) await clean()
-    if (app) await app.close()
-    if (raw) await raw.end()
+    try {
+      if (db) await clean()
+    } finally {
+      await Promise.all([app?.close(), raw?.end()])
+    }
   })
 
   describe.each(ROLE_PATHS)('$via', ({ path }) => {
@@ -472,20 +474,25 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
     /** `first` queues for the person's row before `second`; both have read the old state by then. */
     async function race<A, B>(first: () => Promise<A>, second: () => Promise<B>) {
       const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
-      let started: [Promise<A>, Promise<B>] | undefined
-      await whileHolding(
-        'SELECT id FROM users WHERE id = $1 FOR UPDATE',
-        [PERSON_ID],
-        async (release) => {
-          const a = first()
-          await untilQueued(1)
-          const b = second()
-          await untilQueued(2)
-          started = [a, b]
-          await release()
-        },
-      )
-      return Promise.all(started!)
+      let a: Promise<A> | undefined
+      let b: Promise<B> | undefined
+      try {
+        await whileHolding(
+          'SELECT id FROM users WHERE id = $1 FOR UPDATE',
+          [PERSON_ID],
+          async (release) => {
+            a = first()
+            await untilQueued(1)
+            b = second()
+            await untilQueued(2)
+            await release()
+          },
+        )
+      } finally {
+        // After a queue timeout too: `clean()` must not meet a request that still runs.
+        await Promise.allSettled([a, b])
+      }
+      return Promise.all([a!, b!])
     }
     const livePending = () =>
       db

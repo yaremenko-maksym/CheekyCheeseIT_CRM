@@ -188,6 +188,16 @@ describe('exclusions run before matching', () => {
     ])
   })
 
+  it('every exclusion of one senior applies, and the first match is the one reported', () => {
+    const other = exclusion({ value: 'Globex', normalizedValue: 'globex' })
+    const keyword = exclusion({ kind: 'KEYWORD', value: 'engineer', normalizedValue: 'engineer' })
+    const r = run({}, [profile(A), profile(B)], [other, keyword, exclusion({})])
+    expect(r.matchableSeniorIds).toEqual([B])
+    expect(run({}, [profile(A)], [other, exclusion({})]).matchableSeniorIds).toEqual([])
+    expect(JSON.stringify(r)).toContain('"exclusionKind":"KEYWORD"')
+    expect(JSON.stringify(r)).not.toContain('"exclusionKind":"COMPANY"')
+  })
+
   it("another senior's exclusion does not apply", () => {
     const r = run({}, [profile(A)], [exclusion({ seniorId: B })])
     expect(r.matchableSeniorIds).toEqual([A])

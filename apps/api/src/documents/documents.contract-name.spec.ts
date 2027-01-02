@@ -14,6 +14,7 @@
  *
  * No DB, no S3, no NestJS runtime.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { DocumentsService } from './documents.service'

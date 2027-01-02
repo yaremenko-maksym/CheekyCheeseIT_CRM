@@ -24,6 +24,19 @@ if (!apiKey) {
 }
 ```
 
+## Logging a caught error
+
+A log line about a caught error names its class and a known code. It never carries `err.message`, `detail`,
+`params` or the error object: a storage, driver or provider message can quote an object key, a row or an address.
+
+- Any error → `errorName(err)` (`apps/api/src/common/error-name.ts`)
+- A database error that needs its table or constraint → `describeDbError(err)` (`apps/api/src/database/pg-errors.ts`)
+- A mail provider error → `safeErrorReason(err)` (`apps/api/src/contact/mailer-retry.util.ts`)
+
+The telemetry store keeps the message of a 5xx. `telemetry-exception.filter.ts` removes the parameters of a database
+error, and `sanitizeText` removes only what has a known shape: tokens, passwords, cookies, e-mail addresses. A name,
+an amount or an object key in another error's message is stored, so never put such a value into a message you throw.
+
 ## Agent Support
 
 - Use **security-reviewer** skill for comprehensive security audits

@@ -343,6 +343,8 @@ Why `--muted-foreground` moves: at 0.58 it measured below 4.5:1 on the raised st
 secondary text on raised rows and sheets. Why `--input-border` is new: `--border` (0.22) is under
 3:1 against every surface, so input outlines failed SC 1.4.11 (non-text contrast). `Input`,
 `Textarea`, `SelectTrigger`, the `ShareSlider` number field and the `outline` button use `--input-border`; `--border` stays decorative.
+**Banned:** `border-border` as the outline of an input or an outlined button. It measured 1.17:1 against
+the card, and SC 1.4.11 asks for 3:1. Use `border-input-border`.
 
 `text-muted-foreground` on `bg-secondary` is the tightest text pair: 4.59:1 at `oklch(0.6 0 0)`,
 the value in `globals.css`. At 0.58 it was 4.23:1, under the 4.5:1 of SC 1.4.3, so do not go below 0.6.
@@ -860,6 +862,7 @@ listed, and anything the v2 screen shows must trace back to that list.
 - A blocking full-screen spinner; a toast that covers the field it is about.
 - Colour-only status or sign.
 - Raw hex / oklch in code.
+- `border-border` as the outline of an input or an outlined button (§7): use `border-input-border`.
 
 ---
 

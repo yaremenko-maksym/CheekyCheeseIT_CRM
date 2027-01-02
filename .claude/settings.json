@@ -7,6 +7,7 @@
   },
   "claudeMdExcludes": [
     "**/.claude/rules/common/light-track.md",
+    "**/.claude/rules/common/live-db-access.md",
     "**/.claude/rules/common/model-routing.md",
     "**/.claude/rules/common/orchestration-routing.md",
     "**/.claude/rules/common/phase-boundaries.md",

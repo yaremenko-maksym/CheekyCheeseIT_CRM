@@ -92,6 +92,18 @@ const debugDir = `<scratchpad>/<agent-dir>/screenshots/${runId}`
 await page.screenshot({ path: `${debugDir}/team-form.png` })
 ```
 
+**A screenshot you will cite** (QA evidence, responsive sets, measurements): use your own Node script on the
+monorepo's `@playwright/test`, run from Bash in your own worktree, writing to
+`<scratchpad>/<agent-dir>/screenshots/`.
+
+**Playwright MCP `browser_take_screenshot`** (`agent-isolation.md` rule 9): the tool decides where the file lands,
+possibly in another agent's worktree. Start the filename with your `<agent-dir>`, and cite only the path the tool
+reports back. It may refuse an absolute path into your own worktree (backlog 148 part 1, not re-verified).
+
+**One agent per shared Playwright MCP browser** (`agent-isolation.md` rule 10): at most one agent drives it at a
+time. Parallel visual agents use their own `npx playwright` with their own `storageState` / `--user-data-dir` inside
+their own worktree, and each keeps its own dev-login user through the session.
+
 ### 7. Atomicity of UI text + spec
 
 **Rule:** When changing UI texts — update the selectors in `spec.ts` IN THE SAME commit as the UI. A mismatch → a flaky E2E on main.

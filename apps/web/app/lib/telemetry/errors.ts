@@ -138,10 +138,11 @@ export function reportClientError(
 }
 
 // Fail-silent catch funnel: guarantees arbitrary thrown values (e.g. Object.create(null)) never throw.
-export function reportCaughtError(error: unknown): void {
+// `componentStack` stands in for an error that brings no stack of its own (every axios error).
+export function reportCaughtError(error: unknown, componentStack?: string | null): void {
   try {
     const { message, stack } = sanitizeErrorForReport(error)
-    reportClientError(message, { stack })
+    reportClientError(message, { stack: stack ?? componentStack ?? undefined })
   } catch {
     // Fail-silent: error reporting must never throw or produce unhandled rejections.
   }

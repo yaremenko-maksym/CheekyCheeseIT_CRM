@@ -115,7 +115,6 @@ export class JobSourcingCronService {
   /** Exposed for specs; production keeps the default. */
   readonly tuning: {
     intervalMs: number
-    onlyIds?: readonly string[]
     tickWindowMs: number
     random: () => number
     sleep: (ms: number) => Promise<void>
@@ -265,7 +264,6 @@ export class JobSourcingCronService {
           types,
           windowMs: run.windowMs(),
           intervalMs: this.tuning.intervalMs,
-          onlyIds: this.tuning.onlyIds,
           startedAt,
           ...(run.sweep === true ? { sweep: true } : {}),
           ...(run.detailPass === true ? { detailPass: true } : {}),

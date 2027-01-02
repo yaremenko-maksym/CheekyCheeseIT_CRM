@@ -25,29 +25,33 @@ paths:
 A rule without observability is not a rule, so each rule of `agent-isolation.md` has an answer:
 
 - 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute
-  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in the rule.
+  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in
+  `orchestration-routing.md` §"Dispatch isolation".
 - 2 — the same hook passes read-only types silently (smoke-test case).
 - 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another
   tree has checked out), `SHARED-CWD-CHECKOUT` (an agent moving the HEAD of a tree it shares, such as its
-  dispatcher's) and `JUNCTION-FOREIGN` (a Windows directory link to a tree not yours).
+  dispatcher's), `READONLY-WRITE` (a read-only role writing into a checkout it shares) and `JUNCTION-FOREIGN` (a
+  Windows directory link to a tree not yours).
 - 5 — same hook, `BROADCAST-KILL`.
 - 6 — same hook, `WORKTREE-REMOVE` / `WORKTREE-PRUNE` / `WORKTREE-OPAQUE` (path not literal, ownership
   unverifiable) / `WORKTREE-UNRECORDED` (in the shared scratchpad, no record ties it to you) /
   `WORKTREE-JUNCTION` (your tree still holds a link pointing out of it).
-- 7, 8 — no mechanic: the harness gives no hook for "an agent reads the wrong directory". Only the mandatory
-  `Worktree:` report line makes these two observable.
+- 7, 8 — same hook, `FOREIGN-CWD`, for one case: an agent resumed in another agent's worktree while its own is on
+  disk. When its own tree is gone, or it was thrown into the main checkout, only the mandatory `Worktree:` report
+  line shows it.
 - 9 — no hook: a screenshot taken by agent A does not appear in agent B's directory. On #646 a relative
   Playwright MCP name landed in the root of another agent's worktree, and the MCP accepted only paths under the
   parent session's allowed roots. The repo pins no `--output-dir` for that server, so its output directory is the
   tool's default and the rule cannot move it.
 - 10 — no hook: the orchestrator serialises visual agents.
 
-What the harness does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
+The harness itself refuses only `git -C <foreign path>` and `cd <foreign> && git ...`, for isolated agents. What it
+does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
 worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
 rationale file.)
 
-Accepted gap (backlog 582): `pre:edit-write:zone-of-write` sees only the edit tools, so no hook refuses a shell
-redirect or `sed -i` that writes to `apps/**` / `packages/**` in a clone.
+Accepted gap (backlog 582): `pre:edit-write:zone-of-write` sees only the edit tools. A shell redirect or `sed -i`
+that writes to `apps/**` / `packages/**` in a clone is refused only for a read-only role (`READONLY-WRITE`).
 
 ### Checking the gates
 
@@ -81,8 +85,10 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   repo's `worktrees/`, and that directory must name it back. If another worktree command's snapshot was open
   when the tree appeared, and that command named a target with the same last path component or had an add
   with no literal target, the path gets a CONTESTED line (`!`) instead. A snapshot that names only other
-  paths does not contest it, so an orphaned snapshot (its post hook never ran) cannot freeze the session. A CONTESTED line grants nobody, and no
-  second owner is ever recorded for a path. The post hook never refuses.
+  paths does not contest it, even when it is orphaned (its post hook never ran). An orphaned snapshot of an add with
+  no literal target does: for an hour (`PENDING_MAX_AGE`) it contests every new checkout of the session. It appears when
+  another hook refuses the command, also when the add was only text in a heredoc that a shell reads, or in any
+  heredoc when the same command also runs a shell (`bash x.sh`). A CONTESTED line grants nobody, and no second owner is ever recorded for a path. The post hook never refuses.
 - **Granting.** A line matches the path itself or anything below it. An agent gets a match through its own
   agent_id. The main thread (no agent_id) gets a match through a v2 line with its own session_id. A different
   session never matches. These lines are always ignored: a line for the scratch root, a line for `<root>/scratchpad`,
@@ -120,8 +126,11 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
 ### Shared refs, shared directories, junctions (backlog 143, 312, 400)
 
 The git dir of each `git` segment is its literal `-C`, else the last literal `cd`/`pushd` (`popd` restores),
-else cwd. A non-literal `cd`/`-C`, `cd -`, or `--git-dir`/`--work-tree` makes it unknown, and an unknown git
-dir passes (gap 1). The scanner flattens `( )`, so on a line with a parenthesis the dir before each `cd` stays
+else cwd. A literal `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=` (also exported) adds the tree it names,
+and `env -C <dir>` adds that directory. `~+` and `$PWD` are the current directory.
+The git dir of a linked worktree (`<main>/.git/worktrees/<name>`) counts as the tree it serves.
+A non-literal `cd`/`-C` or `cd -` makes the dir unknown, and an unknown dir passes (gap 1); only the reading
+"each `cd` could fail" below follows `cd -`. The scanner flattens `( )`, so on a line with a parenthesis the dir before each `cd` stays
 a candidate too and any refusing candidate refuses: `(cd <scratch>/co && git checkout x)` is refused, while
 `git -C <scratch>/co checkout x` (the form the refusal prescribes) passes. Options are read as git reads them:
 short groups (`-fB b`) and unique long prefixes (`--force-c b`).
@@ -130,15 +139,56 @@ short groups (`-fB b`) and unique long prefixes (`--force-c b`).
   `git worktree list --porcelain` shows `<b>` checked out in a tree other than this one. git 2.54 refuses these
   itself, except `checkout --ignore-other-worktrees -B` (measured 2026-12-15). A non-literal branch, or a git
   that does not answer, passes.
+- **`FOREIGN-WORKTREE`** and **`SHARED-CHECKOUT`** also resolve relative paths: `rm ../agent-<other>/x`,
+  `cd ../agent-<other> && rm x`, `git -C ../agent-<other> commit`, and a glob by the folder before it (`rm -rf ../*`).
+  A path that git writes (`git clone <source> ../agent-<other>/x`, `--output=`) counts when that worktree is on disk.
+  Every `cd` is taken as done, and one in `( )` ends with its group. The command is then judged again as if each `cd`
+  could fail: that reading refuses only a path into a worktree that is on disk, and one into the shared checkout when
+  a `cd` can miss: it names no existing directory, comes after `&&` or `||` on another command, or stands in a block, a
+  background job or a pipe. A directory in a variable stays unknown (gap 3).
 - **`SHARED-CWD-CHECKOUT`** refuses `checkout`/`switch` (with arguments) and `reset`/`restore` from an agent,
   decided per git dir. Never shared: a scratch root, and the agent's own `.claude/worktrees/agent-<prefix of its
-agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktrees/` or `.t3/worktrees/`
+agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR`, the main checkout (asked from git, so it
+  counts when that variable is unset or names a T3 worktree) and any other `.claude/worktrees/` or `.t3/worktrees/`
   tree, for every agent; and anything else when the agent has no tree of its own (its cwd is not in its agent
   tree, not in a scratch root, and not outside `CLAUDE_PROJECT_DIR`). The main thread and `delegate_task`
-  children (no `agent_id`) are not gated. Not covered: `gh pr checkout`, merge, rebase, pull, stash.
+  children (no `agent_id`) are not gated. Not covered: a `cd` that fails before the command (`cd /nope; git checkout x`), `gh pr checkout`, merge, rebase, pull, stash (for a read-only role:
+  `READONLY-WRITE`).
+- **`READONLY-WRITE`** refuses a write by a native `code-reviewer`, `security-reviewer`, `copy-reviewer`,
+  `spec-reviewer`, `silent-failure-hunter`, `Explore` or `Plan` (`agent_type` of the payload, also with a plugin prefix
+  as in `pr-review-toolkit:code-reviewer`, and with an `agent_id`) into a shared checkout (as in the bullet above) or
+  another agent's worktree: a redirect, a file command, `gh pr checkout`, every git subcommand that is not in `GIT_READERS`
+  (`stash`, `commit`, `push` and the like; a dry run passes when its option comes first), a `branch`, `tag`, `config`
+  or `remote` command that does more than list, a `fetch` into a local branch or tag (`main:main`), or a file git
+  writes there (`worktree add`, `--output=`). `--help` passes as the first word. A glob is judged by the folder before
+  it (`rm -rf apps/*`). A `cd` counts as done only for what `&&` joins to it: after `cd /tmp; rm x` both directories
+  are judged, because that `cd` can fail. A block joined by `&&` (`cd /tmp && { rm x; rm y; }`, also `( )`, `if`, `for`,
+  `while`) keeps the `cd`, unless the block holds another `cd` or the command holds a `case`, a function or a comment.
+  `cd -` goes back to the directory before the last `cd`; with no earlier `cd` it counts as staying. A `>` inside
+  `[[ ]]` or `(( ))` is a comparison, unless the command also holds a substitution or a heredoc, or parentheses stand inside
+  the test: `(( (a+1) > 2 ))` is refused, so write `[ $((a+1)) -gt 2 ]`. A scratch root and the agent's own tree pass,
+  and so does a copy out of the shared tree. A doubtful option spelling is refused, not read: this role can always write
+  in its scratch directory. Not seen: a target that starts with `~-`, `$(pwd)` command substitution, or a variable other than `$PWD`, `declare -x` / `typeset -x` exports, `env -S` split-string flags, paths from a pipe (`| xargs rm`), a link in
+  a scratch directory that leads into the checkout, a glob that matches the checkout's own name (`cd ../Cheeky*`,
+  `> ../Cheeky*/f`: judged by the folder before it), git in a scratch worktree of this repository that changes the shared
+  refs (`push`, `branch -D`), a git subcommand in a variable, a program that writes files itself
+  (`prettier --write`, `perl -i`, `sed -f`, the `e` of GNU `sed`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
+- **`FOREIGN-CWD`** (171) refuses every command of an agent whose cwd is in `.claude/worktrees/agent-<other>` while
+  `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts
+  with a literal `cd <own tree> &&` is judged as run from there, so the agent can save its work, unless a
+  part of it runs in the background (`&`) or it goes back: `cd ../agent-<other>`, `git -C` there, `cd -`, `$OLDPWD`,
+  or a directory the text does not name. The id in the path is read by two patterns, `TREE_ID` in the wrapper and
+  `beside` in the analyzer: change both. An `Agent(cwd=...)` dispatch into an existing tree has no tree of its own and passes.
 - **`JUNCTION-FOREIGN`** refuses `mklink /J|/D` and `New-Item -ItemType Junction|SymbolicLink` whose literal
   target is neither your worktree nor a scratch tree recorded for you, also inside `cmd /c` and
   `powershell -Command`. Not read: the PowerShell tool, `-EncodedCommand`, and a script.
+
+### `pre:bash:safety` and a file written by a heredoc (backlog 148)
+
+A heredoc body is text when the command only writes it (`cat > x.mjs <<'EOF'`). When the same command also runs a
+shell, or a program the hook does not know, the body is judged as code, because that program may execute the file.
+A QA script with a `while` loop or `page.evaluate` + `fetch` is then refused. Write the file with Write, or in a
+Bash call of its own, and run it in the next one. `test-hook-prompt-commands.sh` pins both sides.
 
 ## From `verification-integrity.md`
 

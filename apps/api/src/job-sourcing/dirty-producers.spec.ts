@@ -17,21 +17,26 @@ import type { SqlExecutor } from './scheduling/host-state'
 const dialect = new PgDialect()
 const ID = '7d9b0d1c-2e5f-4a8b-9c6d-1e2f3a4b5c6d'
 
-/** An executor answering the role read with `role` and recording every insert's params. */
-function scripted(role: string | null = 'SENIOR') {
+/** An executor where every user but `others` has `role`; records the role reads and each insert's params. */
+function scripted(role: string | null = 'SENIOR', others: unknown[] = []) {
   const inserts: unknown[][] = []
+  const reads: { sql: string; params: unknown[] }[] = []
   const tx: SqlExecutor = {
     execute: (q: SQL) => {
       const { sql, params } = dialect.sqlToQuery(q)
-      if (sql.startsWith('SELECT role FROM users'))
-        return Promise.resolve({ rows: role === null ? [] : [{ role }] })
+      if (sql.startsWith('SELECT id FROM users')) {
+        reads.push({ sql, params })
+        // Newest first: the producer, not the database, owes the lock order.
+        const found = role === 'SENIOR' ? params.filter((id) => !others.includes(id)) : []
+        return Promise.resolve({ rows: found.reverse().map((id) => ({ id })) })
+      }
       if (sql.includes('coalesce(max(target_version), 0)'))
         return Promise.resolve({ rows: [{ v: 4 }] })
       if (sql.includes('INSERT INTO job_dirty_work')) inserts.push(params)
       return Promise.resolve({ rows: [{ id: ID }] })
     },
   }
-  return { tx, inserts }
+  return { tx, inserts, reads }
 }
 
 /** `[kind, entity, version, reason]` of each insert. */
@@ -302,5 +307,24 @@ describe('SR-L-1 / SR-L-2: id case and lock order', () => {
     }
     await expect(markSeniorsDirty(spy, [B, A.toUpperCase(), B], 'senior.team')).resolves.toBe(2)
     expect(locks).toEqual([`job_dirty_work:SENIOR:${A}`, `job_dirty_work:SENIOR:${B}`])
+  })
+
+  it('the roles of many users are read by one query, and only the seniors are enqueued', async () => {
+    const [A, B, C] = ['a', 'b', 'c'].map((c) => `00000000-0000-4000-8000-00000000000${c}`)
+    const { tx, inserts, reads } = scripted('SENIOR', [B])
+    await expect(markSeniorsDirty(tx, [C!, B!, A!], 'senior.team')).resolves.toBe(2)
+    expect(reads).toEqual([
+      {
+        sql: "SELECT id FROM users WHERE id IN ($1, $2, $3) AND role = 'SENIOR'",
+        params: [A, B, C],
+      },
+    ])
+    expect(inserts.map((p) => p[1])).toEqual([A, C])
+  })
+
+  it('no users: nothing is asked', async () => {
+    const { tx, inserts, reads } = scripted()
+    await expect(markSeniorsDirty(tx, [], 'senior.team')).resolves.toBe(0)
+    expect([reads, inserts]).toEqual([[], []])
   })
 })

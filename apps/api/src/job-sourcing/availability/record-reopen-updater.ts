@@ -16,6 +16,7 @@ import { Logger } from '@nestjs/common'
 import { type JobCollectionCoverage, availabilityEvidenceSchema } from '@crm/shared'
 import { sql } from 'drizzle-orm'
 import type { MeterDb } from '../metering/account-meter.store'
+import { RECORD_REOPEN_REASON } from '../ownership/dirty-work-reasons'
 import { reopenRecord } from '../store/source-record.store'
 import { deriveRecordAvailability } from './derive-availability'
 import {
@@ -28,9 +29,7 @@ import {
 const logger = new Logger('RecordReopenUpdater')
 const READ_COMMITTED = { isolationLevel: 'read committed' } as const
 
-/** `job_dirty_work.reason` of the opportunity recompute a record reopen enqueues (<= 100 chars). */
-// Stryker disable next-line StringLiteral: the persisted reason string is observed by the integration spec (dirtyCount filters on 'RECORD_REOPENED' spelled out); the unit mutation run does not execute that spec
-export const RECORD_REOPEN_REASON = 'RECORD_REOPENED'
+export { RECORD_REOPEN_REASON }
 
 export interface RecordReopenResult {
   /** The record was flipped back to OPEN and its opportunities enqueued. */

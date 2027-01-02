@@ -51,8 +51,8 @@ export async function readContractVariables(
   const templateCustomVars: CustomVariable[] =
     (templateRow?.customVariables as CustomVariable[] | null) ?? []
 
-  // Build a set of known custom keys from the template
-  const customKeySet = new Set(templateCustomVars.map((cv) => cv.key))
+  // Reversed: nothing rejects a repeated key, and the first definition of it wins.
+  const customVarByKey = new Map([...templateCustomVars].reverse().map((cv) => [cv.key, cv]))
 
   // Classify each known system variable's source
   const USER_KEYS = new Set<string>([
@@ -166,15 +166,14 @@ export async function readContractVariables(
     if (USER_KEYS.has(key)) source = 'user'
     else if (COMPANY_KEYS.has(key)) source = 'company'
     else if (AUTO_KEYS.has(key)) source = 'auto'
-    else if (customKeySet.has(key)) source = 'custom'
+    else if (customVarByKey.has(key)) source = 'custom'
     else source = 'unknown'
 
-    const label =
-      key in CONTRACT_VARIABLE_DESCRIPTIONS
-        ? labelsI18n._(
-            CONTRACT_VARIABLE_DESCRIPTIONS[key as keyof typeof CONTRACT_VARIABLE_DESCRIPTIONS],
-          )
-        : (templateCustomVars.find((cv) => cv.key === key)?.label ?? key)
+    const label = Object.hasOwn(CONTRACT_VARIABLE_DESCRIPTIONS, key)
+      ? labelsI18n._(
+          CONTRACT_VARIABLE_DESCRIPTIONS[key as keyof typeof CONTRACT_VARIABLE_DESCRIPTIONS],
+        )
+      : (customVarByKey.get(key)?.label ?? key)
 
     let value: string
     let isEmpty: boolean
@@ -185,8 +184,7 @@ export async function readContractVariables(
       // Empty when the source profile field is not filled.
       value = isEmpty
         ? ''
-        : // Stryker disable next-line StringLiteral: the map holds every user key, so the fallback never runs
-          (resolvedMap[key as keyof typeof resolvedMap] ?? '')
+        : resolvedMap[key as Exclude<keyof typeof resolvedMap, 'companyContactEmail'>]
     } else if (source === 'company') {
       const resolved = resolvedMap[key as keyof typeof resolvedMap] ?? ''
       isEmpty = !resolved.trim()
@@ -197,7 +195,7 @@ export async function readContractVariables(
       value = resolvedMap.onboardingDate
       isEmpty = false
     } else {
-      const saved = savedCustomValues[key] ?? ''
+      const saved = (Object.hasOwn(savedCustomValues, key) && savedCustomValues[key]) || ''
       value = saved
       isEmpty = !saved.trim()
     }

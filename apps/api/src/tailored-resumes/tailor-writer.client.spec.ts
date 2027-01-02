@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_EXTRACTION_INPUT_CHARS as MAX_WORKER_INPUT_CHARS } from '@crm/inference'
 import {

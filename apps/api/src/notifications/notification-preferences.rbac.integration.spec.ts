@@ -171,10 +171,10 @@ describe.skipIf(!hasDatabaseUrl())('настройки каналов под ш�
         const res = await get(persona)
         expect(res.statusCode).toBe(200)
         const body = res.json<{ items: { type: string; locked: boolean }[] }>()
-        // task-i18n-stage4-task6: 10 исходных + 3 замороженных типа
-        // (инвойсы, вакансии), зарегистрированных в `NEW_NOTIFICATION_TYPES`.
-        // Locked (email нельзя отключить) остаётся ровно у трёх
-        // action-required типов — замороженные в это множество не входят.
+        // task-i18n-stage4-task6: 10 original types + 3 frozen ones (invoices,
+        // vacancies) registered in `NEW_NOTIFICATION_TYPES`. Exactly the three
+        // action-required types stay locked (email cannot be turned off); the
+        // frozen ones are not among them.
         expect(body.items).toHaveLength(13)
         expect(body.items.filter((i) => i.locked)).toHaveLength(3)
       })

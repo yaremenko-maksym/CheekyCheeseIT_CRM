@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { type CanActivate, type ExecutionContext, Module } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { APP_GUARD, Reflector } from '@nestjs/core'
