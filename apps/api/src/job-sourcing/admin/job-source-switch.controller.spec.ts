@@ -39,8 +39,8 @@ describe('JobSourceSwitchController — routing and gates', () => {
   })
 
   it('is throttled at 30 per minute', () => {
-    expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBe(30)
-    expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60_000)
+    expect((Reflect.getMetadata('THROTTLER:LIMITdefault', handler) as () => number)()).toBe(30)
+    expect((Reflect.getMetadata('THROTTLER:TTLdefault', handler) as () => number)()).toBe(60_000)
   })
 })
 

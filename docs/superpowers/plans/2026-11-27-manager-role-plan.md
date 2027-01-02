@@ -128,7 +128,7 @@ Nothing of the MANAGER model ships before 2026-12-01 (four days). Between the cu
 ## PR 1a — ACCOUNTANT fact-finding and data step (§13.1–13.2)
 
 **Track:** full (prod data, RBAC). **Agents:** coder (SQL), security-reviewer, code-reviewer. **Gate:** Master runs the
-read-only fact-finding SQL on prod over `ssh crm-vps` (owner answer Q-D; `SELECT current_database()` first; output
+read-only fact-finding SQL on prod over `ssh <prod-host>` (owner answer Q-D; `SELECT current_database()` first; output
 stays in the chat, never in the PR or an Action log) and the owner decides the new role per user (A3, Q-C) before the
 data step is written.
 
@@ -634,7 +634,7 @@ prod data). Ids are never committed.
 
 **Scope:** a one-off TypeScript script `apps/api/src/scripts/migrate-former-partner.ts` (the resolvers are TS, so a psql
 file cannot call them), taking the user id and the 4 project ids as CLI arguments, with `--dry-run`; Master runs it on
-prod over `ssh crm-vps` inside the API container (owner answer Q-D), after `SELECT current_database()`, dry-run first.
+prod over `ssh <prod-host>` inside the API container (owner answer Q-D), after `SELECT current_database()`, dry-run first.
 Plus a `manual-private/` row-level review query. Not wired into `deploy.yml`.
 
 **Acceptance criteria:**
@@ -696,7 +696,7 @@ Answered 2026-11-27:
 
 - **Q-A — Visibility of the former partner between 2026-12-01 and the PR 10 deploy:** he stays ADMIN in that window.
 - **Q-B — ACCOUNTANT enum value:** recreate the `role` type without it (PR 1d).
-- **Q-D — How the migration ids reach prod:** Master runs the needed commands on the server over `ssh crm-vps`; ids
+- **Q-D — How the migration ids reach prod:** Master runs the needed commands on the server over `ssh <prod-host>`; ids
   never reach the repo or an Action log (PR 1a fact-finding, PR 10 script).
 - **Q-E — Modules the design does not grant MANAGER:** all open to him, scoped to his people and projects; "almost an
   admin, one level lower" (PR 3b). Company-level money stays ADMIN only (Global Constraints).

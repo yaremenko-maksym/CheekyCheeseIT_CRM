@@ -37,7 +37,6 @@ import {
   Req,
   Res,
 } from '@nestjs/common'
-import { Throttle } from '@nestjs/throttler'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import {
   confirmResumeSchema,
@@ -55,6 +54,7 @@ import {
   type StoredResumeMessage,
   type SessionUser,
 } from '@crm/shared'
+import { RelaxableThrottle } from '../config/throttle-decorators'
 import { apiError, interpolate } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { RequestLocale } from '../i18n/request-locale'
@@ -98,7 +98,7 @@ export class SeniorResumesController {
    * a loop is directly expensive.
    */
   @Post('source')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   async uploadSource(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Req() req: FastifyRequest,
@@ -143,7 +143,7 @@ export class SeniorResumesController {
 
   /** Paste-the-text fallback — same queue, same model, same validation. */
   @Post('text')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   ingestText(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -184,7 +184,7 @@ export class SeniorResumesController {
    */
   @Put('layout')
   // On VERIFIED a look write starts a template run (model calls): throttled like submit.
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   updateLayout(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -208,7 +208,7 @@ export class SeniorResumesController {
   /** HR's overrides of the PDF header (name, email, phone, Telegram); same write rule as facts. */
   @Put('header')
   // Each write queues a PDF render: throttled like the layout write.
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   updateHeader(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -221,7 +221,7 @@ export class SeniorResumesController {
   /** Starts the check run (Task 14): 202, the run goes on off the request path; 409 while busy. */
   @Post('submit')
   @HttpCode(202)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   submit(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: SessionUser) {
     return this.service.submit(user, userId)
   }
@@ -229,7 +229,7 @@ export class SeniorResumesController {
   /** Confirm the staged result (Task 15): ADMIN/HR only; 409 when it changed since it was shown. */
   @Post('confirm')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   confirm(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -241,7 +241,7 @@ export class SeniorResumesController {
   /** Rewrite one staged text by hand; a staged-edit run re-checks it (202). */
   @Put('staged')
   @HttpCode(202)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   editStaged(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -253,7 +253,7 @@ export class SeniorResumesController {
   /** Regenerate one staged path with the model; an item run (202). */
   @Post('staged/regenerate')
   @HttpCode(202)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   regenerateStaged(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -265,7 +265,7 @@ export class SeniorResumesController {
   /** The staged PDF awaiting Confirm; 404 like the live PDF when absent or not readable. */
   @Get('staged-pdf')
   @Header('Cache-Control', 'private, no-store')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RelaxableThrottle(20)
   async getStagedPdf(
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() user: SessionUser,
@@ -282,7 +282,7 @@ export class SeniorResumesController {
   /** A catalog template (spec §6) — a name from the enum, never template source. */
   @Put('template')
   // On VERIFIED a look write starts a template run (model calls): throttled like submit.
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   updateTemplate(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() body: unknown,
@@ -307,7 +307,7 @@ export class SeniorResumesController {
    */
   @Get('pdf')
   @Header('Cache-Control', 'private, no-store')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RelaxableThrottle(20)
   async getPdf(
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() user: SessionUser,

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch } from '@nestjs/common'
-import { Throttle } from '@nestjs/throttler'
 import { updateCredentialSchema, type SessionUser } from '@crm/shared'
+import { RelaxableThrottle } from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { CredentialsService } from './credentials.service'
 
@@ -47,7 +47,7 @@ export class UserCredentialsController {
    */
   @Get(':userId/credentials/:id/reveal')
   @Header('Cache-Control', 'no-store, private')
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @RelaxableThrottle(30)
   reveal(
     @CurrentUser() user: SessionUser,
     @Param('userId', ParseUUIDPipe) userId: string,

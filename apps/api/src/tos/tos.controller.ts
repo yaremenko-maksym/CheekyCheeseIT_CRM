@@ -12,7 +12,6 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { Throttle } from '@nestjs/throttler'
 
 import {
   acceptTosSchema,
@@ -20,7 +19,11 @@ import {
   tosPdfPreviewSchema,
   type SessionUser,
 } from '@crm/shared'
-import { AdminWriteThrottle, SensitiveWriteThrottle } from '../config/throttle-decorators'
+import {
+  AdminWriteThrottle,
+  RelaxableThrottle,
+  SensitiveWriteThrottle,
+} from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
 import { RolesGuard } from '../common/guards/roles.guard'
@@ -108,7 +111,7 @@ export class TosController {
   @Post('preview-pdf')
   @Roles('ADMIN')
   @Header('Cache-Control', 'no-store, private')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RelaxableThrottle(20)
   async previewPdf(@Body() body: unknown, @Res() reply: FastifyReply): Promise<void> {
     const { bodyMarkdown } = tosPdfPreviewSchema.parse(body)
     const pdfBuffer = await this.tosPdf.generateTosPdf(bodyMarkdown)

@@ -12,6 +12,9 @@ CRM for recruiting workspaces (outsource/outstaffing company: AI, EdTech, E-Comm
 **Goal:** maximum type safety, speed, professional UX.
 **Language:** everything in the repo and all agent output is **English** (reports, dispatch prompts, PR titles/bodies, review comments, commit bodies, code comments, task files, `.claude/**`, `CLAUDE.md`, `CONTEXT.md`); Russian lives **only** in the owner↔Claude direct chat (personal, out-of-repo). Product i18n is separate and unchanged: `uk` default + `en` via Lingui. See `.claude/rules/common/russian-language.md`.
 
+**This repository is public.** Keep exploitable gaps, personal data, production figures and server details out of
+files, commits, PR and review text, and Actions logs. Give them to the owner in the chat.
+
 - **Landing** — a separate app `apps/landing` (target domain `cheekycheese.tech`), with no links to the CRM
 - **CRM** — `apps/web` (target `app.cheekycheese.tech`): a protected workspace at root `/` (the `/crm` route prefix was removed at the domain split on 2026-06-21), Google SSO only (manual OAuth, JWT HttpOnly cookie)
 - 6 RBAC roles: `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`

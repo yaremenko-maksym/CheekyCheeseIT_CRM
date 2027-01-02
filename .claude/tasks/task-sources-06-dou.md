@@ -16,7 +16,7 @@
 ## Acceptance criteria
 1. Look for a legitimate channel not challenged from the VPS: other official DOU feed URLs
    (e.g. per-category feeds linked from the site), a documented API, a partner/export program.
-   One plain request each, from the VPS (`ssh crm-vps 'curl -sS -o /dev/null -w "%{http_code} %header{cf-mitigated}\n" <url>'`)
+   One plain request each, from the VPS (`ssh <prod-host> 'curl -sS -o /dev/null -w "%{http_code} %header{cf-mitigated}\n" <url>'`)
    and note the result. Record URL, status, `cf-mitigated`, date.
 2. If none: report "not connected: Cloudflare challenge on the server IP" with evidence, plus owner
    options (ask DOU to allowlist the server; accept DOU stays off).

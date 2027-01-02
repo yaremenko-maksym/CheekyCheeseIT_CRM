@@ -10,8 +10,8 @@ import {
   Patch,
   Post,
 } from '@nestjs/common'
-import { Throttle } from '@nestjs/throttler'
 import { createCredentialSchema, updateCredentialSchema, type SessionUser } from '@crm/shared'
+import { RelaxableThrottle } from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { CredentialsService } from './credentials.service'
 
@@ -84,7 +84,7 @@ export class CredentialsController {
    */
   @Get(':projectId/credentials/:id/reveal')
   @Header('Cache-Control', 'no-store, private')
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @RelaxableThrottle(30)
   reveal(
     @CurrentUser() user: SessionUser,
     @Param('projectId', ParseUUIDPipe) projectId: string,

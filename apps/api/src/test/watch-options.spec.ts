@@ -3,7 +3,8 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 const apiRoot = resolve(__dirname, '../..')
-const repoRoot = resolve(apiRoot, '../..')
+// TypeScript reports paths with forward slashes on Windows too.
+const repoRoot = resolve(apiRoot, '../..').replaceAll('\\', '/')
 
 // pnpm hard-links packages: an install or a removal in any other checkout touches these files too,
 // and the watcher took each touch for an edit (one session restarted the API more than 100 times).

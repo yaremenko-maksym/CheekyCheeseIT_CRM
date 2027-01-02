@@ -1300,8 +1300,9 @@ jobs:
             # is unset is skipped entirely, never written blank.
             if [ -n "$JEV_API_KEY" ]; then
               printf 'JEV_API_KEY=%s\n' "$JEV_API_KEY" >> /opt/crm/.env.production
-              # Queue relevance pass is Jev-only: on with the key, off without it.
+              # The queue relevance and role passes are Jev-only: on with the key, off without it.
               printf 'JOB_RELEVANCE_AI_ENABLED=true\n' >> /opt/crm/.env.production
+              printf 'JOB_ROLE_AI_ENABLED=true\n' >> /opt/crm/.env.production
             fi
             if [ -n "$OPENROUTER_API_KEY" ]; then
               printf 'OPENROUTER_API_KEY=%s\n' "$OPENROUTER_API_KEY" >> /opt/crm/.env.production
@@ -1332,10 +1333,7 @@ jobs:
               # lives only in the worker's env file on the server; change these with it. Not secret.
               printf 'EXTRACTION_INPUT_CONTEXT_TOKENS=%s\n' '8000' >> /opt/crm/.env.production
               printf 'EXTRACTION_INPUT_MAX_ANSWER_TOKENS=%s\n' '2000' >> /opt/crm/.env.production
-              # Conditional on purpose: the role-AI pass calls the worker's /classify-roles route, so
-              # with no worker the flag stays unset and the pass stays off.
-              printf 'JOB_ROLE_AI_ENABLED=true\n' >> /opt/crm/.env.production
-              # Same reason: tailored resumes generate through the worker's /resume-tailor route
+              # Conditional on purpose: tailored resumes generate through the worker's /resume-tailor route
               # (tailored-resume Task 14 go-live). Without it every tailored endpoint answers 404.
               printf 'TAILORED_RESUME_ENABLED=true\n' >> /opt/crm/.env.production
             fi

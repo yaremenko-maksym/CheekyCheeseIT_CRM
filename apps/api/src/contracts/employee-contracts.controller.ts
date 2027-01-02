@@ -12,13 +12,13 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'
-import { Throttle } from '@nestjs/throttler'
 import type { Locale, SessionUser } from '@crm/shared'
 import {
   revertContractSchema,
   updateCustomValuesSchema,
   updateEmployeeContractSchema,
 } from '@crm/shared'
+import { RelaxableThrottle } from '../config/throttle-decorators'
 import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -206,7 +206,7 @@ export class EmployeeContractsController {
   @Get(':id/contract/pdf')
   @Roles() // override the class roles — owner, ADMIN or MANAGER-in-scope enforced below
   @Header('Cache-Control', 'no-store, private')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RelaxableThrottle(20)
   async getPdf(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() requester: SessionUser,

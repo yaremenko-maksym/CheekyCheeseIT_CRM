@@ -15,7 +15,7 @@ What a refused config looks like, on an older image or with a stale config:
 
 Do not add a `local` route or `floorBudgetMs` to a config: both are refused.
 
-**The API side.** When the worker URL and secret are set, the env schema of the pasted-vacancy parser (`buildManualStructurer` in `apps/api/src/job-sourcing/structuring/model-extraction-wiring.ts`) also reads `EXTRACTION_INPUT_CONTEXT_TOKENS` and `EXTRACTION_INPUT_MAX_ANSWER_TOKENS` (H.4). They size the input ceiling: the text is cut to fit the smallest configured hosted window. The deploy writes both together with the URL and the secret (step 6). Without them the text is cut by the parser's own length limit only. The deploy writes `JOB_ROLE_AI_ENABLED=true` in the same conditional block (step 6), because the role-AI pass calls this worker's `/classify-roles` route: with no worker secret the key stays unset and the pass stays off. `TAILORED_RESUME_ENABLED=true` is written in the same block for the same reason: tailored resumes generate through the worker's `/resume-tailor` route, so after the deploy that first writes it, move the worker pin `EXTRACTION_WORKER_IMAGE_TAG` to the `api` image tag and recreate the worker (the route exists since PR #1454).
+**The API side.** When the worker URL and secret are set, the env schema of the pasted-vacancy parser (`buildManualStructurer` in `apps/api/src/job-sourcing/structuring/model-extraction-wiring.ts`) also reads `EXTRACTION_INPUT_CONTEXT_TOKENS` and `EXTRACTION_INPUT_MAX_ANSWER_TOKENS` (H.4). They size the input ceiling: the text is cut to fit the smallest configured hosted window. The deploy writes both together with the URL and the secret (step 6). Without them the text is cut by the parser's own length limit only. The deploy writes `TAILORED_RESUME_ENABLED=true` in the same conditional block (step 6), because tailored resumes generate through the worker's `/resume-tailor` route: with no worker secret the key stays unset and every tailored endpoint answers 404. After the deploy that first writes it, move the worker pin `EXTRACTION_WORKER_IMAGE_TAG` to the `api` image tag and recreate the worker (the route exists since PR #1454).
 
 The sample config below is checked against the router's schema by the `Guard Tests` CI job on every pull request that changes code and on every push to `main`; a pull request that changes only docs (this runbook alone, say) skips that job, so its sample is checked after the merge, on the push to `main`. `scripts/devops/check-extraction-router-sample.mjs` runs it through the worker's own env parse and fails unless every route is kept, and with `--deploy` it also fails when the input window `deploy.yml` writes (`EXTRACTION_INPUT_CONTEXT_TOKENS` / `EXTRACTION_INPUT_MAX_ANSWER_TOKENS`) is not this sample's smallest route (`scripts/devops/tests/test-check-extraction-router-sample.sh`). Change a route's `contextTokens` or `maxAnswerTokens` here and in `deploy.yml` together. The off-by-default `openrouter` route object below is checked by the same job and the same test: it is spliced into the sample's `routes` and the router must keep it.
 
@@ -54,7 +54,7 @@ So:
 
 - **An `api` recreated outside the deploy script** (by hand, or by a rollback to a revision older than this change) is not attached. Attach it by hand: `docker network connect crm-extraction-entry crm-api-1`.
 - **The extraction project's own `down`** exits 0 while `api` is attached, but leaves `crm-extraction-entry` behind. Disconnect first (see Undo).
-- **A deploy does not update the worker.** Its image tag is the pin. When `api` and the worker run different images, the worker refuses a request whose table version differs. Move the pin and recreate the worker. The role-AI pass needs a worker image that has the `/classify-roles` route (PR #1382), so after the deploy that first writes `JOB_ROLE_AI_ENABLED=true`, move the pin and recreate the worker before the pass can classify anything. Do it in the same window as that deploy: until then every call answers 404, each failure counts toward the per-vacancy cap (`ROLE_AI_MAX_ATTEMPTS`, 10), and a vacancy that reaches the cap stays `PENDING` for that classifier version. Each 404 also spends one call of the day's `JOB_ROLE_AI_DAILY_BUDGET` (default 72) and is not refunded, so a few hours of a worker without the route use up the UTC day: after the pin moves, classification resumes at 00:00 UTC, not at once. Evidence of the mismatch: `ROLE_AI_FAILED` log events with status 404 from `api`.
+- **A deploy does not update the worker.** Its image tag is the pin. When `api` and the worker run different images, the worker refuses a request whose table version differs. Move the pin and recreate the worker. The role-AI pass does not use the worker: it asks Jev only (`docs/runbooks/vacancy-sourcing.md`, "Role AI pass").
 - **Env-file separation is not machine-checked.** The worker never reads `.env.production`, and `api` never reads `.env.extraction-worker`. `docker compose config` inlines env files, so the resolved config cannot show this. Review compose diffs for it.
 
 **Guard:** `scripts/devops/check-extraction-worker-compose.mjs` (run by `scripts/devops/tests/run-guard-tests.sh`). It fails if:
@@ -193,7 +193,7 @@ sed -n 's/^EXTRACTION_ROUTER_CONFIG=//p' .env.extraction-worker | python3 -m jso
 The deploy does not copy it. From a checkout at the merged commit, on your machine:
 
 ```bash
-scp docker-compose.extraction.yml crm-vps:/opt/crm/
+scp docker-compose.extraction.yml <prod-host>:/opt/crm/
 ```
 
 Then, on the server, write the pin (no secret in this file):
@@ -226,7 +226,7 @@ Expect a `LISTENING` line. A refusal names the bad key (`refusing to start, bad 
 
 Only now, with the worker listening, add the secret of step 1 as the repository secret `EXTRACTION_WORKER_SECRET` (Settings, then Secrets and variables, then Actions).
 
-Then run the Deploy workflow once (Actions, then Deploy, then Run workflow on `main`). Its preflight checks the secret's shape without printing it. It writes `EXTRACTION_WORKER_URL=http://crm-extraction-worker:3100`, the secret, `EXTRACTION_INPUT_CONTEXT_TOKENS`, `EXTRACTION_INPUT_MAX_ANSWER_TOKENS` and `JOB_ROLE_AI_ENABLED=true` into `.env.production`, recreates `api` with them, and attaches `api` to `crm-extraction-entry`. Its log shows `extraction entry: api attached`. Every later deploy re-attaches `api` by itself.
+Then run the Deploy workflow once (Actions, then Deploy, then Run workflow on `main`). Its preflight checks the secret's shape without printing it. It writes `EXTRACTION_WORKER_URL=http://crm-extraction-worker:3100`, the secret, `EXTRACTION_INPUT_CONTEXT_TOKENS`, `EXTRACTION_INPUT_MAX_ANSWER_TOKENS` and `TAILORED_RESUME_ENABLED=true` into `.env.production`, recreates `api` with them, and attaches `api` to `crm-extraction-entry`. Its log shows `extraction entry: api attached`. Every later deploy re-attaches `api` by itself.
 
 Attaching by hand (`docker network connect crm-extraction-entry crm-api-1`) is not enough on the first install: without a deploy, `api` does not have the secret yet.
 

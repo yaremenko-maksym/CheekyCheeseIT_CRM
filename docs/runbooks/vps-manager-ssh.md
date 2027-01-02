@@ -2,7 +2,7 @@
 
 **For:** the owner, once per manager account (see "One manager account" in section 1), and again to revoke.
 **Source:** `docs/superpowers/specs/2026-11-27-manager-role-design.md` §7.
-**Every step is owner-run** as an admin on the VPS (`ssh crm-vps`). Agents have no SSH to the host
+**Every step is owner-run** as an admin on the VPS (`ssh <prod-host>`). Agents have no SSH to the host
 (`docs/runbooks/human-only.md`). Deploys stay merge to CD; this account never deploys.
 
 > **Placeholders.** This repo is public. `<manager-key.pub>` is the manager's public key,

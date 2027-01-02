@@ -28,6 +28,9 @@ creep onto the security surface.
 - Changes to `*.spec.ts` — AutoTest zone (master does not edit specs directly)
 - Everything that requires test-AC (see ecc/common/testing.md + task templates)
 
+**Small review fixes follow the same split.** The top-level session does not edit `apps/**`, `packages/**`, specs or
+`.github/**` outside the light track, even for a one-line finding: the fix goes to the role agent that owns the zone.
+
 ## Light-track mechanics
 
 1. Work from a session whose cwd is a linked git worktree (`.claude/worktrees/*`, a T3 worktree — a zone-hook allow path for that worktree only) or the escape hatch

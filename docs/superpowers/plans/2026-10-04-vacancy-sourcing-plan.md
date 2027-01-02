@@ -66,7 +66,7 @@ Continuing to run: Phase 1–4, 6, 7 (except the HTML sources and the Claude str
 🔓 Reversible · ⏱ silence until 2026-10-11 → I take the recommendation, record it in "Assumptions"
 
 ❓ 3 — The VPS capacity for Firecrawl
-   ≥1–2 GB RAM on top of the prod stack is needed. DevOps will measure `free -m` on `crm-vps` (Task 5.1);
+   ≥1–2 GB RAM on top of the prod stack is needed. DevOps will measure `free -m` on `<prod-host>` (Task 5.1);
    if there is no headroom — a question of upgrading the Hetzner plan (money).
 ➡️ Recommend: the measurement first; the decision on the plan — after the numbers.
 🔒 Money → A3, but only if the measurement shows a shortage.
@@ -2802,7 +2802,7 @@ git commit -m "feat(api): relevance funnel wired into collection + daily queue r
 
 - [ ] **Step 1: Measure the VPS capacity (by fact, not by eye)**
 
-Run: `ssh crm-vps 'free -m && df -h / && docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"'` (the owner allowed running commands on prod via the alias; into the report — only numbers, no data).
+Run: `ssh <prod-host> 'free -m && df -h / && docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"'` (the owner allowed running commands on prod via the alias; into the report — only numbers, no data).
 The decision: ≥ 2 GB RAM free after the current stack → we go on; otherwise — **stop, question 3 to the owner** (money/upgrade).
 
 - [ ] **Step 2: Study the upstream** (the `external-research` skill): WebFetch `https://github.com/firecrawl/firecrawl` — the current self-host `docker-compose.yaml` of the latest release, the service list (api, worker/playwright-service, redis, if needed nuq-postgres), the required env, the `POST /v1/scrape` format, the license (AGPL-3.0). Record in `infra/firecrawl/README.md`: the version (tag + image digests), the check date, the link.
@@ -2816,7 +2816,7 @@ The decision: ≥ 2 GB RAM free after the current stack → we go on; otherwise 
 Run: `docker compose --profile firecrawl up -d && docker compose --profile firecrawl exec api curl -s -X POST http://firecrawl-api:3002/v1/scrape -H 'content-type: application/json' -d '{"url":"https://example.com","formats":["markdown"]}' | head -c 400`
 Expected: JSON with `"success":true` and markdown “Example Domain”. Then `docker compose --profile firecrawl down`.
 
-- [ ] **Step 6: Check “closed outward”** — an `nmap`-analog: on dev `lsof -iTCP -sTCP:LISTEN | grep 3002` is empty; on prod (after deploy) — `ssh crm-vps 'ss -ltnp | grep 3002'` is empty.
+- [ ] **Step 6: Check “closed outward”** — an `nmap`-analog: on dev `lsof -iTCP -sTCP:LISTEN | grep 3002` is empty; on prod (after deploy) — `ssh <prod-host> 'ss -ltnp | grep 3002'` is empty.
 
 - [ ] **Step 7: Commit** (a PR with the compose/deploy changes → a manual merge by the owner, a workflow PR)
 
@@ -3598,7 +3598,7 @@ The waves (after deploying Phases 1–4, 6, 7; each wave — 24 h of observation
 The lesson `project_prerender_throttle_deploy_break`: «CI green ≠ prod updated». Check:
 
 - [ ] `gh run list --workflow deploy.yml --limit 3` — the deploy finished successfully; `GET /api/health` returns the expected `GIT_COMMIT` (the build fingerprint).
-- [ ] On prod (`ssh crm-vps`, **read only**): `docker compose -f docker-compose.prod.yml exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM job_sources"` (≥ the number of seed rows) and `SELECT type, enabled, last_collected_at, disabled_reason FROM job_sources ORDER BY type` — after a turned-on wave `last_collected_at` has updated.
+- [ ] On prod (`ssh <prod-host>`, **read only**): `docker compose -f docker-compose.prod.yml exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM job_sources"` (≥ the number of seed rows) and `SELECT type, enabled, last_collected_at, disabled_reason FROM job_sources ORDER BY type` — after a turned-on wave `last_collected_at` has updated.
 - [ ] `SELECT queue_status, count(*) FROM job_postings WHERE dedupe_key IS NOT NULL GROUP BY 1` — the queue grows; `SELECT count(*) FROM job_postings WHERE jsonb_array_length(also_seen_on) > 0` — source merging works (after ≥2 waves).
 - [ ] Leak control: an HR account sees only the vacancies with its own seniors (a smoke via the browser, `manual-qa`).
 - [ ] Prod data in a public log/PR — only aggregates, not the vacancy content and not names (`live-db-access.md`).

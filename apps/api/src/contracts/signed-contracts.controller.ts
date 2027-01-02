@@ -1,9 +1,8 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { Throttle } from '@nestjs/throttler'
 
 import { signContractSchema, type SessionUser } from '@crm/shared'
-import { SensitiveWriteThrottle } from '../config/throttle-decorators'
+import { RelaxableThrottle, SensitiveWriteThrottle } from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { withoutCompanyValues } from './company-details.store'
 import { SignedContractsService } from './signed-contracts.service'
@@ -107,7 +106,7 @@ export class SignedContractsController {
    */
   @Get(':id/pdf')
   @Header('Cache-Control', 'no-store, private')
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @RelaxableThrottle(30)
   async downloadPdf(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: SessionUser,

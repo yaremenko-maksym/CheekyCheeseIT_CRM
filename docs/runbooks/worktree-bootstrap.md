@@ -68,7 +68,31 @@ rules are in `.claude/rules/common/live-db-access.md`; the short form:
    docker compose exec postgres dropdb -U crm_user crm_<task>
    ```
 
-## 3. Why not refresh the shared `crm_qa`
+## 3. Run the local checks
+
+- **Typst.** The API tests in the pre-push hook fail without the Typst binary. Install the version that
+  `apps/api/Dockerfile` pins and put it on `PATH` for the push (Linux x64; elsewhere install that version and set
+  `TYPST_BIN`):
+
+  ```bash
+  scripts/devops/install-typst-from-dockerfile.sh ~/.cache/crm-typst-bin
+  PATH="$HOME/.cache/crm-typst-bin:$PATH" DATABASE_URL= git push
+  ```
+
+- **E2E ports.** The live-database guard refuses dev servers on 3000 and 3001. Use the scratch pair, for example web
+  3010 and API 3011, and set `PLAYWRIGHT_BASE_URL=http://localhost:3010` and
+  `E2E_REAL_API_BASE=http://localhost:3011`. A web build you make yourself needs the same API in `VITE_API_URL`. Local
+  S3 must allow the web origin in its CORS settings.
+- **Chromium on Ubuntu 26.04.** Playwright 1.59.1 has no build for it. Install with
+  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 pnpm --filter @crm/e2e exec playwright install chromium`.
+- **Fresh database per shard.** In a full Chromium run on one scratch database, `job-queue.spec.ts` and
+  `tailored-resume.spec.ts` fail, and both pass on a fresh one. CI gives each shard its own database. Re-run these
+  two on a fresh database before you treat them as a regression.
+- **macOS `/tmp`.** A nightly system job deletes files there that nobody used for 3 days, so a worktree loses tracked
+  files and its `.git`. Keep a long-lived worktree outside `/tmp` and push a `wip:` commit before a pause. Never
+  `git add` in a damaged tree: it stages the deletions.
+
+## 4. Why not refresh the shared `crm_qa`
 
 - `crm_qa` is shared by every agent running in parallel. A refresh (or a `db:push` from one branch)
   changes the schema and data under someone else's run: their redness, your cause.
