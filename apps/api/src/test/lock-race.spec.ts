@@ -31,4 +31,10 @@ describe('trackOperations', () => {
     })
     expect(ended).toBe(true)
   })
+
+  it('a race that fails before its first operation reports only its own error', async () => {
+    const cause = new Error('connect refused')
+    const failed = trackOperations().settle(() => Promise.reject(cause))
+    await expect(failed).rejects.toMatchObject({ message: 'Error: connect refused', cause })
+  })
 })

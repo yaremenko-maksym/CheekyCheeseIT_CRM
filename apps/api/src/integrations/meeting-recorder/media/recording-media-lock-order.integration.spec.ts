@@ -66,7 +66,7 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
     await raw.query('DELETE FROM users WHERE id = $1', [ADMIN_ID])
   }
 
-  const { start, settle } = trackOperations()
+  let { start, settle } = trackOperations()
   const untilQueued: ReturnType<typeof lockRace>['untilQueued'] = (count) =>
     lockRace(raw, APP_NAME).untilQueued(count)
   const whileHolding: ReturnType<typeof lockRace>['whileHolding'] = async (
@@ -113,6 +113,8 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
   }, 20_000)
 
   beforeEach(async () => {
+    // An operation that hung in the test before must not hold up this one.
+    ;({ start, settle } = trackOperations())
     vi.resetAllMocks()
     storage.begin.mockImplementation(async () => `provider-${randomUUID()}`)
     storage.head.mockResolvedValue(null)
@@ -175,7 +177,8 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
       })
     })
     const completion = start(uploads.complete(CONNECTION_ID, uploadId, { parts: [PART] }))
-    await asked
+    // A completion that is refused before it asks fails the test with its own error.
+    await Promise.race([asked, completion])
 
     await whileHolding(HOLD_ARTIFACT, [CONNECTION_ID], async (release) => {
       // An hour on, the provider still has not answered and the lease is long over.

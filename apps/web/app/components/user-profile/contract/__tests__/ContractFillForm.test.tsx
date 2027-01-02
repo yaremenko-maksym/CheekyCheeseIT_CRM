@@ -399,6 +399,33 @@ describe('ContractFillForm — custom-variable gate and submit', () => {
   })
 })
 
+describe('ContractFillForm — saved values change under the form', () => {
+  it('replaces the typed text only when the saved values change', async () => {
+    await loadCatalog('uk')
+    mockUseContractVariables.mockReturnValue({
+      data: makeVariablesResponse({
+        variables: [{ key: 'city', label: 'city', source: 'custom', value: '', isEmpty: true }],
+      }),
+      isLoading: false,
+      error: null,
+    })
+    const form = (saved: Record<string, string>) => (
+      <ContractFillForm userId="user-uuid" savedCustomValues={saved} onReady={() => {}} />
+    )
+    const saved = { city: 'Kyiv' }
+    const { rerender } = render(form(saved), { wrapper: makeWrapper() })
+    const input = screen.getByTestId<HTMLInputElement>('cv-input-city')
+    expect(input.value).toBe('Kyiv')
+
+    fireEvent.change(input, { target: { value: 'Lviv' } })
+    rerender(form(saved))
+    expect(input.value).toBe('Lviv')
+
+    rerender(form({ city: 'Odesa' }))
+    expect(input.value).toBe('Odesa')
+  })
+})
+
 describe('ContractFillForm — variable named like an Object.prototype member', () => {
   it.each(['constructor', 'toString', '__proto__'])(
     '{{%s}} starts as an empty field',

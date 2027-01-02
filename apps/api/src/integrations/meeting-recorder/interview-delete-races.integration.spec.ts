@@ -97,7 +97,7 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
     await raw.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [USER_IDS])
   }
 
-  const { start, settle } = trackOperations()
+  let { start, settle } = trackOperations()
   const untilQueued: ReturnType<typeof lockRace>['untilQueued'] = (count) =>
     lockRace(raw, APP_NAME).untilQueued(count)
   const whileHolding: ReturnType<typeof lockRace>['whileHolding'] = async (
@@ -198,6 +198,8 @@ describe.skipIf(!hasDatabaseUrl())('Interview delete races (PR #1698) — real P
   }, 20_000)
 
   beforeEach(async () => {
+    // An operation that hung in the test before must not hold up this one.
+    ;({ start, settle } = trackOperations())
     await cleanup()
     await raw.query(
       `INSERT INTO users (id, email, display_name, role, locale) VALUES

@@ -75,7 +75,8 @@ export function trackOperations() {
     started = []
     if (failure) {
       const ended = outcomes(settled).join('; ')
-      throw new Error(`${String(failure.cause)}. The operations ended: ${ended}`, failure)
+      const suffix = ended && `. The operations ended: ${ended}`
+      throw new Error(`${String(failure.cause)}${suffix}`, failure)
     }
     return settled
   }
