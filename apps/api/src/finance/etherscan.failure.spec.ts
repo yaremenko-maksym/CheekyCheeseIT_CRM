@@ -238,7 +238,7 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     mockReplies(withReply(1, result(value)))
     expect(await verify()).toMatchObject({
       failure: 'UNAVAILABLE',
-      found: true,
+      found: false,
       confirmed: false,
     })
   })
@@ -358,6 +358,133 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
   })
 })
 
+describe('unavailableReason: why the verifier could not answer', () => {
+  const http = (status: number) => () =>
+    Promise.resolve({ ok: false, status, json: () => Promise.resolve({}) })
+  const body = (value: unknown) => () =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(value) })
+  const notOk = (text: string) => body({ status: '0', message: 'NOTOK', result: text })
+  const rpcError = (error: unknown) => body({ jsonrpc: '2.0', error })
+
+  /** Serve `reply` for the call at `index`, the happy answers before it. */
+  async function verifyWith(reply: () => Promise<unknown>, index = 0) {
+    vi.useFakeTimers()
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    let call = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => {
+        const i = call++
+        return i < index ? body(HAPPY[i])() : reply()
+      }),
+    )
+    const pending = verify()
+    await vi.advanceTimersByTimeAsync(60_000)
+    return { r: await pending, lines: logged.mock.calls.map(([line]) => String(line)) }
+  }
+
+  const PROVIDER_TEXT = `quoted ${SENDER} `.repeat(200)
+
+  describe.each([0, 1, 2])('on call %i', (index) => {
+    it.each([
+      ['HTTP 401', http(401), 'REJECTED'],
+      ['HTTP 403', http(403), 'REJECTED'],
+      ['a refused key', notOk('Invalid API Key'), 'REJECTED'],
+      ['a blocked key', notOk('Too many invalid api key attempts, try later'), 'REJECTED'],
+      ['a refused key as an RPC error', rpcError({ message: 'Invalid API Key' }), 'REJECTED'],
+      ['HTTP 429', http(429), 'RATE_LIMITED'],
+      ['a rate limit', notOk('Max rate limit reached'), 'RATE_LIMITED'],
+      // The keyless rate-limit text names the key as well: the limit is what it reports.
+      [
+        'a rate limit that advises a key',
+        notOk('Max rate limit reached, please use API Key for higher rate limit'),
+        'RATE_LIMITED',
+      ],
+      ['a rate limit as an RPC error', rpcError({ message: 'rate limit' }), 'RATE_LIMITED'],
+      ['HTTP 502', http(502), 'PROVIDER_ERROR'],
+      ['an RPC error', rpcError({ code: -32000, message: PROVIDER_TEXT }), 'PROVIDER_ERROR'],
+      ['a refusal for another reason', notOk(PROVIDER_TEXT), 'PROVIDER_ERROR'],
+      ['a network error', () => Promise.reject(new TypeError(PROVIDER_TEXT)), 'UNREACHABLE'],
+      [
+        'a body that is not JSON',
+        () => Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError('<html>')) }),
+        'MALFORMED',
+      ],
+      ['a list for a body', body([PROVIDER_TEXT]), 'MALFORMED'],
+      ['a body without a result', body({ jsonrpc: '2.0' }), 'MALFORMED'],
+      ['a result of a wrong type', body(result(true)), 'MALFORMED'],
+    ])('%s', async (_label, reply, reason) => {
+      const { r, lines } = await verifyWith(reply, index)
+      expect(r).toMatchObject({
+        failure: 'UNAVAILABLE',
+        unavailableReason: reason,
+        toMatches: false,
+        confirmed: false,
+        amountUsdtMinor: null,
+      })
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain(reason)
+      // Nothing the provider sent is repeated.
+      expect(lines[0]).not.toMatch(/quoted|0x|html|API Key/i)
+      expect(lines[0]?.length).toBeLessThan(200)
+    })
+  })
+
+  it('no answer within 10 seconds is a TIMEOUT', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          }),
+      ),
+    )
+    const pending = verify()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'TIMEOUT' })
+  })
+
+  it('a receipt status that is neither success nor revert is MALFORMED', async () => {
+    const { r, lines } = await verifyWith(body(result({ ...RECEIPT, status: '0x2' })), 1)
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'MALFORMED' })
+    expect(lines).toEqual([expect.stringContaining('MALFORMED')])
+  })
+
+  it('a field of a wrong type that breaks the reading is MALFORMED', async () => {
+    mockReplies([result({ ...TX, from: 7 }), result(null)])
+    expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'MALFORMED' })
+  })
+
+  it('the JSON-RPC error code is logged, and only when it is an integer', async () => {
+    const coded = await verifyWith(rpcError({ code: -32000, message: 'busy' }))
+    expect(coded.lines).toEqual([expect.stringContaining('-32000')])
+    vi.restoreAllMocks()
+    const text = await verifyWith(rpcError({ code: PROVIDER_TEXT }))
+    expect(text.lines).toEqual([expect.not.stringContaining('quoted')])
+  })
+
+  it.each([
+    ['no key in production', '', 'production', WALLET, 'NO_KEY'],
+    ['no wallet, with a key', 'TEST_KEY', 'test', null, 'NO_WALLET'],
+    ['no wallet, without a key', '', 'test', null, 'NO_WALLET'],
+  ])('%s', async (_label, key, nodeEnv, wallet, reason) => {
+    const r = await makeService(key, nodeEnv).verifyDeposit(TX_HASH, wallet, 12)
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason, confirmed: false })
+  })
+
+  it.each([
+    ['confirmed', HAPPY],
+    ['not found', [result(null)]],
+    ['pending', [result(TX), result(null)]],
+    ['reverted', [result(TX), result({ ...RECEIPT, status: '0x0' })]],
+  ])('is absent when the chain answered: %s', async (_label, replies) => {
+    mockReplies(replies)
+    expect(await verify()).not.toHaveProperty('unavailableReason')
+  })
+})
+
 describe('withDerivedMinorUnits carries the failure', () => {
   it('an unscripted hash is NOT_FOUND, as in the real service', () => {
     expect(withDerivedMinorUnits(undefined)).toMatchObject({ found: false, failure: 'NOT_FOUND' })
@@ -449,7 +576,7 @@ describe('a rate-limited call is repeated once', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
     expect(calls).toEqual(['eth_getTransactionByHash', 'eth_getTransactionByHash'])
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('rate limit'))
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('RATE_LIMITED'))
   })
 
   // `result: null` is also how the chain says "no such transaction" and "not in a block yet".

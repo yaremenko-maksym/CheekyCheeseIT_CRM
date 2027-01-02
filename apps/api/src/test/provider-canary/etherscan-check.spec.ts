@@ -49,7 +49,10 @@ function chain(opts: { amountMinor?: string; to?: string; status?: string; txFou
 const ENV = { ETHERSCAN_API_KEY: 'fake-etherscan-key' }
 
 describe('etherscanCheck (production EtherscanService, stubbed fetch)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
 
   it('the known public transfer verifies: ok, in at most 3 calls', async () => {
     const fetchStub = chain({})
@@ -78,11 +81,32 @@ describe('etherscanCheck (production EtherscanService, stubbed fetch)', () => {
     expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'failed', failure: 'empty' })
   })
 
-  it('an explorer that answers 5xx is unreachable', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({ ok: false, status: 502, json: async () => ({}) })),
-    )
-    expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'failed', failure: 'unreachable' })
+  const http = (status: number) => async () => ({ ok: false, status, json: async () => ({}) })
+  const says = (body: unknown) => async () => ({ ok: true, status: 200, json: async () => body })
+
+  it.each([
+    ['answers 5xx', http(502), 'provider_error'],
+    ['refuses the key', says({ status: '0', result: 'Invalid API Key' }), 'rejected'],
+    ['is out of quota', http(429), 'rate_limited'],
+    ['cannot be reached', () => Promise.reject(new TypeError('fetch failed')), 'unreachable'],
+    ['answers in another shape', says({}), 'schema_mismatch'],
+  ])('an explorer that %s', async (_label, reply, failure) => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn(reply))
+    const pending = etherscanCheck().run(ENV)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await pending).toEqual({ outcome: 'failed', failure })
+  })
+
+  it('an explorer that does not answer is a timeout', async () => {
+    vi.useFakeTimers()
+    const hang = (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    vi.stubGlobal('fetch', vi.fn(hang))
+    const pending = etherscanCheck().run(ENV)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await pending).toEqual({ outcome: 'failed', failure: 'timeout' })
   })
 })
