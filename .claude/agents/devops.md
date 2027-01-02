@@ -228,7 +228,7 @@ Before 2026-07-28 the opposite was claimed here, with the justification: `workfl
 satisfy required checks, only `pull_request`/`push` create readable check runs,
 and bot pushes (`GITHUB_TOKEN`) do not trigger `pull_request: synchronize`. The platform limitation
 is real — but the conclusion "therefore we remove required checks" has since been reversed: the checks are enabled,
-and the bot-push problem is solved by the always-run skeleton in `ci.yml` (see `project_github_infra`).
+and the bot-push problem is solved by the always-run skeleton in `ci.yml`.
 
 **The practical consequence that follows from this:** renaming a job listed in
 `.github/required-checks.json` breaks the merge of all open PRs — the context name

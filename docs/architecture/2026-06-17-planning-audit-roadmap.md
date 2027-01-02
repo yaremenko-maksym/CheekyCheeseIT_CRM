@@ -47,29 +47,29 @@ old stuff: `assets/*`, `chore/dispatch-*`, `polish/platform-audit`).
 are not ancestors of `origin/main` precisely because the work was **squash-merged** (a squash creates a new
 commit on main, the original branch SHA is orphaned). Reconciliation by merged PRs confirms:
 
-| Task-file                         | Actually merged as        |
-| --------------------------------- | ------------------------- |
-| `task-admin-as-senior`            | #227 / #232               |
-| `task-drop-phase3-frontend`       | #198                      |
-| `task-fix-contract-real-pdf-size` | #195 / #196               |
-| `task-fix-junior-ut-round5`       | #188 / #174 (junior cycle)|
-| `task-fix-missed-pages-layout`    | #238                      |
-| `task-hr-dashboard-tweaks`        | #239                      |
-| `task-hr-rbac-teammate-access`    | #210 / #211 (HR RBAC)     |
-| `task-senior-dashboard-enhance`   | #234 / #235 / #236        |
+| Task-file                         | Actually merged as         |
+| --------------------------------- | -------------------------- |
+| `task-admin-as-senior`            | #227 / #232                |
+| `task-drop-phase3-frontend`       | #198                       |
+| `task-fix-contract-real-pdf-size` | #195 / #196                |
+| `task-fix-junior-ut-round5`       | #188 / #174 (junior cycle) |
+| `task-fix-missed-pages-layout`    | #238                       |
+| `task-hr-dashboard-tweaks`        | #239                       |
+| `task-hr-rbac-teammate-access`    | #210 / #211 (HR RBAC)      |
+| `task-senior-dashboard-enhance`   | #234 / #235 / #236         |
 
 → These 8 files need to be **archived** (`.claude/tasks/archive/` — there are already 123 records there, archiving
 is the norm; these just slipped through). This is the first and cheapest piece of doc-debt. See Part 6.
 
-**Role status (from memory `project-drop-accountant-2026-06-14` + merged PRs #234–245):**
+**Role status (from merged PRs #234–245):**
 
-| Role       | Status                                                                          |
-| ---------- | ------------------------------------------------------------------------------- |
-| ADMIN      | full (+ admin-as-senior #227/#232)                                              |
-| JUNIOR     | done (#170/#172/#174 + UT rounds)                                               |
-| DROP       | done (user confirmed after #208)                                                |
-| ACCOUNTANT | **feature-complete** (#207–#230)                                                |
-| SENIOR     | dashboard substantially built (#234/#235/#236/#243/#245) — only a QA audit needed |
+| Role       | Status                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| ADMIN      | full (+ admin-as-senior #227/#232)                                                       |
+| JUNIOR     | done (#170/#172/#174 + UT rounds)                                                        |
+| DROP       | done (user confirmed after #208)                                                         |
+| ACCOUNTANT | **feature-complete** (#207–#230)                                                         |
+| SENIOR     | dashboard substantially built (#234/#235/#236/#243/#245) — only a QA audit needed        |
 | HR         | dashboard + RBAC exist (#210/#211/#212/#239); **the "build-out" scope is NOT defined** ⚠ |
 
 **Main conclusion of Part 1:** the "HR/accountant-S2/senior finishings" from the brief are mostly **already in main**.
@@ -84,15 +84,15 @@ For each incident class from ADR 2026-06-16: is there an **enforcing** control (
 or only a lesson-in-the-prompt? Verified by fact (`.github/workflows/`, `.claude/hooks/`, `.husky/pre-push`,
 `vitest.config.mts` history).
 
-| FM   | Class / real cost                                                             | Enforcing control today                                                                                                            | Status                                                      |
-| ---- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| FM-1 | over-parallelism → 529-deaths at startup + CPU-starvation pre-push flakes      | `.husky/pre-push` now runs packages **sequentially** (ADR follow-up #3 ✅ done); concurrency-cap ≈3-4 — **only a lesson**        | **PARTIAL** (CPU side enforced; the cap is advisory by nature) |
-| FM-2 | MAIN-contamination by a worktree agent (~5-6×/session; 1× switched the live :3000) | zone-hook `pre-edit-write-zone-of-write.sh` — but a **documented gap**: does NOT catch worktree→main `apps/**`; + a manual PM check | **UNCLOSED** (infra-gap, ADR follow-up #2)                  |
-| FM-3 | flaky-E2E masked by `retries:2` (a green re-run hides instability)             | `playwright-patterns` skill — **only a lesson**                                                                                   | **NOT enforced**                                            |
-| FM-4 | integration concurrency flake on shared CI-postgres                            | `fileParallelism:false` for integration (#216) + a `globalSetup` guard blocks the local `crm_db` (#233)                           | **CLOSED** ✅ (enforced)                                    |
-| FM-5 | **mocked-E2E misses global guards → real PII/finance leaks**                   | security-reviewer mandatory + Manual QA — **only agent discipline**                                                              | **NOT enforced — the most expensive unclosed risk** ⚠      |
-| FM-6 | "completed" ≠ done (agent cut off mid-flight)                                  | `pre-bash-coder-push-gate.sh` (ac_verified gate) ✅ partially; RULES §4.2 checklist — discipline                                   | **PARTIAL**                                                 |
-| FM-7 | stacked-PR rebase after squash (closes, does not retarget the stack)           | a recipe in memory — **only a lesson**                                                                                            | **NOT enforced** (rare)                                     |
+| FM   | Class / real cost                                                                  | Enforcing control today                                                                                                             | Status                                                         |
+| ---- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| FM-1 | over-parallelism → 529-deaths at startup + CPU-starvation pre-push flakes          | `.husky/pre-push` now runs packages **sequentially** (ADR follow-up #3 ✅ done); concurrency-cap ≈3-4 — **only a lesson**           | **PARTIAL** (CPU side enforced; the cap is advisory by nature) |
+| FM-2 | MAIN-contamination by a worktree agent (~5-6×/session; 1× switched the live :3000) | zone-hook `pre-edit-write-zone-of-write.sh` — but a **documented gap**: does NOT catch worktree→main `apps/**`; + a manual PM check | **UNCLOSED** (infra-gap, ADR follow-up #2)                     |
+| FM-3 | flaky-E2E masked by `retries:2` (a green re-run hides instability)                 | `playwright-patterns` skill — **only a lesson**                                                                                     | **NOT enforced**                                               |
+| FM-4 | integration concurrency flake on shared CI-postgres                                | `fileParallelism:false` for integration (#216) + a `globalSetup` guard blocks the local `crm_db` (#233)                             | **CLOSED** ✅ (enforced)                                       |
+| FM-5 | **mocked-E2E misses global guards → real PII/finance leaks**                       | security-reviewer mandatory + Manual QA — **only agent discipline**                                                                 | **NOT enforced — the most expensive unclosed risk** ⚠          |
+| FM-6 | "completed" ≠ done (agent cut off mid-flight)                                      | `pre-bash-coder-push-gate.sh` (ac_verified gate) ✅ partially; RULES §4.2 checklist — discipline                                    | **PARTIAL**                                                    |
+| FM-7 | stacked-PR rebase after squash (closes, does not retarget the stack)               | the recipe in `.claude/skills/resolving-merge-conflicts/SKILL.md`, no rule                                                          | **NOT enforced** (rare)                                        |
 
 ### Headline conclusion of Part 2
 
@@ -115,23 +115,23 @@ Format: {what · why · risk · dependencies · agent type · rough duration}. S
 
 > Cheap, high leverage, and Phase 8 is dangerous to start without the FM-5 gate. Implementation details — Part 4.
 
-| #   | What                                                                                            | Risk               | Dependencies       | Agent     | Dur.     |
-| --- | ----------------------------------------------------------------------------------------------- | ------------------ | ------------------ | --------- | -------- |
-| d1  | **FM-5 guard-test gate** (CI): a controller-diff on security paths requires a real-backend 403 test | — (removes H-risk)  | —                  | DevOps    | 0.5–1 it |
-| d2  | **FM-2 worktree→main hardening** in the zone-hook (block a write to a main-abs path from a worktree) | —                  | —                  | Architect | 0.5 it   |
-| d3  | Remove the `reviewer.md` shim (ADR follow-up #1) + prune the agent docs (see Part 6)            | L                  | owner's fork       | Architect | 0.5 it   |
-| d4  | A `testing` rule: integration invariant (serially / uniquely-marked asserts, FM-4)             | L                  | —                  | Architect | 0.3 it   |
-| d5  | Move the stacked-PR recovery recipe into `git-policy.md` (FM-7)                                 | L                  | —                  | Architect | 0.2 it   |
+| #   | What                                                                                                 | Risk               | Dependencies | Agent     | Dur.     |
+| --- | ---------------------------------------------------------------------------------------------------- | ------------------ | ------------ | --------- | -------- |
+| d1  | **FM-5 guard-test gate** (CI): a controller-diff on security paths requires a real-backend 403 test  | — (removes H-risk) | —            | DevOps    | 0.5–1 it |
+| d2  | **FM-2 worktree→main hardening** in the zone-hook (block a write to a main-abs path from a worktree) | —                  | —            | Architect | 0.5 it   |
+| d3  | Remove the `reviewer.md` shim (ADR follow-up #1) + prune the agent docs (see Part 6)                 | L                  | owner's fork | Architect | 0.5 it   |
+| d4  | A `testing` rule: integration invariant (serially / uniquely-marked asserts, FM-4)                   | L                  | —            | Architect | 0.3 it   |
+| d5  | Move the stacked-PR recovery recipe into `git-policy.md` (FM-7)                                      | L                  | —            | Architect | 0.2 it   |
 
 ### (a) In-flight finishings — almost all in main; what remains:
 
-| #   | What                                                                                                                                    | Risk | Dependencies         | Agent     | Dur.         |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------- | --------- | ------------ |
-| a1  | **HR build-out scoping** — define what "finish building HR" means (the dashboard exists)                                                | L    | BA brief             | BA → PM   | 0.5 it       |
-| a2  | SENIOR QA audit (the dashboard is built #234–245; a manual-QA pass is needed)                                                           | L    | —                    | manual-qa | 0.3 it       |
-| a3  | Accountant S3 — analytics/reports (deferred S2)                                                                                         | L–M  | an a-brief           | BA→Coder  | 1–2 it       |
-| a4  | LOW bookmarks: a lint-rule on profile `<Link>` (#208) · DROP-banner hover-cosmetic · index tech-debt (composite index accountant-summary) | L    | —                    | Coder     | 0.5 it batch |
-| a5  | crm_db residue cleanup (~118 stale DROP commands) — **destructive, on the USER's word**                                                 | M    | explicit "yes" from owner | DevOps    | 0.2 it       |
+| #   | What                                                                                                                                      | Risk | Dependencies              | Agent     | Dur.         |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------- | --------- | ------------ |
+| a1  | **HR build-out scoping** — define what "finish building HR" means (the dashboard exists)                                                  | L    | BA brief                  | BA → PM   | 0.5 it       |
+| a2  | SENIOR QA audit (the dashboard is built #234–245; a manual-QA pass is needed)                                                             | L    | —                         | manual-qa | 0.3 it       |
+| a3  | Accountant S3 — analytics/reports (deferred S2)                                                                                           | L–M  | an a-brief                | BA→Coder  | 1–2 it       |
+| a4  | LOW bookmarks: a lint-rule on profile `<Link>` (#208) · DROP-banner hover-cosmetic · index tech-debt (composite index accountant-summary) | L    | —                         | Coder     | 0.5 it batch |
+| a5  | crm_db residue cleanup (~118 stale DROP commands) — **destructive, on the USER's word**                                                   | M    | explicit "yes" from owner | DevOps    | 0.2 it       |
 
 ### (b) Phase 8 — "Company account" (USDT ERC-20) — REDEFINED (smart contracts cancelled)
 
@@ -139,15 +139,15 @@ Format: {what · why · risk · dependencies · agent type · rough duration}. S
 Not an on-chain split, but: contractors send USDT to the company wallet → verification of the tx by the link →
 ADMIN distributes (dividends 50/50 + a common account for salaries/expenses). The safety gate — Part 5.
 
-| #   | What                                                                                                                                                                                                                                                              | Risk | Dependencies                  | Agent                | Dur.   |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------- | -------------------- | ------ |
-| b0  | **Brainstorm + BA brief** of the feature (resolve the open questions below: thresholds, custodian, reconciliation, migration of the old finance model)                                                                                                           | M    | —                             | BA + brainstorming   | 0.5 it |
-| b0b | **Legal pre-check**: company USDT custodian + ADMIN dividends (UA crypto/AML/taxes — `ua-crypto-compliance` + `ua-tax-compliance`)                                                                                                                               | M    | —                             | legal                | 0.5 it |
+| #   | What                                                                                                                                                                                                                                                                            | Risk | Dependencies                  | Agent                | Dur.   |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------- | -------------------- | ------ |
+| b0  | **Brainstorm + BA brief** of the feature (resolve the open questions below: thresholds, custodian, reconciliation, migration of the old finance model)                                                                                                                          | M    | —                             | BA + brainstorming   | 0.5 it |
+| b0b | **Legal pre-check**: company USDT custodian + ADMIN dividends (UA crypto/AML/taxes — `ua-crypto-compliance` + `ua-tax-compliance`)                                                                                                                                              | M    | —                             | legal                | 0.5 it |
 | b1  | DB model: `company_account` (balance/ledger) · inbound deposits (`txHash`+status+confirmations) · withdrawals/dividends · link with 50/50 + the common account. A revision of outdated fields (`payout_requests`/`pending_obligations`/`seniorSharePercent`/`dropSharePercent`) | M    | b0                            | architect + coder    | 1 it   |
-| b2  | Backend: a submit-tx endpoint → Etherscan verification (confirmed/pending/N confirmations) · **idempotent** (one `txHash` ≠ a double credit) · RBAC · reconciliation of the address/amount                                                                       | M    | b1, **d1 (guard-gate ready)** | coder + security     | 1–2 it |
-| b3  | Frontend: a "send a link to the transaction" form + a **block-resolution progress bar** (live confirmations) + a company account page. Design **Mode A before coding**                                                                                           | M    | b2                            | ui-ux + coder        | 1–2 it |
-| b4  | Finance: ADMIN **dividend withdrawal** + a **common account** (salaries/expenses) + preservation of 50/50; separation-of-duties (withdrawal only by ADMIN, cf. #222)                                                                                             | M    | b1                            | coder + security     | 1–2 it |
-| b5  | Manual QA on the live stack + security-review (finance/RBAC/money) + integration guard tests (403)                                                                                                                                                               | M    | b2,b3,b4                      | manual-qa + security | 1 it   |
+| b2  | Backend: a submit-tx endpoint → Etherscan verification (confirmed/pending/N confirmations) · **idempotent** (one `txHash` ≠ a double credit) · RBAC · reconciliation of the address/amount                                                                                      | M    | b1, **d1 (guard-gate ready)** | coder + security     | 1–2 it |
+| b3  | Frontend: a "send a link to the transaction" form + a **block-resolution progress bar** (live confirmations) + a company account page. Design **Mode A before coding**                                                                                                          | M    | b2                            | ui-ux + coder        | 1–2 it |
+| b4  | Finance: ADMIN **dividend withdrawal** + a **common account** (salaries/expenses) + preservation of 50/50; separation-of-duties (withdrawal only by ADMIN, cf. #222)                                                                                                            | M    | b1                            | coder + security     | 1–2 it |
+| b5  | Manual QA on the live stack + security-review (finance/RBAC/money) + integration guard tests (403)                                                                                                                                                                              | M    | b2,b3,b4                      | manual-qa + security | 1 it   |
 
 **Open questions for brainstorm b0 (genuine ambiguities — do NOT resolve by default):**
 
@@ -164,10 +164,10 @@ ADMIN distributes (dividends 50/50 + a common account for salaries/expenses). Th
 Per-role dashboards already live at `/crm` (#223 consolidation). The original Phase 9 "dashboard = placeholder"
 is partly **outdated**. Redefine as:
 
-| #   | What                                                                                                        | Risk | Dependencies | Agent | Dur.   |
-| --- | ----------------------------------------------------------------------------------------------------------- | ---- | ----------- | ----- | ------ |
-| c1  | Finish the generic ADMIN/SENIOR dashboard (#231 MED-defer: header fixed-model + real KPIs instead of placeholder) | L    | —           | coder | 1 it   |
-| c2  | Cross-role analytics/reporting (overlaps with a3 accountant S3)                                             | M    | a3          | coder | 1–2 it |
+| #   | What                                                                                                              | Risk | Dependencies | Agent | Dur.   |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ---- | ------------ | ----- | ------ |
+| c1  | Finish the generic ADMIN/SENIOR dashboard (#231 MED-defer: header fixed-model + real KPIs instead of placeholder) | L    | —            | coder | 1 it   |
+| c2  | Cross-role analytics/reporting (overlaps with a3 accountant S3)                                                   | M    | a3           | coder | 1–2 it |
 
 ---
 
@@ -243,7 +243,7 @@ Money-movement = **human + legal** (a hard rule of the brief). Not one item is b
 **Concrete candidates for abolition/archive (not slogans):**
 
 - **`architect.md` (705 lines)** — this is entirely a **playbook of the completed ECC migration** ("Migration to ECC",
-  phases 0–6). The migration is done (memory `project_ecc_migration_done`). → **Archive** it in
+  phases 0–6). The migration is done. → **Archive** it in
   `docs/architecture/archive/` and replace it with a thin `architect.md` (the role for ADR/refactors, ~80 lines).
   Minus ~620 lines without loss of control.
 - **`reviewer.md` (45 lines)** — a deprecated shim, ADR follow-up #1 directly prescribes removal. → Remove.

@@ -101,4 +101,3 @@ a run over all screens), and then this block is removed along with it.
 
 - ADR / spec: `docs/architecture/2026-06-22-claude-design-integration.md`.
 - Implementation plan: `docs/superpowers/plans/2026-06-22-claude-design-integration.md`.
-- Memory: `project_claude_design_integration`, `feedback_reviewer_self_merge_incident`.

@@ -50,7 +50,7 @@ A positive HOLDING means the partner **holds** the company's money, not that the
 `DEBT = (HOLDING_A − HOLDING_B) / 2`; the one with the larger HOLDING pays.
 **This formula does not exist in the code at all** — not in the API, not in the schema, not in the DTO (`grep -i debt` over finance gives
 only the drop's `debtToCompany`). It exists only in the owner's spreadsheet
-(memory `project_accounting_migration`: HOLDING Maksym 78,238.34 / Kostia 93,205.82 → DEBT 7,483.74).
+(real balances stay out of this public repository).
 **This number is exactly the "settlement with a departing partner"**, and the system does not know it.
 
 **(c) The share in the company account — an indivisible pool.**
@@ -401,4 +401,4 @@ by that time there are 0..N rows of data, each with an author and a basis).
 - `apps/api/src/finance/payout-no-admin-split.integration.spec.ts` — the partner's share = a manual `DIVIDEND_TO_ADMIN`
 - `.claude/tasks/task-archive-pending-modal.md` — the owner's decisions 2026-08-18 and 2026-08-19
 - `docs/business/2026-06-17-company-account-spec.md` — free dividend withdrawal, accounting after the fact, 50/50
-- Memory `project_accounting_migration` — the owner's model: HOLDING = received − spent; DEBT = (difference)/2
+- The owner's model: HOLDING = received − spent; DEBT = (difference)/2

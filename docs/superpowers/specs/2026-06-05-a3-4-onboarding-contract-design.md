@@ -17,7 +17,7 @@ The **backend sign path already uses the personal contract**: `POST /api/contrac
 
 The **onboarding frontend lagged behind**:
 
-1. **Broken PDF preview.** `SignContractStep` fetches `GET /api/contracts/preview-pdf`, an endpoint **deleted in A3-1**. On a real stack this 404s → the step shows "Failed to load the contract preview" and signing is blocked. The breakage is masked by route-mocked E2E (the `feedback_mocked_e2e_guards` lesson — mocks return 200 for a route the real backend no longer serves).
+1. **Broken PDF preview.** `SignContractStep` fetches `GET /api/contracts/preview-pdf`, an endpoint **deleted in A3-1**. On a real stack this 404s → the step shows "Failed to load the contract preview" and signing is blocked. The breakage is masked by route-mocked E2E (mocks return 200 for a route the real backend no longer serves).
 2. **Wrong gate.** `OnboardingService.getStatus.requiresContract` is computed from the **role template** (active template exists AND no `signed_contracts` row for it), not from the personal contract. So the step shows/hides based on the template, while signing acts on the personal contract — a mismatch.
 3. **No wait state.** If a contract-role user has no `READY_TO_SIGN` personal contract (ADMIN hasn't prepared/marked it), the UI would push them at a sign action that 409s. There is no "contract being prepared" screen.
 4. **Stale copy.** The step says "MSA contract"; it should reference the personal contract + its number (CHK-…).
@@ -95,10 +95,10 @@ Replace "MSA contract" wording with "personal contract"; on success keep the toa
 ## 8. Testing
 
 - **Unit (api):** `getStatus` — `requiresContract` true/false by personal-contract SIGNED state; `contractReady` passthrough; ADMIN bypass; the three-state matrix.
-- **Integration (api, real backend — not mocked):** un-onboarded contract-role user → status reflects wait vs ready vs signed; `/api/onboarding/contract/pdf` returns PDF for self mid-onboarding (guard bypass); `POST /contracts/sign` from READY_TO_SIGN → SIGNED → status flips. Explicitly covers the guard (the `feedback_mocked_e2e_guards` gap).
+- **Integration (api, real backend — not mocked):** un-onboarded contract-role user → status reflects wait vs ready vs signed; `/api/onboarding/contract/pdf` returns PDF for self mid-onboarding (guard bypass); `POST /contracts/sign` from READY_TO_SIGN → SIGNED → status flips. Explicitly covers the guard (mocked E2E does not prove it).
 - **Unit (web):** SignContractStep renders Wait vs Sign vs nothing by `requiresContract`/`contractReady`; preview hits `/onboarding/contract/pdf`; sign posts `/contracts/sign`; `legalFullName`-missing disables sign.
 - **E2E (real endpoints, not stale mocks):** full onboarding — ready → preview loads (real `/onboarding/contract/pdf`) → sign → ToS → dashboard; wait-state path (no READY contract) shows "Contract is being prepared" and no sign button. Update `onboarding-flow.spec.ts` + `onboarding-regression-pr110.spec.ts` to the real endpoints.
-- **Manual QA (live stack, mandatory):** all three states on a real backend (per `feedback_mandatory_user_testing` + `feedback_mocked_e2e_guards`); revert→re-onboard path.
+- **Manual QA (live stack, mandatory):** all three states on a real backend; revert→re-onboard path.
 
 ## 9. Files (high-level)
 

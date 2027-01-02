@@ -276,8 +276,8 @@ by which in round 2 of #603 `settledCurrency !== null` was removed from the reso
 **The price of the branch and why it does NOT need to be insured by querying the live DB.** The branch extends the refusal condition
 at four money gates, so the question "aren't there already such rows in prod" is legitimate. The first
 edition of this document answered it with a read-only query before the merge. That was **methodically
-wrong**: the executor of task 3 has no access to prod data (prod is on a VPS, no SSH —
-`project_deployment_plan`; the local `crm_db` in docker is empty; `crm_qa` is a QA base and does not answer about real
+wrong**: the executor of task 3 has no access to prod data (prod is on a VPS, no SSH;
+the local `crm_db` in docker is empty; `crm_qa` is a QA base and does not answer about real
 data). An instruction that cannot be executed produces either a silent skip, or
 a "zero" obtained from the wrong base — a confident answer where there is no answer.
 

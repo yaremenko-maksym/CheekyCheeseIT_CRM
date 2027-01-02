@@ -271,7 +271,7 @@ After Phase 6 (the cleanup phase is complete) — typical work scenarios.
 3. **PM dispatches code-reviewer** (ECC) — for a general code quality check.
 4. **Quick PR** — typically skip Reviewer round 2 + AutoTest (no behavior change). Direct `merge-approved` after User Testing visual verification (if UI is involved) or after lint+typecheck+test green (if backend-only).
 
-**Special case:** "page refactoring" — in our lexicon this means a **UI/UX visual change**, NOT code-level DRY cleanup. See memory item `feedback_refactor_pages` — first a screenshot via Playwright, then a discussion of the visual changes.
+**Special case:** "page refactoring" — in our lexicon this means a **UI/UX visual change**, NOT code-level DRY cleanup. First a screenshot via Playwright, then a discussion of the visual changes.
 
 ### 3.6 Workflow F — Documentation update
 
@@ -303,7 +303,7 @@ After Phase 5+ the user can invoke common workflows with one line instead of wri
 | `/tdd <bug-or-feature>`           | Invokes `tdd-guide` (ECC) — writes a failing test FIRST, then dispatches Coder for the GREEN implementation.                                         | **Any** bug fix + any feature with non-trivial behavior. Default workflow for bugs.                                    |
 | `/code-review [<PR>]`             | Invokes `code-reviewer` (ECC) manually on the current diff (if no PR) or on a specific PR.                                                           | Quick check without the full Reviewer pipeline. Polling Coder's work without a gate.                                   |
 | `/security-review [<PR>]`         | Invokes `security-reviewer` (ECC) — OWASP Top 10 scan, npm audit, secret leak check, auth/finance critical paths.                                    | Before merging finance / auth / wallet changes. Without waiting for the PM Mode 2 auto-dispatch.                       |
-| `/e2e [<spec-file>]`              | Runs Playwright e2e tests locally via `pnpm --filter @crm/e2e test`. Optional filter — a specific spec.                                              | Before push (memory item `feedback_e2e_before_push` — mandatory), after a UI batch fix.                                |
+| `/e2e [<spec-file>]`              | Runs Playwright e2e tests locally via `pnpm --filter @crm/e2e test`. Optional filter — a specific spec.                                              | Before push (mandatory, `CLAUDE.md`), after a UI batch fix.                                                            |
 | `/refactor-clean [<file-or-dir>]` | Invokes `refactor-cleaner` (ECC) — dead code, duplication, unused imports.                                                                           | After finishing a feature, before merge. Cleanup phase.                                                                |
 | `/orchestrate <complex-task>`     | Invokes `loop-operator` (ECC) for multi-agent coordination in an autonomous loop with stop conditions.                                               | Long-running task where the user wants fire-and-forget (PM dispatches multiple agents sequentially based on outcomes). |
 | `/learn`                          | Invoke `superpowers:using-superpowers` + capture session lessons. Append to `memory/<role>/lessons.md`.                                              | After a merged PR — explicit lesson capture (instead of PM auto-append).                                               |
@@ -351,7 +351,7 @@ These skills _already exist_ in the ECC reference catalog and are loaded as part
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `skills/nestjs-patterns`     | NestJS 11 conventions: modules, DTOs via Zod, RolesGuard, JwtGuard, exception filters, Drizzle integration | Before writing a new NestJS module / controller / service |
 | `skills/react-patterns`      | React 18 hooks, context, suspense, error boundaries, performance patterns                                  | Before writing a new React component                      |
-| `skills/react-testing`       | RTL + Vitest patterns, userEvent quirks (delay:null per `feedback_test_fixing`), act() warnings            | Before writing a unit test for a React component          |
+| `skills/react-testing`       | RTL + Vitest patterns, userEvent quirks (`delay: null`), act() warnings                                    | Before writing a unit test for a React component          |
 | `skills/typescript-strict`   | `exactOptionalPropertyTypes`, type narrowing, satisfies, branded types                                     | On TypeScript errors or strict mode debugging             |
 | `skills/playwright-patterns` | Page Object pattern, fixtures, retry strategy, screenshot diff testing                                     | Before writing an E2E spec                                |
 
@@ -423,8 +423,8 @@ Hooks are **automatically firing** interceptors on tool invocations. After Phase
 | `eslint-feedback` (reduced scope per MCP-first) | `tool in ["Edit","Write"] && file_path matches "*.ts*"` | Triggers `mcp__eslint__lint-files` on the changed file, surfaces remaining issues. Does not block — informational. | Edit hook config in `.claude/settings.json` |
 | `russian-language-enforcement` (new — Phase 5 rule) | Per-agent system prompt directive | Not a technical hook — it is a rule in agent prompts. The agent must respond in Russian (chat output, comments, task-files). | N/A — it is a convention, not an enforceable hook |
 | `continuous-learning` (ECC observer, Phase 2 spike confirms) | `*` PreToolUse — pattern observer | Captures tool-use patterns for skill discovery. Informational, never blocks. | Disable in settings.json if noise is too high |
-| `dev-server-tmux-enforcement` (TBD if it exists in the ECC `developer` profile) | `tool == "Bash" && command matches "pnpm dev                                                                       | nest start --watch"` | Routes dev server start through a tmux session — prevents stale processes (memory item `feedback_post_feature_checklist`) | Phase 1 spike confirms availability |
-| `pre-push-verification-gate` (composite) | `tool == "Bash" && command matches "git push"` | Runs `pnpm test:unit && pnpm typecheck` locally before push. Blocks on any failure (per `feedback_e2e_before_push`). | Finish failing tests / fix types. Do not override. |
+| `dev-server-tmux-enforcement` (TBD if it exists in the ECC `developer` profile) | `tool == "Bash" && command matches "pnpm dev                                                                       | nest start --watch"` | Routes dev server start through a tmux session — prevents stale processes | Phase 1 spike confirms availability |
+| `pre-push-verification-gate` (composite) | `tool == "Bash" && command matches "git push"` | Runs `pnpm test:unit && pnpm typecheck` locally before push. Blocks on any failure. | Finish failing tests / fix types. Do not override. |
 
 ### 6.2 Hooks that existed (deleted after Phase 6)
 

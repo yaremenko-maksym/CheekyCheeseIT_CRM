@@ -1,6 +1,6 @@
 # Phase 8 — "Company account" (product term: «Счёт компании») (USDT ERC-20) — BA brief / feature spec
 
-**Status:** Draft for implementation (b0-deliverable of the 2026-06-17 planning cycle).
+**Status:** Superseded. The company account was removed in December 2026, and payouts go to the wallet of the single ADMIN (`docs/business/modules/finance.md`). Kept as history.
 **Prerequisite:** b0b Legal pre-check (see §8) — MANDATORY before implementation starts (real USDT + dividends).
 **Roadmap:** ADR `docs/architecture/2026-06-17-planning-audit-roadmap.md` Part 3(b), safety-gates Part 5.
 **Replaces:** the cancelled smart contracts (Solidity PaymentSplitter / mainnet).

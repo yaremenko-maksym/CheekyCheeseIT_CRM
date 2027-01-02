@@ -113,14 +113,14 @@ confused with the project payment type.
 _Avoid_: «платёжный метод», «канал оплаты»
 
 **Company account** (product term: «Счёт компании»; `companyAccount`):
-A shared USDT wallet. A deposit (`COMPANY_DEPOSIT`) is declared with a link to a transaction and
-verified via Etherscan: it stays `PENDING` until confirmations accumulate **and** the recipient
-matches the company wallet. There are no smart contracts — verification is external.
+The former shared USDT wallet, removed in 2026-12. Old `COMPANY_DEPOSIT` rows stay readable and
+nothing writes new ones. SENIORs and DROPs send the company's share to the personal wallet of the
+single ADMIN; the transfer is verified via Etherscan. There are no smart contracts.
 _Avoid_: «общий баланс», «казна», «кошелёк ТОВ»
 
 **Dividend** (product term: «Дивиденд»; `DIVIDEND_TO_ADMIN`):
-A distribution from the company account to an admin's balance. Accompanied by `DIVIDEND_TAX` — a
-tax that debits only the company account.
+A historical row type: a distribution from the former company account to an admin's balance, with
+`DIVIDEND_TAX` as its tax. Old rows stay readable and nothing writes new ones.
 _Avoid_: «выплата админу», «доля учредителя»
 
 **Partner account** (product term: «Партнерський рахунок» / partner account; `PartnerAccountDto`, `buildPartnerAccount`):

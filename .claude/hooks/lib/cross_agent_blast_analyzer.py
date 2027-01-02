@@ -155,10 +155,9 @@ else:
 
 # ---- ownership: the only per-agent token the payload carries -----------------
 # cwd is shared between siblings (above) and so is session_id. The one field that
-# differs per agent is agent_id, which the harness fills from the subagent tool
-# context and leaves empty on the main thread (utils/hooks.ts createBaseHookInput
-# in the Claude Code source: "Hooks use agent_id presence to distinguish subagent
-# calls from main-thread calls").
+# differs per agent is agent_id, which the harness sends when a hook fires in a
+# subagent and leaves out on the main thread (https://code.claude.com/docs/en/hooks,
+# common input fields).
 #
 # So ownership of a scratch path is not read off the path at all. It is RECORDED,
 # after the fact, by the PostToolUse companion post-bash-worktree-ledger.sh: when a

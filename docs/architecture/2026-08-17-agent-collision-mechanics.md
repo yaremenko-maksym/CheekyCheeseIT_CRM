@@ -147,26 +147,19 @@ in the prompt by an absolute path of the form `/tmp/rev<PR>` (item 27).
 
 **The mechanics' feasibility (AC4) — established by a fact, not by reasoning:**
 
-1. PreToolUse is dispatched **generically by the tool name**: in the Claude
-   Code source `services/tools/toolExecution.ts` calls `runPreToolUseHooks()` for
-   any tool, which calls `executePreToolHooks(tool.name, …)` with
-   `matchQuery = tool.name` and `tool_input` = the parsed tool input.
-   There is no tool allow-list, that is, `Agent` is included.
-2. The tool is called `Agent`, the alias `Task` is kept **precisely for the sake of hooks**:
-   `// Legacy wire name for backward compat (permission rules, hooks, resumed
-sessions)` — `tools/AgentTool/constants.ts`. `matchesPattern()` normalizes
-   legacy names, so the matcher `Agent|Task` covers both.
-3. `isolation` and `cwd` are real optional fields of the Agent-tool input schema
-   (`tools/AgentTool/AgentTool.tsx`), next to `subagent_type`; so they come
-   inside `tool_input` and are readable by the hook.
+1. PreToolUse is matched **by the tool name**, and the hook reads the tool's parameters in
+   `tool_input`. The official hooks reference documents the `tool_input` of `Agent`, so `Agent` is included.
+2. The tool is called `Agent`. It was `Task` before version 2.1.63, and `Task(...)` references in settings
+   still work as aliases (official subagents page). The matcher `Agent|Task` covers both names.
+3. `isolation` is an optional field next to `subagent_type` in the Agent tool schema that the harness shows to
+   an agent. The hooks reference does not list it, and that schema has no `cwd` field.
 4. **Project hooks do fire on subagent calls in this runtime** — verified by a run: from a subagent an `echo` was executed containing
    the string `DROP DATABASE crm_db`, and a refusal `pre:bash:safety` was received.
 
 **What is NOT verified and why (honestly):** a subagent cannot itself dispatch
 `Agent`, so the author of this ADR could not perform a real Agent-tool call and
-see the hook block it. Items 1–3 are taken from the leaked source snapshot,
-which is **older** than the running application: the line of the live worktree-guard
-(D1) is **absent** from the snapshot. Therefore:
+see the hook block it. Items 1–3 come from the official documentation and the visible tool
+schema, which do not show that the hook receives `isolation`. Therefore:
 
 > The hook is a **belt**, and the report line (D4) are the **suspenders**. The AC5 item requires exactly this
 > pair, not a bet on one of the two layers.
@@ -352,11 +345,8 @@ continues to pass (the test calls the scripts directly and does not depend on th
 - Incidents: PR #493, #497, #504, #544, #545, #547, #551 (dates in the Context table).
 - Verification runs of the harness and the hooks — 2026-08-17, output in the PR body
   `infra/agent-infra-mechanics`.
-- Claude Code source (leaked snapshot, `~/Desktop/programming/claude-code/`,
-  memory `reference_cc_leak_source`): `services/tools/toolExecution.ts`,
-  `services/tools/toolHooks.ts`, `utils/hooks.ts`, `tools/AgentTool/constants.ts`,
-  `tools/AgentTool/AgentTool.tsx`. **The snapshot is older than the running application** —
-  see the caveat in D3.
+- Official Claude Code documentation: `https://code.claude.com/docs/en/hooks` (PreToolUse, `Agent` input) and
+  `https://code.claude.com/docs/en/sub-agents` (the `Task` alias). See the caveat in D3.
 - The subagent's system prompt (this runtime): "Agent threads always have their cwd
   reset between bash calls".
 - Existing precedents: `scripts/devops/reap-zombie-devservers.sh`,

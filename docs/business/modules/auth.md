@@ -21,6 +21,10 @@ The only way to sign in is Google OAuth. Access is only for company employees: i
 - Stored in the signed cookie `oauth_state`, TTL 600 sec
 - Verified on the callback
 
+### Signing in as another user
+
+An ADMIN can open the CRM as an employee, but cannot give that employee's consent. The API answers 403 to accepting the terms, signing a contract or an invoice, creating a payout request, changing notification preferences, and deciding on a project or a share change. It writes each refusal to `user_audit_log` (`denyUnderImpersonation`). A new action that records a person's own decision needs the same check.
+
 ## Endpoints
 
 ```

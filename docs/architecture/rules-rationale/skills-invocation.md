@@ -12,8 +12,8 @@ deliverable (skills lifted from `lessons.md`) + superpowers framework expectatio
 Two independent reasons, and the second is recent:
 
 1. **`when_to_use` is a mirror, not a source.** Each `.claude/skills/<name>/SKILL.md` carries
-   `when_to_use:` in the frontmatter (Anthropic's skillify schema: leak `skills/bundled/skillify.ts`)
-   so the skill-loader can auto-invoke by trigger phrases. That field is a reflection of the table,
+   `when_to_use:` in the frontmatter (a field of the official skills documentation,
+   `https://code.claude.com/docs/en/skills`) so the skill-loader can auto-invoke by trigger phrases. That field is a reflection of the table,
    so the table is the source of truth and both must be edited together (see
    `docs/architecture/2026-06-16-agent-infra-wisdom-transfer.md` D2).
 2. **The listing's `description` cannot carry the trigger.** The operator's global settings set
@@ -64,13 +64,12 @@ reconciliation, which is why the core rule carries the three `ls`/`grep` command
 ### The two catches, in full
 
 1. **A skill may exist but not fit.** The built-in `security-review` is a **slash command**
-   `/security-review` (in the Claude Code source — `commands/security-review.ts`), not a bundled
-   skill. Its prompt runs `git diff origin/HEAD...` and fails (`fatal: ambiguous argument
+   `/security-review`, not a bundled skill. Its prompt runs `git diff origin/HEAD...` and fails (`fatal: ambiguous argument
 'origin/HEAD...'`) in the agent environment where `origin/HEAD` is not configured — verified by an
-   actual call from a subagent. **There is no name collision:** slash commands and `Skill(<name>)`
-   are different invocation registries, so `Skill('security-review')` resolves unambiguously to our
-   project-local `.claude/skills/security-review/`.
-2. **`simplify` is a genuine bundled skill** (`skills/bundled/simplify.ts`), so referencing it
+   actual call from a subagent. **The shared name is safe:** the skills documentation says that a project
+   skill replaces a built-in command of the same name in a local session, so `Skill('security-review')`
+   resolves to our project-local `.claude/skills/security-review/`.
+2. **`simplify` is a genuine bundled skill** (the official commands reference marks it so), so referencing it
    without a pack prefix is allowed and correct.
 
 ## The workflow surface policy, verbatim
@@ -128,10 +127,10 @@ Reconcile line by line. Two catches that change the answer:
 
 1. **A skill may exist but not fit.** The built-in `security-review` is a **slash command**
    `/security-review`, not a bundled skill, and its prompt fails in an agent environment where
-   `origin/HEAD` is not configured. **There is no name collision:** slash commands and
-   `Skill(<name>)` are different invocation registries, so `Skill('security-review')` resolves
-   unambiguously to our project-local `.claude/skills/security-review/`.
-2. **`simplify` is a real bundled skill** (`skills/bundled/simplify.ts`), so the prefix-less
+   `origin/HEAD` is not configured. **The shared name is safe:** a project skill replaces a built-in
+   command of the same name, so `Skill('security-review')` resolves to our project-local
+   `.claude/skills/security-review/`.
+2. **`simplify` is a real bundled skill** (see the official commands reference), so the prefix-less
    reference in the trigger table is correct and must not be "fixed" to a pack prefix.
 
 ---

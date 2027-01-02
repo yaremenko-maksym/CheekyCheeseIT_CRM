@@ -9,11 +9,11 @@
 // Never prints a key; the keys here are dummies anyway.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const { parseWorkerEnv, hostedRoutesOf } = await import(
-  join(repo, 'apps/api/src/extraction-worker/schema.ts')
+  pathToFileURL(join(repo, 'apps/api/src/extraction-worker/schema.ts')).href
 )
 
 const fail = (msg) => {

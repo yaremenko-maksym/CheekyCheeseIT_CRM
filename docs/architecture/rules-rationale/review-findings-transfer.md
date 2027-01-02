@@ -74,8 +74,7 @@ different channels. `agent-isolation.md` rules 7–8 use the third instance of i
 
 Narrative blocks removed verbatim from the always-on rule to cut per-request bytes. Nothing normative was removed.
 
-The existing rule "all H/M/L findings are resolved before merge" (`feedback_reviewer_findings`,
-aggregate verdict in `contracts.md`) is **not duplicated** here: it is about the _result_ (nothing
+The existing rule "all H/M/L findings are resolved before merge" (aggregate verdict in `contracts.md`) is **not duplicated** here: it is about the _result_ (nothing
 left unclosed), while this file is about the _channel_ (nothing lost along the way). A lost finding
 passes the first rule unnoticed, because it is simply not in the list that gets reconciled.
 

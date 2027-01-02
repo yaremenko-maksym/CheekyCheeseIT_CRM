@@ -127,7 +127,7 @@ This is the operational core of the ADR. Each current artifact mapped to an acti
 - **Current purpose:** E2E test developer agent. 3 modes (new spec / fix flaky / coverage audit) + dispatch decision D3 (per AutoTest after Reviewer suggests test fix).
 - **ECC equivalent:** ECC has no dedicated `e2e-runner` agent in v2.0.0-rc.1 catalog at the level of specialization we need. ECC `tdd-guide` covers TDD but not E2E specifics. `skills/playwright-patterns/` likely exists (TBD Phase 1 verification).
 - **Decision:** **Adapt** (Keep custom AutoTest shell + use ECC skills for Playwright patterns)
-- **Justification:** Our AutoTest has dispatch-decision D3 logic (decide who handles spec change: AutoTest vs Coder) which is unique. Keep agent as ECC-format custom, use ECC `skills/playwright-patterns/` if present in `developer` profile. Cite our `feedback_test_fixing` lesson (Spec changes go to auto-tester not Claude directly).
+- **Justification:** Our AutoTest has dispatch-decision D3 logic (decide who handles spec change: AutoTest vs Coder) which is unique. Keep agent as ECC-format custom, use ECC `skills/playwright-patterns/` if present in `developer` profile. Cite our lesson: spec changes go to auto-tester, not Claude directly.
 - **Migration phase:** Phase 3
 - **Effort estimate:** **M** (4-6 hours)
 
@@ -255,7 +255,7 @@ This is the operational core of the ADR. Each current artifact mapped to an acti
 - **Current purpose:** When `merge-approved` label is added by PM (after the user says "merge it" in chat), auto-squash-merge PR.
 - **ECC equivalent:** None.
 - **Decision:** **Keep custom**
-- **Justification:** Product workflow (cite `feedback_approval_from_chat` and `feedback_pr_merge_approval` memory items). No change.
+- **Justification:** Product workflow (a merge only on the owner's explicit "merge", `.claude/agents/contracts.md`). No change.
 - **Migration phase:** Phase 5 (no change)
 - **Effort estimate:** **S** (0 hours)
 

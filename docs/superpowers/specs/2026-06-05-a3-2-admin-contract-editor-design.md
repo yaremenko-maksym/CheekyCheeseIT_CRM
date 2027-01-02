@@ -137,8 +137,7 @@ Each hardening item needs unit coverage (see §9).
   (editor locks) → Revert → preview PDF loads. Non-ADMIN: tab absent. Seeded users:
   `dmytro.marchenko@cheekycheese.dev` (SENIOR, has READY_TO_SIGN after #116 seed).
 - **Manual QA (mandatory, live stack):** full lifecycle incl. destructive SIGNED-revert dialog,
-  no-template state, narrow-screen stacking, dirty-guard. (Per `feedback_mandatory_user_testing`
-  - `feedback_mocked_e2e_guards` — mocked tests miss guard/boot behavior.)
+  no-template state, narrow-screen stacking, dirty-guard. (Mocked tests miss guard/boot behavior.)
 
 ## 10. Reuse (do not re-invent)
 
