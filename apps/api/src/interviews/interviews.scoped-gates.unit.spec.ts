@@ -10,13 +10,22 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { InterviewsService } from './interviews.service'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard } from './senior-board-lock'
 import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 import { recordingDb } from '../test/__test-helpers__/recording-db'
 
+vi.mock('../common/lock-session-actor', () => ({ lockSessionActor: vi.fn() }))
+const sessionMock = vi.mocked(lockSessionActor)
+/** The caller still has the role of his session. */
+const roleUnchanged: typeof lockSessionActor = async (_tx, actor, _others, allowed) => {
+  if (!allowed.includes(actor.role)) throw new ForbiddenException()
+  return []
+}
 vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
+vi.mock('../users/archive-scope-lock.util', () => ({ lockTeamsOf: vi.fn() }))
 const lockMock = vi.mocked(lockExclusiveForManager)
 vi.mock('./senior-board-lock', () => ({ lockSeniorBoard: vi.fn() }))
 const boardMock = vi.mocked(lockSeniorBoard)
@@ -24,12 +33,15 @@ vi.mock('../integrations/meeting-recorder/media/recording-media-purge.service', 
   purgeInterviewRecordingsInTx: vi.fn(),
 }))
 const purgeMock = vi.mocked(purgeInterviewRecordingsInTx)
+/** The team ids of an HR, read before the board is locked; no step of the write itself. */
+const noTeams = { from: () => ({ where: () => Promise.resolve([]) }) }
 /** Stops a write right after the step under test, so the double needs no further query shape. */
 const STOP = new Error('stop after the step under test')
 
 const IN_SCOPE = 'b1000000-0000-4000-aa00-000000000001'
 const FOREIGN = 'b1000000-0000-4000-aa00-000000000002'
 const VIEWER_ID = 'c1000000-0000-4000-aa00-000000000009'
+const OPERATOR_ID = 'c1000000-0000-4000-aa00-00000000000a'
 
 function viewer(role: string): SessionUser {
   return { id: VIEWER_ID, role } as unknown as SessionUser
@@ -47,6 +59,8 @@ function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}
   }))
   const deleted: unknown[] = []
   const calls: string[] = []
+  sessionMock.mockReset()
+  sessionMock.mockImplementation(roleUnchanged)
   lockMock.mockReset()
   lockMock.mockImplementation(async () => (calls.push('lock'), undefined))
   boardMock.mockReset()
@@ -67,7 +81,8 @@ function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}
     throw STOP
   })
   // `create`'s first query after the locks (the `max(position)` read).
-  const txSelect = vi.fn(() => {
+  const txSelect = vi.fn((cols: Record<string, unknown>) => {
+    if ('teamId' in cols) return noTeams
     calls.push('select')
     throw STOP
   })
@@ -161,6 +176,12 @@ describe('InterviewsService.remove — role gate and board scope', () => {
     // Backlog 280: the card's recordings are purged in the same tx, by the deleting user.
     expect(purgeMock).toHaveBeenCalledWith(tx, 'int-1', VIEWER_ID)
     expect(calls).toEqual(['lock', 'board', 'purge', 'delete'])
+  })
+
+  it('the purge names the ADMIN behind an impersonated session', async () => {
+    const { svc, tx } = service({ interviewSeniorId: IN_SCOPE })
+    await svc.remove('int-1', { ...viewer('HR'), impersonatorId: OPERATOR_ID } as SessionUser)
+    expect(purgeMock).toHaveBeenCalledWith(tx, 'int-1', OPERATOR_ID)
   })
 
   it('CR-H-2: a senior refused under the lock refuses the delete and keeps the card', async () => {
@@ -276,6 +297,34 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
   )
 })
 
+describe('every write asks for the current role of the caller before it answers anything', () => {
+  const BOARD = ['ADMIN', 'HR', 'MANAGER', 'SENIOR']
+  const WRITES = [
+    ['create', BOARD, (svc: InterviewsService, a: SessionUser) => svc.create({} as never, a)],
+    ['update', BOARD, (svc: InterviewsService, a: SessionUser) => svc.update('x', {} as never, a)],
+    ['move', BOARD, (svc: InterviewsService, a: SessionUser) => svc.move('x', {} as never, a)],
+    ['remove', ['ADMIN', 'HR'], (svc: InterviewsService, a: SessionUser) => svc.remove('x', a)],
+  ] as const
+
+  it.each(WRITES)('%s: refused under the lock, nothing looked up', async (_write, allowed, run) => {
+    const { svc, findFirst, accessPolicy, tx, calls } = service()
+    const refused = new ForbiddenException()
+    sessionMock.mockRejectedValue(refused)
+    const actor = viewer('HR')
+    await expect(run(svc, actor)).rejects.toBe(refused)
+    expect(sessionMock.mock.calls).toEqual([[tx, actor, [], allowed]])
+    expect(findFirst).not.toHaveBeenCalled()
+    expect(accessPolicy.getAccessibleSeniorIds).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
+  })
+
+  it.each(WRITES)('%s: a DROP is a plain 403', async (_write, _allowed, run) => {
+    const { svc, findFirst } = service()
+    await expect(run(svc, viewer('DROP'))).rejects.toBeInstanceOf(ForbiddenException)
+    expect(findFirst).not.toHaveBeenCalled()
+  })
+})
+
 describe('InterviewsService.getHrSummary — role gate and scope', () => {
   it.each(['JUNIOR', 'SENIOR', 'DROP'])(
     '%s: 403 INTERVIEW_HR_SUMMARY_FORBIDDEN, no query',
@@ -364,6 +413,8 @@ describe('InterviewsService.update — the card and its call key are taken from 
     const selected: Record<string, unknown>[] = []
     const audits: Record<string, unknown>[] = []
     const writes: Record<string, unknown>[] = []
+    sessionMock.mockReset()
+    sessionMock.mockImplementation(roleUnchanged)
     lockMock.mockReset()
     lockMock.mockResolvedValue(undefined)
     boardMock.mockReset()
@@ -401,7 +452,10 @@ describe('InterviewsService.update — the card and its call key are taken from 
         query: { interviews: { findFirst } },
       },
     }
-    const accessPolicy = { assertUpdateAccess: vi.fn().mockResolvedValue(undefined) }
+    const accessPolicy = {
+      assertUpdateAccess: vi.fn().mockResolvedValue(undefined),
+      getAccessibleSeniorIds: vi.fn().mockResolvedValue(new Set([IN_SCOPE])),
+    }
     const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
     return { svc, tx, selected, audits, writes }
   }
@@ -464,6 +518,16 @@ describe('InterviewsService.update — the card and its call key are taken from 
     expect(audits).toEqual([])
   })
 
+  it.each([
+    ['a plain session: the session user', {}, VIEWER_ID],
+    ['an impersonated session: the ADMIN behind it', { impersonatorId: OPERATOR_ID }, OPERATOR_ID],
+  ])('the call audit names the operator, %s', async (_label, session, actorUserId) => {
+    const { svc, audits } = updateService(BOARD)
+    const actor = { ...viewer('HR'), ...session } as SessionUser
+    await expect(svc.update('int-1', { callUrl: NEW_URL } as never, actor)).rejects.toBe(STOP)
+    expect(audits).toEqual([expect.objectContaining({ actorUserId })])
+  })
+
   it('only the time changes: the audit says the link is unchanged and carries the new time', async () => {
     const { svc, writes, audits } = updateService(BOARD, {
       callUrl: OLD_URL,
@@ -517,20 +581,27 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
     // answers only the selected columns, so a read that drops `createdProjectId` sees no link.
     // The other read is the senior's `archivedAt`, once his row is locked.
     const tx = built.tx as unknown as { select: unknown }
-    tx.select = vi.fn((cols: Record<string, unknown>) => ({
+    const select = (cols: Record<string, unknown>) => ({
       from: () => ({
-        where: () => (
-          built.calls.push('archivedAt' in cols ? 'senior' : 'linked'),
-          Promise.resolve(
-            ('archivedAt' in cols ? seniorRows : linkedRows).map((row) =>
-              Object.fromEntries(
-                Object.keys(cols).map((k) => [k, (row as Record<string, unknown>)[k]]),
+        // The HR of the senior's teams: none.
+        innerJoin: () => ({ where: () => Promise.resolve([]) }),
+        where: () =>
+          // The `id` read is the sub-query of the HR lookup, not a read of its own.
+          (
+            'id' in cols || built.calls.push('archivedAt' in cols ? 'senior' : 'linked'),
+            Promise.resolve(
+              ('archivedAt' in cols ? seniorRows : linkedRows).map((row) =>
+                Object.fromEntries(
+                  Object.keys(cols).map((k) => [k, (row as Record<string, unknown>)[k]]),
+                ),
               ),
-            ),
-          )
-        ),
+            )
+          ),
       }),
-    }))
+    })
+    tx.select = vi.fn((cols: Record<string, unknown>) =>
+      'teamId' in cols ? noTeams : select(cols),
+    )
     const db = (built.svc as unknown as { db: unknown }).db
     const svc = new InterviewsService(db as never, projects as never, built.accessPolicy as never)
     return { ...built, svc, projects }
