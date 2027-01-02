@@ -496,6 +496,15 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
     expect(read(html.replace(own, '</div></main>'))).toBeNull()
   })
 
+  it('reads nothing when an injected aside never closes and the class of the site aside has drifted', () => {
+    const injected = `<p>x</p><div class="detail-bottom"></div><aside class="detail-aside">${FACTS}`
+    const html = page({ description: injected })
+    const own = `<aside class="detail-aside">${FACTS + SKILLS}</aside>`
+    expect(html).toContain(own)
+    const drifted = own.replace('"detail-aside"', '"detail-aside v2"')
+    expect(read(html.replace(own, drifted))).toBeNull()
+  })
+
   it('reads a page with whitespace around the `</div>` between the aside and </main>', () => {
     const html = page().replace('</aside></div></main>', '</aside>\n  </div>\n</main>')
     expect(read(html)?.jobLocations).toEqual(['Spain'])

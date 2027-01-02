@@ -150,17 +150,34 @@ describe('observePage', () => {
     expect(result).toMatchObject({ counts: { raw: 6, normalized: 3, quarantined: 3 } })
   })
 
-  it('removes the FIRST entry of the key when an entry without a native id came before', async () => {
+  it.each([
+    ['an entry without a native id', 'none'],
+    ['a repeat of the first id', 'b'],
+  ])('quarantines every entry of the colliding key, with %s first', async (_case, first) => {
     const url = 'https://jobs.example.com/same'
     const { result } = await observe(
       [
-        item('none', { title: 'A', url }),
+        item(first, { title: 'A', url }),
         item('b', { title: 'B', url }),
+        item('x', { title: 'X' }),
         item('c', { title: 'C', url }),
       ],
       { ...QUARANTINE, nativeIdOf: ({ id }) => (id === 'none' ? null : id) },
     )
-    expect(titlesOf(result)).toEqual(['B'])
+    expect(titlesOf(result)).toEqual(['X'])
+    expect(result).toMatchObject({
+      counts: { raw: 4, normalized: 1, invalid: 0, quarantined: 3 },
+      entryCauses: new Map([['IDENTITY_COLLISION', 3]]),
+    })
+  })
+
+  it('keeps every repeat of one id: a repeat is not a collision', async () => {
+    const url = 'https://jobs.example.com/same'
+    const { result } = await observe(
+      [item('b', { title: 'A', url }), item('b', { title: 'B', url })],
+      QUARANTINE,
+    )
+    expect(titlesOf(result)).toEqual(['A', 'B'])
   })
 
   it('removes nothing from this page when the other entry was on an earlier page', async () => {

@@ -177,8 +177,10 @@ export function larajobsVisiblePosting(
   // one (the site's comes after the description), and the description ends at the last bottom
   // block before that aside, so no literal inside the description can move either boundary.
   // The site's aside is also the last child of `<main>`'s grid: only the grid's `</div>` stands
-  // between it and `</main>`. An aside injected into the description always has the description's
-  // own closing markup after it, so on a page without the site's aside it is refused, not trusted.
+  // between it and `</main>`, and no other aside opens inside it. An injected aside normally has the
+  // description's own closing markup after it, or the site's aside inside it when it never closes, so
+  // it is refused. This is a heuristic: on a page without the site's aside, a description whose stray
+  // closing tags leave one `</div>` after its aside would still pass.
   // Both are bounded by the page's last `</main>` and the aside by its own `</aside>`: the live
   // page carries a footer and scripts after `</main>`, which are never read as the aside.
   const mainAt = html.indexOf('<main id="main"')
@@ -189,6 +191,7 @@ export function larajobsVisiblePosting(
   const asideAt = html.lastIndexOf(ASIDE_OPEN, mainEnd)
   const asideEnd = html.indexOf('</aside>', asideAt)
   if (html.slice(asideEnd + '</aside>'.length, mainEnd).trim() !== '</div>') return null
+  if (html.slice(asideAt + 1, asideEnd).includes('<aside')) return null
   const descEnd = html.lastIndexOf('<div class="detail-bottom">', asideAt)
   // Stryker disable next-line EqualityOperator: equivalent, the bottom block and description markers are different literals and can never start at the same index
   if (descEnd < descAt) return null
