@@ -166,7 +166,7 @@ and the 3 slowest jobs); routing and `review:` lines.
    began: pure parts to `scripts/devops/lib`, guard tests unchanged).
 
    **Not assessed yet** (over 800 on 2027-01-02, in none of the lists above): `invoice-detail-dialog.tsx`,
-   `CreateTransactionDialog.tsx`, `job-run-worker.ts`, `user-archive.service.ts`.
+   `CreateTransactionDialog.tsx`, `job-run-worker.ts`.
 
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on
