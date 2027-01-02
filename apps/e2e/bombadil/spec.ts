@@ -17,12 +17,16 @@ export {
   noUnhandledPromiseRejections,
 } from '@antithesishq/bombadil/browser/defaults/properties'
 
+// The stand has no AI key, so these two answer 503 by design (JOB_QUEUE_PARSE_UNAVAILABLE).
+const needsAiKey = /\/job-queue\/manual\/(parse|pick)$/
+
 const serverErrors = extract((s) => {
   const perf = s.window.performance
   // The default buffer of 250 entries fills in seconds and then drops later requests.
   perf.setResourceTimingBufferSize(20000)
   return (perf.getEntriesByType('resource') as PerformanceResourceTiming[])
     .filter((e) => e.responseStatus >= 500)
+    .filter((e) => !(e.responseStatus === 503 && needsAiKey.test(e.name)))
     .map((e) => `${e.responseStatus} ${e.name}`)
 })
 const text = extract((s) => (s.document.body?.innerText ?? '').trim())
@@ -31,10 +35,14 @@ const documentStart = extract((s) => s.window.performance.timeOrigin)
 // The web app logs every failed request as ['[api]', method, url, '→', status, …]. Random input earns
 // these refusals, and the form shows them to the user. 5xx and timeouts still count.
 const refusedInput = [400, 409, 422, 429]
+const isExpectedRefusal = (args: unknown[]) =>
+  args[0] === '[api]' &&
+  (refusedInput.includes(Number(args[4])) ||
+    (Number(args[4]) === 503 && needsAiKey.test(String(args[2]))))
 const consoleErrors = extract((s) =>
   s.console
     .filter((c) => c.level === 'error')
-    .filter((c) => !(c.args[0] === '[api]' && refusedInput.includes(Number(c.args[4]))))
+    .filter((c) => !isExpectedRefusal(c.args))
     .map((c) => JSON.stringify(c.args).slice(0, 300)),
 )
 

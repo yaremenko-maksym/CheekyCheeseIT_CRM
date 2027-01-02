@@ -3,7 +3,7 @@
 # The run changes data. Use a disposable database only.
 # Replay a red night: `bombadil browser test --reproduce <trace.bin>` with the same cookie, URL and spec.
 # Env: WEB_URL (default http://localhost:3000), OUT_DIR (default apps/e2e/test-results/bombadil).
-# Exit: Bombadil's own code (0 = every property held, 2 = a property was violated), 1 = no login.
+# Exit: Bombadil's own code (0 = every property held, 2 = a property was violated). Any other code: no login or no run.
 set -euo pipefail
 NAME="$1" EMAIL="$2" LIMIT="$3"
 cd "$(dirname "$0")/.."
