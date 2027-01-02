@@ -49,11 +49,11 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## F. Phase 4-C Pending settlement (debtor=COMPANY)
 
-| Sub-area                                                  | Spec                                                      | Status |
-| --------------------------------------------------------- | --------------------------------------------------------- | ------ |
-| GET /api/pending-settlements/senior + /admin RBAC + shape | `pending-settlement.spec.ts`, `rbac-matrix-smoke.spec.ts` | ✅     |
-| ADMIN settles COMPANY debt → SENIOR_INCOME + invoice      | `pending-settlement.spec.ts`                              | ✅     |
-| DROP cannot see senior debts (RBAC)                       | same                                                      | ✅     |
+| Sub-area                                                           | Spec                                                                   | Status |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------ |
+| GET /api/pending-settlements/senior + /admin RBAC + shape          | `pending-settlement.spec.ts`, `rbac-matrix-smoke.spec.ts`              | ✅     |
+| ADMIN settles COMPANY debt → source row becomes PAID SENIOR_INCOME | `pending-settlement.spec.ts` (the invoice it triggers is not asserted) | ✅     |
+| DROP cannot see senior debts (RBAC)                                | same                                                                   | ✅     |
 
 ## G. Team senior-share override
 
@@ -66,19 +66,19 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## H. Aggregate invoice
 
-| Sub-area                                                       | Spec                        | Status |
-| -------------------------------------------------------------- | --------------------------- | ------ |
-| Single-project SENIOR_INCOME → 1 invoice generated             | `invoice-aggregate.spec.ts` | ✅     |
-| Multi-project PAYOUT cascade → **1** aggregate invoice (not N) | same                        | ✅     |
-| Aggregate amount math matches sum of transactions              | same                        | ✅     |
+| Sub-area                                                       | Spec                                                                                     | Status |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------ |
+| Single-project SENIOR_INCOME → 1 invoice generated             | `invoice-aggregate.spec.ts`                                                              | ✅     |
+| Multi-project PAYOUT cascade → **1** aggregate invoice (not N) | same                                                                                     | ✅     |
+| Listed amount of an aggregate invoice = payable of the payout  | same (the income sum in the document: `invoice-signature-integrity.integration.spec.ts`) | ✅     |
 
 ## I. Invoice signing flow
 
-| Sub-area                                                 | Spec                                                                              | Status        |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
-| Notification → InvoiceDetailDialog → sign                | `invoices-signing-flow.spec.ts` (mock-based, PR #56)                              | ⚠️ mock-based |
-| Counterparty signs → real backend hash check + re-render | `invoice-signing-real.spec.ts`                                                    | ✅            |
-| Hash mismatch on stale PDF → 409                         | unit test `invoices.service.spec.ts` only (an E2E run cannot change a stored PDF) | ⚠️ unit only  |
+| Sub-area                                                                  | Spec                                                                              | Status        |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
+| Notification → InvoiceDetailDialog → sign                                 | `invoices-signing-flow.spec.ts` (mock-based, PR #56)                              | ⚠️ mock-based |
+| Counterparty signs on the real backend → SIGNED, 2 signatures; others 403 | `invoice-signing-real.spec.ts` (the re-rendered PDF is not asserted)              | ✅            |
+| Hash mismatch on stale PDF → 409                                          | unit test `invoices.service.spec.ts` only (an E2E run cannot change a stored PDF) | ⚠️ unit only  |
 
 ## J. Public verify endpoint
 

@@ -10,7 +10,7 @@
  *   1. Single-project SENIOR_INCOME → exactly 1 invoice references the PAYOUT.
  *   2. Two incomes paid by two payout requests → 2 PAYOUTs, 2 invoices.
  *   3. Two incomes of two projects paid by ONE payout request → 1 PAYOUT and
- *      1 invoice, and the invoice amount covers both incomes.
+ *      1 invoice. The list shows the payable of the payout, not the income sum in the document.
  *
  * Note: the PAYOUT cascade auto-creates an invoice via
  * `safeAutoCreateInvoice` inside `payPayoutRequest`. We don't trigger sign
@@ -166,7 +166,7 @@ test.describe('Aggregate invoice — 1 per PAYOUT', () => {
       await page.request.delete(`${REAL_API}/projects/${projB.projectId}`).catch(() => undefined)
     }
   })
-  test('one payout request over two projects → 1 PAYOUT, 1 invoice with the summed amount', async ({
+  test('one payout request over two projects → 1 PAYOUT, 1 invoice listed with the payable of both', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -213,7 +213,8 @@ test.describe('Aggregate invoice — 1 per PAYOUT', () => {
       const invoices = await listSeniorInvoices(page)
       const matched = invoices.filter((i) => payoutIds.has(i.transactionId))
       expect(matched).toHaveLength(1)
-      // Same 74% company part as senior-payout-no-dup.spec.ts: 1000 * 0.74 + 500 * 0.74.
+      // The list carries the payable (74% company part): 1000 * 0.74 + 500 * 0.74. The document itself
+      // states the income sum; invoice-signature-integrity.integration.spec.ts checks that one.
       expect(parseFloat(matched[0]!.amount)).toBeCloseTo(1110, 2)
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
