@@ -421,12 +421,14 @@ if [ "$RESULT" = "failure" ]; then
       printf '**Failed check:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
       printf 'Bombadil clicks and types at random in the seeded CRM as ADMIN and as SENIOR. A red\n'
-      printf 'fuzz step means the UI broke a property from `apps/e2e/bombadil/spec.ts`.\n\n'
+      printf 'fuzz step means the UI broke a property from `apps/e2e/bombadil/spec.ts`, Bombadil did\n'
+      printf 'too little, or the app stopped answering.\n\n'
       printf '## What to do\n\n'
       printf '1. Open the run above. A red setup step is infrastructure, re-run it. For a red fuzz\n'
-      printf '   step search its log for `was violated`: the actions before it are the steps.\n'
+      printf '   step search its log for `was violated`: the actions before it are the steps. Without\n'
+      printf '   a violation, the last lines of the log name the cause.\n'
       printf '2. Repeat those steps by hand or replay the trace from the run artifact (see\n'
-      printf '   `apps/e2e/bombadil/run.sh`). Each night is random, so a green night closes this\n'
+      printf '   `scripts/devops/run-bombadil.sh`). Each night is random, so a green night closes this\n'
       printf '   issue but does not prove that the defect is gone.\n'
     )
   elif [ "$KIND" = "resume-perf" ]; then

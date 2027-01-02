@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: bombadil-nightly
+  group: bombadil-nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -134,17 +134,20 @@ jobs:
 
       - name: Fuzz as ADMIN
         id: admin
+        # A hang fails the step, so the traces still upload. The job limit would skip the upload.
+        timeout-minutes: 15
         env:
           PGPASSWORD: password
         run: |
           email=$(psql -h localhost -U crm_user -d crm_ci -Atc "SELECT email FROM users WHERE role = 'ADMIN' LIMIT 1")
-          apps/e2e/bombadil/run.sh admin "$email" 10m
+          scripts/devops/run-bombadil.sh admin "$email" 10m 1000
 
       # Runs after a red ADMIN step too: one night reports both roles.
       - name: Fuzz as SENIOR
         id: senior
         if: ${{ !cancelled() && steps.admin.outcome != 'skipped' }}
-        run: apps/e2e/bombadil/run.sh senior artem.kravchenko@cheekycheese.dev 10m
+        timeout-minutes: 15
+        run: scripts/devops/run-bombadil.sh senior artem.kravchenko@cheekycheese.dev 10m 1000
 
       - name: Upload traces and logs
         if: ${{ failure() }}
