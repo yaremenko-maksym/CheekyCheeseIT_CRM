@@ -26,7 +26,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
-import { keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
@@ -372,7 +372,7 @@ export function SettleSeniorPayoutDialog({
     // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
     setReceiptError(err ? (translateZodMessage(err) ?? err) : null)
     if (err) {
-      scrollToReceiptError()
+      focusFirstInvalidInDialog()
       return
     }
     mutation.mutate()
@@ -492,7 +492,11 @@ export function SettleSeniorPayoutDialog({
             selfPayer={selfPayer}
           />
           {accountError && !account && (
-            <p className="text-xs text-destructive" data-testid="settle-senior-error-account">
+            <p
+              role="alert"
+              className="text-xs text-destructive"
+              data-testid="settle-senior-error-account"
+            >
               {accountError}
             </p>
           )}
@@ -558,7 +562,7 @@ export function SettleSeniorPayoutDialog({
               // `selected <= max(kyivToday(), sourceDate)`, and matches what
               // the payout / pay-salary / confirm dialogs already do.
               maxDate={maxSettleDate}
-              className="w-full"
+              className="max-lg:min-h-11"
               data-testid="settle-senior-txdate"
             />
             {isDropPayout && rateDateNote && (
@@ -592,6 +596,7 @@ export function SettleSeniorPayoutDialog({
                 label={t`Сума розрахунку`}
                 disableAmount
                 errorTestId="settle-senior-amount-error"
+                inputClassName="max-lg:min-h-11"
                 rateDay={txDate}
               />
             </div>
@@ -621,13 +626,14 @@ export function SettleSeniorPayoutDialog({
           )}
 
           {error && (
+            // No `role="alert"`: the toast already announces this text.
             <p className="text-xs text-destructive" data-testid="settle-senior-error">
               {error}
             </p>
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="settle-senior-cancel">
             <Trans>Скасувати</Trans>
           </Button>

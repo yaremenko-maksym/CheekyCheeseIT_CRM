@@ -8,9 +8,9 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
-import { txLinkError, useCheckedError } from '@/lib/tx-hash'
-import { parseStrictAmount } from '@/lib/utils'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
+import { useCheckedError } from '@/lib/tx-hash'
+import { amountFieldText } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,7 +26,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
 import { lateNote } from '../../utils/late-answer'
+import { changedAmountAndNotes } from './changed-amount-and-notes'
+import { storedTxDate } from './changed-tx-date'
+import { useOpenedRow } from './use-opened-row'
 import {
+  editedReceiptError,
   ReceiptInput,
   receiptStateFromDocument,
   receiptStateFromExternalUrl,
@@ -36,12 +40,13 @@ import {
 type ProjectOption = { id: string; name: string; seniorId: string }
 
 export function EditSeniorIncomeDialog({
-  tx,
+  tx: currentTx,
   onClose,
 }: {
   tx: TransactionDto | null
   onClose: () => void
 }) {
+  const tx = useOpenedRow(currentTx)
   const { t } = useLingui()
   const { user } = useAuth()
   const qc = useQueryClient()
@@ -50,15 +55,12 @@ export function EditSeniorIncomeDialog({
   const amountCheck = useCheckedError(amount, transactionAmountTextError)
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
-  // A changed link only: the API keeps a stored one that is sent back as it was.
-  const link = useCheckedError(receipt.externalUrl, (value) =>
-    value === tx?.receiptExternalUrl ? null : txLinkError(value),
-  )
+  const receiptCheck = useCheckedError(receipt, (value) => editedReceiptError(value, tx))
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
     if (tx) {
-      setAmount(tx.amount)
+      setAmount(amountFieldText(tx.amount))
       setCurrency((tx.currency as Currency) || 'USDT')
       // Prefer documentId over externalUrl when both somehow exist
       // (DB enforces XOR so at most one is non-null here).
@@ -93,13 +95,11 @@ export function EditSeniorIncomeDialog({
         nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       return financeApi.updateSeniorIncome(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
+        ...changedAmountAndNotes(tx!, { amount, currency, notes }),
         ...(!receiptUnchanged && {
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        notes: notes || null,
       })
     },
     onSuccess: (_data, row) => {
@@ -158,13 +158,17 @@ export function EditSeniorIncomeDialog({
             onAmountChange={setAmount}
             onCurrencyChange={setCurrency}
             error={amountCheck.error ?? undefined}
+            inputClassName="max-lg:min-h-11"
+            rateDay={storedTxDate(tx)}
           />
 
           <ReceiptInput
             state={receipt}
             onChange={setReceipt}
             storedUrl={tx.receiptExternalUrl}
-            error={link.error ?? undefined}
+            storedDocumentId={tx.receiptDocumentId}
+            removable={false}
+            error={receiptCheck.error ?? undefined}
           />
 
           <div className="space-y-1">
@@ -178,21 +182,21 @@ export function EditSeniorIncomeDialog({
             />
           </div>
 
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </CrmDialogBody>
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={onClose} data-testid="edit-senior-income-cancel">
             {t`Скасувати`}
           </Button>
           <Button
             onClick={() => {
               // A wrong amount comes first: its field is the first invalid one of the dialog.
-              if (amountCheck.check()) {
-                requestAnimationFrame(() =>
-                  focusFirstInvalid(document.querySelector('[role="dialog"]')),
-                )
-              } else if (link.check()) scrollToReceiptError()
+              if (amountCheck.check() || receiptCheck.check()) focusFirstInvalidInDialog()
               else mutation.mutate()
             }}
             disabled={mutation.isPending}

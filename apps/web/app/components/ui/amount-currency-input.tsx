@@ -72,6 +72,7 @@ export function AmountCurrencyInput({
   label?: string
   currencyLabel?: string
   placeholder?: string
+  /** For both controls: the amount and the currency. */
   inputClassName?: string
   /** Disables BOTH the amount input and the currency selector. */
   disabled?: boolean
@@ -220,7 +221,7 @@ export function AmountCurrencyInput({
             onValueChange={(v) => onCurrencyChange(v as Currency)}
             disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
-            <SelectTrigger id={currencyId} className="h-9 text-sm">
+            <SelectTrigger id={currencyId} className={inputClassName}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -259,7 +260,7 @@ export function AmountCurrencyInput({
       {needsRate && (isFetching || rates) && (
         <div
           className={cn(
-            'flex items-center gap-2 rounded-md border px-3 py-2 text-xs',
+            'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-3 py-2 text-xs',
             isFetching ? 'border-border/50' : 'border-blue-500/20 bg-blue-500/5 text-blue-400',
           )}
         >
@@ -268,20 +269,35 @@ export function AmountCurrencyInput({
           ) : rates ? (
             <>
               {convertedUsd && currency !== 'USD' && (
-                <span className="font-medium">
-                  ≈ {formatMoney(convertedUsd, 'USD', locale)}&nbsp;·&nbsp;
+                <span className="font-medium whitespace-nowrap">
+                  ≈ {formatMoney(convertedUsd, 'USD', locale)}
                 </span>
               )}
-              <span className={currency !== 'USD' ? 'text-muted-foreground' : 'font-medium'}>
+              <span
+                className={
+                  currency !== 'USD'
+                    ? 'whitespace-nowrap text-muted-foreground'
+                    : 'whitespace-nowrap font-medium'
+                }
+              >
                 {currency === 'EUR'
                   ? `1 EUR = ${(parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)} USD`
                   : currency === 'USD'
                     ? '1 USD = 1 USD'
                     : `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
               </span>
-              <span className="ml-auto text-muted-foreground/60">
-                {fmtRateDate(rates.rateDate ?? (rates.stale ? undefined : rates.date), locale)}
-              </span>
+              {/* A stand-in has no day to name. USD converts 1 to 1, so nothing in it is approximate. */}
+              {rates.stale && !rates.rateDate ? (
+                currency !== 'USD' && (
+                  <span className="ml-auto whitespace-nowrap text-muted-foreground">
+                    <Trans>приблизний курс</Trans>
+                  </span>
+                )
+              ) : (
+                <span className="ml-auto whitespace-nowrap text-muted-foreground">
+                  {fmtRateDate(rates.rateDate ?? rates.date, locale)}
+                </span>
+              )}
             </>
           ) : null}
         </div>

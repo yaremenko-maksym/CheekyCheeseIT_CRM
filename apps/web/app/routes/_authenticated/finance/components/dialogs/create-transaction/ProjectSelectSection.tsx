@@ -72,10 +72,14 @@ export function ProjectSelectSection({
             <SelectTrigger
               className={cn(
                 // The mark never touches the chevron, and a long name never squeezes it.
-                'gap-2 [&>svg]:shrink-0',
+                'max-lg:min-h-11 gap-2 [&>svg]:shrink-0',
                 fieldErrors.project && 'border-destructive',
               )}
               aria-label={t`Проєкт`}
+              aria-invalid={!!fieldErrors.project || undefined}
+              aria-describedby={
+                fieldErrors.project ? 'create-transaction-project-error' : undefined
+              }
               data-testid="create-transaction-project-trigger"
             >
               <SelectValue
@@ -89,16 +93,17 @@ export function ProjectSelectSection({
             <SelectContent className="max-w-[calc(var(--radix-select-trigger-width)+2px)]">
               {projectPool({ type, adminProjects, dropProjects, myProjects, projects }).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-sm">
-                  {/* In the closed select (a combobox) the name is cut, never the mark. */}
-                  <span className="flex items-baseline gap-1">
-                    <span className="min-w-0 wrap-anywhere [[role=combobox]_&]:truncate [[role=option]_&]:line-clamp-3">
-                      {p.name}
-                    </span>
+                  {/* In an option the mark follows the last word of the name; in the closed
+                      select (a combobox) the name is cut, never the mark. */}
+                  <span className="items-baseline gap-1 wrap-anywhere [[role=combobox]_&]:flex">
+                    <span className="min-w-0 [[role=combobox]_&]:truncate">{p.name}</span>
                     {p.archivedAt && (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {/* Text, not only the gap: the option's name must read as two words. */}{' '}
-                        <Trans>(в архіві)</Trans>
-                      </span>
+                      <>
+                        {' '}
+                        <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                          <Trans>(в архіві)</Trans>
+                        </span>
+                      </>
                     )}
                   </span>
                 </SelectItem>
@@ -107,6 +112,8 @@ export function ProjectSelectSection({
           </Select>
           {fieldErrors.project && (
             <p
+              id="create-transaction-project-error"
+              role="alert"
               className="text-[11px] text-destructive"
               data-testid="create-transaction-error-project"
             >

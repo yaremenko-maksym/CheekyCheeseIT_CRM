@@ -286,6 +286,11 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     })
   })
 
+  it('EXPENSE sends the category without outer spaces', async () => {
+    await submit({ type: 'EXPENSE', category: ' Ads ' })
+    expect(createExpense.mock.calls[0]![0]).toMatchObject({ category: 'Ads' })
+  })
+
   // Owner 2026-12-12: who carries the expense. Exactly the fields `refineExpenseScope`
   // accepts per scope — a stray projectId / managerId is a 400 from the API.
   describe('EXPENSE scope fields', () => {

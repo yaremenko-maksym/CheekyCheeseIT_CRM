@@ -129,11 +129,10 @@ export class AdminEditService {
     // Metadata-only edits (notes / receipt / category) remain allowed on PAID rows.
     //
     // BIZ-18-fix (2026-07-06): change-based guard, not presence-based.
-    // The frontend edit-form always sends the full form state (amount + currency +
-    // notes + receipt), even when the user only touched the receipt field. A
-    // presence-based check (data.amount !== undefined) therefore blocked every
-    // metadata-only edit on PAID rows. The guard must compare NEW vs STORED value
-    // and only block when a money-defining field actually differs.
+    // The API accepts a stored value sent back unchanged, so a presence-based check
+    // (data.amount !== undefined) would refuse a metadata-only edit on a PAID row.
+    // The guard must compare NEW vs STORED value and only block when a
+    // money-defining field actually differs.
     //
     // Float-safe comparison: DB stores numeric(15,6) as a string e.g. '233304.560000';
     // incoming data.amount is a JS number (e.g. 233304.56). `amountsDiffer`
@@ -155,7 +154,7 @@ export class AdminEditService {
     // The floor used to be applied on "an amount was SENT" while the second
     // stored copy and the journal keyed on "the amount CHANGED". On a legacy
     // row whose stored `amount` sits BELOW its accumulator that split was
-    // reachable: the edit form always sends full state, so editing a NOTE
+    // reachable: the edit form then sent its full state, so editing a NOTE
     // re-sent the unchanged amount, the floor rewrote `transactions.amount`
     // 100 → 260, and `pending_obligations.amount` stayed at 100 with nothing
     // in the journal — the L3 divergence task 0 exists to close, re-opened
@@ -517,8 +516,8 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            // Only a change: the form re-sends the currency, the category and the notes with every
-            // edit, and a re-sent value would undo a concurrent one.
+            // Only a change: a request may carry a stored value back unchanged, and writing it
+            // would undo a concurrent edit.
             ...(currencyChanged && { currency: rowCurrency }),
             ...(labelMoves && { receiverLabel: data.category }),
             ...(monthMoves && { salaryMonth: data.salaryMonth }),

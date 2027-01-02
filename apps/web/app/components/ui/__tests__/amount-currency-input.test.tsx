@@ -154,20 +154,21 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
 
     // 10 EUR * (45.0 / 41.5) = 10.84 USD; uk locale renders it "10,84".
     const converted = await screen.findByText(/≈/)
-    expect(converted).toHaveTextContent('≈ 10,84 USD')
+    // Nothing after it: a separator would end the row when the rate wraps.
+    expect(converted).toHaveTextContent(/^≈ 10,84 USD$/)
     // Without a rate day: the current rate, and the day the answer names.
     expect(mockApiGet).toHaveBeenLastCalledWith('/finance/exchange-rate')
     expect(screen.getByText('01.01.2026')).toBeInTheDocument()
   })
 
-  function renderFor(rateDay: string) {
+  function renderFor(rateDay: string, currency: Currency = 'UAH') {
     render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <AmountCurrencyInput
           amount="4000"
-          currency="UAH"
+          currency={currency}
           rateDay={rateDay}
           onAmountChange={() => {}}
           onCurrencyChange={() => {}}
@@ -192,15 +193,66 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
     expect(mockApiGet.mock.calls).toEqual([['/finance/exchange-rate?date=20260805']])
     expect(screen.getByText(/31\.07\.2026/)).toBeInTheDocument()
+    expect(screen.queryByText('приблизний курс')).not.toBeInTheDocument()
   })
 
-  it('a rate without a day of its own is not shown as the rate of the asked day', async () => {
+  it('a rate of an earlier day names that day, not an approximate rate', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: {
+        usdUah: '40',
+        usdtUah: '40',
+        eurUah: '45',
+        date: '20260805',
+        rateDate: '20260731',
+        stale: true,
+      },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/31\.07\.2026/)).toBeInTheDocument()
+    expect(screen.queryByText('приблизний курс')).not.toBeInTheDocument()
+  })
+
+  it('a rate without a day of its own is named approximate, not the rate of the asked day', async () => {
     mockApiGet.mockResolvedValueOnce({
       data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
     })
     renderFor('2026-08-05')
     expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
     expect(screen.queryByText(/05\.08\.2026/)).not.toBeInTheDocument()
+    expect(screen.getByText('приблизний курс')).toBeInTheDocument()
+  })
+
+  it('names the approximate rate in English too', async () => {
+    await loadCatalog('en')
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText('approximate rate')).toBeInTheDocument()
+  })
+
+  it('USD converts 1 to 1, so its hint names neither a day nor an approximate rate', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05', 'USD')
+    expect(await screen.findByText('1 USD = 1 USD')).toBeInTheDocument()
+    expect(screen.queryByText(/приблизний курс|05\.08\.2026/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['UAH', '1 USD = 40.00 UAH', 'text-muted-foreground'],
+    ['USD', '1 USD = 1 USD', 'font-medium'],
+  ] as const)('the %s hint wraps between its parts', async (currency, rate, tone) => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', rateDate: '20260805' },
+    })
+    renderFor('2026-08-05', currency)
+    const part = await screen.findByText(rate)
+    expect(part).toHaveClass('whitespace-nowrap', tone)
+    // eslint-disable-next-line testing-library/no-node-access -- the hint box has no role or test id
+    expect(part.parentElement).toHaveClass('flex', 'flex-wrap', 'text-blue-400')
+    expect(screen.queryAllByText(/≈/)).toHaveLength(currency === 'USD' ? 0 : 1)
   })
 
   it('an emptied day field asks for no rate', () => {
@@ -248,7 +300,7 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
       { wrapper: I18nTestProvider },
     )
     // eslint-disable-next-line testing-library/no-node-access -- the skeleton has no role or test id
-    expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
+    expect(document.querySelector('.border-border\\/50 > .animate-pulse')).toBeInTheDocument()
   })
 })
 
@@ -444,6 +496,23 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     renderWithError(error, amount, 'EUR')
     await screen.findByText('1 EUR = 1.0843 USD')
     expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
+  })
+
+  it('sizes the amount and the currency alike', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AmountCurrencyInput
+          amount=""
+          currency="USDT"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+          inputClassName="min-h-[44px]"
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('amount-currency-amount-input')).toHaveClass('min-h-[44px]')
+    expect(screen.getByRole('combobox')).toHaveClass('min-h-[44px]')
   })
 
   it('is announced when it appears', () => {

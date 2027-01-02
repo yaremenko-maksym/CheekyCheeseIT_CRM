@@ -64,12 +64,10 @@ export function AdminIncomeReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn(
-            // Stryker disable next-line StringLiteral: `SelectTrigger`'s own base classes already include `h-9` and `text-sm`, and `cn` (tailwind-merge) de-duplicates them — dropping this redundant pair from the className changes no rendered class, so it is unobservable by construction (the `border-destructive` literal on the next line IS pinned by the error-state tests).
-            'h-9 text-sm',
-            fieldErrors.receiver && 'border-destructive',
-          )}
+          className={cn('max-lg:min-h-11', fieldErrors.receiver && 'border-destructive')}
           aria-label={t`Рахунок отримувача`}
+          aria-invalid={!!fieldErrors.receiver || undefined}
+          aria-describedby={fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined}
           data-testid="admin-income-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть отримувача`} />
@@ -120,7 +118,12 @@ export function AdminIncomeReceiverField({
         </p>
       )}
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="admin-income-error-receiver">
+        <p
+          id="create-transaction-receiver-error"
+          role="alert"
+          className="text-[11px] text-destructive"
+          data-testid="admin-income-error-receiver"
+        >
           {fieldErrors.receiver}
         </p>
       )}

@@ -197,6 +197,9 @@ export function transactionAmountError(value: number): string | null {
  * above still accepts `^https?://` so already-saved http:// rows keep parsing
  * and displaying (their "Open receipt" link still works — only the embed is
  * skipped, see `receipt-panel.tsx`).
+ *
+ * The refine also refuses whitespace in the host: Chromium's `URL` accepts it and Node's does not,
+ * so `.url()` alone would let a form send a link that the API refuses.
  */
 export const receiptFields = {
   // Lower case as stored: the services compare it with the id already on the row.
@@ -204,7 +207,7 @@ export const receiptFields = {
   receiptExternalUrl: z
     .string()
     .url('zod.LINK_FORMAT')
-    .refine((v) => /^https:\/\//i.test(v), { message: 'zod.LINK_FORMAT' })
+    .refine((v) => /^https:\/\/[^\s/?#]+(?:[/?#]|$)/i.test(v), { message: 'zod.LINK_FORMAT' })
     .optional()
     .nullable(),
 }

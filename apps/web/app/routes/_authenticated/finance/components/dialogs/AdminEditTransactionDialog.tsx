@@ -5,11 +5,11 @@ import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
 import { useRowMutation } from '@/hooks/use-row-mutation'
-import { amountFieldText, cn, parseStrictAmount } from '@/lib/utils'
+import { amountFieldText, cn } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
-import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
-import { txLinkError, useCheckedError } from '@/lib/tx-hash'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
+import { useCheckedError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -39,15 +39,20 @@ import {
 } from '../../constants'
 import { lateNote } from '../../utils/late-answer'
 import { CascadeImpactPanel } from './CascadeImpactPanel'
+import { changedAmountAndNotes } from './changed-amount-and-notes'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
+import { expenseCategoryError } from './create-transaction/useCreateTransactionValidator'
 import { useCascadePreviewState } from './use-cascade-preview-state'
+import { useOpenedRow } from './use-opened-row'
 import { TxDateField, isReasonRequiredError } from './TxDateField'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
 import {
+  editedReceiptError,
   ReceiptInput,
   receiptStateFromDocument,
   receiptStateFromExternalUrl,
+  receiptTakenOff,
   type ReceiptState,
 } from '../ReceiptInput'
 
@@ -56,12 +61,13 @@ type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 const EDITABLE_TYPES = ['ADMIN_INCOME', 'SENIOR_INCOME', 'EXPENSE', 'SALARY', 'ADMIN_TRANSFER']
 
 export function AdminEditTransactionDialog({
-  tx,
+  tx: currentTx,
   onClose,
 }: {
   tx: TransactionDto | null
   onClose: () => void
 }) {
+  const tx = useOpenedRow(currentTx)
   const qc = useQueryClient()
   const { t, i18n } = useLingui()
 
@@ -70,12 +76,18 @@ export function AdminEditTransactionDialog({
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [notes, setNotes] = useState('')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
-  // A changed link only: the API keeps a stored one that is sent back as it was.
-  const link = useCheckedError(receipt.externalUrl, (value) =>
-    value === tx?.receiptExternalUrl ? null : txLinkError(value),
+  const receiptCheck = useCheckedError(receipt, (value) =>
+    editedReceiptError(value, tx, { mayTakeOff: true }),
   )
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
+  // Only a change is checked: an expense stored without a category stays editable.
+  // Outer spaces are no change, and a stored name that has them is left alone until edited.
+  const storedCategory = tx?.receiverLabel ?? ''
+  const categoryChanged = category !== storedCategory && category.trim() !== storedCategory
+  const categoryCheck = useCheckedError(category, (value) =>
+    categoryChanged ? expenseCategoryError(value) : null,
+  )
   const [salaryMonth, setSalaryMonth] = useState('')
   const [txDate, setTxDate] = useState('')
   // Stryker disable next-line StringLiteral: equivalent — the mount effect on [tx] calls setBackdateReason('') before any observer can read the initial value
@@ -145,9 +157,7 @@ export function AdminEditTransactionDialog({
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       const changedMonth = changedSalaryMonth(tx, salaryMonth)
       return financeApi.adminUpdateTransaction(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
-        notes: notes || null,
+        ...changedAmountAndNotes(tx!, { amount, currency, notes }),
         // The token of the plan the operator actually saw — and ONLY when the
         // figure being submitted is the figure that plan was built for
         // (SR-H-1). Without that second condition the token vouched for a
@@ -162,7 +172,7 @@ export function AdminEditTransactionDialog({
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        ...(tx?.type === 'EXPENSE' && { category }),
+        ...(categoryChanged && { category: category.trim() }),
         // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
         ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
         // Only a day that differs from the stored one — see changedTxDatePayload.
@@ -289,7 +299,8 @@ export function AdminEditTransactionDialog({
                 disableCurrency={isPaidRow}
                 disableAmount={amountLockReason !== null}
                 error={amountCheck.error ?? undefined}
-                inputClassName="min-h-[44px] sm:min-h-0 sm:h-9"
+                inputClassName="max-lg:min-h-11"
+                rateDay={txDate}
               />
               {amountLockReason !== null && (
                 <p
@@ -433,16 +444,36 @@ export function AdminEditTransactionDialog({
                   rewrites a value the operator has already typed. */}
               {tx?.type === 'EXPENSE' && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">
+                  <Label
+                    htmlFor="admin-edit-expense-category-input"
+                    className="text-xs text-muted-foreground"
+                  >
                     <Trans>Категорія</Trans>
                   </Label>
                   <Input
+                    id="admin-edit-expense-category-input"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     placeholder={t`Категорія витрати`}
-                    className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+                    className={cn(
+                      'max-lg:min-h-11 text-sm',
+                      categoryCheck.error && 'border-destructive',
+                    )}
+                    aria-invalid={!!categoryCheck.error || undefined}
+                    aria-describedby={
+                      categoryCheck.error ? 'admin-edit-expense-category-error' : undefined
+                    }
                     data-testid="admin-edit-expense-category-input"
                   />
+                  {categoryCheck.error && (
+                    <p
+                      id="admin-edit-expense-category-error"
+                      role="alert"
+                      className="text-[11px] text-destructive"
+                    >
+                      {categoryCheck.error}
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {EXPENSE_CATEGORIES.map((c) => (
                       <button
@@ -450,7 +481,7 @@ export function AdminEditTransactionDialog({
                         type="button"
                         onClick={() => setCategory(i18n._(EXPENSE_CATEGORY_MESSAGES[c]!))}
                         className={cn(
-                          'rounded-full border px-3 py-1 text-xs font-medium transition-all min-h-[44px] sm:min-h-0 flex items-center',
+                          'rounded-full border px-3 py-1 text-xs font-medium transition-all max-lg:min-h-11 flex items-center',
                           category === i18n._(EXPENSE_CATEGORY_MESSAGES[c]!)
                             ? 'border-primary bg-primary/10 text-primary'
                             : 'border-border text-muted-foreground hover:border-border/80 hover:bg-muted/50',
@@ -474,7 +505,7 @@ export function AdminEditTransactionDialog({
                     value={salaryMonth}
                     onChange={(e) => setSalaryMonth(e.target.value)}
                     placeholder="2025-03"
-                    className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+                    className="max-lg:min-h-11 text-sm"
                     disabled={isPaidRow}
                   />
                   {/* Its own note, under its own field: two locked controls with
@@ -500,7 +531,13 @@ export function AdminEditTransactionDialog({
                   state={receipt}
                   onChange={setReceipt}
                   storedUrl={tx.receiptExternalUrl}
-                  error={link.error ?? undefined}
+                  storedDocumentId={tx.receiptDocumentId}
+                  error={receiptCheck.error ?? undefined}
+                  note={
+                    receiptTakenOff(receipt, tx)
+                      ? t`Чек буде видалено після збереження.`
+                      : undefined
+                  }
                 />
               )}
 
@@ -566,7 +603,7 @@ export function AdminEditTransactionDialog({
           </p>
         )}
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" size="sm" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>
@@ -575,14 +612,10 @@ export function AdminEditTransactionDialog({
               size="sm"
               onClick={() => {
                 // A wrong amount comes first: its field is the first invalid one of the dialog.
-                if (amountCheck.check()) {
-                  requestAnimationFrame(() =>
-                    focusFirstInvalid(document.querySelector('[role="dialog"]')),
-                  )
-                  return
-                }
-                if (link.check()) {
-                  scrollToReceiptError()
+                const wrongAmount = amountCheck.check()
+                const wrongCategory = categoryCheck.check()
+                if (wrongAmount || wrongCategory || receiptCheck.check()) {
+                  focusFirstInvalidInDialog()
                   return
                 }
                 mutation.mutate()

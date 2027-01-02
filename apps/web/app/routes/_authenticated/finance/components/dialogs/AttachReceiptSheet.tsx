@@ -20,7 +20,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
@@ -123,9 +123,9 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
         toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
         return
       }
-      // Outside a React event the render could come after the frame that scrolls.
+      // Outside a React event the render could come after the frame that moves the focus.
       flushSync(() => setError(getApiErrorMessage(err)))
-      scrollToReceiptError()
+      focusFirstInvalidInDialog()
     },
   })
 
@@ -137,7 +137,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
     const linkError = txLinkError(nextReceiptExternalUrl, isExplorerOnly)
     if (linkError) {
       setError(linkError)
-      scrollToReceiptError()
+      focusFirstInvalidInDialog()
       return
     }
     if (hasExisting) {
@@ -193,6 +193,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                 explorerOnly={isExplorerOnly}
                 transactionId={tx.id}
                 storedUrl={tx.receiptExternalUrl}
+                storedDocumentId={tx.receiptDocumentId}
                 error={error ?? undefined}
                 errorTestId="attach-receipt-sheet-error"
               />
@@ -207,14 +208,14 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
           <SheetFooter className="mt-4 shrink-0">
             <Button
               variant="outline"
-              className="h-11 sm:h-9"
+              className="h-11 lg:h-9"
               onClick={onClose}
               data-testid="attach-receipt-sheet-cancel"
             >
               {t`Скасувати`}
             </Button>
             <Button
-              className="h-11 sm:h-9"
+              className="h-11 lg:h-9"
               onClick={handleSubmit}
               disabled={mutation.isPending || !hasNewReceipt || !receiptChanged}
               aria-describedby={waitsForChange ? 'attach-receipt-hint' : undefined}

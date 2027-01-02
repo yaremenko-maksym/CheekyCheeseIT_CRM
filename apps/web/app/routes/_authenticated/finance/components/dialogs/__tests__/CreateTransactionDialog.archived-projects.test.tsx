@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 
 let currentUser = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
@@ -339,6 +340,21 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
     await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
     expect(trigger()).toHaveTextContent('Live USDT')
     expect(await optionNames('Old USDT (в архіві)')).toContain('Old Own FOP (в архіві)')
+  })
+
+  it('a refused save goes to the project select, named and described by its own error', async () => {
+    archived = null
+    const scrolled = spyOnScroll()
+    renderDialog()
+    await screen.findByTestId(ERROR)
+    await scrolled()
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(await scrolled()).toEqual([[trigger(), { block: 'center' }]])
+    expect(trigger()).toHaveFocus()
+    expect(trigger()).toHaveAccessibleName('Проєкт')
+    expect(trigger()).toHaveAccessibleDescription('Виберіть проєкт')
+    expect(screen.getByTestId('create-transaction-error-project')).toHaveAttribute('role', 'alert')
+    expect(screen.getByTestId(ERROR)).toBeInTheDocument()
   })
 
   it('says so in English too', async () => {

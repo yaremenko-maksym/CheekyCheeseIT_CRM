@@ -319,16 +319,20 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
     })
   })
 
-  it('every press on the button brings the error into view, leaving the field does not', async () => {
+  it('every press on the button moves the focus to the link, leaving the field does not', async () => {
     const scrolled = spyOnScroll()
     renderDialog(LEGACY_HTTP_TX)
     type(MALFORMED)
     fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
     expect(await scrolled()).toEqual([])
 
+    const save = screen.getByTestId('admin-edit-save')
+    const link = screen.getByTestId('receipt-input-url-field')
     for (const _press of [1, 2]) {
-      fireEvent.click(screen.getByTestId('admin-edit-save'))
-      expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+      save.focus()
+      fireEvent.click(save)
+      expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+      expect(link).toHaveFocus()
     }
 
     type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
@@ -402,11 +406,12 @@ describe('AdminEditTransactionDialog — the entered amount is the stored one', 
     )
   })
 
-  it('a stored 45.125 opens as readable text and saves unchanged', async () => {
+  it('a stored 45.125 opens as readable text and does not count as a change', async () => {
     renderDialog({ ...LEGACY_HTTP_TX, amount: '45.125000' })
     expect(screen.getByPlaceholderText('0.00')).toHaveValue('45.1250')
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    await expectAmountSent(adminUpdateTransactionMock, 'amount', 45.125)
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toStrictEqual({})
   })
 })
 

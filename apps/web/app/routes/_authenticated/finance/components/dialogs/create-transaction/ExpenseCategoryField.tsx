@@ -32,12 +32,18 @@ export function ExpenseCategoryField({
         value={category}
         onChange={(e) => setCategory(e.target.value)}
         placeholder={t`Категорія витрати`}
-        className={cn('h-9 text-sm', error && 'border-destructive')}
-        aria-invalid={!!error}
+        className={cn('max-lg:min-h-11 text-sm', error && 'border-destructive')}
+        aria-invalid={!!error || undefined}
+        aria-describedby={error ? 'create-transaction-category-error' : undefined}
         data-testid="create-transaction-expense-category-input"
       />
       {error && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-category">
+        <p
+          id="create-transaction-category-error"
+          role="alert"
+          className="text-[11px] text-destructive"
+          data-testid="create-transaction-error-category"
+        >
           {error}
         </p>
       )}
@@ -48,7 +54,7 @@ export function ExpenseCategoryField({
             type="button"
             onClick={() => setCategory(i18n._(EXPENSE_CATEGORY_MESSAGES[c]!))}
             className={cn(
-              'rounded-full border px-3 py-1 text-xs font-medium transition-all min-h-[44px] sm:min-h-0 flex items-center',
+              'rounded-full border px-3 py-1 text-xs font-medium transition-all max-lg:min-h-11 flex items-center',
               category === i18n._(EXPENSE_CATEGORY_MESSAGES[c]!)
                 ? 'border-primary bg-primary/10 text-primary'
                 : 'border-border text-muted-foreground hover:border-border/80 hover:bg-muted/50',

@@ -31,14 +31,20 @@ describe('ExpenseCategoryField', () => {
   it('without an error the input is valid and has no destructive border', () => {
     const input = renderField()
     expect(input).not.toHaveClass('border-destructive')
-    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input).not.toHaveAttribute('aria-describedby')
     expect(screen.queryByTestId('create-transaction-error-category')).not.toBeInTheDocument()
   })
 
-  it('overrides the base text-base size with text-sm', () => {
+  it('is 44 px high below 1024 px, and overrides the base text-base size with text-sm', () => {
     const input = renderField()
-    expect(input).toHaveClass('h-9', 'text-sm')
+    expect(input).toHaveClass('max-lg:min-h-11', 'text-sm')
     expect(input).not.toHaveClass('text-base')
+  })
+
+  it('every suggestion is 44 px high below 1024 px', () => {
+    renderField()
+    for (const chip of screen.getAllByRole('button')) expect(chip).toHaveClass('max-lg:min-h-11')
   })
 
   it('the visible «Категорія» label names the input', () => {

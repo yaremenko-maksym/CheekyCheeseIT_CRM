@@ -21,11 +21,7 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
-import {
-  focusFirstInvalidInDialog,
-  keepFieldFocus,
-  scrollToReceiptError,
-} from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -137,6 +133,7 @@ export function PaySalaryDialog({
     enabled: !!tx && !!payoutDate,
   })
   const rateNote = useRateDateNote(rates, rateDateParam)
+  const isStandInRate = rates?.stale && !rates.rateDate
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or if they are unusable) — the field then stays empty
@@ -287,15 +284,11 @@ export function PaySalaryDialog({
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    if (lacksReason) {
-      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
-      focusFirstInvalidInDialog()
-    }
-    if (!account || !hasAmountInput || liveAmountError || lacksReason) return
-    if (receiptErr) {
-      scrollToReceiptError()
-      return
-    }
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    const wrongBelowPayer = !hasAmountInput || !!liveAmountError || !!receiptErr
+    // The payer stands between the reason and the amount, and has no field to focus.
+    if (lacksReason || (account && wrongBelowPayer)) focusFirstInvalidInDialog()
+    if (lacksReason || !account || wrongBelowPayer) return
     mutation.mutate()
   }
 
@@ -390,7 +383,7 @@ export function PaySalaryDialog({
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               maxDate={sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : todayKey}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
-              className="w-full h-9 text-sm max-sm:min-h-11"
+              className="w-full h-9 text-sm max-lg:min-h-11"
               data-testid="pay-salary-txdate"
             />
             {!tooEarly && earliestDayHint}
@@ -431,7 +424,11 @@ export function PaySalaryDialog({
             selfPayer={selfPayer}
           />
           {accountError && !account && (
-            <p className="text-[11px] text-destructive" data-testid="pay-salary-account-error">
+            <p
+              role="alert"
+              className="text-[11px] text-destructive"
+              data-testid="pay-salary-account-error"
+            >
               {accountError}
             </p>
           )}
@@ -461,6 +458,7 @@ export function PaySalaryDialog({
               label={t`Сума виплати`}
               error={amountError ?? undefined}
               errorTestId="pay-salary-amount-error"
+              inputClassName="max-lg:min-h-11"
               rateDay={payoutDate}
             />
           </div>
@@ -469,11 +467,15 @@ export function PaySalaryDialog({
               back to it after a manual edit. Only meaningful when a conversion
               actually happened. */}
           {isConverted && expectedAmount !== null && (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-xs">
               <span className="text-muted-foreground shrink-0">
-                <Trans>Розрахунок за курсом НБУ</Trans>
+                {isStandInRate ? (
+                  <Trans>Розрахунок за приблизним курсом</Trans>
+                ) : (
+                  <Trans>Розрахунок за курсом НБУ</Trans>
+                )}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-2">
                 <span
                   className="font-medium tabular-nums text-right"
                   data-testid="pay-salary-expected-amount"
@@ -569,7 +571,7 @@ export function PaySalaryDialog({
         {/* Beside the button it blocks, not in the scrolling body. */}
         {tooEarly && <div className="shrink-0 px-6 pt-3">{earliestDayHint}</div>}
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>

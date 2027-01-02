@@ -291,7 +291,7 @@ export async function closeDirectlyEditedShare(
     actorId,
     // The share itself, not another income: the same row as the entry's target.
     cause: { causedBy: stored.id, directEdit: true },
-    // The edit form sends the stored note back with every save, so only a changed one was typed.
+    // A request may carry the stored note back unchanged, so only a changed note was typed.
     typedNote: stored.notes?.trim() && stored.notes !== before.notes ? stored.notes : null,
     before: {
       amount: Number(before.amount),

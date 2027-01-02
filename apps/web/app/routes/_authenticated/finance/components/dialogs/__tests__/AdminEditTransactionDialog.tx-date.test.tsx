@@ -1,7 +1,7 @@
 /**
  * AdminEditTransactionDialog — business date.
  *
- * The form is pre-filled with the stored day and always sends full state, so
+ * The form is pre-filled with the stored day, and
  * the payload carries `txDate` (and the reason) ONLY when the day was changed —
  * otherwise a legacy row older than the backdating window would be pushed
  * through the server's date policy on a notes-only edit.
@@ -46,6 +46,7 @@ vi.mock('@/components/ui/date-picker', () => ({
   ),
 }))
 
+import { api } from '@/lib/axios'
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 
 const TX = {
@@ -122,14 +123,72 @@ describe('AdminEditTransactionDialog — business date', () => {
     expect(payload).not.toHaveProperty('backdateReason')
   })
 
-  it('sends the changed day with the trimmed reason', async () => {
+  it('sends the changed day with the trimmed reason and nothing else', async () => {
     renderDialog(TX)
     fireEvent.change(screen.getByTestId('admin-edit-tx-date'), { target: { value: '2026-08-01' } })
     fireEvent.change(screen.getByTestId('admin-edit-tx-date-reason-input'), {
       target: { value: '  late bank statement ' },
     })
     const payload = await savedPayload()
-    expect(payload.txDate).toBe('2026-08-01')
-    expect(payload.backdateReason).toBe('late bank statement')
+    expect(payload).toStrictEqual({ txDate: '2026-08-01', backdateReason: 'late bank statement' })
+  })
+})
+
+// The server prices a row at the day the row carries, so the line under the amount does the same.
+describe('AdminEditTransactionDialog — the rate line follows the date', () => {
+  const TX_UAH = { ...TX, amount: '8300', currency: 'UAH' } as unknown as TransactionDto
+  const DAY_USD_UAH: Record<string, string> = { '20261020': '41.50', '20261025': '40.00' }
+  const setDay = (day: string) =>
+    fireEvent.change(screen.getByTestId('admin-edit-tx-date'), { target: { value: day } })
+  const askedRates = () =>
+    vi
+      .mocked(api.get)
+      .mock.calls.map(([url]) => url)
+      .filter((url) => url.startsWith('/finance/exchange-rate'))
+
+  beforeEach(() => {
+    vi.mocked(api.get)
+      .mockClear()
+      .mockImplementation((url: string) => {
+        const day = url.split('date=')[1] ?? ''
+        const usdUah = DAY_USD_UAH[day] ?? '99.00'
+        return Promise.resolve({ data: { usdUah, usdtUah: usdUah, eurUah: '45.00', date: day } })
+      })
+  })
+
+  it('opens at the rate of the stored day, and an untouched save sends nothing', async () => {
+    renderDialog(TX_UAH)
+    expect(await screen.findByText('1 USD = 41.50 UAH')).toBeInTheDocument()
+    expect(askedRates()).toStrictEqual(['/finance/exchange-rate?date=20261020'])
+    expect(await savedPayload()).toStrictEqual({})
+  })
+
+  it('re-reads the rate for a changed day, and sends the day alone', async () => {
+    renderDialog(TX_UAH)
+    setDay('2026-10-25')
+    expect(await screen.findByText('1 USD = 40.00 UAH')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('8300')
+    expect(await savedPayload()).toStrictEqual({ txDate: '2026-10-25' })
+  })
+
+  it('sends nothing for a day changed and changed back, at the rate of the stored day', async () => {
+    renderDialog(TX_UAH)
+    setDay('2026-10-25')
+    await screen.findByText('1 USD = 40.00 UAH')
+    setDay('2026-10-20')
+    expect(await screen.findByText('1 USD = 41.50 UAH')).toBeInTheDocument()
+    expect(await savedPayload()).toStrictEqual({})
+  })
+
+  it('sends an amount typed at the new rate together with the day', async () => {
+    renderDialog(TX_UAH)
+    setDay('2026-10-25')
+    await screen.findByText('1 USD = 40.00 UAH')
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '8000' } })
+    expect(await savedPayload()).toStrictEqual({
+      amount: 8000,
+      currency: 'UAH',
+      txDate: '2026-10-25',
+    })
   })
 })

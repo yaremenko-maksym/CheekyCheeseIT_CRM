@@ -6,8 +6,8 @@
  * the helper documents (the https-only receipt rule, the explorer allowlist,
  * the `zod.<CODE>` keys) — never recomputed with the helper's own logic.
  */
-import { describe, expect, it } from 'vitest'
-import type { z } from 'zod'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   extractOnChainTxHash,
   extractTransferHash,
@@ -50,6 +50,34 @@ describe('receiptFields.receiptExternalUrl — https-only write-side rule', () =
 
   it('rejects an http link that merely CONTAINS an https url later (the scheme must be at the start)', () => {
     expect(field.safeParse('http://example.com/?next=https://evil.example/').success).toBe(false)
+  })
+
+  it.each([
+    'https://example.com',
+    'https://example.com?a=b c',
+    'https://example.com#a b',
+    'https://example.com/a b?c=d e',
+  ])('accepts %s: a space after the host is fine', (link) => {
+    expect(field.parse(link)).toBe(link)
+  })
+
+  it('drops the whitespace around a link', () => {
+    expect(field.parse(' \n https://example.com/r/1 ')).toBe('https://example.com/r/1')
+  })
+
+  describe('in a browser that accepts a space in the host', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    it.each(['https://exa mple.com/x', 'https://example.com x', 'https:// example.com/x'])(
+      'refuses %s with a code',
+      (link) => {
+        vi.stubGlobal('URL', { canParse: () => true })
+        // The parser alone lets it through, as in Chromium.
+        expect(z.string().url().safeParse(link).success).toBe(true)
+        const r = field.safeParse(link)
+        expect(r.error?.issues.map((i) => i.message)).toEqual(['zod.LINK_FORMAT'])
+      },
+    )
   })
 })
 

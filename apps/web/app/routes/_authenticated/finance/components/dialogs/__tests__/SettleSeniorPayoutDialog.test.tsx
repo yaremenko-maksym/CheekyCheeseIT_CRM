@@ -208,6 +208,7 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(settleMock).not.toHaveBeenCalled()
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
+    expect(screen.getByTestId('settle-senior-error-account')).toHaveAttribute('role', 'alert')
   })
 
   it.each([
@@ -230,20 +231,25 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(settleMock).not.toHaveBeenCalled()
   })
 
-  it('every press brings the receipt error into view, once a payer is picked', async () => {
+  it('every press moves the focus to the file button, once a payer is picked', async () => {
     const scrolled = spyOnScroll()
-    renderDialog()
+    renderDialog(UAH_DROP_TX)
     await screen.findByTestId('settle-senior-account-admin-maksym-id')
+    await waitFor(() =>
+      expect(screen.getByTestId('amount-currency-amount-input')).toHaveValue('4150.00'),
+    )
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(await scrolled()).toEqual([])
 
     await pickPayer()
     await scrolled()
+    const submit = screen.getByTestId('settle-senior-submit')
+    const file = screen.getByRole('button', { name: /^Натисніть, щоб вибрати файл/ })
     for (const _press of [1, 2]) {
-      fireEvent.click(screen.getByTestId('settle-senior-submit'))
-      expect(await scrolled()).toEqual([
-        [screen.getByTestId('settle-senior-error-receipt'), { block: 'nearest' }],
-      ])
+      submit.focus()
+      fireEvent.click(submit)
+      expect(await scrolled()).toEqual([[file, { block: 'center' }]])
+      expect(file).toHaveFocus()
     }
   })
 
@@ -514,6 +520,7 @@ describe('SettleSeniorPayoutDialog — a viewer with no default must pick a pers
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(settleMock).not.toHaveBeenCalled()
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
+    expect(screen.getByTestId('settle-senior-error-account')).toHaveAttribute('role', 'alert')
   })
 })
 
@@ -575,6 +582,14 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
   // AC2 (recalculation happens): picking another currency for a UAH
   // obligation converts the shown figure, proving the field recomputes with
   // the currency context instead of a frozen value.
+  it('the date, the amount and its currency are 44 px high below 1024 px', async () => {
+    renderDialog(DROP_TX)
+    const amount = within(await screen.findByTestId('settle-senior-amount-field'))
+    expect(amount.getByTestId('amount-currency-amount-input')).toHaveClass('max-lg:min-h-11')
+    expect(amount.getByRole('combobox')).toHaveClass('max-lg:min-h-11')
+    expect(screen.getByTestId('settle-senior-txdate')).toHaveClass('max-lg:min-h-11')
+  })
+
   it('AC2: switching currency recalculates the shown amount', async () => {
     renderDialog(UAH_DROP_TX)
     const amountField = await screen.findByTestId('settle-senior-amount-field')

@@ -44,12 +44,10 @@ export function ManagerPayoutReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn(
-            // Stryker disable next-line StringLiteral: trigger height and font size are pure layout; happy-dom computes no layout.
-            'h-9 text-sm',
-            fieldErrors.receiver && 'border-destructive',
-          )}
+          className={cn('max-lg:min-h-11', fieldErrors.receiver && 'border-destructive')}
           aria-label={t`Менеджер`}
+          aria-invalid={!!fieldErrors.receiver || undefined}
+          aria-describedby={fieldErrors.receiver ? 'create-transaction-receiver-error' : undefined}
           data-testid="manager-payout-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть менеджера`} />
@@ -63,7 +61,12 @@ export function ManagerPayoutReceiverField({
         </SelectContent>
       </Select>
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-receiver">
+        <p
+          id="create-transaction-receiver-error"
+          role="alert"
+          className="text-[11px] text-destructive"
+          data-testid="create-transaction-error-receiver"
+        >
           {fieldErrors.receiver}
         </p>
       )}

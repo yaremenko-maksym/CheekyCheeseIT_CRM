@@ -93,6 +93,7 @@ describe('AdminIncomeReceiverField', () => {
   it('error state: red border + the message', () => {
     renderField({ fieldErrors: { receiver: 'Виберіть отримувача' } })
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveClass(
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
       'border-destructive',
@@ -155,9 +156,19 @@ describe('SalaryFields', () => {
     expect(props.clearFieldError).toHaveBeenCalledWith('receiver')
   })
 
+  it('the month and the year are 44 px high below 1024 px', () => {
+    renderField()
+    for (const part of ['month', 'year']) {
+      expect(screen.getByTestId(`create-transaction-salary-${part}-select`)).toHaveClass(
+        'max-lg:min-h-11',
+      )
+    }
+  })
+
   it('receiver error: red border + message; otherwise neither', () => {
     renderField({ fieldErrors: { receiver: 'Виберіть співробітника' } })
     expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveClass(
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
       'border-destructive',
@@ -409,6 +420,31 @@ describe('ProjectSelectSection', () => {
     expect(await optionNames()).toEqual(['Own Project'])
   })
 
+  it('an archived project carries its mark in the text, right after the name', async () => {
+    const archived = { ...ADMIN_POOL, archivedAt: '2026-11-01T00:00:00.000Z' }
+    renderSection({ type: 'ADMIN_INCOME', adminProjects: [archived, OWN] })
+    expect(await optionNames()).toEqual(['Admin Pool Project (в архіві)', 'Own Project'])
+    const name = screen.getByText('Admin Pool Project')
+    const mark = screen.getByText('(в архіві)')
+    // The innermost element that holds both.
+    const line = screen
+      .getAllByText((_, el) => el?.textContent === 'Admin Pool Project (в архіві)')
+      .at(-1)
+    expect(line).toContainElement(name)
+    expect(line).toContainElement(mark)
+    expect(line).toHaveClass('items-baseline', 'gap-1', 'wrap-anywhere', '[[role=combobox]_&]:flex')
+    expect(name).toHaveClass('min-w-0', '[[role=combobox]_&]:truncate')
+    expect(mark).toHaveClass('shrink-0', 'whitespace-nowrap', 'text-xs', 'text-muted-foreground')
+  })
+
+  it('a long name leaves the arrow of the closed select its size and a gap', () => {
+    renderSection()
+    expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass(
+      'gap-2',
+      '[&>svg]:shrink-0',
+    )
+  })
+
   it('picking a project reports its id', async () => {
     const props = renderSection({ type: 'SENIOR_INCOME' })
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
@@ -419,6 +455,7 @@ describe('ProjectSelectSection', () => {
   it('project error: red border + message; otherwise neither', () => {
     renderSection({ fieldErrors: { project: 'Виберіть проєкт' } })
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass(
+      'max-lg:min-h-11',
       'h-9',
       'text-sm',
       'border-destructive',

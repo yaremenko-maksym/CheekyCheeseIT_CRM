@@ -94,6 +94,12 @@ beforeEach(async () => {
 })
 
 describe('CreateTransactionDialog: the rate of the chosen day', () => {
+  it('the amount and its currency are 44 px high below 1024 px', async () => {
+    await openForm('salary', inDays(-3))
+    expect(screen.getByTestId('amount-currency-amount-input')).toHaveClass('max-lg:min-h-11')
+    expect(screen.getByRole('combobox', { name: 'Валюта' })).toHaveClass('max-lg:min-h-11')
+  })
+
   it('shows the rate of that day in the hint, without a note', async () => {
     const day = inDays(-3)
     ratesByDay = { [compact(day)]: { ...RATE, rateDate: compact(day) } }

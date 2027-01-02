@@ -220,16 +220,20 @@ describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
     expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).toMatchObject({ receiptExternalUrl: fixed })
   })
 
-  it('every press on the button brings the error into view, leaving the field does not', async () => {
+  it('every press on the button moves the focus to the link, leaving the field does not', async () => {
     const scrolled = spyOnScroll()
     renderDialog(LEGACY_HTTP_TX)
     type(MALFORMED)
     fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
     expect(await scrolled()).toEqual([])
 
+    const save = screen.getByTestId('edit-senior-income-resubmit')
+    const link = screen.getByTestId('receipt-input-url-field')
     for (const _press of [1, 2]) {
-      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
-      expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+      save.focus()
+      fireEvent.click(save)
+      expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+      expect(link).toHaveFocus()
     }
 
     type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
@@ -252,6 +256,14 @@ describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
       expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
     },
   )
+
+  it('a refusal of the server is announced', async () => {
+    updateSeniorIncomeMock.mockRejectedValueOnce(new Error('Server said no'))
+    renderDialog(LEGACY_HTTP_TX)
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600' } })
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server said no')
+  })
 
   it('does not break the dialog when it closes with the error on screen', () => {
     const { rerender } = renderDialog(LEGACY_HTTP_TX)

@@ -387,23 +387,24 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
   })
 
-  describe('bringing the receipt error into view', () => {
+  describe('the focus after a refused press', () => {
     const error = () => screen.getByTestId('pay-salary-error-receipt')
     const press = () => fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    const typeAmount = (value: string) => {
-      const field = screen.getByTestId('pay-salary-amount-field')
-      const input = within(field).queryByRole('spinbutton') ?? within(field).getByRole('textbox')
-      fireEvent.change(input, { target: { value } })
-    }
+    const amountField = () =>
+      within(screen.getByTestId('pay-salary-amount-field')).getByRole('textbox')
+    const typeAmount = (value: string) => fireEvent.change(amountField(), { target: { value } })
 
-    it('happens on every press when only the receipt blocks the payment', async () => {
+    it('goes to the link field on every press when only the receipt is wrong', async () => {
       const scrolled = spyOnScroll()
       renderDialog()
       await pickPayer()
       await scrolled()
+      const link = screen.getByTestId('receipt-input-url-field')
       for (const _press of [1, 2]) {
+        screen.getByTestId('pay-salary-submit').focus()
         press()
-        expect(await scrolled()).toEqual([[error(), { block: 'nearest' }]])
+        expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+        expect(link).toHaveFocus()
       }
     })
 
@@ -420,7 +421,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     it.each([
       ['an empty', ''],
       ['an invalid', '0'],
-    ])('waits for the amount, which stands above the receipt: %s one', async (_label, amount) => {
+    ])('goes to the amount, which stands above the receipt: %s one', async (_label, amount) => {
       const scrolled = spyOnScroll()
       renderDialog()
       await pickPayer()
@@ -428,7 +429,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       await scrolled()
       press()
       expect(error()).toBeInTheDocument()
-      expect(await scrolled()).toEqual([])
+      expect(await scrolled()).toEqual([[amountField(), { block: 'center' }]])
+      expect(amountField()).toHaveFocus()
       expect(paySalaryMock).not.toHaveBeenCalled()
     })
   })

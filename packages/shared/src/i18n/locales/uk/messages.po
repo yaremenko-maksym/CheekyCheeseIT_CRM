@@ -2135,6 +2135,10 @@ msgstr "Факт переказу"
 msgid "потрібен ключ доступу"
 msgstr "потрібен ключ доступу"
 
+#: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
+msgid "Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз"
+msgstr "Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз"
+
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора заархівовано"
 msgstr "Команду та сеньйора заархівовано"
@@ -13460,6 +13464,10 @@ msgstr "Завантажено ще {added}. Показано {shown} із {tota
 msgid "Призначено: {team}"
 msgstr "Призначено: {team}"
 
+#: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
+msgid "Скасувати заміну файлу"
+msgstr "Скасувати заміну файлу"
+
 #: apps/web/app/components/stats/FinanceChart.tsx
 msgid "Клацніть стовпець, щоб побачити місяць"
 msgstr "Клацніть стовпець, щоб побачити місяць"
@@ -14910,6 +14918,10 @@ msgstr "Підтримує Markdown"
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Не вдалося прийняти Умови використання"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
+msgid "Чек буде видалено після збереження."
+msgstr "Чек буде видалено після збереження."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "Дропу {beneficiary} буде створена частка"
 msgstr "Дропу {beneficiary} буде створена частка"
@@ -16269,6 +16281,10 @@ msgstr "Внутрішня нотатка, видна лише адмініст�
 msgid "Додати ({0})"
 msgstr "Додати ({0})"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Розрахунок за приблизним курсом"
+msgstr "Розрахунок за приблизним курсом"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
 msgstr "Згенеровано"
@@ -17457,6 +17473,10 @@ msgstr "Баланс = попередній баланс + зароблено �
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Оплата…"
 msgstr "Оплата…"
+
+#: apps/web/app/components/ui/amount-currency-input.tsx
+msgid "приблизний курс"
+msgstr "приблизний курс"
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Немає шаблону договору для ролі «{roleLabel}»"

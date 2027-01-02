@@ -8,11 +8,7 @@ import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import {
-  focusFirstInvalidInDialog,
-  keepFieldFocus,
-  scrollToReceiptError,
-} from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { useLoadError } from '@/hooks/use-load-error'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
@@ -162,10 +158,15 @@ export function CreateTransactionDialog({
   // amount, …) inline next to the field, instead of only the first failure in
   // a single bottom banner.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6).
+  // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6),
+  // also one that waits behind the other tab of the receipt field.
+  const hasReceiptInput =
+    !!receipt.fileName ||
+    !!receipt.externalUrl ||
+    !!receipt.lastFile?.documentId ||
+    !!receipt.lastUrl
   useReloadGuard(
-    open &&
-      (amount !== '' || notes !== '' || receipt.fileName !== '' || receipt.externalUrl !== ''),
+    open && (amount !== '' || notes !== '' || hasReceiptInput),
     // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
     'dirty-form',
   )
@@ -417,11 +418,10 @@ export function CreateTransactionDialog({
   function handleSubmit() {
     const errors = validate()
     setFieldErrors(errors)
-    const wrongFields = Object.keys(errors)
-    // The receipt stands below every other field. With no receipt error this does nothing.
-    if (wrongFields.length === 1) scrollToReceiptError()
-    if (errors.amount || errors.backdateReason) focusFirstInvalidInDialog()
-    if (wrongFields.length > 0) return
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalidInDialog()
+      return
+    }
     mutation.mutate()
   }
 
@@ -480,6 +480,10 @@ export function CreateTransactionDialog({
 
   function handleSelectType(txType: DialogTxType) {
     setType(txType)
+    // The salary form has no receipt field, which ends a file still on its way.
+    if (txType === 'SALARY' && receipt.fileName && !receipt.documentId) {
+      setReceipt(emptyReceiptState())
+    }
     setProjectId(undefined)
     setReceiverId('')
     expense.resetExpenseScope()
@@ -681,6 +685,7 @@ export function CreateTransactionDialog({
             disableCurrency={isUsdtLocked}
             error={fieldErrors.amount}
             errorTestId="create-transaction-error-amount"
+            inputClassName="max-lg:min-h-11"
             rateDay={txDate}
           />
 
@@ -702,7 +707,7 @@ export function CreateTransactionDialog({
                 // The server may have refused the old day.
                 if (mutation.isError) mutation.reset()
               }}
-              className="h-9 text-sm"
+              className="max-lg:min-h-11 text-sm"
             />
             {needsRate && currency !== 'USD' && rateDateNote && (
               <p
@@ -772,7 +777,10 @@ export function CreateTransactionDialog({
         )}
 
         {error && (
-          <div className="flex items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
+          <div
+            role="alert"
+            className="flex items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-2.5 text-xs text-destructive"
+          >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             {error}
           </div>
@@ -786,7 +794,7 @@ export function CreateTransactionDialog({
           />
         )}
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <CrmDialogFooter className="max-lg:[&>button]:min-h-11" onMouseDown={keepFieldFocus}>
           <Button
             variant="outline"
             size="sm"

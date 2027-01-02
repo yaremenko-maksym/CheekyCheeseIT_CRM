@@ -267,10 +267,20 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     [
       { rateDate: '20260731' },
       'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+      'Розрахунок за курсом НБУ',
     ],
-    [{ stale: true }, 'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс'],
-    [{ rateDate: '20260805' }, null],
-  ])('the payout day has the rate %j: the note is %s', async (extra, note) => {
+    [
+      { rateDate: '20260731', stale: true },
+      'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+      'Розрахунок за курсом НБУ',
+    ],
+    [
+      { stale: true },
+      'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс',
+      'Розрахунок за приблизним курсом',
+    ],
+    [{ rateDate: '20260805' }, null, 'Розрахунок за курсом НБУ'],
+  ])('the payout day has the rate %j: note %s, row %s', async (extra, note, row) => {
     const get = vi.mocked(api.get)
     const served = get.getMockImplementation()!
     get.mockImplementation((url: string) =>
@@ -285,6 +295,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
       })
       await waitFor(() => expect(amountInput().value).toBe('750.00'))
       expect(screen.queryByTestId('pay-salary-rate-date-note')?.textContent ?? null).toBe(note)
+      expect(screen.getByText(/^Розрахунок за/)).toHaveTextContent(row)
     } finally {
       get.mockImplementation(served)
     }
@@ -572,6 +583,12 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(screen.getByTestId('pay-salary-error-receipt')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('the amount is 44 px high below 1024 px', async () => {
+    renderDialog()
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    expect(amountInput()).toHaveClass('max-lg:min-h-11')
   })
 
   it('blocks an empty amount', async () => {

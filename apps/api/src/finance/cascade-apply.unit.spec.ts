@@ -1168,11 +1168,11 @@ describe('AC13: the edited row must not itself be a ledger fact', () => {
  *
  * The reachable shape is a row whose stored `amount` is BELOW its accumulator
  * — legacy, and exactly what the AC6 invariant check exists to notice. The
- * edit form always sends full state (see the BIZ-18 comment), so editing a
- * NOTE re-sends the unchanged amount. The floor then rewrote
- * `transactions.amount` from 100 to 260 while `pending_obligations.amount`
- * stayed at 100 and the journal recorded nothing: the L3 divergence that task
- * 0 exists to close, re-opened by the fix for a different finding, silently.
+ * API accepts an unchanged amount next to an edited NOTE (see the BIZ-18
+ * comment). On such a request the floor rewrote `transactions.amount` from
+ * 100 to 260 while `pending_obligations.amount` stayed at 100 and the journal
+ * recorded nothing: the L3 divergence that task 0 exists to close, re-opened
+ * by the fix for a different finding, silently.
  *
  * SR-M-2 is the same number seen through the preview: it showed 100 while the
  * write stored 260. CR-M-1 unified the REFUSALS across the two entrances but

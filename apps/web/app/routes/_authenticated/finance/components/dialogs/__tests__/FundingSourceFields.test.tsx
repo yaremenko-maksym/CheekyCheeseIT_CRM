@@ -87,6 +87,7 @@ describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
     await screen.findByTestId('fsf-account-admin-admin-a')
     const trigger = screen.getByTestId('fsf-currency-trigger')
     expect(trigger).toBeEnabled()
+    expect(trigger).toHaveClass('max-lg:min-h-11')
     expect(trigger).toHaveTextContent('UAH')
   })
 })
