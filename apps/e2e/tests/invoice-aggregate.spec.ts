@@ -7,14 +7,10 @@
  * Real-API.
  *
  * Scenarios:
- *   1. Single-project SENIOR_INCOME → 1 invoice generated, amount matches
- *      the SENIOR_INCOME.
- *   2. Multi-project: senior has 2 active projects, posts SENIOR_INCOME on
- *      each, admin validates both → 1 PAYOUT_REQUEST + 1 aggregate
- *      invoice (not 2 — the regression catcher for PR #80 aggregation logic).
- *      Invoice amount = sum across both incomes.
- *   3. After PAYOUT PAID, exactly 1 INVOICE Document references the
- *      payout transaction in the response.
+ *   1. Single-project SENIOR_INCOME → exactly 1 invoice references the PAYOUT.
+ *   2. Two incomes paid by two payout requests → 2 PAYOUTs, 2 invoices.
+ *   3. Two incomes of two projects paid by ONE payout request → 1 PAYOUT and
+ *      1 invoice, and the invoice amount covers both incomes.
  *
  * Note: the PAYOUT cascade auto-creates an invoice via
  * `safeAutoCreateInvoice` inside `payPayoutRequest`. We don't trigger sign
@@ -164,6 +160,61 @@ test.describe('Aggregate invoice — 1 per PAYOUT', () => {
       const matched = invoices.filter((i) => payoutIds.has(i.transactionId))
       // One invoice per PAYOUT — 2 total.
       expect(matched.length).toBe(2)
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
+      await page.request.delete(`${REAL_API}/projects/${projA.projectId}`).catch(() => undefined)
+      await page.request.delete(`${REAL_API}/projects/${projB.projectId}`).catch(() => undefined)
+    }
+  })
+  test('one payout request over two projects → 1 PAYOUT, 1 invoice with the summed amount', async ({
+    page,
+  }) => {
+    const suffix = uniqueSuffix()
+
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const projA = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `Aggregate Batch A ${suffix}`,
+    })
+    const projB = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `Aggregate Batch B ${suffix}`,
+    })
+
+    try {
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      const { txId: txA } = await createSeniorIncomeViaAPI(page, {
+        projectId: projA.projectId,
+        amount: 1000,
+      })
+      const { txId: txB } = await createSeniorIncomeViaAPI(page, {
+        projectId: projB.projectId,
+        amount: 500,
+      })
+
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await validateTransactionViaAPI(page, txA)
+      await validateTransactionViaAPI(page, txB)
+
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      const { payoutRequestId } = await createPayoutRequestViaAPI(page, [txA, txB])
+      const paid = await payPayoutRequestViaAPI(page, payoutRequestId)
+      expect(paid.status).toBe('PAID')
+
+      // The PAYOUT row can hang on either project, so look at both and count ids once.
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const txs = [
+        ...(await listTransactionsByProjectViaAPI(page, projA.projectId)),
+        ...(await listTransactionsByProjectViaAPI(page, projB.projectId)),
+      ]
+      const payoutIds = new Set(txs.filter((t) => t.type === 'PAYOUT').map((t) => t.id))
+      expect(payoutIds.size).toBe(1)
+
+      const invoices = await listSeniorInvoices(page)
+      const matched = invoices.filter((i) => payoutIds.has(i.transactionId))
+      expect(matched).toHaveLength(1)
+      // Same 74% company part as senior-payout-no-dup.spec.ts: 1000 * 0.74 + 500 * 0.74.
+      expect(parseFloat(matched[0]!.amount)).toBeCloseTo(1110, 2)
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await page.request.delete(`${REAL_API}/projects/${projA.projectId}`).catch(() => undefined)
