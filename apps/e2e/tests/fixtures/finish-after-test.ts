@@ -65,6 +65,6 @@ export async function softCleanup(label: string, run: () => Promise<unknown>): P
   try {
     await run()
   } catch (error) {
-    expect.soft(messageOf(error), `${label} failed`).toBe('')
+    expect.soft(false, `${label} failed: ${messageOf(error)}`).toBe(true)
   }
 }

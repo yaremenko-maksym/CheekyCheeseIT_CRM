@@ -80,7 +80,6 @@ test.describe('Drop-team — SENIOR read-only view (AC7)', () => {
         page.getByRole('button', { name: assertInCatalog(uk, 'Додати'), exact: true }),
       ).toHaveCount(0)
     } finally {
-      // Re-login as ADMIN and archive the drop to clean up.
       await cleanupDropViaAPI(page, dropId)
     }
   })
