@@ -52,7 +52,6 @@ const EC_SIGNED_ID = 'c5db0001-0000-4000-bb00-000000000010'
 const EC_SENIOR_ID = 'c5db0001-0000-4000-bb00-000000000011'
 
 const TEST_USER_IDS = [J_SIGNED_ID, J_NOSIGNED_ID, SENIOR_ID]
-const TEST_EC_IDS = [EC_SIGNED_ID, EC_SENIOR_ID]
 
 // ---------------------------------------------------------------------------
 // DB availability probe

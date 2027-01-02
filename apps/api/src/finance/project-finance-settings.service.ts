@@ -1,12 +1,13 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import {
   assertSeniorShareSettable,
   isManagersLiveProject,
 } from '../projects/project-access.service'
+import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { lockProjectDecision } from '../projects/project-update-data.util'
 import { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
@@ -15,12 +16,20 @@ import { projectFinanceSettings, projects } from '../database/schema'
 /**
  * Project finance settings (the senior-share override): role-gated
  * read and upsert. Moved verbatim out of TransactionsService; depends on the db
- * only (the upsert's read-back is this class's own getProjectFinanceSettings).
+ * and the project audit log (the upsert's read-back is this class's own getProjectFinanceSettings).
  * TransactionsService keeps controller-facing delegates.
  */
 @Injectable()
 export class ProjectFinanceSettingsService {
-  constructor(private db: DatabaseService) {}
+  private readonly projectAudit: ProjectAuditLogService
+
+  constructor(
+    private db: DatabaseService,
+    // Optional: positional callers that predate it get one over the same db.
+    @Optional() projectAudit?: ProjectAuditLogService,
+  ) {
+    this.projectAudit = projectAudit ?? new ProjectAuditLogService(db)
+  }
 
   async getProjectFinanceSettings(projectId: string, currentUser: SessionUser) {
     // Manager-role design §5 "Finance views: his rows": a MANAGER reads the settings of his live
@@ -56,6 +65,9 @@ export class ProjectFinanceSettingsService {
       throw new ForbiddenException()
     }
 
+    // Under impersonation both the settings and the audit row name the real operator.
+    const actorId = currentUser.impersonatorId ?? currentUser.id
+
     // BIZ-22: upsertProjectFinanceSettings must be the SINGLE SOURCE OF TRUTH
     // for the senior-share override. Before this fix it only wrote to
     // project_finance_settings, but createSeniorIncome reads
@@ -71,7 +83,8 @@ export class ProjectFinanceSettingsService {
     // is decided on the locked row and again on every attempt.
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        await lockUserRowFirst(tx, currentUser.id) // `updated_by`
+        // The caller, and the ADMIN behind him (`updated_by`), before any answer about the project.
+        await lockSessionActor(tx, currentUser, [], ['ADMIN'])
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
         const existing = await tx.query.projectFinanceSettings.findFirst({
@@ -94,13 +107,12 @@ export class ProjectFinanceSettingsService {
             : data.seniorSharePercentOverride
         // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
         // the stored value or leaves it out still passes.
-        if (share !== project.seniorSharePercentOverride) {
-          assertSeniorShareSettable(project, currentUser)
-        }
+        const shareChanges = share !== project.seniorSharePercentOverride
+        if (shareChanges) assertSeniorShareSettable(project, currentUser)
 
         const fsValues = {
           seniorSharePercentOverride: share,
-          updatedBy: currentUser.id,
+          updatedBy: actorId,
           updatedAt: new Date(),
         }
 
@@ -120,6 +132,19 @@ export class ProjectFinanceSettingsService {
             .update(projects)
             .set({ seniorSharePercentOverride: data.seniorSharePercentOverride ?? null })
             .where(eq(projects.id, projectId))
+        }
+
+        if (shareChanges) {
+          const change = { before: project.seniorSharePercentOverride, after: share }
+          await this.projectAudit.record(
+            {
+              actorId,
+              targetId: projectId,
+              action: 'project_edited',
+              changes: { seniorSharePercentOverride: change },
+            },
+            tx,
+          )
         }
       }),
     )

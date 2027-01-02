@@ -13,7 +13,7 @@ export interface Continuation {
 }
 
 /**
- * «Показано 3 із 34 · Показати ще (20)» under a card preview (spec §5.1 item 5). The first click
+ * «Показано 3 із 34», «Показати ще (20)» under a card preview (spec §5.1 item 5). The first click
  * starts the continuation from the preview's cursor (`onStart`); every later click, and a retry,
  * asks for the next page (with nothing fetched yet that loads the first). Renders nothing once
  * everything is shown or nothing is left to fetch, so the button is never dead. A 403/404 goes to
@@ -93,7 +93,7 @@ export function PreviewContinuation({
         type="button"
         variant="outline"
         size="sm"
-        className="min-h-11 sm:min-h-9"
+        className="min-h-11 aria-disabled:opacity-45 lg:pointer-fine:min-h-8"
         ref={trackButton}
         aria-disabled={more.isFetching || undefined}
         onClick={() => {
@@ -103,7 +103,7 @@ export function PreviewContinuation({
           else onStart()
         }}
       >
-        {failed ? <Trans>Спробувати ще раз</Trans> : <Trans>Показати ще ({next})</Trans>}
+        {failed ? <Trans>Повторити</Trans> : <Trans>Показати ще ({next})</Trans>}
       </Button>
     </div>
   )
