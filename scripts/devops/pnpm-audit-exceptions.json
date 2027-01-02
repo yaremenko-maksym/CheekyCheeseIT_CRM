@@ -1,5 +1,15 @@
 {
   "_comment": "Accepted pnpm-audit exceptions. Read scripts/devops/pnpm-audit-runbook.md first: it has a sample group and says when a group is allowed. A group is keyed by exact GHSA id, so a new id for a listed package still fails CI. A group without `tier`, `reason`, `expires`, `verified` or `check` counts as absent. How earlier advisories were closed is in the git history of this file.",
   "audit_level": "moderate",
-  "exceptions": []
+  "exceptions": [
+    {
+      "module": "glob",
+      "tier": "build/dev-only",
+      "expires": "2027-04-01",
+      "verified": "2027-01-02",
+      "check": "pnpm why glob -r --prod && npm view @nestjs/cli@11 dependencies.glob && npm view @lingui/cli@5 dependencies.glob && npm view workbox-build dependencies.glob",
+      "reason": "Dev-only: `pnpm why glob -r --prod` is empty; glob comes through @nestjs/cli, @lingui/cli and workbox-build (under vite-plugin-pwa). The defect needs `includeChildMatches: false`, and none of the three passes it: they call only `sync` and `globSync`. The first patched release is 15.0.5, and no consumer declares glob 15 (they declare 13.0.6 and ^11; the override lifts them to 14).",
+      "ghsa_ids": ["GHSA-ph72-6qx5-m2gq"]
+    }
+  ]
 }

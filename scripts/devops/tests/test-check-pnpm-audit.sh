@@ -38,6 +38,9 @@ for (const g of exc) for (const id of g.ghsa_ids)
   advisories[++n] = { module_name: g.module, severity: "moderate", github_advisory_id: id, title: "fixture", url: "", vulnerable_versions: "*", patched_versions: "<0" }
 fs.writeFileSync(process.argv[2], JSON.stringify({ advisories }))
 ' "$REAL_EXCEPTIONS" "$REAL_AUDIT"
+# "Today" for those cases is the newest `verified` day of that file: the pinned date
+# above would read a later group as dated in the future.
+REAL_TODAY="$(node -p 'require(process.argv[1]).exceptions.map((g) => g.verified).sort().pop() ?? "2026-12-16"' "$REAL_EXCEPTIONS")"
 
 # $1 = advisory id, $2 = module, $3 = severity, $4 = ghsa id
 one_advisory_json() {
@@ -214,7 +217,7 @@ assert_green "registry down for 2 attempts, recovers on the 3rd (within retry bu
   --contains "attempt 1/5" \
   --contains "attempt 2/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env PNPM_AUDIT_TODAY=2026-12-16 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RECOVERS_STATE --fail-count 2 --advisories-file $REAL_AUDIT" \
+  -- env PNPM_AUDIT_TODAY=$REAL_TODAY "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RECOVERS_STATE --fail-count 2 --advisories-file $REAL_AUDIT" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -230,7 +233,7 @@ assert_green "registry down for 4 attempts, recovers on the 5th (last attempt of
   --contains "attempt 3/5" \
   --contains "attempt 4/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env PNPM_AUDIT_TODAY=2026-12-16 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RecoversLateState --fail-count 4 --advisories-file $REAL_AUDIT" \
+  -- env PNPM_AUDIT_TODAY=$REAL_TODAY "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RecoversLateState --fail-count 4 --advisories-file $REAL_AUDIT" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -240,7 +243,7 @@ HEALTHY_STATE="$WS/healthy-state"
 assert_green "healthy registry on the first attempt is not retried at all" \
   --not-contains "attempt 1/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env PNPM_AUDIT_TODAY=2026-12-16 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $HEALTHY_STATE --fail-count 0 --advisories-file $REAL_AUDIT" \
+  -- env PNPM_AUDIT_TODAY=$REAL_TODAY "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $HEALTHY_STATE --fail-count 0 --advisories-file $REAL_AUDIT" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -280,7 +283,7 @@ assert_red "default (un-overridden) backoff grows 15000 -> 30000 -> 60000 -> 120
 # network/lockfile dependency the harness explicitly avoids elsewhere.
 assert_green "the real pnpm-audit-exceptions.json shipped in this repo is well-formed" \
   --not-contains "no (or too short a) reason" \
-  -- env PNPM_AUDIT_TODAY=2026-12-16 node "$GUARD" "$REAL_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=$REAL_TODAY node "$GUARD" "$REAL_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier enforcement: build/dev-only group vs the lockfile's `dev:` flag (backlog 344 i) ──
 # The guard's 4th argument is a lockfile path; fixtures are throwaway lockfiles.
@@ -324,7 +327,7 @@ assert_green "build/dev-only module with every version dev: true passes" \
 
 assert_green "the real repo lockfile satisfies the shipped build/dev-only tiers" \
   --contains "OK:" \
-  -- env PNPM_AUDIT_TODAY=2026-12-16 node "$GUARD" "$REAL_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=$REAL_TODAY node "$GUARD" "$REAL_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier cross-check: fail-closed paths (CR-H-1 / M-2 / M-3 / M-4) ──
 mk_exceptions() { # $1 = file, $2 = tier, $3 = module
