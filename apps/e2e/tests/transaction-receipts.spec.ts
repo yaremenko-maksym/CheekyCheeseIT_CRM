@@ -19,8 +19,8 @@
  *   6. Regression: pre-existing receipt-less rows (seed data / SALARY
  *      reminders) keep rendering without error.
  *
- * Real-API + real-UI (mocked E2E would not exercise the backend guards —
- * feedback_mocked_e2e_guards lesson). Backend must be running.
+ * Real-API + real-UI (mocked E2E would not exercise the backend guards).
+ * Backend must be running.
  *
  * Cross-references (NOT duplicated here):
  *   - SENIOR_INCOME without-receipt block + resubmit-with-receipt flow —

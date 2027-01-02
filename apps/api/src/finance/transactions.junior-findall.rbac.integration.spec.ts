@@ -10,8 +10,8 @@
  *   the same time — the stub would still return the pre-filtered list.
  *   A real-DB spec proves the entire path: actual rows in Postgres → Drizzle
  *   ORM → service filter → returned set.
- *   Class of incident: feedback_mocked_e2e_guards (3× recurrence, last
- *   2026-06-09 — real data-leaks behind guards in #157 / #158).
+ *   Class of incident: real data-leaks behind guards that
+ *   mocked tests miss (3× recurrence, last 2026-06-09: #157 / #158).
  *
  * WHAT it covers (security review PR #167 MED finding):
  *   F3-1  JUNIOR with SALARY row → sees exactly that row (receiverId = self).

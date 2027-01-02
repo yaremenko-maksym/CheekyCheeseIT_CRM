@@ -53,7 +53,6 @@ export class OnboardingGuard implements CanActivate {
     // Un-onboarded users must be able to view their personalised contract before
     // signing it. Without this bypass, OnboardingGuard would 403 anyone who
     // hasn't completed onboarding yet — defeating the purpose of the review step.
-    // Lesson from memory/feedback_mocked_e2e_guards.md.
     '/api/onboarding/contract',
     '/api/tos/current',
     '/api/tos/accept',

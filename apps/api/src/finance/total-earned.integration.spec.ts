@@ -27,7 +27,7 @@ import { withPeriodMonth } from './period-month.util'
  * Covers task-profile-earned-balance AC3 (RBAC 200/403) + AC4 (correct
  * totalEarned per target role over PAID rows).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. This spec exercises the REAL
  * BalanceService.getTotalEarned against REAL PostgreSQL through a Fastify
  * request + JWT so:

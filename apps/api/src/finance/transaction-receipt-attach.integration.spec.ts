@@ -1,7 +1,7 @@
 /**
  * task-receipts-backend — generic attach/replace endpoint, real-DB integration.
  *
- * WHY (feedback_mocked_e2e_guards): the RBAC / status matrix, the currency-aware
+ * WHY: the RBAC / status matrix, the currency-aware
  * USDT explorer gate, the 1:1 replace-with-delete, and the transaction_audit_log
  * write all commit against a REAL PostgreSQL — unit stubs cannot prove the
  * atomic swap + audit row + old-doc delete.

@@ -8,8 +8,8 @@
  * mocked HTTP response that hard-codes the JUNIOR's real name in the members
  * array — i.e. exactly the response the real server refuses to produce. The
  * mocked test was green while asserting a situation that cannot happen. This
- * is the fourth recurrence of that pattern (see memory `feedback_mocked_e2e_guards`
- * — incidents #157 / #158 were real data-leaks hiding behind the same shape
+ * is the fourth recurrence of that pattern (incidents
+ * #157 / #158 were real data-leaks hiding behind the same shape
  * of false confidence).
  *
  * Target (apps/api/src/projects/projects.service.ts, `mapProject`):

@@ -2,7 +2,7 @@
  * Vacancies — real-backend integration spec (real Postgres + a STUBBED
  * S3Service + a STUBBED TurnstileService whose `verify` always passes, item 233).
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson): mocked specs
+ * WHY this test exists: mocked specs
  * cannot prove that the REAL RolesGuard + REAL SQL WHERE clauses (409 dup
  * slug, applicationsCount aggregation, 24h duplicate window, PUBLISHED-only
  * visibility) actually enforce the contract. This spec drives the REAL

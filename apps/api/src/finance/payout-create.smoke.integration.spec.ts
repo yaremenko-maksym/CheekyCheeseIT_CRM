@@ -28,7 +28,7 @@ import { withPeriodMonth } from './period-month.util'
 /**
  * task-ut-followups2 AC5 — smoke-test: POST /payout-requests from SENIOR → 2xx.
  *
- * Closes the mocked-E2E gap (feedback_mocked_e2e_guards pattern, recurred 3×):
+ * Closes the mocked-E2E gap (recurred 3×):
  * the E2E spec mocks /payout-requests, so the real backend route was never hit
  * in integration. This spec stands up the REAL PayoutRequestsController behind
  * the REAL JwtAuthGuard + RolesGuard with REAL PostgreSQL and verifies:

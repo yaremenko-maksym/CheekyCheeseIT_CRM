@@ -26,7 +26,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * HR dashboard — hr-summary real-backend integration spec (real Postgres, no
  * mocks). AC1 + AC2 + AC4.
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. This spec exercises the REAL
  * InterviewsService.getHrSummary through a Fastify request with a real
  * JwtAuthGuard + RolesGuard against REAL PostgreSQL so:

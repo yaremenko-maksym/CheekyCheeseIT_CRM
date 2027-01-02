@@ -36,8 +36,8 @@ import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
  * task-drop-share-override-and-receiver — REAL-DB integration for the admin-USDT
  * income → obligations → settle flow, and the paymentType declaration gate.
  *
- * Proven against the REAL services + REAL DB (crm_qa), NOT mocked (urban
- * feedback_mocked_e2e_guards): declareUsdtProjectIncome atomically books
+ * Proven against the REAL services + REAL DB (crm_qa), NOT mocked:
+ * declareUsdtProjectIncome atomically books
  * SENIOR_PENDING_PAYOUT + DROP_PENDING_PAYOUT obligations; settleByAdmin
  * branches DROP_PENDING_PAYOUT → PAYOUT_DROP (credits the drop, no invoice);
  * the ledger and totalIncome (C4) stay consistent.

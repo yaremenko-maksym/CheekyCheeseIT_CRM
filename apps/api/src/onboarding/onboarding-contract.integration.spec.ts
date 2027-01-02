@@ -31,7 +31,7 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 /**
  * A3-4 — Real-backend integration spec for onboarding personal-contract flow.
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson):
+ * WHY this test exists:
  *   Route-mocked E2E gives false confidence on endpoints behind global guards.
  *   This spec exercises the REAL Nest + Fastify + OnboardingGuard pipeline
  *   against the REAL PostgreSQL database. No mocks for business logic.
@@ -430,7 +430,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('2. Un-onboarded SENIOR: GET /api/teams → 403 ONBOARDING_REQUIRED (real guard, real DB)', async () => {
       // KEY assertion: OnboardingGuard calls real OnboardingService.getStatus()
       // against real DB. requiresContract:true (no SIGNED) → ForbiddenException.
-      // This is what route-mocked E2E could never verify (feedback_mocked_e2e_guards).
+      // This is what route-mocked E2E could never verify.
       const res = await app.inject({
         method: 'GET',
         url: '/api/teams',

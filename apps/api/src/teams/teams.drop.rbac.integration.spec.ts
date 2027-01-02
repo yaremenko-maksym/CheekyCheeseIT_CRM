@@ -32,7 +32,7 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 /**
  * Teams DROP RBAC — real-backend integration spec.
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson, 2026-06-09):
+ * WHY this test exists:
  *   The unit spec (teams.drop.spec.ts) mocks the entire DB layer — it proves
  *   filter logic branching but CANNOT verify that real SQL enforces the
  *   "own-team only" contract for DROP. This spec uses the REAL TeamsService

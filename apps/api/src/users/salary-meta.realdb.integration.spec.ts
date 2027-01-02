@@ -1,7 +1,7 @@
 /**
  * Real-DB integration test — UsersService.getSalaryMeta (AC4 gap-fill)
  *
- * WHY this exists (feedback_mocked_e2e_guards lesson, lessons.md 2026-06-09):
+ * WHY this exists:
  *   salary-meta.integration.spec.ts proves routing/auth with a sentinel
  *   controller but uses NO real DB. This spec uses real UsersService +
  *   real PostgreSQL to verify the actual service logic:

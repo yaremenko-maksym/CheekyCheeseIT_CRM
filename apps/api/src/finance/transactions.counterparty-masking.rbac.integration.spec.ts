@@ -15,8 +15,8 @@
  *   Drizzle `with: { sender/receiver: { columns } }` join (dropping `role`)
  *   pass silently. A real-DB spec proves the whole path: rows in Postgres →
  *   Drizzle role join → mapTx masking → returned DTO.
- *   Class of incident: feedback_mocked_e2e_guards (real data-leaks behind
- *   guards — recurred 3×).
+ *   Class of incident: real data-leaks behind guards
+ *   that mocked tests miss (recurred 3×).
  *
  * WHAT it covers:
  *   CM-1  PAYOUT_DROP company-funded (senderLabel='COMPANY'): DROP viewer sees

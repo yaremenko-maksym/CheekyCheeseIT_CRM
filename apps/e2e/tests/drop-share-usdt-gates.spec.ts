@@ -16,7 +16,7 @@
  *     C14 — M1's WIP briefly required `receiverId` on `createDropIncome`,
  *     reverted before this PR; this test pins the correct shape).
  *
- * Per feedback_mocked_e2e_guards: the backend 403 gate itself (D2 — SENIOR/
+ * Mocked E2E does not prove a backend guard: the backend 403 gate itself (D2 — SENIOR/
  * DROP calling createSeniorIncome/createDropIncome on a USDT project) is
  * ALREADY covered by real-DB backend integration tests
  * (task-drop-share-backend AC9-AC10). These specs check UI RENDERING

@@ -19,8 +19,8 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *   their own team. A mocked-service test cannot prove that the
  *   real getViewPermissions + buildProfileView (a) return 200 with exactly
  *   overview/team tabs for a same-team teammate, (b) MASK every financial /
- *   requisites / PII field (the leak class that bit us 3×, feedback_mocked_e2e_
- *   guards), and (c) still throw 403 for a different-team teammate. This spec
+ *   requisites / PII field (the leak class that bit us 3× behind
+ *   mocked tests), and (c) still throw 403 for a different-team teammate. This spec
  *   drives the REAL services against real DB rows so a regression that
  *   over-grants (extra tab / un-masked salary) or under-grants (403 for a
  *   teammate) fails loudly.

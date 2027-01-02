@@ -1,7 +1,7 @@
 /**
  * Real-DB integration test — GET /api/contracts/me/status (AC2 gap-fill)
  *
- * WHY this exists (feedback_mocked_e2e_guards lesson, lessons.md 2026-06-09):
+ * WHY this exists:
  *   contract-status.integration.spec.ts proves routing/auth with a sentinel
  *   controller but uses NO real DB. This spec uses the real
  *   EmployeeContractsService + real PostgreSQL to verify:

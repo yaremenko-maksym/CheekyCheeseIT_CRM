@@ -1,7 +1,7 @@
 /**
  * PR-3 receipt replace-with-delete — real backend integration spec.
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson):
+ * WHY this test exists:
  *   Unit tests stub the DB — they can't verify that the Drizzle transaction,
  *   the FK re-point, and the documents row delete all commit atomically against
  *   a real PostgreSQL. This spec hits the real DB.

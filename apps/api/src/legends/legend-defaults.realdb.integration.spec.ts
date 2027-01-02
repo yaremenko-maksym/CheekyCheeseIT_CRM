@@ -1,8 +1,7 @@
 /**
  * Real-DB integration test — legend.defaults RBAC (AC8 gap-fill)
  *
- * WHY this exists (feedback_mocked_e2e_guards lesson, lessons.md 2026-06-09,
- * bug class #157/#158 — real data-leaks found post-merge):
+ * WHY this exists (bug class #157/#158 — real data-leaks found post-merge):
  *   legends.rbac.integration.spec.ts covers canAccess (200/403 matrix) but
  *   does NOT explicitly assert that the `defaults` field in the response
  *   is null for JUNIOR viewers and non-null for ADMIN/HR viewers.

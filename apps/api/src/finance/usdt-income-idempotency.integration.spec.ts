@@ -31,7 +31,7 @@ import { withPeriodMonth } from './period-month.util'
 /**
  * Security-review PR #367 (MED-1) — declareUsdtProjectIncome idempotency.
  *
- * Real-DB integration (NOT mocked — feedback_mocked_e2e_guards) proving the
+ * Real-DB integration (NOT mocked) proving the
  * dividend-BIZ-19 idempotency contract, mirrored 1:1 onto the admin-USDT income
  * flow:
  *   AC2  same key twice → ONE ADMIN_INCOME + ONE obligation set (senior + drop

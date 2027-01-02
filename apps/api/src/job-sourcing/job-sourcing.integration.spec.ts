@@ -36,7 +36,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *   AC4 — a REJECTED posting never comes back, not even after a re-collect.
  *   RBAC — HR scope / SENIOR self-only / other roles rejected, against real
  *         team_members rows (mocked tests cannot prove a backend guard — this
- *         repo has learned that three times, see feedback_mocked_e2e_guards).
+ *         repo has learned that three times).
  *
  * The feed itself is stubbed (`StubDouProvider.fetchFeed`) — the test must not
  * depend on jobs.dou.ua being up, and hammering a third party from a test suite

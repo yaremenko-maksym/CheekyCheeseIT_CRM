@@ -39,8 +39,8 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *
  * WHY this test exists:
  *   `projects.dropId` is the money-routing field for DROP_INCOME distribution.
- *   mocked E2E cannot catch backend guard failures (feedback_mocked_e2e_guards —
- *   lesson repeated 3×). Security review on PR #359 found 0 assertions on the
+ *   mocked E2E cannot catch backend guard failures (lesson
+ *   repeated 3×). Security review on PR #359 found 0 assertions on the
  *   dropId validation branches in projects.service.ts update(). This spec
  *   closes that gap with a real PostgreSQL DB (crm_qa when DATABASE_URL set).
  *

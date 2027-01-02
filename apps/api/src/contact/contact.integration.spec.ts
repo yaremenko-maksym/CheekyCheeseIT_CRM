@@ -8,8 +8,8 @@
  * Resend key in CI — task AC2 explicitly allows "юнит/интеграционным тестом с
  * замоканным HTTP" when no real key is available) so this spec proves the
  * REAL SQL `WHERE role = 'ADMIN'` recipient lookup + the REAL rate-limiter +
- * the REAL honeypot/Turnstile HTTP pipeline (feedback_mocked_e2e_guards
- * lesson — a fully-mocked unit spec alone cannot prove any of those).
+ * the REAL honeypot/Turnstile HTTP pipeline (a fully-mocked
+ * unit spec alone cannot prove any of those).
  *
  * Covers (task-landing-contact-and-hiring-strip.md):
  *   AC2 (partial) — real DB ADMIN-email lookup feeds the stubbed mailer's

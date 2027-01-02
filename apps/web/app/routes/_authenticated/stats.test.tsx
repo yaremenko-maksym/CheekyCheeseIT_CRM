@@ -494,7 +494,7 @@ describe('StatsPage — empty, error, offline', () => {
 // only runs on SOME renders of a component is a Rules-of-Hooks violation;
 // React throws "Rendered more hooks than during the previous render" the
 // instant it happens, which took the whole page down via the app's error
-// boundary in production (see project_ui_perf_pass memory) — no lint rule
+// boundary in production — no lint rule
 // and no code review caught it; only a live render transition does, which
 // is why this pins the transition itself, not just a single static render.
 describe('StatsPage — Rules of Hooks (backlog #132 regression)', () => {

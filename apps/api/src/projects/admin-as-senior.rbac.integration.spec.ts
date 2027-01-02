@@ -43,8 +43,8 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *   see admin PII (email/phone) or get a navigable profile link (the profile
  *   returns 403 to everyone except ADMIN).
  *
- *   mocked E2E cannot catch this class of PII-leak (feedback_mocked_e2e_guards
- *   2026-06-09 — incidents #157/#158 were real data-leaks behind guards).
+ *   mocked E2E cannot catch this class of PII-leak (2026-06-09:
+ *   incidents #157/#158 were real data-leaks behind guards).
  *   This spec runs against a real PostgreSQL DB (crm_qa when DATABASE_URL set).
  *
  * WHAT it covers:

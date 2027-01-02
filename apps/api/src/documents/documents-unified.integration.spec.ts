@@ -33,7 +33,7 @@ import { withPeriodMonth } from '../finance/period-month.util'
 /**
  * PR-2 unified documents list — real backend integration spec.
  *
- * WHY this test exists (feedback_mocked_e2e_guards lesson):
+ * WHY this test exists:
  *   Unit tests mock the DB — they can't verify that SQL CASE/EXISTS expressions
  *   for badge derivation, the LEFT JOIN for transactions, or the Drizzle
  *   relational query for employee_contracts produce correct results against a
@@ -698,7 +698,7 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
 //         employee_contract virtual entries to `eq(userId, actor.id)`, so a DROP
 //         only ever sees their OWN contract virtual entry (never another user's).
 //   The documents surface has historically leaked data (getProfile #157,
-//   getSummary #158 — see feedback_mocked_e2e_guards), so mocked E2E is NOT
+//   getSummary #158), so mocked E2E is NOT
 //   sufficient. This suite hits a REAL PostgreSQL and asserts that:
 //     - DROP without an ownerId filter sees ONLY their own docs + own contract.
 //     - DROP WITH a malicious ownerId pointing at another user STILL sees only

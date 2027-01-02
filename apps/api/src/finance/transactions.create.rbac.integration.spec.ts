@@ -28,7 +28,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * Transaction create endpoints — real-backend RBAC integration spec
  * (real Postgres, no mocks). MANDATORY finance/RBAC coverage.
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): mocked E2E gives false
+ * WHY (recurred 3×): mocked E2E gives false
  * confidence for endpoints behind guards. The four admin-set transaction
  * endpoints are ADMIN-only (the accountant role is retired, plan PR 1b). This
  * spec exercises the REAL TransactionsService against REAL PostgreSQL through a

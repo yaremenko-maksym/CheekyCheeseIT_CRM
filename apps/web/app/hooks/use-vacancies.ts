@@ -10,7 +10,7 @@
  * network fetch backs both the list page and the detail page.
  *
  * PII: vacancy applications carry candidate email/telegram/links — NEVER
- * added to the persist-query allow-list (project_persist_query_allowlist).
+ * added to the persist-query allow-list (`PERSISTED_KEY_PREFIXES` in `__root.tsx`).
  */
 import {
   useMutation,

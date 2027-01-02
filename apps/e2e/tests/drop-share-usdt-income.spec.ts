@@ -39,7 +39,7 @@
  * declaring ADMIN's ADMIN_PERSONAL account and proves he is the payer of
  * record (the company account was removed in S1).
  *
- * Per the purpose statement (feedback_mocked_e2e_guards lesson): RBAC 403 +
+ * Mocked E2E does not prove a backend guard: RBAC 403 +
  * money invariants are already covered by backend integration tests
  * (task-drop-share-backend AC9-AC16, task-settle-in-place — real-DB, not
  * mocked). This spec proves the USER PATH through the real UI, not the

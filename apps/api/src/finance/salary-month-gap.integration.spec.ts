@@ -40,7 +40,7 @@ import { withPeriodMonth } from './period-month.util'
  * Salary-month gap report + backfill — task-salary-month-gap-and-status (E-5)
  * real-backend integration spec (real Postgres, no mocks).
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): this is a COMPANY-WIDE
+ * WHY (recurred 3×): this is a COMPANY-WIDE
  * finance aggregate/mutation behind a guard — a mocked E2E gives false
  * confidence. What a UNIT spec (salary-month-gap.unit.spec.ts) structurally
  * cannot prove:

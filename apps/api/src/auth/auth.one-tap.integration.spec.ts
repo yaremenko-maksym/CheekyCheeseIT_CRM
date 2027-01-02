@@ -27,7 +27,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * lifecycle (app.inject) + real DB lookups (UsersService.findByEmail /
  * updateGoogleId). Only the external Google boundary
  * (AuthService.verifyGoogleIdToken) is mocked — guards are NOT mocked
- * (lesson: feedback_mocked_e2e_guards).
+ * (a mock does not prove a guard).
  *
  * COVERED:
  *   I1  verified + allowlisted user                  → 200 + jwt cookie set

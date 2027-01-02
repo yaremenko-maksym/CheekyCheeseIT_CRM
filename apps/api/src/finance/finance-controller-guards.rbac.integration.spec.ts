@@ -31,7 +31,7 @@ import { withPeriodMonth } from './period-month.util'
  * Audit 2026-06-27 (findings #2/#3) — REAL-controller RBAC integration for the
  * finance endpoints whose controller-level RolesGuard was missing.
  *
- * WHY (feedback_mocked_e2e_guards, recurred 3×): a service-call test proves the
+ * WHY (recurred 3×): a service-call test proves the
  * SERVICE check but NOT that @Roles + @UseGuards(RolesGuard) is wired on the HTTP
  * route. This spec stands up the REAL controllers behind the REAL JwtAuthGuard +
  * RolesGuard chain and asserts HTTP statusCode — removing the class-level guard
@@ -421,7 +421,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // id/query, so a nonexistent id + arbitrary amount is fine here: this proves
     // ONLY that `@Roles('ADMIN')` + the class-level `RolesGuard` are actually
     // wired on the ROUTE, not the service-side role check
-    // (feedback_mocked_e2e_guards — a service-only test cannot catch a missing
+    // (a service-only test cannot catch a missing
     // `@UseGuards`/`@Roles` on the controller).
     describe('GET /transactions/:id/edit-preview @Roles guard', () => {
       const url = '/api/transactions/00000000-0000-4000-8000-000000000000/edit-preview?amount=100'

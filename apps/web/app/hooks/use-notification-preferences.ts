@@ -9,8 +9,8 @@
  *   PUT  →     { items: Array<{ type, emailEnabled, locked }> } — same shape as GET
  *
  * Mirrors the query/mutation pattern in `use-notifications-api.ts`. Query key
- * is a plain constant tuple (never added to `PERSISTED_KEY_PREFIXES` —
- * `project_persist_query_allowlist`: only an explicit allow-list persists,
+ * is a plain constant tuple (never added to `PERSISTED_KEY_PREFIXES`:
+ * only an explicit allow-list persists,
  * and notification preferences are per-session-fresh data, not something we
  * want served stale from IndexedDB on reload).
  *

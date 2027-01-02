@@ -6,7 +6,7 @@
  *   cannot show that `SeniorResumesService` actually consults the rule on every
  *   endpoint (read / write / upload / paste / source download / PDF) — and
  *   "the guard exists but one endpoint forgot to call it" is precisely the bug
- *   class this repo keeps hitting (feedback_mocked_e2e_guards, 3 recurrences).
+ *   class this repo keeps hitting (3 recurrences).
  *
  * NEGATIVE CASES USE AN EXISTING FOREIGN ID. Every "must be denied" assertion
  * targets SENIOR_B — a senior who really exists and really has a resume row

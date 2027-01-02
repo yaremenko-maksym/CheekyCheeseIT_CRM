@@ -28,7 +28,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * backlog 73/A-3 (security, finance audit 2026-08-17) — createSeniorIncome /
  * createDropIncome idempotency.
  *
- * Real-DB integration (NOT mocked — feedback_mocked_e2e_guards) mirroring the
+ * Real-DB integration (NOT mocked) mirroring the
  * proof shape `usdt-income-idempotency.integration.spec.ts` uses for
  * declareUsdtProjectIncome (PR #367, MED-1):
  *   - same key twice → ONE row, second call returns the existing row.
