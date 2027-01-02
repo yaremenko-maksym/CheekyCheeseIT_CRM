@@ -129,6 +129,10 @@ describe('ContractPdfService', () => {
         ...Array.from({ length: 20 }, (_, i) => `| Р ${i} | R |`),
       ].join('\n'),
     ],
+    ['lines of one long paragraph', 'слово '.repeat(600)],
+    ['<br> parts of one line', Array.from({ length: 20 }, (_, i) => `Р ${i}`).join('<br>')],
+    ['hard breaks of one line', Array.from({ length: 20 }, (_, i) => `Р ${i}`).join('\u2028')],
+    ['lines of a table row taller than a page', `| UA | EN |\n| ${'слово '.repeat(600)}| R |`],
   ])('lets other requests run between %s', async (_name, bodyMarkdown) => {
     let turn = 0
     let handle: NodeJS.Immediate = setImmediate(function tick() {

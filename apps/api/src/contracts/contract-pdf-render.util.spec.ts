@@ -132,11 +132,28 @@ describe('ensureSpace', () => {
 })
 
 describe('wrapCellLines', () => {
+  it.each([
+    ['words', 'aaa '.repeat(20)],
+    ['one unbroken token', 'a'.repeat(60)],
+  ])('lets other requests run between the lines of %s', async (_name, text) => {
+    let turns = 0
+    let handle: NodeJS.Immediate = setImmediate(function tick() {
+      turns++
+      handle = setImmediate(tick)
+    })
+    try {
+      expect(await wrapCellLines(text, false, 16.5, regularFont, boldFont)).toHaveLength(20)
+    } finally {
+      clearImmediate(handle)
+    }
+    expect(turns).toBeGreaterThanOrEqual(19)
+  })
+
   const wrap = (t: string, header: boolean, w: number) =>
     wrapCellLines(t, header, w, regularFont, boldFont)
 
-  it('keeps short text on one line as per-token runs', () => {
-    expect(wrap('aa bb', false, 500)).toEqual([
+  it('keeps short text on one line as per-token runs', async () => {
+    expect(await wrap('aa bb', false, 500)).toEqual([
       [
         { text: 'aa', bold: false },
         { text: ' ', bold: false },
@@ -145,9 +162,9 @@ describe('wrapCellLines', () => {
     ])
   })
 
-  it('wraps when the next token overflows; boundary equality still fits', () => {
+  it('wraps when the next token overflows; boundary equality still fits', async () => {
     // 'aa'=11, ' '=5.5 -> 16.5 == colWidth stays; 'bb' overflows.
-    expect(wrap('aa bb', false, 16.5)).toEqual([
+    expect(await wrap('aa bb', false, 16.5)).toEqual([
       [
         { text: 'aa', bold: false },
         { text: ' ', bold: false },
@@ -156,28 +173,28 @@ describe('wrapCellLines', () => {
     ])
   })
 
-  it('a token exactly as wide as the column fits on its own line', () => {
-    expect(wrap('aaa', false, 16.5)).toEqual([[{ text: 'aaa', bold: false }]])
+  it('a token exactly as wide as the column fits on its own line', async () => {
+    expect(await wrap('aaa', false, 16.5)).toEqual([[{ text: 'aaa', bold: false }]])
   })
 
-  it('drops whitespace that overflows and leading whitespace', () => {
-    expect(wrap('aaa   b', false, 22)).toEqual([
+  it('drops whitespace that overflows and leading whitespace', async () => {
+    expect(await wrap('aaa   b', false, 22)).toEqual([
       [{ text: 'aaa', bold: false }],
       [{ text: 'b', bold: false }],
     ])
-    expect(wrap('  x', false, 100)).toEqual([[{ text: 'x', bold: false }]])
+    expect(await wrap('  x', false, 100)).toEqual([[{ text: 'x', bold: false }]])
   })
 
-  it('hard-breaks a token wider than the column char by char', () => {
-    expect(wrap('abcdefgh', false, 16.5)).toEqual([
+  it('hard-breaks a token wider than the column char by char', async () => {
+    expect(await wrap('abcdefgh', false, 16.5)).toEqual([
       [{ text: 'abc', bold: false }],
       [{ text: 'def', bold: false }],
       [{ text: 'gh', bold: false }],
     ])
   })
 
-  it('flushes the current line before a hard-broken token and continues after the tail', () => {
-    expect(wrap('xx abcdefgh', false, 16.5)).toEqual([
+  it('flushes the current line before a hard-broken token and continues after the tail', async () => {
+    expect(await wrap('xx abcdefgh', false, 16.5)).toEqual([
       [
         { text: 'xx', bold: false },
         { text: ' ', bold: false },
@@ -187,7 +204,7 @@ describe('wrapCellLines', () => {
       [{ text: 'gh', bold: false }],
     ])
     // The tail 'gh' (11 wide) keeps counting: ' '(5.5) fits at 16.5, 'zz' overflows.
-    expect(wrap('abcdefgh zz', false, 16.5)).toEqual([
+    expect(await wrap('abcdefgh zz', false, 16.5)).toEqual([
       [{ text: 'abc', bold: false }],
       [{ text: 'def', bold: false }],
       [
@@ -198,52 +215,52 @@ describe('wrapCellLines', () => {
     ])
   })
 
-  it('uses bold widths and flags for **bold** runs and for header cells', () => {
+  it('uses bold widths and flags for **bold** runs and for header cells', async () => {
     // bold 'abcd' = 4*6.6 = 26.4 > 19.8 -> broken into 3-char chunks.
-    expect(wrap('**abcd**', false, 19.8)).toEqual([
+    expect(await wrap('**abcd**', false, 19.8)).toEqual([
       [{ text: 'abc', bold: true }],
       [{ text: 'd', bold: true }],
     ])
     // header forces bold font widths but run.bold stays false.
-    expect(wrap('abcd', true, 19.8)).toEqual([
+    expect(await wrap('abcd', true, 19.8)).toEqual([
       [{ text: 'abc', bold: false }],
       [{ text: 'd', bold: false }],
     ])
   })
 
-  it('header/bold widths differ from regular: width 22 fits regular "abcd" but not bold', () => {
-    expect(wrap('abcd', false, 22)).toEqual([[{ text: 'abcd', bold: false }]])
-    expect(wrap('abcd', true, 22)).toEqual([
+  it('header/bold widths differ from regular: width 22 fits regular "abcd" but not bold', async () => {
+    expect(await wrap('abcd', false, 22)).toEqual([[{ text: 'abcd', bold: false }]])
+    expect(await wrap('abcd', true, 22)).toEqual([
       [{ text: 'abc', bold: false }],
       [{ text: 'd', bold: false }],
     ])
-    expect(wrap('**abcd**', false, 22)).toEqual([
+    expect(await wrap('**abcd**', false, 22)).toEqual([
       [{ text: 'abc', bold: true }],
       [{ text: 'd', bold: true }],
     ])
   })
 
-  it('a column narrower than one character still emits one char per line (no empty line)', () => {
-    expect(wrap('abc', false, 3)).toEqual([
+  it('a column narrower than one character still emits one char per line (no empty line)', async () => {
+    expect(await wrap('abc', false, 3)).toEqual([
       [{ text: 'a', bold: false }],
       [{ text: 'b', bold: false }],
       [{ text: 'c', bold: false }],
     ])
   })
 
-  it('a token exactly as wide as the column stays whole even if its chars would not fit', () => {
+  it('a token exactly as wide as the column stays whole even if its chars would not fit', async () => {
     // "kerned" font: the whole word measures 16.5 but its characters measure 6 each (18 total)
     const kerned = {
       name: 'k',
       widthOfTextAtSize: (t: string) => (t === 'abc' ? 16.5 : t.length * 6),
     } as unknown as PDFFont
-    expect(wrapCellLines('abc', false, 16.5, kerned, kerned)).toEqual([
+    expect(await wrapCellLines('abc', false, 16.5, kerned, kerned)).toEqual([
       [{ text: 'abc', bold: false }],
     ])
   })
 
-  it('keeps consecutive whitespace as a single token', () => {
-    expect(wrap('a  b', false, 500)).toEqual([
+  it('keeps consecutive whitespace as a single token', async () => {
+    expect(await wrap('a  b', false, 500)).toEqual([
       [
         { text: 'a', bold: false },
         { text: '  ', bold: false },
@@ -252,12 +269,12 @@ describe('wrapCellLines', () => {
     ])
   })
 
-  it('does not flush a zero-width line before a hard-broken token', () => {
+  it('does not flush a zero-width line before a hard-broken token', async () => {
     const zw = {
       name: 'zw',
       widthOfTextAtSize: (t: string, s: number) => (t === 'Z' ? 0 : t.length * s * 0.5),
     } as unknown as PDFFont
-    expect(wrapCellLines('Z abcdefgh', false, 16.5, zw, zw)).toEqual([
+    expect(await wrapCellLines('Z abcdefgh', false, 16.5, zw, zw)).toEqual([
       [{ text: 'abc', bold: false }],
       [{ text: 'def', bold: false }],
       [
@@ -267,8 +284,8 @@ describe('wrapCellLines', () => {
     ])
   })
 
-  it('represents an empty cell as one empty line', () => {
-    expect(wrap('', false, 100)).toEqual([[{ text: '', bold: false }]])
+  it('represents an empty cell as one empty line', async () => {
+    expect(await wrap('', false, 100)).toEqual([[{ text: '', bold: false }]])
   })
 })
 
@@ -345,9 +362,9 @@ describe('renderParagraph', () => {
     rightEdge: 85,
   }
 
-  it('word-wraps (width 5/char), drops overflowing whitespace, advances y', () => {
+  it('word-wraps (width 5/char), drops overflowing whitespace, advances y', async () => {
     const c = makeCursor(700)
-    renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbb ccc', bold: false }], base)
+    await renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbb ccc', bold: false }], base)
     expect(drawn.map((d) => [d.text, d.x, d.y, d.size, d.color])).toEqual([
       ['aaa', 50, 700, 10, TEXT],
       [' ', 65, 700, 10, TEXT],
@@ -357,8 +374,8 @@ describe('renderParagraph', () => {
     expect(c.y).toBe(674)
   })
 
-  it('draws consecutive whitespace as one token and handles empty runs', () => {
-    renderParagraph(
+  it('draws consecutive whitespace as one token and handles empty runs', async () => {
+    await renderParagraph(
       pdfGen,
       doc,
       makeCursor(700),
@@ -371,9 +388,9 @@ describe('renderParagraph', () => {
     expect(texts()).toEqual(['a', '  ', 'b'])
   })
 
-  it('wraps a word that does not fit onto the next line and still draws it', () => {
+  it('wraps a word that does not fit onto the next line and still draws it', async () => {
     const c = makeCursor(700)
-    renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbbb', bold: false }], base)
+    await renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbbb', bold: false }], base)
     expect(drawn.map((d) => [d.text, d.x, d.y])).toEqual([
       ['aaa', 50, 700],
       [' ', 65, 700],
@@ -381,9 +398,9 @@ describe('renderParagraph', () => {
     ])
   })
 
-  it('applies indent to the start x and wrap origin', () => {
+  it('applies indent to the start x and wrap origin', async () => {
     const c = makeCursor(700)
-    renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbb', bold: false }], {
+    await renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbb', bold: false }], {
       ...base,
       indent: 14,
       rightEdge: 100,
@@ -396,15 +413,15 @@ describe('renderParagraph', () => {
     ])
   })
 
-  it('draws an over-wide token at the line start without wrapping', () => {
+  it('draws an over-wide token at the line start without wrapping', async () => {
     const c = makeCursor(700)
-    renderParagraph(pdfGen, doc, c, [{ text: 'wwwwwwwwwwwwww', bold: false }], base)
+    await renderParagraph(pdfGen, doc, c, [{ text: 'wwwwwwwwwwwwww', bold: false }], base)
     expect(drawn.map((d) => [d.text, d.x, d.y])).toEqual([['wwwwwwwwwwwwww', 50, 700]])
     expect(c.y).toBe(687)
   })
 
-  it('uses bold font for bold runs and when forceBold is set', () => {
-    renderParagraph(
+  it('uses bold font for bold runs and when forceBold is set', async () => {
+    await renderParagraph(
       pdfGen,
       doc,
       makeCursor(700),
@@ -416,24 +433,24 @@ describe('renderParagraph', () => {
     )
     expect(drawn.map((d) => d.font)).toEqual(['regular', 'bold'])
     drawn = []
-    renderParagraph(pdfGen, doc, makeCursor(700), [{ text: 'a', bold: false }], {
+    await renderParagraph(pdfGen, doc, makeCursor(700), [{ text: 'a', bold: false }], {
       ...base,
       forceBold: true,
     })
     expect(drawn.map((d) => d.font)).toEqual(['bold'])
   })
 
-  it('breaks to a new page before drawing when no room for one line', () => {
+  it('breaks to a new page before drawing when no room for one line', async () => {
     const c = makeCursor(125)
-    renderParagraph(pdfGen, doc, c, [{ text: 'a', bold: false }], base)
+    await renderParagraph(pdfGen, doc, c, [{ text: 'a', bold: false }], base)
     expect(drawn[0]!.y).toBeCloseTo(TOP_Y, 6)
     expect(drawn[0]!.page).toBe(pageId(c))
     expect(c.y).toBeCloseTo(TOP_Y - 13, 6)
   })
 
-  it('breaks to a new page when a wrapped line would fall below the limit', () => {
+  it('breaks to a new page when a wrapped line would fall below the limit', async () => {
     const c = makeCursor(135)
-    renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbb ccc', bold: false }], base)
+    await renderParagraph(pdfGen, doc, c, [{ text: 'aaa bbb ccc', bold: false }], base)
     expect(drawn.map((d) => [d.text, d.y])).toEqual([
       ['aaa', 135],
       [' ', 135],
@@ -459,9 +476,9 @@ describe('hard line break (U+2028)', () => {
     rightEdge: LEFT_X + 200,
   }
 
-  it('renderParagraph starts a new line and keeps the indent and the bold run', () => {
+  it('renderParagraph starts a new line and keeps the indent and the bold run', async () => {
     const c = makeCursor(500)
-    renderParagraph(pdfGen, doc, c, parseInlineBold(`a **b${BR} c** d`), opts)
+    await renderParagraph(pdfGen, doc, c, parseInlineBold(`a **b${BR} c** d`), opts)
 
     expect(
       drawn.filter((d) => d.text.trim() !== '').map((d) => [d.text, d.x, d.y, d.font]),
@@ -474,9 +491,9 @@ describe('hard line break (U+2028)', () => {
     expect(c.y).toBe(474)
   })
 
-  it('renderParagraph opens a new page when the next line does not fit', () => {
+  it('renderParagraph opens a new page when the next line does not fit', async () => {
     const c = makeCursor(135)
-    renderParagraph(pdfGen, doc, c, [{ text: `a${BR}b`, bold: false }], opts)
+    await renderParagraph(pdfGen, doc, c, [{ text: `a${BR}b`, bold: false }], opts)
 
     expect(drawn.map((d) => [d.text, d.page, d.y])).toEqual([
       ['a', 0, 135],
@@ -484,8 +501,8 @@ describe('hard line break (U+2028)', () => {
     ])
   })
 
-  it('wrapCellLines starts a new line, keeps the bold run and drops spaces around the break', () => {
-    const lines = wrapCellLines(`a **b${BR} c** d`, false, 200, regularFont, boldFont)
+  it('wrapCellLines starts a new line, keeps the bold run and drops spaces around the break', async () => {
+    const lines = await wrapCellLines(`a **b${BR} c** d`, false, 200, regularFont, boldFont)
 
     expect(lines).toEqual([
       [
@@ -501,10 +518,10 @@ describe('hard line break (U+2028)', () => {
     ])
   })
 
-  it('wrapCellLines measures with the given font size', () => {
+  it('wrapCellLines measures with the given font size', async () => {
     // 4 characters * 0.5 * size: 22pt wide at 11, 16pt at 8.
-    expect(wrapCellLines('aaaa bbbb', false, 36, regularFont, boldFont)).toHaveLength(2)
-    expect(wrapCellLines('aaaa bbbb', false, 36, regularFont, boldFont, 8)).toHaveLength(1)
+    expect(await wrapCellLines('aaaa bbbb', false, 36, regularFont, boldFont)).toHaveLength(2)
+    expect(await wrapCellLines('aaaa bbbb', false, 36, regularFont, boldFont, 8)).toHaveLength(1)
   })
 })
 
@@ -519,9 +536,9 @@ describe('renderParagraphWithBreaks', () => {
     rightEdge: 545,
   }
 
-  it('renders each <br> / <BR/> segment as its own paragraph (indent 0)', () => {
+  it('renders each <br> / <BR/> segment as its own paragraph (indent 0)', async () => {
     const c = makeCursor(700)
-    renderParagraphWithBreaks(pdfGen, doc, c, 'a<br>b<BR/>c', base)
+    await renderParagraphWithBreaks(pdfGen, doc, c, 'a<br>b<BR/>c', base)
     expect(drawn.map((d) => [d.text, d.x, d.y])).toEqual([
       ['a', 50, 700],
       ['b', 50, 687],
@@ -530,9 +547,9 @@ describe('renderParagraphWithBreaks', () => {
     expect(c.y).toBe(661)
   })
 
-  it('a line without <br> renders once and parses **bold**', () => {
+  it('a line without <br> renders once and parses **bold**', async () => {
     const c = makeCursor(700)
-    renderParagraphWithBreaks(pdfGen, doc, c, 'x **y**', base)
+    await renderParagraphWithBreaks(pdfGen, doc, c, 'x **y**', base)
     expect(drawn.map((d) => [d.text, d.font])).toEqual([
       ['x', 'regular'],
       [' ', 'regular'],

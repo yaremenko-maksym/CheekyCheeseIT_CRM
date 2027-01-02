@@ -44,7 +44,12 @@ describe('TosPdfService', () => {
     expect(buf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
   })
 
-  it('lets other requests run between lines', async () => {
+  it.each([
+    ['lines', Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n\n')],
+    ['lines of one long paragraph', 'word '.repeat(600)],
+    ['lines of one unbroken token', 'w'.repeat(3000)],
+    ['<br> parts of one line', Array.from({ length: 20 }, (_, i) => `Part ${i}`).join('<br>')],
+  ])('lets other requests run between %s', async (_name, body) => {
     let turn = 0
     let handle: NodeJS.Immediate = setImmediate(function tick() {
       turn++
@@ -53,7 +58,7 @@ describe('TosPdfService', () => {
     const turns = new Set<number>()
     const spy = vi.spyOn(pdfGen, 'drawText').mockImplementation(() => void turns.add(turn))
     try {
-      await service.generateTosPdf(Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n\n'))
+      await service.generateTosPdf(body)
     } finally {
       clearImmediate(handle)
       spy.mockRestore()

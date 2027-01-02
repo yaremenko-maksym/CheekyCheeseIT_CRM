@@ -138,7 +138,7 @@ export class TosPdfService {
         if (content.trim() === '') {
           cursor.y -= BODY_SIZE * 0.6
         } else {
-          this.renderParagraph(pdfDoc, cursor, parseInlineBold(content), {
+          await this.renderParagraph(pdfDoc, cursor, parseInlineBold(content), {
             size: BODY_SIZE,
             forceBold: false,
             indent: 0,
@@ -155,7 +155,7 @@ export class TosPdfService {
       // H1
       if (line.startsWith('# ')) {
         this.ensureSpace(pdfDoc, cursor, H1_SIZE * 2)
-        this.renderParagraphWithBreaks(pdfDoc, cursor, line.slice(2), {
+        await this.renderParagraphWithBreaks(pdfDoc, cursor, line.slice(2), {
           size: H1_SIZE,
           forceBold: true,
           regularFont,
@@ -170,7 +170,7 @@ export class TosPdfService {
       // H2
       if (line.startsWith('## ')) {
         this.ensureSpace(pdfDoc, cursor, H2_SIZE * 2)
-        this.renderParagraphWithBreaks(pdfDoc, cursor, line.slice(3), {
+        await this.renderParagraphWithBreaks(pdfDoc, cursor, line.slice(3), {
           size: H2_SIZE,
           forceBold: true,
           regularFont,
@@ -185,7 +185,7 @@ export class TosPdfService {
       // H3
       if (line.startsWith('### ')) {
         this.ensureSpace(pdfDoc, cursor, H3_SIZE * 2)
-        this.renderParagraphWithBreaks(pdfDoc, cursor, line.slice(4), {
+        await this.renderParagraphWithBreaks(pdfDoc, cursor, line.slice(4), {
           size: H3_SIZE,
           forceBold: true,
           regularFont,
@@ -207,7 +207,7 @@ export class TosPdfService {
           size: BODY_SIZE,
           color: textColor,
         })
-        this.renderParagraph(pdfDoc, cursor, parseInlineBold(line.slice(2)), {
+        await this.renderParagraph(pdfDoc, cursor, parseInlineBold(line.slice(2)), {
           size: BODY_SIZE,
           forceBold: false,
           indent: BULLET_INDENT,
@@ -233,7 +233,7 @@ export class TosPdfService {
           size: BODY_SIZE,
           color: textColor,
         })
-        this.renderParagraph(pdfDoc, cursor, parseInlineBold(rest), {
+        await this.renderParagraph(pdfDoc, cursor, parseInlineBold(rest), {
           size: BODY_SIZE,
           forceBold: false,
           indent: BULLET_INDENT,
@@ -247,7 +247,7 @@ export class TosPdfService {
       }
 
       // Regular paragraph
-      this.renderParagraphWithBreaks(pdfDoc, cursor, line, {
+      await this.renderParagraphWithBreaks(pdfDoc, cursor, line, {
         size: BODY_SIZE,
         forceBold: false,
         regularFont,
@@ -271,7 +271,7 @@ export class TosPdfService {
   /**
    * Render a paragraph with optional `<br>` splits.
    */
-  private renderParagraphWithBreaks(
+  private async renderParagraphWithBreaks(
     pdfDoc: PDFDocument,
     cursor: Cursor,
     rawLine: string,
@@ -284,10 +284,11 @@ export class TosPdfService {
       leftX: number
       rightEdge: number
     },
-  ): void {
+  ): Promise<void> {
     const segments = rawLine.split(/<br\s*\/?>/i)
     for (const seg of segments) {
-      this.renderParagraph(pdfDoc, cursor, parseInlineBold(seg), {
+      await setImmediate()
+      await this.renderParagraph(pdfDoc, cursor, parseInlineBold(seg), {
         ...opts,
         indent: 0,
       })
@@ -296,8 +297,9 @@ export class TosPdfService {
 
   /**
    * Render a single styled paragraph (array of runs) with word-wrapping.
+   * Each line gets its own event-loop turn: see generateContractPdf.
    */
-  private renderParagraph(
+  private async renderParagraph(
     pdfDoc: PDFDocument,
     cursor: Cursor,
     runs: Run[],
@@ -311,7 +313,7 @@ export class TosPdfService {
       leftX: number
       rightEdge: number
     },
-  ): void {
+  ): Promise<void> {
     const { size, forceBold, indent, regularFont, boldFont, color, leftX, rightEdge } = opts
     const availableWidth = rightEdge - leftX - indent
 
@@ -328,8 +330,9 @@ export class TosPdfService {
     let lineX = leftX + indent
     let lineTokens: Token[] = []
 
-    const flushLine = (isLast: boolean) => {
+    const flushLine = async (isLast: boolean) => {
       if (lineTokens.length === 0) return
+      await setImmediate()
       this.ensureSpace(pdfDoc, cursor, size + 2)
       let x = leftX + indent
 
@@ -364,6 +367,7 @@ export class TosPdfService {
           const cw = font.widthOfTextAtSize(ch, size)
           if (charX + cw > rightEdge) {
             if (charBuf) {
+              await setImmediate()
               this.ensureSpace(pdfDoc, cursor, size + 2)
               this.pdfGen.drawText(cursor.page, charBuf, {
                 x: leftX + indent,
@@ -389,7 +393,7 @@ export class TosPdfService {
       }
 
       if (neededWidth > availableWidth && lineTokens.length > 0) {
-        flushLine(false)
+        await flushLine(false)
       }
 
       const currentFont = forceBold || token.bold ? boldFont : regularFont
@@ -399,7 +403,7 @@ export class TosPdfService {
       lineTokens.push(token)
     }
 
-    flushLine(true)
+    await flushLine(true)
   }
 
   /**

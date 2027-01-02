@@ -165,7 +165,7 @@ export async function renderTableBlock(
     // Non-2-column fallback: render as plain paragraph.
     if (cells.length !== 2) {
       const text = cells.join(' | ')
-      renderParagraph(pdfGen, pdfDoc, cursor, parseInlineBold(text), {
+      await renderParagraph(pdfGen, pdfDoc, cursor, parseInlineBold(text), {
         size: BODY_SIZE,
         forceBold: !headerDone,
         indent: 0,
@@ -184,8 +184,8 @@ export async function renderTableBlock(
 
     // Compute the wrapped lines for each cell to determine row height.
     // cells.length === 2 is guaranteed by the guard above — non-null asserts are safe.
-    const leftLines = wrapCellLines(cells[0]!, isHeader, COL_WIDTH, regularFont, boldFont)
-    const rightLines = wrapCellLines(cells[1]!, isHeader, COL_WIDTH, regularFont, boldFont)
+    const leftLines = await wrapCellLines(cells[0]!, isHeader, COL_WIDTH, regularFont, boldFont)
+    const rightLines = await wrapCellLines(cells[1]!, isHeader, COL_WIDTH, regularFont, boldFont)
 
     const totalRowLines = Math.max(leftLines.length, rightLines.length)
     const rowHeight = totalRowLines * lineHeight
@@ -205,6 +205,7 @@ export async function renderTableBlock(
       // Row is taller than a full page — draw line-by-line, paginating as needed.
       const maxIdx = Math.max(leftLines.length, rightLines.length)
       for (let i = 0; i < maxIdx; i++) {
+        await setImmediate()
         ensureSpace(pdfDoc, cursor, lineHeight)
         const lLine = leftLines[i] ?? null
         const rLine = rightLines[i] ?? null
@@ -321,22 +322,24 @@ export function drawCellLine(
  * than `colWidth`, it is broken character-by-character so long wallet
  * addresses, IBANs, and URLs never overflow the column.
  * A hard line break always starts a new line.
+ * Each finished line gets its own event-loop turn: see generateContractPdf.
  */
-export function wrapCellLines(
+export async function wrapCellLines(
   cellText: string,
   isHeader: boolean,
   colWidth: number,
   regularFont: PDFFont,
   boldFont: PDFFont,
   size: number = BODY_SIZE,
-): Array<{ text: string; bold: boolean }[]> {
+): Promise<Array<{ text: string; bold: boolean }[]>> {
   const parsedRuns = parseInlineBold(cellText)
   const lines: Array<{ text: string; bold: boolean }[]> = []
   let currentLine: { text: string; bold: boolean }[] = []
   let lineWidth = 0
 
-  const pushCurrentLine = () => {
+  const pushCurrentLine = async () => {
     if (currentLine.length > 0) {
+      await setImmediate()
       lines.push(currentLine)
       currentLine = []
       lineWidth = 0
@@ -350,7 +353,7 @@ export function wrapCellLines(
 
     for (const token of tokens) {
       if (token === HARD_LINE_BREAK) {
-        pushCurrentLine()
+        await pushCurrentLine()
         continue
       }
       const tokenWidth = font.widthOfTextAtSize(token, size)
@@ -361,7 +364,7 @@ export function wrapCellLines(
       if (tokenWidth <= colWidth) {
         // Token fits as-is — check if it fits on the current line.
         if (lineWidth + tokenWidth > colWidth) {
-          pushCurrentLine()
+          await pushCurrentLine()
           if (isWhitespaceToken(token)) continue
         }
         currentLine.push({ text: token, bold: run.bold })
@@ -369,7 +372,7 @@ export function wrapCellLines(
       } else {
         // Token is wider than the column — break it character by character.
         // This handles long Ethereum addresses, IBANs, URLs.
-        if (lineWidth > 0) pushCurrentLine()
+        if (lineWidth > 0) await pushCurrentLine()
 
         let charBuf = ''
         let charBufWidth = 0
@@ -377,6 +380,7 @@ export function wrapCellLines(
         for (const ch of token) {
           const chWidth = font.widthOfTextAtSize(ch, size)
           if (charBufWidth + chWidth > colWidth && charBuf.length > 0) {
+            await setImmediate()
             lines.push([{ text: charBuf, bold: run.bold }])
             charBuf = ''
             charBufWidth = 0
@@ -391,7 +395,7 @@ export function wrapCellLines(
     }
   }
 
-  pushCurrentLine()
+  await pushCurrentLine()
 
   // An empty cell produces no lines — represent it as one empty line so
   // the row still participates in height calculation.
@@ -409,8 +413,9 @@ export function wrapCellLines(
 /**
  * Render a paragraph of styled runs with word-wrapping and page breaks.
  * Advances `cursor.y` and may switch `cursor.page` on overflow.
+ * Each new line gets its own event-loop turn: see generateContractPdf.
  */
-export function renderParagraph(
+export async function renderParagraph(
   pdfGen: TextDrawer,
   pdfDoc: PDFDocument,
   cursor: Cursor,
@@ -425,7 +430,7 @@ export function renderParagraph(
     leftX: number
     rightEdge: number
   },
-): void {
+): Promise<void> {
   const lineHeight = opts.size * 1.3
   const startX = opts.leftX + opts.indent
   const maxRight = opts.rightEdge
@@ -438,6 +443,7 @@ export function renderParagraph(
     const tokens = tokenize(run.text)
     for (const token of tokens) {
       if (token === HARD_LINE_BREAK) {
+        await setImmediate()
         cursor.y -= lineHeight
         ensureSpace(pdfDoc, cursor, lineHeight)
         x = startX
@@ -448,6 +454,7 @@ export function renderParagraph(
       afterHardBreak = false
       const tokenWidth = font.widthOfTextAtSize(token, opts.size)
       if (x + tokenWidth > maxRight && x > startX) {
+        await setImmediate()
         cursor.y -= lineHeight
         ensureSpace(pdfDoc, cursor, lineHeight)
         x = startX
@@ -477,7 +484,7 @@ export function renderParagraph(
  * Used for headings and body paragraphs in both column paths. Bullets are
  * not expected to contain `<br>` in practice and are unchanged.
  */
-export function renderParagraphWithBreaks(
+export async function renderParagraphWithBreaks(
   pdfGen: TextDrawer,
   pdfDoc: PDFDocument,
   cursor: Cursor,
@@ -491,10 +498,11 @@ export function renderParagraphWithBreaks(
     leftX: number
     rightEdge: number
   },
-): void {
+): Promise<void> {
   const segments = rawLine.split(/<br\s*\/?>/i)
   for (const seg of segments) {
-    renderParagraph(pdfGen, pdfDoc, cursor, parseInlineBold(seg), {
+    await setImmediate()
+    await renderParagraph(pdfGen, pdfDoc, cursor, parseInlineBold(seg), {
       ...opts,
       indent: 0,
     })
