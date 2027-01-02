@@ -69,6 +69,12 @@ const DROP: SessionUser = {
   email: 'tos-drop@test.spec',
   role: 'DROP',
 }
+const MANAGER: SessionUser = {
+  ...base,
+  id: 'a0111111-0000-4000-a000-000000000007',
+  email: 'tos-manager@test.spec',
+  role: 'MANAGER',
+}
 
 @Module({
   imports: [JwtModule.register({ secret: JWT_SECRET, signOptions: { expiresIn: '1h' } })],
@@ -165,7 +171,7 @@ describe('POST /tos/preview-pdf — ADMIN-only PDF preview (real controller + re
 
   // ── AC2: RBAC — non-ADMIN roles → 403 ────────────────────────────────────
 
-  for (const persona of [SENIOR, JUNIOR, HR, DROP]) {
+  for (const persona of [SENIOR, JUNIOR, HR, DROP, MANAGER]) {
     it(`AC2: ${persona.role} → 403`, async () => {
       const res = await app.inject({
         method: 'POST',

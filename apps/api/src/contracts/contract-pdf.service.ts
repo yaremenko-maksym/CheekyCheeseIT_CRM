@@ -35,6 +35,8 @@
  * pipe-table row (`isTableRow`). This drives both the `---` → separator
  * upgrade and the bilingual signature block.
  */
+import { setImmediate } from 'node:timers/promises'
+
 import { Injectable } from '@nestjs/common'
 import { rgb } from 'pdf-lib'
 
@@ -176,22 +178,34 @@ export class ContractPdfService {
     const legalFontSize = 8
     const wordmarkWidth = boldFont.widthOfTextAtSize(PDF_BRAND.companyName, wordmarkFontSize)
     const legalMaxWidth = rightEdge - (wordmarkX + wordmarkWidth + 10)
-    const legalLines = [
+    const legalLines: string[] = []
+    for (const line of [
       params.company.companyLegalName,
       params.company.companyAddress,
       params.company.companyCountry,
-    ].flatMap((line) =>
+    ]) {
       // Stryker disable next-line EqualityOperator: no real text is exactly as wide as the limit
-      regularFont.widthOfTextAtSize(line, legalFontSize) <= legalMaxWidth
-        ? [line]
-        : wrapCellLines(line, false, legalMaxWidth, regularFont, boldFont, legalFontSize).map(
-            (runs) =>
-              runs
-                .map((run) => run.text)
-                .join('')
-                .trimEnd(),
-          ),
-    )
+      if (regularFont.widthOfTextAtSize(line, legalFontSize) <= legalMaxWidth) {
+        legalLines.push(line)
+        continue
+      }
+      const wrapped = await wrapCellLines(
+        line,
+        false,
+        legalMaxWidth,
+        regularFont,
+        boldFont,
+        legalFontSize,
+      )
+      legalLines.push(
+        ...wrapped.map((runs) =>
+          runs
+            .map((run) => run.text)
+            .join('')
+            .trimEnd(),
+        ),
+      )
+    }
     const legalLineHeight = 10
     let legalY = markY + markSize - legalFontSize
     for (const line of legalLines) {
@@ -266,7 +280,7 @@ export class ContractPdfService {
     let tableAcc: string[] = []
 
     for (const rawLine of rawLines) {
-      const line = rawLine.replace(/\s+$/, '')
+      const line = rawLine.trimEnd() // not /\s+$/: quadratic on a long run of inner spaces
       if (isTableRow(line)) {
         tableAcc.push(line)
       } else {
@@ -282,8 +296,12 @@ export class ContractPdfService {
     }
 
     for (const chunk of chunks) {
+      // Text layout is CPU-bound (about a second per contract). Done in one turn, it stops every
+      // other request of the API, so each line and each table row gets its own event-loop turn,
+      // and so does each line that a long paragraph or cell wraps into.
+      await setImmediate()
       if (chunk.kind === 'table') {
-        renderTableBlock(this.pdfGen, pdfDoc, cursor, chunk.rows, {
+        await renderTableBlock(this.pdfGen, pdfDoc, cursor, chunk.rows, {
           regularFont,
           boldFont,
           textColor,
@@ -322,7 +340,7 @@ export class ContractPdfService {
         if (content.trim() === '') {
           cursor.y -= BODY_SIZE * 0.6
         } else {
-          renderParagraph(this.pdfGen, pdfDoc, cursor, parseInlineBold(content), {
+          await renderParagraph(this.pdfGen, pdfDoc, cursor, parseInlineBold(content), {
             size: BODY_SIZE,
             forceBold: false,
             indent: 0,
@@ -337,7 +355,7 @@ export class ContractPdfService {
       }
 
       if (line.startsWith('## ')) {
-        renderParagraphWithBreaks(this.pdfGen, pdfDoc, cursor, line.slice(3), {
+        await renderParagraphWithBreaks(this.pdfGen, pdfDoc, cursor, line.slice(3), {
           size: H2_SIZE,
           forceBold: true,
           regularFont,
@@ -349,7 +367,7 @@ export class ContractPdfService {
         continue
       }
       if (line.startsWith('# ')) {
-        renderParagraphWithBreaks(this.pdfGen, pdfDoc, cursor, line.slice(2), {
+        await renderParagraphWithBreaks(this.pdfGen, pdfDoc, cursor, line.slice(2), {
           size: H1_SIZE,
           forceBold: true,
           regularFont,
@@ -369,7 +387,7 @@ export class ContractPdfService {
           size: BODY_SIZE,
           color: textColor,
         })
-        renderParagraph(this.pdfGen, pdfDoc, cursor, parseInlineBold(line.slice(2)), {
+        await renderParagraph(this.pdfGen, pdfDoc, cursor, parseInlineBold(line.slice(2)), {
           size: BODY_SIZE,
           forceBold: false,
           indent: BULLET_INDENT,
@@ -382,7 +400,7 @@ export class ContractPdfService {
         continue
       }
 
-      renderParagraphWithBreaks(this.pdfGen, pdfDoc, cursor, line, {
+      await renderParagraphWithBreaks(this.pdfGen, pdfDoc, cursor, line, {
         size: BODY_SIZE,
         forceBold: false,
         regularFont,

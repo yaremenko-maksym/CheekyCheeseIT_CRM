@@ -44,6 +44,40 @@ describe('TosPdfService', () => {
     expect(buf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
   })
 
+  it.each([
+    ['lines', Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n\n')],
+    ['lines of one long paragraph', 'word '.repeat(600)],
+    ['lines of one unbroken token', 'w'.repeat(3000)],
+    ['<br> parts of one line', Array.from({ length: 20 }, (_, i) => `Part ${i}`).join('<br>')],
+  ])('lets other requests run between %s', async (_name, body) => {
+    let turn = 0
+    let handle: NodeJS.Immediate = setImmediate(function tick() {
+      turn++
+      handle = setImmediate(tick)
+    })
+    const turns = new Set<number>()
+    const spy = vi.spyOn(pdfGen, 'drawText').mockImplementation(() => void turns.add(turn))
+    try {
+      await service.generateTosPdf(body)
+    } finally {
+      clearImmediate(handle)
+      spy.mockRestore()
+    }
+    expect(turns.size).toBeGreaterThanOrEqual(20)
+  })
+
+  it.each([
+    ['a line', `a${' '.repeat(99_000)}b`],
+    ['a numbered item with a hard break', `1.${' '.repeat(49_000)}${'b '.repeat(20_000)}\u2028c`],
+  ])(
+    'renders %s with a very long run of spaces in linear time',
+    async (_name, body) => {
+      vi.spyOn(pdfGen, 'drawText').mockImplementation(() => undefined)
+      await expect(service.generateTosPdf(body)).resolves.toBeDefined()
+    },
+    10_000,
+  )
+
   it('is byte-deterministic — identical input yields identical bytes twice', async () => {
     const md = '# Terms of Service\n\nContent paragraph.\n\n- Point 1\n- Point 2'
     const first = await service.generateTosPdf(md)

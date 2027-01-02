@@ -71,6 +71,12 @@ const DROP: SessionUser = {
   email: 'cp-drop@test.spec',
   role: 'DROP',
 }
+const MANAGER: SessionUser = {
+  ...base,
+  id: 'c0111111-0000-4000-a000-000000000007',
+  email: 'cp-manager@test.spec',
+  role: 'MANAGER',
+}
 
 // Mocked DatabaseService — a spy that the preview must never call (OD-7).
 const dbMock = {
@@ -164,7 +170,7 @@ describe('POST /contracts/templates/preview-pdf — ADMIN-only PDF preview (real
     expect(dbMock.db.query.companyAccount.findFirst).not.toHaveBeenCalled()
   })
 
-  for (const persona of [SENIOR, JUNIOR, HR, DROP]) {
+  for (const persona of [SENIOR, JUNIOR, HR, DROP, MANAGER]) {
     it(`${persona.role} → 403`, async () => {
       const res = await app.inject({
         method: 'POST',

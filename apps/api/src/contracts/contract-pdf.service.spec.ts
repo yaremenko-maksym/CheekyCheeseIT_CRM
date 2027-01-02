@@ -119,6 +119,42 @@ describe('ContractPdfService', () => {
     expect(doc.getPageCount()).toBeGreaterThan(1)
   })
 
+  it.each([
+    ['paragraphs', Array.from({ length: 20 }, (_, i) => `Абзац ${i}`).join('\n\n')],
+    [
+      'rows of one table',
+      [
+        '| UA | EN |',
+        '| --- | --- |',
+        ...Array.from({ length: 20 }, (_, i) => `| Р ${i} | R |`),
+      ].join('\n'),
+    ],
+    ['lines of one long paragraph', 'слово '.repeat(600)],
+    ['<br> parts of one line', Array.from({ length: 20 }, (_, i) => `Р ${i}`).join('<br>')],
+    ['hard breaks of one line', Array.from({ length: 20 }, (_, i) => `Р ${i}`).join('\u2028')],
+    ['lines of a table row taller than a page', `| UA | EN |\n| ${'слово '.repeat(600)}| R |`],
+  ])('lets other requests run between %s', async (_name, bodyMarkdown) => {
+    let turn = 0
+    let handle: NodeJS.Immediate = setImmediate(function tick() {
+      turn++
+      handle = setImmediate(tick)
+    })
+    const turns = new Set<number>()
+    const spy = vi.spyOn(pdfGen, 'drawText').mockImplementation(() => void turns.add(turn))
+    try {
+      await service.generateContractPdf(makeParams({ bodyMarkdown }))
+    } finally {
+      clearImmediate(handle)
+      spy.mockRestore()
+    }
+    expect(turns.size).toBeGreaterThanOrEqual(20)
+  })
+
+  it('renders a line with a very long run of spaces in linear time', async () => {
+    const bodyMarkdown = `a${' '.repeat(99_000)}b`
+    await expect(service.generateContractPdf(makeParams({ bodyMarkdown }))).resolves.toBeDefined()
+  }, 10_000)
+
   it('renders Cyrillic body without throwing', async () => {
     await expect(
       service.generateContractPdf(
