@@ -26,6 +26,7 @@ import {
  *  - the readiness refresh (step 5) writes ONLY `readiness` / `readiness_reason` (and `updated_at`
  *    on a real change) of a claimed row, so an owner decision reaches the stored value the enable
  *    gate reads; a smoke-earned VERIFIED is lost only to a BLOCKED entry, never to a CANDIDATE one;
+ *  - a BLOCKED an admin wrote by hand is kept by the claim and by the refresh (`ADMIN_BLOCKED`);
  *  - the insert is `ON CONFLICT DO NOTHING` (against both `uq_job_sources_type_config` and
  *    `uq_job_sources_manifest_id`), so an existing row, however an admin has since paused, retired
  *    or enabled it, is neither re-added nor reset;
@@ -57,6 +58,13 @@ export const SEED_DELTA_FILE = '2026-10-24_job_sources_manifest_delta.sql'
 export const GENERATE_COMMAND = 'pnpm --filter @crm/api job-sources:manifest:generate'
 
 const DOLLAR_TAG = '$manifest$'
+
+/**
+ * Backlog 340: a block the manifest did not write. Every reason `readinessReason` builds starts with
+ * `CODE: `, and a BLOCKED row must carry a reason (`ck_job_sources_blocked_has_reason`), so any other
+ * reason is an admin's own. That admin lifts the block by hand.
+ */
+const ADMIN_BLOCKED = "(s.readiness = 'BLOCKED' AND s.readiness_reason !~ '^[A-Z_]+: ')"
 
 /**
  * Where the delta lives. It was generated into `drizzle/manual-staged/` and DevOps moved it to
@@ -301,6 +309,8 @@ export function generateSeedDelta(manifest: Manifest, clock: Date = SEED_CLOCK):
 --   4. block      - rows of a not-ready type that no entry claimed
 --   5. refresh    - every claimed row's readiness and reason follow the manifest, both ways
 --                   (unblock and block); a VERIFIED row is downgraded only by a BLOCKED entry.
+--                   A BLOCKED row whose reason does not start with a CODE: was blocked by an
+--                   admin by hand; steps 1 and 5 keep it, and an admin lifts it by hand.
 --                   Never enabled, admin state, budget, counters or cooldown. The snapshot
 --                   clock above still applies; a lapsed deadline is also refused live by the
 --                   enable gate, which reads the manifest catalog
@@ -350,10 +360,12 @@ SET manifest_id      = m.manifest_id,
     policy_version   = m.policy_version,
     readiness        = CASE
                          WHEN s.readiness = 'VERIFIED' AND m.readiness = 'CANDIDATE' THEN s.readiness
+                         WHEN ${ADMIN_BLOCKED} THEN s.readiness
                          ELSE m.readiness::job_source_readiness
                        END,
     readiness_reason = CASE
                          WHEN s.readiness = 'VERIFIED' AND m.readiness = 'CANDIDATE' THEN s.readiness_reason
+                         WHEN ${ADMIN_BLOCKED} THEN s.readiness_reason
                          ELSE m.readiness_reason
                        END,
     updated_at       = clock_timestamp()
@@ -418,8 +430,9 @@ WHERE s.type = b.type::job_source_type
 -- 5. refresh: the stored readiness of every claimed row follows the manifest, both ways (an owner
 -- decision unblocks, a prohibition blocks). Enable refuses on the STORED value, so without this a
 -- row keeps the readiness of the deploy that inserted it. A smoke-earned VERIFIED is never
--- overwritten by a CANDIDATE manifest, only by a BLOCKED one. Only readiness, its reason and
--- updated_at are written, and only on a real change, so a re-applied delta stays byte-identical.
+-- overwritten by a CANDIDATE manifest, only by a BLOCKED one. A block an admin wrote by hand stays.
+-- Only readiness, its reason and updated_at are written, and only on a real change, so a re-applied
+-- delta stays byte-identical.
 UPDATE job_sources s
 SET readiness        = m.readiness::job_source_readiness,
     readiness_reason = m.readiness_reason,
@@ -427,6 +440,7 @@ SET readiness        = m.readiness::job_source_readiness,
 FROM _jsm_sources m
 WHERE s.manifest_id = m.manifest_id
   AND NOT (s.readiness = 'VERIFIED' AND m.readiness = 'CANDIDATE')
+  AND NOT ${ADMIN_BLOCKED}
   AND (s.readiness IS DISTINCT FROM m.readiness::job_source_readiness
        OR s.readiness_reason IS DISTINCT FROM m.readiness_reason);
 
