@@ -31,15 +31,11 @@ export async function createPayoutRequestViaAPI(
 /**
  * Mark a PENDING payout_request as PAID via PATCH /api/payout-requests/:id/pay.
  *
- * Caller must be SENIOR or DROP (the seniorId/dropId on the payout_request
- * must match the caller). The backend books the distribution obligations.
- * For a drop-project it books SENIOR_PENDING_PAYOUT and DROP_PENDING_PAYOUT, both
- * ADMIN-debtor IOUs. The payer's own IOU (its creditor is the payer) is retained up to
- * the share the payer kept: booked PAID with funding_source RETAINED, obligation CANCELLED.
- * Any larger remainder, and the other IOU, stay PENDING_PAYMENT, pending settle-with-receipt
- * by ADMIN. So when the DROP pays, its DROP_PENDING_PAYOUT is normally retained and only
- * SENIOR_PENDING_PAYOUT stays open. A senior-project books nothing extra: the PAYOUT credit
- * alone is the whole settlement. No PAYOUT_ADMIN row is booked on either branch.
+ * Caller must be SENIOR or DROP and the payout request's seniorId (the payer).
+ * For a drop-project the backend books the obligations the ADMIN owes to the senior
+ * and the drop. Which obligations, and their amounts, follow `applyDropProjectPayout`
+ * and `bookAdminObligations`. The payer's own share is normally retained when the DROP
+ * pays. No PAYOUT_ADMIN row is booked.
  *
  * Uses the dev simulate=success path so we don't need a real on-chain hash.
  */
