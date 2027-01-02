@@ -141,13 +141,13 @@ jobs:
           PGPASSWORD: password
         run: |
           email=$(psql -h localhost -U crm_user -d crm_ci -Atc "SELECT email FROM users WHERE role = 'ADMIN' LIMIT 1")
-          apps/e2e/bombadil/run.sh admin "$email" 3m
+          apps/e2e/bombadil/run.sh admin "$email" 10m
 
       # Runs after a red ADMIN step too: one night reports both roles.
       - name: Fuzz as SENIOR
         id: senior
         if: ${{ !cancelled() && steps.admin.outcome != 'skipped' }}
-        run: apps/e2e/bombadil/run.sh senior artem.kravchenko@cheekycheese.dev 3m
+        run: apps/e2e/bombadil/run.sh senior artem.kravchenko@cheekycheese.dev 10m
 
       - name: Upload traces and logs
         if: ${{ always() && steps.admin.outcome != 'skipped' }}
@@ -159,4 +159,3 @@ jobs:
             /tmp/api.log
             /tmp/web.log
           retention-days: 7
-
