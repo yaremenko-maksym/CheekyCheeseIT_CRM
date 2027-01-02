@@ -12,8 +12,8 @@
  *   - senior 60% + drop 50% → backend 400 BadRequest at pay-time
  *     ("Sum of senior+drop shares exceeds 100%"). The income lives PENDING /
  *     VALIDATED but the payout never completes.
- *   - senior 0% + drop 0% → 0 PAYOUT_ADMIN rows; full payable ($1000) credits
- *     company account. DROP_PENDING_PAYOUT $0 still emitted (drop's 0% slice).
+ *   - senior 0% + drop 0% → 0 PAYOUT_ADMIN rows; DROP_PENDING_PAYOUT $0 still
+ *     emitted (drop's 0% slice) and booked PAID, as the DROP paid the payout.
  *
  * To avoid mutating the seed seniors across parallel runs each scenario
  * creates a *fresh* drop user with the appropriate `dropSharePercent`
@@ -281,7 +281,7 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
     }
   })
 
-  test('senior 0% + drop 0% → 0 PAYOUT_ADMIN, DROP_PENDING_PAYOUT $0, PAYOUT $1000 credits company account', async ({
+  test('senior 0% + drop 0% → 0 PAYOUT_ADMIN, DROP_PENDING_PAYOUT $0 PAID, 0 PAYOUT_DROP', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
