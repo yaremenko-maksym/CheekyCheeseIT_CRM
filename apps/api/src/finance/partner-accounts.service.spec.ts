@@ -229,6 +229,18 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     )
   })
 
+  it('starts no further partner once a read has failed', async () => {
+    const managers = Array.from({ length: 10 }, (_, i) => `00000000-0000-4000-8000-0000000000a${i}`)
+    m.buildPartnerAccount.mockImplementation(async ({ id }: { id: string }) => {
+      if (id === managers[0]) throw new Error('read failed')
+      return account(id)
+    })
+    const { svc } = build([managers.map((id) => ({ id }))])
+    await expect(svc.list(viewer('ADMIN', ID_OWNER))).rejects.toThrow('read failed')
+    await new Promise(setImmediate)
+    expect(m.buildPartnerAccount.mock.calls.map(([t]) => t.id)).toEqual(managers.slice(0, 4))
+  })
+
   it('reads NBU days one partner at a time, so a later one finds the days an earlier one stored', async () => {
     const log: string[] = []
     const { svc, nbu } = build([[{ id: ID_M1 }, { id: ID_M2 }]])

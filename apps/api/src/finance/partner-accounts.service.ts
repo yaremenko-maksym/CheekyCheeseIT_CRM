@@ -41,7 +41,7 @@ function oneDayReadAtATime({ nbu, live }: HoldingRates): HoldingRates {
  * (10, shared by the whole API) to other requests. */
 const PARTNERS_AT_ONCE = 4
 
-/** Reads at most `max` items at a time and answers in their order. */
+/** Reads at most `max` items at a time and answers in their order. A failed read starts no more. */
 async function mapAtMost<T, R>(
   max: number,
   items: readonly T[],
@@ -52,7 +52,12 @@ async function mapAtMost<T, R>(
   const worker = async () => {
     while (next < items.length) {
       const i = next++
-      answers[i] = await read(items[i]!)
+      try {
+        answers[i] = await read(items[i]!)
+      } catch (error) {
+        next = items.length
+        throw error
+      }
     }
   }
   await Promise.all(Array.from({ length: max }, worker))
