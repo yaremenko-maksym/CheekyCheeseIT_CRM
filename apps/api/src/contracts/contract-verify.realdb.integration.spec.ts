@@ -33,6 +33,9 @@ describe.skipIf(!hasDatabaseUrl())('ContractVerifyService: real DB', () => {
   const setContract = (values: Partial<typeof employeeContracts.$inferInsert>) =>
     db.update(employeeContracts).set(values).where(eq(employeeContracts.id, CONTRACT_ID))
 
+  const setArchived = (archivedAt: Date | null) =>
+    db.update(users).set({ archivedAt }).where(eq(users.id, USER_ID))
+
   const expectNotFound = async (id: string) => {
     const error = await captureRejection(() => service.verifyContract(id))
     expect(error).toMatchObject({
@@ -133,9 +136,24 @@ describe.skipIf(!hasDatabaseUrl())('ContractVerifyService: real DB', () => {
     await setContract({ status: 'SIGNED' })
   })
 
-  it('the contract of an archived employee is not found', async () => {
-    await db.update(users).set({ archivedAt: new Date() }).where(eq(users.id, USER_ID))
+  it('the contract of an archived employee answers the same three facts', async () => {
+    await setArchived(new Date())
+    expect(await service.verifyContract(CURRENT_ID)).toEqual({
+      signed: true,
+      contractNumber: CURRENT_NUMBER,
+      signedOn: '2026-12-31',
+    })
+    await setArchived(null)
+  })
+
+  it('a replaced, cancelled or reverted contract of an archived employee is not found', async () => {
+    await setArchived(new Date())
+    await expectNotFound(OLD_ID)
+    await setContract({ status: 'CANCELLED' })
     await expectNotFound(CURRENT_ID)
-    await db.update(users).set({ archivedAt: null }).where(eq(users.id, USER_ID))
+    await setContract({ status: 'DRAFT', signedContractId: null })
+    await expectNotFound(CURRENT_ID)
+    await setContract({ status: 'SIGNED', signedContractId: CURRENT_ID })
+    await setArchived(null)
   })
 })

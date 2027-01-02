@@ -146,9 +146,9 @@ describe('ContractVerifyService', () => {
       /^select "signed_contracts"."contract_number", "signed_contracts"."signed_at" from/,
     )
     expect(sql).toContain('"employee_contracts"."signed_contract_id" = "signed_contracts"."id"')
-    expect(sql).toContain('"users"."id" = "signed_contracts"."user_id"')
+    expect(sql).not.toContain('"users"')
     expect(sql).toMatch(
-      /where \("signed_contracts"."id" = \$1 and "employee_contracts"."status" = \$2 and "users"."archived_at" is null\)/,
+      /where \("signed_contracts"."id" = \$1 and "employee_contracts"."status" = \$2\)/,
     )
     expect(params).toEqual([ID, 'SIGNED', 1])
   })
