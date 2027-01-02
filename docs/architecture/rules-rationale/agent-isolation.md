@@ -131,9 +131,9 @@ Two things are worth carrying forward from that mistake:
 #### What the guard actually checks now
 
 `cwd` is shared between siblings and so is `session_id`. The one field in the hook payload that
-differs per agent is **`agent_id`**, which the harness fills from the subagent tool context and
-leaves empty on the main thread (`createBaseHookInput` in `utils/hooks.ts` of the Claude Code
-source: "Hooks use agent_id presence to distinguish subagent calls from main-thread calls").
+differs per agent is **`agent_id`**, which the harness sends when a hook fires in a subagent and
+leaves out on the main thread (the hooks documentation, `https://code.claude.com/docs/en/hooks`, names it the
+"unique identifier for the subagent or in-process teammate the hook fires in").
 
 So ownership is not read off the path at all — it is **recorded** in a ledger when a hook sees an agent
 create a tree inside the scratchpad. At remove time only paths recorded against the calling

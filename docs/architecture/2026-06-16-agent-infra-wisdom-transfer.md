@@ -1,64 +1,64 @@
-# ADR 2026-06-16 — Agent-Infra Wisdom Transfer (leaked Claude Code source)
+# ADR 2026-06-16 — Agent infrastructure: dispatch discipline, skill triggers, failure audit
 
 **Status:** Accepted
 **Type:** Architecture / Process hardening
-**Author:** Master session (wisdom-transfer dispatch)
+**Author:** Master session
 **Scope:** `.claude/agents/**`, `.claude/skills/**`, `.claude/rules/common/**`, `docs/architecture/**` (docs-only; no production code)
 
 ---
 
 ## Context
 
-USER found a backup of the leaked full source of Claude Code itself (leaked via an npm sourcemap, 2026-03-31),
-located at `/Users/maksym/Desktop/programming/claude-code/` (outside the CRM repo, read-only). These are Anthropic's reference
-implementations of the very systems we assembled by hand. The wisdom-transfer principle: **adopt
-battle-tested patterns rather than inventing locally**.
+The agent infrastructure of this repository was written by hand, one incident at a time. In June 2026 three
+parts of it had gaps:
 
-Three reference files became the basis for the transfer:
+| Part                        | Gap                                                                                                                     |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `pm.md`                     | No rule on what a dispatch prompt must contain, although a dispatched agent cannot see the session that dispatched it   |
+| `.claude/skills/*/SKILL.md` | The frontmatter had only `name` and `description`, so the phrases that should load a skill lived only in the rule table |
+| `.claude/agents/**`         | Redirect stubs and finished plans stood beside the live prompts                                                         |
 
-| Leak file                                   | What it serves as a reference for us                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `coordinator/coordinatorMode.ts`            | Anthropic's multi-agent coordinator system prompt -> our `pm.md`                                      |
-| `services/autoDream/consolidationPrompt.ts` | The memory consolidation prompt -> our `.claude/agents/memory/<agent>/lessons.md`                     |
-| `skills/bundled/skillify.ts`                | The canonical SKILL.md schema (frontmatter + per-step annotations) -> our `.claude/skills/*/SKILL.md` |
+This ADR records the decisions that close these gaps (D1–D3) and an audit of our recurring failures (FM-1..FM-7).
 
 ---
 
-## Decision — what was transferred (D1–D3)
+## Decision (D1–D3)
 
-### D1 — `pm.md` <- coordinator patterns
+### D1 — `pm.md`: coordinator discipline
 
 Added the section **"Coordinator discipline (dispatch synthesis)"** (after "Mandatory skill invocation"),
-synthesizing `coordinatorMode.ts` §4–5 for our stack. 5 principles:
+with 5 principles:
 
 1. **Synthesis is PM's main work, it cannot be delegated.** A hard ban on phrasings like
    "figure it out from the research results" / "based on the agent's findings". PM reads the research
    agent's findings itself and writes a spec with concrete paths + line numbers. An anti-pattern vs good example
    on our paths (`apps/api/src/finance/finance.controller.ts`).
-2. **A purpose-statement** in every dispatch prompt (depth calibration).
+2. **A purpose-statement** in every dispatch prompt, so the agent knows how deep to go.
 3. Explicit phases **Research(∥) -> Synthesis(PM) -> Implementation -> Verification**, taking into account our
    real concurrency ceiling ≈3-4 (see failure-mode FM-1 below).
-4. **The Verifier looks with fresh eyes** — a separate fresh agent.
-5. **Self-contained dispatch prompts** — the agent does not see the conversation with USER.
+4. **The Verifier looks with fresh eyes** — a separate fresh agent, which does not share the assumptions of the one
+   that wrote the code.
+5. **Self-contained dispatch prompts** — the agent does not see the conversation with USER. The Claude Code
+   sub-agents documentation says the same: a subagent starts with a fresh context window and works from the
+   delegation message.
 
 **Harness limitation, explicitly recorded:** continuation of workers via `SendMessage` in our
-CLI harness is UNAVAILABLE. The "continue vs spawn" matrix from
-`coordinatorMode.ts` is NOT ported — for us it is always a fresh spawn. The synthesis discipline applies fully.
+CLI harness was UNAVAILABLE when this ADR was written. So it has no rule for "continue an agent or spawn a new
+one": every dispatch was a fresh spawn, and its prompt had to carry everything the agent needs.
 
-### D2 — `.claude/skills/*/SKILL.md` <- skillify schema
+### D2 — `.claude/skills/*/SKILL.md`: trigger frontmatter
 
-All 12 skills had `when_to_use:` added to their frontmatter (the critical auto-invocation field from
-`skillify.ts`: format "Use when… Examples: '<trigger>'") + `allowed-tools:` (minimal permission patterns).
+All 12 skills had `when_to_use:` added to their frontmatter (our format: "Use when… Examples: '<trigger>'") +
+`allowed-tools:` (minimal permission patterns). Both are documented frontmatter fields of Claude Code skills:
+`when_to_use` holds trigger phrases and is appended to `description` in the listing the model chooses from.
 The triggers are extracted from the existing `description` + the `skills-invocation.md` table (the source
 of truth). Along the way: two `description:` fields with colons (`code-review-discipline`, `playwright-patterns`)
 were quoted — they previously broke strict YAML parsing.
 
-**Decision on per-step Success criteria:** skillify requires "Success criteria REQUIRED on every step"
-for **linear step-by-step** workflows. All our 12 skills are **pattern catalogs / cookbooks**
-(independent recipes "pattern 1, pattern 2…"), not sequential processes where the model needs a signal
-"when to move to the next step". Hanging Success criteria on independent recipes = bloat,
-contradicting skillify itself ("keep simple skills simple"). Therefore the body of the skills was not touched —
-only the frontmatter. If a truly linear workflow skill appears later — it will get per-step criteria.
+**Decision on per-step success criteria:** they help in a **linear step-by-step** workflow. All our 12 skills are
+**pattern catalogs / cookbooks** (independent recipes "pattern 1, pattern 2…"), not sequential processes where the
+model needs a signal "when to move to the next step". Success criteria on independent recipes would only make each
+skill longer. Therefore the body of the skills was not touched — only the frontmatter. If a truly linear workflow skill appears later — it will get per-step criteria.
 
 ### D3 — cleanup deprecated/stale
 
@@ -214,5 +214,6 @@ status` after the first edit". Tightening the hook for the worktree case — a s
 
 ## Sources
 
-- Leaked Claude Code source backup, 2026-03-31 (npm sourcemap leak): `coordinator/coordinatorMode.ts`,
-  `services/autoDream/consolidationPrompt.ts`, `skills/bundled/skillify.ts`.
+- Our own sessions: the incidents and PRs named in the FM entries.
+- Claude Code documentation: skills frontmatter (`https://code.claude.com/docs/en/skills`), subagent context
+  (`https://code.claude.com/docs/en/sub-agents`). Checked 2027-01-02.

@@ -19,7 +19,7 @@
 #
 # Registered on PostToolUse AND PostToolUseFailure (matcher Bash): a non-zero exit of
 # the whole command (`git worktree add ... && false`) routes the call to the failure
-# event (Claude Code BashTool throws ShellError), yet the tree may exist.
+# event (https://code.claude.com/docs/en/hooks), yet the tree may exist.
 #
 # Not verified (CR-L-1 of #1658): with `run_in_background: true` this hook may fire
 # before git has created the tree. Then the snapshot is consumed and nothing is recorded,

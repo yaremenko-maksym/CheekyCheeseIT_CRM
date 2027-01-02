@@ -297,9 +297,8 @@ fi
 #
 # Primary signal: cwd inside an agent worktree or a claude scratchpad.
 # Secondary signal: agent_id present. The harness sets it for subagent tool
-# calls and leaves it empty on the main thread (createBaseHookInput in the
-# Claude Code source: "Hooks use agent_id presence to distinguish subagent
-# calls from main-thread calls"). It is used only to WIDEN the gate — if this
+# calls and leaves it out on the main thread (https://code.claude.com/docs/en/hooks,
+# common input fields). It is used only to WIDEN the gate — if this
 # runtime does not send the field, the cwd signal alone still covers all three
 # incidents above, every one of which happened inside a worktree.
 # ---------------------------------------------------------------------------

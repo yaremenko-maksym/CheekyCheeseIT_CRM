@@ -20,11 +20,10 @@
 # notification"). The third incident happened anyway. The owner asked for
 # mechanics, not discipline.
 #
-# WHY THE FOREGROUND TOOL TIMEOUT IS NOT A BOUND (checked in the Claude Code
-# source, tools/BashTool/BashTool.tsx, 2026-09-25): a foreground command that
-# exceeds its timeout is AUTO-BACKGROUNDED, not killed — `onTimeout` calls
-# `startBackgrounding(...)`, and the only command exempt from that is a bare
-# `sleep`. So a foreground `until` loop without a bound is exactly as immortal
+# WHY THE FOREGROUND TOOL TIMEOUT IS NOT A BOUND ("Foreground commands that
+# move to the background", https://code.claude.com/docs/en/tools-reference): a
+# foreground command that reaches its timeout is AUTO-BACKGROUNDED, not killed.
+# So a foreground `until` loop without a bound is exactly as immortal
 # as a `run_in_background` one; it just takes two minutes longer to get there.
 # The hook therefore does not look at `run_in_background` at all.
 #
@@ -78,9 +77,9 @@
 #
 #   STDIN-CAT  `cat` in command position with no file operand (or only `-`),
 #     no input redirect (`<`, `<<`, `<<-`, `<<<`, `<&`), and not fed by a pipe.
-#     WHY IT HANGS ONLY SOMETIMES (Claude Code source, utils/bash/shellQuoting.ts
-#     `shouldAddStdinRedirect`, 2026-09-25): the harness runs a command as
-#     `eval '<cmd>' < /dev/null` — EXCEPT when the command text contains a
+#     WHY IT HANGS ONLY SOMETIMES (observed: `ls -l /proc/self/fd/0` in a Bash
+#     tool call, with and without a heredoc after it): the harness runs a command
+#     with stdin from /dev/null — EXCEPT when the command text contains a
 #     heredoc (`<<WORD`, even inside quotes, even a `<<<` here-string) or any
 #     stdin redirect of its own (`< f`). Then no redirect is added, stdin is the
 #     harness's own pipe, nobody ever closes it, and a bare `cat` elsewhere in

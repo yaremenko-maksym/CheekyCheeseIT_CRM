@@ -81,7 +81,7 @@ PENDING_MAX_AGE = 3600  # seconds; an older snapshot is stale (its command was r
 # the session directory, and `<root>/scratchpad` is a shared directory, never one tree.
 #
 # Native Windows (backlog 422) names the directory `claude`, not `claude-<uid>`, under
-# os.tmpdir() (getClaudeTempDirName in the Claude Code source): the harness reports
+# os.tmpdir() (CLAUDE_CODE_TMPDIR in https://code.claude.com/docs/en/env-vars): the harness reports
 # C:\Users\<u>\AppData\Local\Temp\claude\<slug>\<session>\ (to_posix: /c/Users/...), Git Bash
 # spells the same directory /tmp/claude/<slug>/<session>/. Both forms are anchored: a loose
 # `.../claude/...` would widen where a ledger line is honoured.
