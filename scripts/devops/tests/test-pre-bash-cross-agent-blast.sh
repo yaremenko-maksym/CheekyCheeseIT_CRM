@@ -1470,7 +1470,7 @@ assert_green "312: an isolated agent's checkout in an unrelated repo outside the
 # 171: an agent resumed in the worktree of another agent while its own tree is on disk.
 H2_WT="$H2_SCR/proj/.claude/worktrees"
 H2_SELF=a1b2c3d4e5f60718
-mkdir -p "$H2_WT/agent-$H2_SELF/apps" "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "$H2_WT/agent-c7c7c7c7"
+mkdir -p "$H2_WT/agent-$H2_SELF/apps/api" "$H2_WT/agent-b9b9b9b9b9b9b9b9/apps" "$H2_WT/agent-c7c7c7c7"
 for c in "rm apps/x.ts" "sed -i '' s/a/b/ x.ts" "git commit -m x" "ls" "pnpm test" "cat x.ts" \
          "cd apps && ls" "cd \"\$OWN\" && ls" "ls; cd $H2_WT/agent-$H2_SELF" \
          "(cd $H2_WT/agent-$H2_SELF && ls); rm x" "cd $H2_WT/agent-$H2_SELF; rm x" \
@@ -1502,7 +1502,8 @@ H2_SIB=agent-b9b9b9b9b9b9b9b9
 for c in "rm -rf ../$H2_SIB/x" "cd ../$H2_SIB && rm -rf x" "cd ../$H2_SIB && ls" "git -C ../$H2_SIB status" \
          "git status; cd -; git commit -am x" "cd - && ls" "cd \"\$OLDPWD\" && ls" "rm \"\$OLDPWD/x\"" "cd ~- && ls" \
          "cd .. && cd $H2_SIB && git status" "cd \"\$D\" && ls" "(cd ../$H2_SIB && ls)" "bash -c 'cd ../$H2_SIB && ls'" \
-         "echo \$(cd ../$H2_SIB && git stash)" "cd apps && git -C ../../$H2_SIB commit -m x" "git --git-dir=../$H2_SIB/.git log"; do
+         "echo \$(cd ../$H2_SIB && git stash)" "cd apps && git -C ../../$H2_SIB commit -m x" "git --git-dir=../$H2_SIB/.git log" \
+         "cd /nope; rm -rf ../$H2_SIB/x" "cd /tmp; git -C ../$H2_SIB status" "cd /nope; cd ../$H2_SIB; ls"; do
   assert_red "171: a command that enters my tree and then goes back: $c -> BLOCK" \
     --contains 'FOREIGN-' -- run_h2 "$H2_SELF" "$H2_WT/$H2_SIB" "cd $H2_OWN && $c"
 done
@@ -1510,7 +1511,15 @@ done
 for c in "rm -rf ../$H2_SIB/x" "cd ../$H2_SIB && rm -rf x" "cd .. && rm -rf $H2_SIB" "git -C ../$H2_SIB commit -m x" \
          "rm -rf ../agent-b9*" "rm -rf ../*" "echo x > ../$H2_SIB/x" "cd ../$H2_SIB && git reset --hard" "rm -rf ../../worktrees" \
          "cd ../$H2_SIB; git checkout ." "(cd apps && ls); rm ../$H2_SIB/x" \
-         "(cd ../$H2_SIB && rm x)" "cd apps; F=(\$(ls)); (ls; ls)& wait; cd ../..; rm $H2_SIB/x" "cp apps/x.ts ../$H2_SIB/apps/" "sed -i '' s/a/b/ ../$H2_SIB/x.ts"; do
+         "(cd ../$H2_SIB && rm x)" "cd apps; F=(\$(ls)); (ls; ls)& wait; cd ../..; rm $H2_SIB/x" "cp apps/x.ts ../$H2_SIB/apps/" "sed -i '' s/a/b/ ../$H2_SIB/x.ts" \
+         "cd /nope; rm -rf ../$H2_SIB/x" "cd /tmp & rm -rf ../$H2_SIB/x" "cd /tmp | true; rm -rf ../$H2_SIB/x" \
+         "cd /nope || rm -rf ../$H2_SIB/x" "cd /nope; git -C ../$H2_SIB commit -am x" "cd /nope; cd ../$H2_SIB; rm y" \
+         "(cd ../$H2_SIB; case x in a) rm y;; esac)" "(cd ../$H2_SIB # :)"$'\n'"rm x)" "(echo \$(ls); cd ../$H2_SIB; rm y)" \
+         "(echo \$(ls) && cd apps); rm ../$H2_SIB/x" "git --git-dir=../$H2_SIB/.git commit -m x" \
+         "git --git-dir ../$H2_SIB/.git --work-tree ../$H2_SIB add ." "GIT_DIR=../$H2_SIB/.git git reset --hard" \
+         "git --git-dir=../../$H2_SIB/.git -C apps reset --hard" "GIT_DIR=../../$H2_SIB/.git git -C apps reset --hard" \
+         "GIT_WORK_TREE='../$H2_SIB' git checkout ." "GIT_DIR=.git GIT_WORK_TREE=../$H2_SIB git checkout ." \
+         "GIT_DIR=/x/git GIT_WORK_TREE=../$H2_SIB /usr/bin/git checkout ." "git -C ../$H2_SIB --work-tree=/tmp reset HEAD~1"; do
   assert_red "a relative path from my own tree into another agent's: $c -> BLOCK" \
     --contains 'FOREIGN-WORKTREE' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
 done
@@ -1519,10 +1528,24 @@ for c in "cd .. && ls" "ls ../$H2_SIB" "git -C ../$H2_SIB log -1" "rm apps/../x.
          "git diff HEAD..origin/main > /tmp/d.txt" "cp ../$H2_SIB/x.ts apps/x.ts" "cd - && ls" \
          "sed -i '' '/CREATE \${DB} x/d' apps/x.ts" "sed -i '' '/a*b/d' \$D/x.ts" \
          "cd apps/api; ls; cd ../..; rm -rf dist" "cd apps; F=(\$(ls)); (ls; ls)& wait; cd ..; rm x" \
-         "(cd ../$H2_SIB && ls); rm x" "(cd apps && rm ../x); rm y"; do
+         "(cd ../$H2_SIB && ls); rm x" "(cd apps && rm ../x); rm y" "(cd ../$H2_SIB && git log); git commit -m x" \
+         "git --git-dir=.git --work-tree=. add x" "git -C ../$H2_SIB stash list"; do
   assert_green "a relative path that stays in my tree, or a read: $c" \
     --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
 done
+H2_PROJECT="$H2_SCR/proj"
+for c in "git -C ../../.. clean -fd" "cd ../../.. && git stash" "rm -rf ../../../apps/x" "cd /nope; rm -rf ../../../apps/x" \
+         "cd /tmp & git -C ../../.. commit -am x" "git --work-tree=../../.. checkout ." \
+         "git -C ../../.. --work-tree=/tmp commit -m x"; do
+  assert_red "a relative path from my own tree into the shared checkout: $c -> BLOCK" \
+    --contains 'SHARED-C' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
+done
+for c in "git -C ../../.. log" "git -C ../../.. stash list" "cd apps/api; ls; cd ../..; rm -rf dist" "cd apps; cd ..; git stash push -u" \
+         "cd ../../.. && git fetch origin main"; do
+  assert_green "a read of the shared checkout, or a change in my tree: $c" \
+    --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_OWN" "$c"
+done
+H2_PROJECT=""
 for c in "cd ../t3-other && rm x" "rm -rf ../t3-other/apps" "git -C ../t3-other commit -am x"; do
   assert_red "a relative path from a T3 worktree into another: $c -> BLOCK" \
     --contains 'FOREIGN-WORKTREE' -- run_h2 "" "$T3_CWD" "$c"
@@ -1590,7 +1613,10 @@ for c in "git push" "git push origin HEAD" "git branch -D x" "git branch -d x" "
          "git diff --output=apps/x" "git diff --output apps/x" "git log --output=x" "git archive -o x.tar HEAD" "git format-patch -1" \
          "git fetch origin main:main" "git fetch origin +main:refs/heads/main" "git submodule update --init" "git commit -m -h" \
          "git commit -m --help" "git remote add x https://e.x/y" "git notes add -m x" "git bundle create x.bundle HEAD" \
-         "git -C apps push"; do
+         "git -C apps push" "git replace a b" "git reflog expire --all" "git reflog delete HEAD@{1}" "git gc" "git prune" \
+         "git repack -ad" "git filter-branch --all" "git worktree lock x" "git clone https://e.x/o/r.git" "git clone https://e.x/o/r.git apps/r" \
+         "git init" "git init apps/x" "git my-alias" "git --git-dir=$FAKE_REPO/.git commit -m x" "git --git-dir=.git tag v1" "git --work-tree=/tmp commit -m x" \
+         "cd /nope; git checkout ." "cd /tmp; git reset --hard" "cd /nope; cd apps; rm x" "cd /tmp; cd $FAKE_REPO/apps && rm x"; do
   assert_red "400: a reviewer changes refs, config or files through git: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
@@ -1626,7 +1652,11 @@ for c in "[[ a > b ]]" "[[ 3 > 2 ]] && echo y" "(( n > 3 ))" "(( n > 3 )) && ls"
          "git remote -v" "git remote get-url origin" "git fetch origin main" "git fetch origin pull/1/head:refs/pr/1" \
          "git fetch https://e.x/o/r.git main" "git fetch git@e.x:o/r.git main" "git commit --help" "git push -h" "git push --dry-run" \
          "git submodule status" "git diff --output=$MY_SESSION/scratchpad/d" "git archive -o $MY_SESSION/scratchpad/x.tar HEAD" \
-         "git worktree list" "git bundle verify x" "cd /tmp && rm -rf x/*" "rm -rf $MY_SESSION/scratchpad/*" "ls apps/*" \
+         "git worktree list" "git bundle verify x" "git reflog" "git reflog -5" "git reflog show main" "git replace -l" \
+         "git rev-parse HEAD" "git merge-tree --write-tree HEAD origin/main" "git --version" "git" "git for-each-ref" "git \$SUB" \
+         "git clone -b main --depth 1 https://e.x/o/r.git $MY_SESSION/scratchpad/r" "git init $MY_SESSION/scratchpad/r" \
+         "git --git-dir=$MY_SESSION/scratchpad/r/.git --work-tree=$MY_SESSION/scratchpad/r commit -m x" \
+         "git worktree add --no-checkout $MY_SESSION/scratchpad/co-R abc1234" "cd /tmp && rm -rf x/*" "rm -rf $MY_SESSION/scratchpad/*" "ls apps/*" \
          "git grep -n x -- 'apps/*.ts'" "cd $MY_SESSION/scratchpad && echo x > a && git -C co-R commit -am x" "cd apps && ls .."; do
   assert_green "400: a reviewer compares, lists or writes to scratch: $c" \
     --not-contains '"decision": "block"' -- run_h2 agent-R "$FAKE_REPO" "$c"

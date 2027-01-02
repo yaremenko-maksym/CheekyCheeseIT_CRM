@@ -1461,18 +1461,25 @@ def placed(reading="any"):
     the last literal `cd`/`pushd` before it (`popd` restores), else cwd; None when a
     non-literal `cd` or `cd -` hides it. cmdscan flattens `( )`, so `(cd a); git x` would
     read as running in `a`: when the line has a parenthesis, the dir before each `cd` stays
-    a candidate too (refuse if any candidate refuses). Two other readings also follow a nested `cd`:
-    "written" takes every `cd` as done and leaves it at the `)` of its group; for "sure" a `cd` can
-    also fail, so only what `&&` joins to it surely runs there (`cd /nope; rm x` runs here)."""
-    written, strict = reading == "written", reading == "sure"
-    out, paren, groups = [], not written and ("(" in cmd or ")" in cmd), []
+    a candidate too (refuse if any candidate refuses). The two other readings also follow a nested
+    `cd`, and leave a `cd` at the `)` of its group. "written" takes every `cd` as done. For "sure" it can
+    fail, so only what `&&` joins to it surely runs there (`cd /nope; rm x` runs here), and a `)` that
+    may close no group (`case`, a comment, text not found) keeps both directories."""
+    strict, exact = reading == "sure", reading != "any"
+    out, paren, groups = [], not exact and ("(" in cmd or ")" in cmd), []
     bases, stack, inner, doubt, after_cd = [cwd], [], [], [], False
     for g, (op, gap) in zip(judged, operators()):
-        for ch in re.findall(r"[()]", gap) if written else ():
+        loose = strict and ("#" in gap or re.search(r"\bcase\b", cmd))
+        for ch in re.findall(r"[()]", gap) if exact else ():
             if ch == "(":
-                groups.append(bases)
+                groups.append((bases, doubt))
             elif groups:
-                bases = groups.pop()
+                left = few(bases + doubt) if loose else []
+                bases, doubt = groups.pop()
+                bases = few(bases + left)
+        paren = paren or strict and not g.depth and op is None and not gap and "(" in cmd
+        if strict and not g.depth and op != "&&" and not (op == "|" and not after_cd):
+            bases, doubt = few(bases + doubt), []
         name = cmd_name(g.name or "")
         entered = []
         if name in ("cd", "pushd"):
@@ -1480,12 +1487,10 @@ def placed(reading="any"):
             words = [a for a in words if a == "-" or not a.startswith("-")] or ["~" if name == "cd" else "-"]
             entered = [step(words[0], b) for b in bases + inner]
         if g.depth:
-            inner = few(inner + entered) if strict or written else []
+            inner = few(inner + entered) if exact else []
             out.append((few(bases + inner), g))
             continue
         inner = []
-        if strict and op != "&&" and not (op == "|" and not after_cd):
-            bases, doubt = few(bases + doubt), []
         after_cd = name in ("cd", "pushd", "popd")
         if name == "popd":
             bases = stack.pop() if stack else bases  # an empty stack: popd fails, dir unchanged
@@ -1503,8 +1508,9 @@ def placed(reading="any"):
 @functools.lru_cache(maxsize=None)
 def git_runs(reading="any"):
     """(candidate git dirs, subcommand, its args) for every git segment, in order. The dir
-    is `-C <literal>`, else the one placed() gives; None when a non-literal `-C` or
-    `--git-dir`/`--work-tree` hides it. Redirect tokens are dropped. Wrappers and assignments
+    is `-C <literal>`, else the one placed() gives; None when a non-literal `-C` hides it. A
+    `--git-dir`/`--work-tree` (or GIT_DIR=, GIT_WORK_TREE= before git) adds the tree it names; only
+    both together replace the dir, since one alone leaves the other to be found from it. Redirect tokens are dropped. Wrappers and assignments
     (`env X=1 git`, `command git`) are already unwrapped by cmdscan."""
     out = []
     for bases, g in placed(reading):
@@ -1512,14 +1518,26 @@ def git_runs(reading="any"):
             continue
         whole = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
         plain = cmdscan._strip_redirects(g.argv)[0]  # also without the word after `> `
+        front = re.split(r"(?:^|\s)(?:[^\s=]*/)?git(?=\s|$)", g.raw, maxsplit=1)[0]
+        given = ["--%s=%s" % ({"DIR": "git-dir", "WORK_TREE": "work-tree"}[k], v.strip("\x22\x27"))
+                 for k, v in re.findall(r"\bGIT_(DIR|WORK_TREE)=(\S+)", front)]
         for args in [whole] + [plain] * (plain != whole):
-            gdirs, i = list(bases), 0
+            args, gdirs, i, repo, tree = given + args, list(bases), 0, None, None
             while i < len(args) and args[i].startswith("-"):
                 if args[i] == "-C" and i + 1 < len(args):
                     gdirs = [step(args[i + 1], d) for d in gdirs]
                 elif args[i].startswith(("--git-dir", "--work-tree")):
-                    gdirs = [None]
+                    word = args[i].partition("=")[2] if "=" in args[i] else (args[i + 1:] + [""])[0]
+                    if args[i].startswith("--work-tree"):
+                        tree = word
+                    else:
+                        repo = word
                 i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+            # git reads both paths from the directory after every `-C`, also a later one
+            trees = [step(tree, d) for d in gdirs] if tree is not None else []
+            repos = [d and re.sub(r"/\.git(?:/.*)?$", "", d)
+                     for d in (step(repo, d) for d in gdirs)] if repo is not None else []
+            gdirs = list(dict.fromkeys(([] if trees and repos else gdirs) + trees + repos))
             out.append((gdirs, args[i] if i < len(args) else "", args[i + 1:]))
     return out
 
@@ -1696,16 +1714,21 @@ for gdirs, sub, rest in (git_runs() if agent_id else []):
 # A plugin's role has a prefix (`pr-review-toolkit:code-reviewer`).
 READ_ONLY_AGENTS = {"code-reviewer", "security-reviewer", "copy-reviewer", "spec-reviewer", "silent-failure-hunter",
                     "Explore", "Plan"}
-# git subcommands that write, and the options that make one of them only report.
-READONLY_GIT = MUTATING_GIT - {"checkout", "switch", "reset", "restore"} | {  # those: SHARED-CWD-CHECKOUT
-    "pull", "read-tree", "checkout-index", "update-index", "update-ref", "symbolic-ref", "sparse-checkout", "bisect",
-    "push", "submodule", "notes"}
-# It must be the first word: later it can be a value (`commit -m --dry-run`) or a path (`add -- -n`).
+# git subcommands that change no ref, index, config or file of the repository. Every other one counts as a
+# write (an alias too), unless git_changes() reads its words. The last line writes files: git_files().
+GIT_READERS = set("""log show diff status grep rev-parse rev-list ls-files ls-tree ls-remote blame annotate cat-file
+    describe shortlog name-rev merge-base merge-tree for-each-ref show-ref show-branch diff-tree diff-index diff-files
+    check-ignore check-attr check-mailmap check-ref-format count-objects fsck var version help whatchanged range-diff
+    cherry verify-commit verify-tag verify-pack patch-id stripspace get-tar-commit-id hash-object difftool
+    archive format-patch bundle clone init""".split())
+# The options that make one of the others only report. It must be the first word: later it can be a
+# value (`commit -m --dry-run`) or a path (`add -- -n`).
 REPORTS = {"apply": {"--check", "--stat", "--numstat", "--summary"}, "commit": {"--dry-run"},
            "add": {"-n", "--dry-run"}, "rm": {"-n", "--dry-run"}, "mv": {"-n", "--dry-run"},
            "clean": {"-n", "--dry-run", "-nd", "-dn"}, "stash": {"list", "show"},
            "sparse-checkout": {"list"}, "bisect": {"log", "view"}, "push": {"-n", "--dry-run"},
-           "submodule": {"status", "summary"}, "notes": {"list", "show"}}
+           "submodule": {"status", "summary"}, "notes": {"list", "show"},
+           "reflog": {"show", "exists", "list"}, "rerere": {"status", "diff"}, "replace": {"-l", "--list"}}
 # `branch`, `tag` and `config` mostly read. Only these forms do; any other option counts as a write.
 LIST_ANY = (r"|--(?:list|ignore-case|no-color|no-column|(?:sort|format|color|column|contains|no-contains|merged"
             r"|no-merged|points-at)(?:=.*)?)")
@@ -1810,7 +1833,9 @@ def only_reports(sub, rest):
     if sub == "symbolic-ref":  # with one name it reads the ref
         opts = {a for a in rest if a.startswith("-")}
         return len(rest) - len(opts) < 2 and opts <= {"-q", "--quiet", "--short", "--recurse", "--no-recurse"}
-    if not rest and sub in ("submodule", "notes"):
+    if not rest and sub in ("submodule", "notes", "reflog", "replace", "checkout", "switch"):
+        return True
+    if sub == "reflog" and rest[0] not in ("expire", "delete", "drop", "write"):  # `reflog -5`, `reflog main`
         return True
     return bool(REPORTS.get(sub, set()) & set(rest[:1])) and not any(
         re.match("--(?:ap|no-)", a) for a in rest)  # `apply --stat --apply` writes
@@ -1834,17 +1859,21 @@ def git_changes(sub, rest):
     if sub == "fetch":  # `origin main:main` moves a local branch; `:refs/pr/1` moves none
         specs = [a.partition(":") for a in names[1:] if "://" not in a]
         return any(dst and "@" not in src and not re.match("refs/(?!heads/|tags/)", dst) for src, _, dst in specs)
-    return sub in READONLY_GIT and not only_reports(sub, rest)
+    if sub == "worktree":  # a path it writes: git_files(); remove and prune: WORKTREE-REMOVE
+        return rest[:1] in (["lock"], ["unlock"], ["repair"])
+    return bool(sub) and not NONLITERAL.search(sub) and sub not in GIT_READERS and not only_reports(sub, rest)
 
 
 def git_files(sub, rest):
     """The files and folders a git subcommand writes outside the repository's own state."""
     names = [a for before, a in zip([""] + rest, rest)
-             if not a.startswith("-") and before not in ("-b", "-B", "--reason")]
+             if not a.startswith("-") and before not in ("-b", "-B", "--reason", "--depth")]
     if sub == "worktree":
         return names[1:2] if names[:1] == ["add"] else names[2:3] if names[:1] == ["move"] else []
     if sub == "bundle":
         return names[1:2] if names[:1] == ["create"] else []
+    if sub in ("clone", "init"):
+        return names[-1:] if len(names) > (sub == "clone") else ["."]
     out = []
     for a, b in zip(rest, rest[1:] + [""]):
         m = re.fullmatch(r"--output(?:-d[a-z]*)?(?:=(.*))?|-o(.*)", a, re.S)
@@ -1878,6 +1907,26 @@ def sibling(d):
         m.group(1) or m.group(2)).lower() != own_seg.lower()
 
 
+def on_disk(d):
+    """The worktree that d is in is there: what a `cd` that may fail leaves behind is judged only then."""
+    top = re.match(r".*?/(?:\.claude/worktrees|\.t3/worktrees/[^/]+)/[^/]+", tmp_norm(d), re.I)
+    return bool(top) and os.path.isdir(wl.native_path(top.group()) or top.group())
+
+
+@functools.lru_cache(maxsize=None)
+def cd_may_miss():
+    """Some `cd` enters no existing directory, or runs in a background job, a pipe or after `||`."""
+    after = False
+    for g, (op, _) in zip(judged, operators()):
+        if after and op in ("&", "|"):
+            return True
+        after = cmd_name(g.name or "") in ("cd", "pushd")
+        if after and op in ("|", "||"):
+            return True
+    dirs = {d for bases, _ in placed("written") for d in bases if d and d != cwd}
+    return any(not os.path.isdir(wl.native_path(d) or d) for d in dirs)
+
+
 def above_mine(d):
     return d.lower() != tmp_norm(own_wt).lower() and under(tmp_norm(own_wt).lower(), d.lower())
 
@@ -1886,18 +1935,26 @@ def landings(reading):
     return [(g, d) for bases, g in placed(reading) for w in written_files(g) for d in lands(w, bases)]
 
 
+def git_lands(reading):
+    """The directories that a git command changes."""
+    return [d for gdirs, sub, rest in git_runs(reading) if sub in MUTATING_GIT and rest[:1] != ["--help"]
+            and not only_reports(sub, rest) for d in gdirs if d]
+
+
 landed = landings("written")
 if not any(r.startswith("FOREIGN-WORKTREE|") for r in reasons):
     # sed edits no directory: what lands above is the start of its program (`/a${b}/d`).
     gone = [d for g, d in landed if sibling(d) or above_mine(d) and cmd_name(g.name or "") != "sed"]
-    gone += [d for gdirs, sub, rest in git_runs("written") if sub in MUTATING_GIT and rest[:1] != ["--help"]
-             for d in gdirs if sibling(d)]
+    gone += [d for d in git_lands("written") if sibling(d)]
+    gone += [d for d in [d for _, d in landings("sure")] + git_lands("sure") if sibling(d) and on_disk(d)]
     if gone:
         reasons.append(
             "FOREIGN-WORKTREE|the command writes to %s, in another agent's worktree or above yours (%s)."
             % (gone[0], own_wt or "<not in a worktree>"))
 if repo_root and not any(r.startswith("SHARED-CHECKOUT|") for r in reasons):
-    main = [d for _, d in landed if under(d.lower(), norm(repo_root).lower())
+    main = [d for _, d in landed + landings("sure") * cd_may_miss()] + git_lands("written")
+    main += git_lands("sure") * cd_may_miss()
+    main = [d for d in main if under(tmp_norm(d).lower(), norm(repo_root).lower())
             and not re.search(r"/\.claude/worktrees/", d + "/", re.I) and not under(d, tmp_norm(own_wt))]
     if main:
         reasons.append(
@@ -1909,10 +1966,12 @@ if repo_root and not any(r.startswith("SHARED-CHECKOUT|") for r in reasons):
 if rescued and (
         re.search(r"\bOLDPWD\b|(?<![^\s=:;|&(])~-", raw_cmd)
         or any(d is None or sibling(d) for bases, _ in placed("written") for d in bases)
-        or any(d is None or sibling(d) for gdirs, _, _ in git_runs("written") for d in gdirs)):
+        or any(d is None or sibling(d) for gdirs, _, _ in git_runs("written") for d in gdirs)
+        or any(d and sibling(d) and on_disk(d) for bases, _ in placed("sure") for d in bases)
+        or any(d and sibling(d) and on_disk(d) for gdirs, _, _ in git_runs("sure") for d in gdirs)):
     reasons.append(
         "FOREIGN-CWD|the command enters your worktree and then goes back to %s, or to a directory the "
-        "text does not name (`cd -`, a variable, --git-dir). Stay in %s and write every path in full."
+        "text does not name (`cd -`, a variable). Stay in %s and write every path in full."
         % (rescued, own_wt))
 
 role = os.environ.get("AGENT_TYPE", "").rpartition(":")[2]
