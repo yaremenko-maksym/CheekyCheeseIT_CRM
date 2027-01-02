@@ -1477,7 +1477,8 @@ for c in "cd $H2_WT/agent-$H2_SELF && git status" "cd '$H2_WT/agent-$H2_SELF/app
          "cd ../agent-$H2_SELF && git status" \
          "cd $H2_WT/agent-$H2_SELF && sed -i '' s/a/b/ apps/x.ts && git add apps/x.ts && git commit -m \"\$(date)\"" \
          "cd $H2_WT/agent-$H2_SELF && rm $H2_WT/agent-$H2_SELF/apps/x.ts" \
-         "cd $H2_WT/agent-$H2_SELF && git commit -m 'a & b' > /tmp/log 2>&1"; do
+         "cd $H2_WT/agent-$H2_SELF && git commit -m 'a & b' > /tmp/log 2>&1" \
+         "cd $H2_WT/agent-$H2_SELF && git commit -F - <<'EOF' && git push"$'\nsay "a & b\nEOF'; do
   assert_green "171: a command that first enters my own tree passes: $c" \
     --not-contains '"decision": "block"' -- run_h2 "$H2_SELF" "$H2_WT/agent-b9b9b9b9b9b9b9b9" "$c"
 done
@@ -1512,6 +1513,10 @@ for c in "echo x >> docs/x.md" "echo x | tee apps/x.ts" "sed -i '' s/a/b/ apps/x
          "cp -rt apps /tmp/x.ts" "mv --target-directory=apps /tmp/x.ts" "patch -p1 -i /tmp/p.diff" \
          "patch -d apps -i /tmp/p.diff" "chmod -x apps/x.sh" "chmod --reference=/tmp/x apps/x.sh" \
          "sed -i '' 's/a/b/w apps/out' /tmp/x" "sed -n '/a/w apps/out' /tmp/x" "sed -Ei '' s/a/b/ apps/x.ts" \
+         "sed -I '' s/a/b/ apps/x.ts" "sed --in s/a/b/ apps/x.ts" \
+         "sed -n -e'/a/w apps/out' /tmp/x" "sed -n '\\,a,w apps/out' /tmp/x" "cp -St apps /tmp/x.ts" \
+         "cd /tmp && patch -d $H2_PROJECT/apps -r x.rej" "cd /tmp && patch --reject-file=$H2_PROJECT/x.rej x" \
+         "git symbolic-ref HEAD refs/heads/x" "git bisect start" \
          "gh -R o/r pr checkout 12" "gh pr -R o/r checkout 12" "gh co 12"; do
   assert_red "400: a reviewer in the shared checkout: $c -> BLOCK" \
     --contains 'READONLY-WRITE' -- run_h2 agent-R "$FAKE_REPO" "$c"
@@ -1530,6 +1535,7 @@ for c in "git diff origin/main > $MY_SESSION/scratchpad/co-R/d.txt" "cp apps/x.t
          "git clean -nd" "git add --dry-run apps" "gh pr diff 12" \
          "git stash list" "rsync -t apps/x.ts $MY_SESSION/scratchpad/" "cp -t $MY_SESSION/scratchpad apps/x.ts" \
          "patch -p1 -d $MY_SESSION/scratchpad/co-R -i /tmp/p.diff" "gh -R o/r pr view 12" \
+         "git symbolic-ref refs/remotes/origin/HEAD" "git bisect log" "cp -rp apps $MY_SESSION/scratchpad/" \
          "sed -n 's/a/b/w $MY_SESSION/scratchpad/out' apps/x.ts" "sed -n '/show w x/p' apps/x.ts" \
          "cd $MY_SESSION/scratchpad/co-R && gh pr checkout 12 && patch -p1 < /tmp/p.diff"; do
   assert_green "400: a reviewer's read, scratch write or variable target (stated gap): $c" \

@@ -60,7 +60,8 @@ if beside and agent_id and not agent_id.startswith(beside.group(2)):
     enter = re.match(r"\s*cd[ \t]+(\x22[^\x22]*\x22|\x27[^\x27]*\x27|[^\s;&|()<>\x22\x27]+)[ \t]*&&", raw_cmd)
     to = enter.group(1).strip("\x22\x27") if enter else ""
     # `cd <mine> && x & rm y`: the background part ends at the `&`, and `rm` runs here again.
-    bare = re.sub(r"\\.|\x22(?:\\.|[^\x22\\])*\x22|\x27[^\x27]*\x27", "", raw_cmd, flags=re.S)
+    bare = re.sub(r"<<-?[ \t]*([\x22\x27]?)(\w+)\1([^\n]*)\n(?:.*?\n)?[ \t]*\2(?=[\n)]|$)", r"\3", raw_cmd, flags=re.S)
+    bare = re.sub(r"\\.|\x22(?:\\.|[^\x22\\])*\x22|\x27[^\x27]*\x27", "", bare, flags=re.S)
     if re.search(r"[$\x60*?\[{~\\]", to) or re.search(r"(?<![&<>|])&(?![&>])", bare):
         to = ""
     to = to and posixpath.normpath(posixpath.join(beside.string, to))
@@ -68,7 +69,8 @@ if beside and agent_id and not agent_id.startswith(beside.group(2)):
                      and os.path.isdir(wl.native_path(to) or to)):
         print("FOREIGN-CWD|you run in %s, another agent's worktree, and your own is %s. The harness "
               "resumed you in the wrong directory (agent-isolation.md rules 7 and 8). Do not go on "
-              "here: stop and report it. To save your work first, begin the command with `cd %s && `."
+              "here: stop and report it. To save your work first, begin the command with `cd %s && ` "
+              "and put no part of it in the background."
               % (beside.group(), mine[0], mine[0]))
         sys.exit(0)
     if mine:
@@ -1054,7 +1056,7 @@ MUTATING_GIT = {
 def is_mutating(name, args):
     if name in MUTATORS:
         return True
-    if name == "sed" and any(re.match(r"-[nErsuz]*i|--in-pl", a) for a in args):
+    if name == "sed" and any(re.match(r"-[a-dg-zA-Z]*[iI]|--i", a) for a in args):
         return True
     # `find <path> -delete` and `find <path> -exec rm {} \;` — the mutation is
     # an ARGUMENT of find. Only a mutating -exec payload counts, so
@@ -1584,33 +1586,23 @@ for gdirs, sub, rest in (git_runs() if agent_id else []):
 READ_ONLY_AGENTS = {"code-reviewer", "security-reviewer", "copy-reviewer", "spec-reviewer", "Explore", "Plan"}
 # git subcommands that write, and the options that make one of them only report.
 READONLY_GIT = MUTATING_GIT - {"checkout", "switch", "reset", "restore"} | {  # those: SHARED-CWD-CHECKOUT
-    "pull", "read-tree", "checkout-index", "update-index", "update-ref", "sparse-checkout"}
+    "pull", "read-tree", "checkout-index", "update-index", "update-ref", "symbolic-ref", "sparse-checkout", "bisect"}
 REPORTS = {"apply": {"--check", "--stat", "--numstat", "--summary"}, "commit": {"--dry-run"},
            "add": {"-n", "--dry-run"}, "rm": {"-n", "--dry-run"}, "mv": {"-n", "--dry-run"},
            "clean": {"-n", "--dry-run", "-nd", "-dn"}}
-REPORTS_FIRST = {"stash": {"list", "show"}, "sparse-checkout": {"list"}}
+REPORTS_FIRST = {"stash": {"list", "show"}, "sparse-checkout": {"list"}, "bisect": {"log", "view"}}
 # Options of a file command whose next word is a value, not a file.
 VALUED = {"truncate": {"-s", "-r"}, "touch": {"-t", "-d", "-r", "-A"}, "mkdir": {"-m"},
-          "install": {"-m", "-o", "-g"}, "rsync": {"-e"}, "gh": {"-R", "--repo"},
-          "patch": set("-i -d -p -o -r -B -D -F -V -Y -z --input --directory --strip --output".split())}
+          "install": {"-m", "-o", "-g"}, "rsync": {"-e"}, "gh": {"-R", "--repo"}}
 SED_PROGRAM = re.compile(r"[\d,$]*[sy]([/|#,@!%:;+]).*\1")
 
 
-# The `w FILE` of a sed program, in command or flag position. A whole `s/a/b/gp` or `/address/` is
-# read in one step, so a `w` in its text is no command.
-SED_STEP = r"(?:[sy]([^\w\s\\])(?:(?:\\.|(?!\%d)[^\\])*\%d){2}[\dgpIiMme]*|/(?:\\.|[^/\\])*/I?)"
-SED_WRITE = re.compile(r"(?:%s|^|[;\n{}!,\d$])[ \t]*[wW][ \t]*([^\n]+)|%s" % (SED_STEP % (1, 1), SED_STEP % (3, 3)), re.S)
-
-
-def option_values(args, letter, name):
-    """Values of one option in each spelling: `-t D`, `-tD`, `-rt D`, `--name D`, `--name=D`, `--nam=D`."""
-    found = []
-    for i, a in enumerate(args):
-        m = re.fullmatch(r"--([a-z-]{3,})(?:=(.*))?", a)
-        m = m if m and name.startswith(m.group(1)) else re.fullmatch(r"-([A-Za-z]*?)%s(.*)" % letter, a)
-        if m:
-            found += [m.group(2)] if m.group(2) else args[i + 1:i + 2]
-    return found
+# The `w FILE` of a sed program, in command or flag position. A whole `s/a/b/gp`, `/address/` or
+# `\cADDRESSc` is read in one step, so a `w` in its text is no command.
+SED_STEP = (r"(?:[sy]([^\w\s\\])(?:(?:\\.|(?!\%d)[^\\])*\%d){2}[\dgpIiMme]*|/(?:\\.|[^/\\])*/I?"
+            r"|\\(.)(?:\\.|(?!\%d)[^\\])*\%dI?)")
+SED_WRITE = re.compile(r"(?:%s|^|[;\n{}!,\d$])[ \t]*[wW][ \t]*([^\n]+)|%s" % (
+    SED_STEP % (1, 1, 2, 2), SED_STEP % (4, 4, 5, 5)), re.S)
 
 
 def written_files(g):
@@ -1624,7 +1616,8 @@ def written_files(g):
     if name == "gh":
         return out + (["."] if words[:2] == ["pr", "checkout"] or words[:1] == ["co"] else [])
     if name == "sed":
-        out += [m.group(2).strip() for a in args for m in SED_WRITE.finditer(a) if m.group(2)]
+        code = [re.sub(r"^(?:-[A-Za-z]*?e|--e[a-z]*=)", "", a) for a in args]
+        out += [m.group(3).strip() for a in code for m in SED_WRITE.finditer(a) if m.group(3)]
     if name == "git" or not is_mutating(name, args):
         return out
     if name == "dd":
@@ -1633,14 +1626,20 @@ def written_files(g):
         return out + list(itertools.takewhile(lambda a: not a.startswith("-"), args))
     if name == "sed":
         return out + [w for w in words if not SED_PROGRAM.match(w) and not opens_no_path(w)]
-    into = option_values(args, "t", "target-directory") if name in ("cp", "ln", "install", "mv") else []
+    into = [b for a, b in zip(args, args[1:]) if a in ("-t", "--target-directory")
+            and name in ("cp", "ln", "install", "mv")]
+    if name != "mv" and into:
+        return out + into
+    # A doubtful option spelling adds a target and removes none: a refusal costs this role little.
+    letters = {"cp": "t", "ln": "t", "install": "t", "mv": "t", "patch": "ord"}.get(name)
+    for a, b in zip(args, args[1:] + [""]) if letters else ():
+        m = re.match(r"--[a-z-]+=(.+)|(?:--t[a-z-]*$|-[A-Za-z]*?[%s])(.*)" % letters, a)
+        into += [m.group(1) or m.group(2) or b] if m else []
     if name in ("cp", "ln", "install", "rsync"):
-        return out + (into or words[-1:])
-    if name == "patch":  # without a file operand it writes below the directory it runs in
-        if "--dry-run" in args:
-            return out
-        base = (option_values(args, "d", "directory") or ["."])[0]
-        return out + option_values(args, "o", "output") + [posixpath.join(base, *words[:1])]
+        return out + into + words[-1:]
+    if name == "patch":  # it writes below its directory, whatever file it names
+        base = next((b for a, b in zip(args, args[1:]) if a in ("-d", "--directory")), ".")
+        return out if "--dry-run" in args else out + [base] + [posixpath.join(base, w) for w in into + words]
     if name in ("chmod", "chown") and not any(
             a.startswith("--ref") or name == "chmod" and re.match(r"-[rwxXst]", a) for a in args):
         words = words[1:]  # the mode or the owner
@@ -1649,6 +1648,8 @@ def written_files(g):
 
 def only_reports(sub, rest):
     opts = set(itertools.takewhile("--".__ne__, rest))
+    if sub == "symbolic-ref":  # with one name it reads the ref
+        return sum(not a.startswith("-") for a in rest) < 2 and not opts & {"-d", "--delete"}
     return bool(REPORTS_FIRST.get(sub, set()) & set(rest[:1])
                 or REPORTS.get(sub, set()) & opts and "--apply" not in opts)
 

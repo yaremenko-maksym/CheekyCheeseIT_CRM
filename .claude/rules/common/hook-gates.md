@@ -147,12 +147,13 @@ agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktr
   `spec-reviewer`, `Explore` or `Plan` (`agent_type` of the payload, with an `agent_id`) into `CLAUDE_PROJECT_DIR` or
   another agent's worktree: a redirect, a file command, `gh pr checkout`, or a git subcommand of `READONLY_GIT`
   (`stash`, `commit`, `merge`, `pull` and the like; a dry run passes). A scratch root and the agent's own tree pass,
-  and so does a copy out of the shared tree. Not seen: a target in a variable, a program that writes files itself
-  (`prettier --write`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
+  and so does a copy out of the shared tree. A doubtful option spelling is refused, not read: this role can always write
+  in its scratch directory. Not seen: a target in a variable, a program that writes files itself (`prettier --write`,
+  `perl -i`, `sed -f`), `delegate_task` children (no `agent_type`). The role list stands in the wrapper's pre-filter and in the analyzer: change both.
 - **`FOREIGN-CWD`** (171) refuses every command of an agent whose cwd is in `.claude/worktrees/agent-<other>` while
   `agent-<its own id>` is on disk beside it, a read too: it would describe the wrong tree. A command that starts
-  with a literal `cd <own tree> &&` is judged as run from there, so the agent can save its work. An
-  `Agent(cwd=...)` dispatch into an existing tree has no tree of its own and passes.
+  with a literal `cd <own tree> &&` is judged as run from there, so the agent can save its work, unless a
+  part of it runs in the background (`&`). An `Agent(cwd=...)` dispatch into an existing tree has no tree of its own and passes.
 - **`JUNCTION-FOREIGN`** refuses `mklink /J|/D` and `New-Item -ItemType Junction|SymbolicLink` whose literal
   target is neither your worktree nor a scratch tree recorded for you, also inside `cmd /c` and
   `powershell -Command`. Not read: the PowerShell tool, `-EncodedCommand`, and a script.
