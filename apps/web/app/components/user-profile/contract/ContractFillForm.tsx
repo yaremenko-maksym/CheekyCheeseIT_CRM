@@ -180,7 +180,8 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
   // Resolve effective value for a custom variable: local input > saved > defaultValue > ''.
   const resolveCustomValue = useCallback(
     (key: string): string => {
-      const local = customInputs[key]
+      // A template may name a variable `constructor`: read own keys only, not Object.prototype.
+      const local = Object.hasOwn(customInputs, key) ? customInputs[key] : undefined
       if (local !== undefined) return local
       const def = data?.customVariables.find((cv) => cv.key === key)
       return def?.defaultValue ?? ''

@@ -399,6 +399,31 @@ describe('ContractFillForm — custom-variable gate and submit', () => {
   })
 })
 
+describe('ContractFillForm — variable named like an Object.prototype member', () => {
+  it.each(['constructor', 'toString', '__proto__'])(
+    '{{%s}} starts as an empty field',
+    async (key) => {
+      await loadCatalog('uk')
+      mockUseContractVariables.mockReturnValue({
+        data: makeVariablesResponse({
+          variables: [{ key, label: key, source: 'unknown', value: '', isEmpty: true }],
+        }),
+        isLoading: false,
+        error: null,
+      })
+
+      render(<ContractFillForm userId="user-uuid" savedCustomValues={{}} onReady={() => {}} />, {
+        wrapper: makeWrapper(),
+      })
+
+      const input = screen.getByTestId<HTMLInputElement>(`cv-input-${key}`)
+      expect(input.value).toBe('')
+      fireEvent.change(input, { target: { value: 'typed' } })
+      expect(input.value).toBe('typed')
+    },
+  )
+})
+
 describe('ContractFillForm — empty company variable', () => {
   const EMPTY_BANK = {
     key: 'companyBank',
