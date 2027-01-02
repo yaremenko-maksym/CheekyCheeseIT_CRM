@@ -292,8 +292,8 @@ fundingSource='COMPANY_ACCOUNT' ∧ settled_currency='USDT'`, and it is **subtra
 
 **The safety precondition is verified from the code, not by polling the database.** The branch adds a
 refusal condition to four money gates, so it must be known that no matching rows exist. The first
-edition required a read-only SELECT on the live DB — **this is infeasible**: prod is on a VPS without SSH
-(`project_deployment_plan`), the local `crm_db` in docker is empty, `crm_qa` says nothing about real data. An
+edition required a read-only SELECT on the live DB — **this is infeasible**: prod is on a VPS without SSH,
+the local `crm_db` in docker is empty, `crm_qa` says nothing about real data. An
 instruction that cannot be executed yields either a silent skip or a "zero" from the wrong
 database. Instead — three greps, which the **coder runs in their worktree**, and their output goes into the
 PR body:

@@ -63,7 +63,7 @@ The intensity of involvement is set by tier (below). The designer is ALWAYS invo
   ui-ux-designer looks at how a string looks, copy-reviewer at what it says and whether it says it
   equally well in all five languages. No verdict → `Verdict: BLOCK`.
 - **`merge-approved` — unchanged:** set ONLY by Master / owner on the owner's explicit "merge".
-  The reviewer / any agent does NOT touch `merge-approved` (see [[feedback_reviewer_self_merge_incident]]).
+  The reviewer / any agent does NOT touch `merge-approved` (see `.claude/agents/contracts.md`).
 
 ## There is one theme — dark. Do NOT check the light one
 
@@ -101,4 +101,3 @@ a run over all screens), and then this block is removed along with it.
 
 - ADR / spec: `docs/architecture/2026-06-22-claude-design-integration.md`.
 - Implementation plan: `docs/superpowers/plans/2026-06-22-claude-design-integration.md`.
-- Memory: `project_claude_design_integration`, `feedback_reviewer_self_merge_incident`.

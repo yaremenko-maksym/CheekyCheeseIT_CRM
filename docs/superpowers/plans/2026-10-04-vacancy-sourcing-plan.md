@@ -3397,7 +3397,7 @@ git commit -m "feat(api): take/dismiss/opened actions with atomic claim and vali
 
 `recompute` calls `QueueRecomputeService.recomputeRecent(await jobSourcing.buildIngestContext())`; the ADMIN role is re-checked in the service.
 
-- [ ] **Step 1: Failing RBAC integration spec** (modeled on `job-sourcing-rbac.integration.spec.ts`: a real controller, a real DB, real `team_members`; **E2E mocks do not prove the backend guard — this is the third recurrence, see `feedback_mocked_e2e_guards`**): a matrix role × endpoint × expected code:
+- [ ] **Step 1: Failing RBAC integration spec** (modeled on `job-sourcing-rbac.integration.spec.ts`: a real controller, a real DB, real `team_members`; **E2E mocks do not prove the backend guard — this is the third recurrence**): a matrix role × endpoint × expected code:
 
 | Role                       | list                  | get visible | get foreign HR | take | dismiss | opened | recompute |
 | -------------------------- | --------------------- | ----------- | -------------- | ---- | ------- | ------ | --------- |
@@ -3486,7 +3486,7 @@ The query keys `['job-queue', …]` **are NOT to be added to the persist allow-l
 **Interfaces:**
 
 - Consumes: `useJobQueue`, `JobQueueItemDto`.
-- Produces: components with `data-testid`: the route root `job-queue-page`, the list `job-queue-list`, a row `job-queue-row-<id>`, the tabs `job-queue-tab-<status>` (the E2E anchor — the root testid, **not** `getByRole('heading')`, see `project_page_titles_removed`).
+- Produces: components with `data-testid`: the route root `job-queue-page`, the list `job-queue-list`, a row `job-queue-row-<id>`, the tabs `job-queue-tab-<status>` (the E2E anchor — the root testid, **not** `getByRole('heading')`).
 
 The behavior (from the Task 0.1 spec): tabs with counters from `counts`; the list in the API order; «Завантажити ще» by `nextCursor`; the states loading/empty/error (by the frames); a row shows the title, the company, a seniority badge, `matchedKeywords` chips (at most N + «+K»), «N сеньйорів підходить» (by `matchedSeniors.length`), the age (`publishedAt ?? firstSeenAt`), a source icon, `+M також на …` (by `alsoSeenOn.length`); `stackUnknown` — a muted badge «не вдалося визначити стек». No horizontal overflow at 320 (`scrollWidth <= clientWidth`), touch targets ≥44px on mobile, mobile — a stack of cards, not a table.
 
@@ -3557,7 +3557,7 @@ The behavior: the `enabled` switch on the source row (ADMIN only — the panel i
 **Interfaces:** Consumes the testids from Tasks 7.2–7.4; the stand — the `pnpm dev-login` approach (`POST /api/auth/dev-login`), the data — via `mcp__postgres__query` (real id/email), not a hardcode.
 
 - [ ] **Step 1: Scenarios** (each — a separate `test`): (1) HR opens «Черга вакансій» from the menu, sees the list; (2) opens the card, sees «також відкрито на» and the matched seniors; (3) «Взяти в роботу» → the vacancy disappears from «Нові», appears in «У роботі»; (4) a second HR sees «вже взято <имя>»; (5) SENIOR by direct URL is redirected (the frontend guard) — **this is only defense-in-depth; the backend guard is proven by the RBAC integration spec of Task 6.4, not by this test**; (6) mobile 375: no horizontal scroll, the card full-screen, the button ≥44px; (7) the mock mode is not used for rights checks.
-- [ ] **Step 2: Run locally** `PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH" pnpm --filter @crm/e2e test -- job-queue` — zero flaky (zero-tolerance, `feedback_zero_flaky_e2e`): 3 runs in a row green.
+- [ ] **Step 2: Run locally** `PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH" pnpm --filter @crm/e2e test -- job-queue` — zero flaky (zero-tolerance): 3 runs in a row green.
 - [ ] **Step 3: Commit** `git add apps/e2e/tests/job-queue.spec.ts && git commit -m "test(e2e): vacancy queue flows"`.
 
 **Definition of done Phase 7 (gates, not coder tasks):** ui-ux-designer Mode B → `Design Review:` + `Fidelity: PASS` on **all** classes 320/375/768/1024/1280/1440/1920 (`design-fidelity-review.md`); a manual-qa live pass (mobile + desktop, the console, RBAC); copy-reviewer `Copy Review: PASS` on uk+en; code-reviewer checks the presence of all verdicts.
@@ -3595,7 +3595,7 @@ The waves (after deploying Phases 1–4, 6, 7; each wave — 24 h of observation
 
 ### Task 8.3: Post-deploy checks (by facts, both halves of the chain)
 
-The lesson `project_prerender_throttle_deploy_break`: «CI green ≠ prod updated». Check:
+The lesson: «CI green ≠ prod updated». Check:
 
 - [ ] `gh run list --workflow deploy.yml --limit 3` — the deploy finished successfully; `GET /api/health` returns the expected `GIT_COMMIT` (the build fingerprint).
 - [ ] On prod (`ssh crm-vps`, **read only**): `docker compose -f docker-compose.prod.yml exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM job_sources"` (≥ the number of seed rows) and `SELECT type, enabled, last_collected_at, disabled_reason FROM job_sources ORDER BY type` — after a turned-on wave `last_collected_at` has updated.

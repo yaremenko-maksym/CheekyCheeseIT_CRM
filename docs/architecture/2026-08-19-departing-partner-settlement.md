@@ -401,4 +401,4 @@ by that time there are 0..N rows of data, each with an author and a basis).
 - `apps/api/src/finance/payout-no-admin-split.integration.spec.ts` — the partner's share = a manual `DIVIDEND_TO_ADMIN`
 - `.claude/tasks/task-archive-pending-modal.md` — the owner's decisions 2026-08-18 and 2026-08-19
 - `docs/business/2026-06-17-company-account-spec.md` — free dividend withdrawal, accounting after the fact, 50/50
-- Memory `project_accounting_migration` — the owner's model: HOLDING = received − spent; DEBT = (difference)/2
+- The owner's model: HOLDING = received − spent; DEBT = (difference)/2

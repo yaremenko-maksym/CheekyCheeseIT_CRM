@@ -42,7 +42,7 @@ synthesizing `coordinatorMode.ts` §4–5 for our stack. 5 principles:
 5. **Self-contained dispatch prompts** — the agent does not see the conversation with USER.
 
 **Harness limitation, explicitly recorded:** continuation of workers via `SendMessage` in our
-CLI harness is UNAVAILABLE (memory `feedback_no_sendmessage`). The "continue vs spawn" matrix from
+CLI harness is UNAVAILABLE. The "continue vs spawn" matrix from
 `coordinatorMode.ts` is NOT ported — for us it is always a fresh spawn. The synthesis discipline applies fully.
 
 ### D2 — `.claude/skills/*/SKILL.md` <- skillify schema
@@ -87,8 +87,7 @@ root cause -> existing countermeasure -> proposed improvement**.
   die at startup (0 tool_uses); heavy Coders + a live UT stack -> load up to 47 -> pre-push timeout-flakes
   (`phone-input.test.tsx` 6s->88-309s, `compression.service.spec.ts` 60000ms) — NOT code, resource.
 - **Root cause:** the simultaneous startup burst of the first API calls exceeds the rate limit of the
-  machine+API combination; each Coder boots its own vite+api stack + runs full Vitest. Source:
-  `session_ops_lessons_2026_06_15`, `project_push_and_stacked_pr_gotchas` §1.
+  machine+API combination; each Coder boots its own vite+api stack + runs full Vitest.
 - **Existing countermeasure:** memory notes (read-side), but not recorded in the rules.
 - **Improvement:** an explicit **concurrency ceiling ≈3-4** recorded in `pm.md` (Coordinator section) +
   `light-track.md` (new item "Parallel dispatch"): dispatch in waves of 2-3, stagger, restart
@@ -102,9 +101,7 @@ root cause -> existing countermeasure -> proposed improvement**.
   PM checked).
 - **Root cause:** the agent copies main-repo absolute paths from the codegraph output / from the instruction
   "read the task-file at /Users/.../CheekyCheeseIT_CRM/..."; the hook `block-production-edits.sh` does NOT catch
-  a worktree agent writing into the main-repo `apps/**` (infra-gap). Source:
-  `session_ops_lessons_2026_06_15` §2, `feedback_parallel_coder_contamination`,
-  `feedback_agent_completion_verification`.
+  a worktree agent writing into the main-repo `apps/**` (infra-gap).
 - **Existing countermeasure:** `block-production-edits.sh` (only from the Coder's main checkout); a manual
   PM check.
 - **Improvement:** a MANDATORY checklist added to `zone-of-write.md` "verify MAIN is clean after each
@@ -119,7 +116,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
 - **Root cause:** different classes — (a) a click->`toHaveURL` race in a hover-reveal opacity-transition;
   (b) a **dev/prod build difference**: the spec clicked a dev-only testid, tree-shaken out of the prod build
   (`import.meta.env.DEV===false`) -> a click on a missing element; (c) integration concurrency
-  (see FM-4). Source: `project_e2e_flaky_and_automerge`, memory `feedback_zero_flaky_e2e`.
+  (see FM-4).
 - **Existing countermeasure:** the zero-flaky policy (memory), known flakes fixed #163/#216; pre-push
   runs tests locally.
 - **Improvement:** a rule in the `playwright-patterns` SKILL (now with `when_to_use` auto-invocation) — fix,
@@ -134,8 +131,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
   in forks against ONE shared CI-postgres; specs measuring GLOBAL deltas (an aggregate without a WHERE scope)
   break from inserts of neighboring specs in the baseline->assert window.
 - **Root cause:** globally-scoped asserts + parallel forks + one DB; vitest 4.1.8 removed
-  `test.poolOptions` -> the old `poolOptions.forks.maxForks` became a silent no-op. Source:
-  `session_ops_lessons_2026_06_15` §3 (fixed #216).
+  `test.poolOptions` -> the old `poolOptions.forks.maxForks` became a silent no-op. Fixed in #216.
 - **Existing countermeasure:** `fileParallelism:false` ONLY for the integration run (detected by argv
   `integration.spec`); unit remains parallel.
 - **Improvement:** an invariant in the ADR (and a candidate for a `testing` rule): integration specs sharing a DB
@@ -149,7 +145,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
   to any logged-in user — real OWASP A01 holes, were also on main).
 - **Root cause:** the mock returns what the developer EXPECTS, not what the backend really returns;
   front-only gating (`enabled: isAdmin` = UX, not security) is masked by a self-fulfilling mock; reviewers
-  look at controller-level authz, not global-guard interaction. Source: `feedback_mocked_e2e_guards`.
+  look at controller-level authz, not global-guard interaction.
 - **Existing countermeasure:** security-reviewer is mandatory for auth/finance/RBAC; mandatory Manual QA on
   the live stack; memory notes.
 - **Improvement:** strengthen as an invariant (already in `skills-invocation.md` security trigger + `pm.md` Legal
@@ -162,8 +158,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
 - **Symptom:** a background agent reported "completed", but `<result>` = a mid-execution line; tests written
   but not committed, only `wip:` without a final `ac_verified:`, the PR not opened, sometimes worked in MAIN.
 - **Root cause:** turn/session/usage limits cut the agent off mid-flight; SendMessage continuation
-  is unavailable (always a fresh spawn). Source: `feedback_agent_completion_verification`,
-  `session_ops_lessons_2026_06_11`, `session_ops_lessons_2026_06_15` §6.
+  is unavailable (always a fresh spawn).
 - **Existing countermeasure:** wip-push every 2 files / 5 min (git-policy); RULES §4 recovery checklist;
   the `dev-flow-resilience` skill (sentinel/intent markers).
 - **Improvement:** a verify checklist before "done" recorded as mandatory (RULES §4.2 + `pm.md`
@@ -177,7 +172,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
 - **Symptom:** a squash-merge of the base branch **CLOSES** (does not retarget) the stacked PRs (#200/#201 ->
   CLOSED when #198 merged); a branch rebased onto main BEFORE the sibling merged drags its stale files -> red CI.
 - **Root cause:** GitHub does not retarget a PR on deletion of the base branch; `git rebase origin/main`
-  on the stack replays the squashed-away base commits -> conflict. Source: `project_push_and_stacked_pr_gotchas` §2.
+  on the stack replays the squashed-away base commits -> conflict.
 - **Existing countermeasure:** a memory recipe.
 - **Improvement:** an invariant in the ADR (a candidate for a git-policy follow-up): recovery of a stacked branch —
   `git rebase --onto origin/main <old-base-SHA> <branch>` (replay only its own commits), push with
@@ -221,7 +216,3 @@ status` after the first edit". Tightening the hook for the worktree case — a s
 
 - Leaked Claude Code source backup, 2026-03-31 (npm sourcemap leak): `coordinator/coordinatorMode.ts`,
   `services/autoDream/consolidationPrompt.ts`, `skills/bundled/skillify.ts`.
-- Memory: `session_ops_lessons_2026_06_15`, `session_ops_lessons_2026_06_11`,
-  `project_push_and_stacked_pr_gotchas`, `feedback_parallel_coder_contamination`,
-  `feedback_agent_completion_verification`, `project_e2e_flaky_and_automerge`, `feedback_mocked_e2e_guards`,
-  `feedback_no_sendmessage`.

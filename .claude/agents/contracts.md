@@ -33,7 +33,7 @@ for the remaining agents, the verdict semantics, the flaky-E2E SLA, the Coder re
 > Master/owner and **only** after an explicit "merge" from the owner in the chat. No agent
 > (including the reviewers) touches it. Incident 2026-06-21 (#270): a reviewer agent
 > arbitrarily added the label → the PR merged before the review finished. See
-> `.claude/rules/common/design-gate.md` + the memory `feedback_reviewer_self_merge_incident`.
+> `.claude/rules/common/design-gate.md`.
 
 ### 1.1. Label state machine (Mermaid)
 

@@ -71,7 +71,7 @@ Scope: refactor **create-mode** of `UserDialog` into the wizard. **Edit-mode is 
 - **Unit (api/shared):** `createUserSchema` superRefine — legalFullName required for contract roles, optional/absent for others.
 - **Integration:** create → GET contract (lazy DRAFT) → PATCH → ready, on the real new id; legalFullName-required rejection.
 - **E2E (live-ish, route-mocked + a real-stack pass):** full wizard — fill data → create → edit contract → Mark Ready → user appears with READY_TO_SIGN; no-template path skips contract; back-navigation edits.
-- **Manual QA (live, mandatory):** full create→contract→ready flow on a real stack (per feedback_mocked_e2e_guards / feedback_mandatory_user_testing); abandon-after-step-1 behavior.
+- **Manual QA (live, mandatory):** full create→contract→ready flow on a real stack; abandon-after-step-1 behavior.
 
 ## 8. Files (high-level)
 

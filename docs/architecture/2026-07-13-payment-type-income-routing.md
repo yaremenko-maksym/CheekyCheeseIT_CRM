@@ -355,6 +355,4 @@ files with the following content (the expanded Part A+B scope):
 - WIP `119e3f60` (M1 shared schemas — a partial cherry-pick, D7).
 - `apps/api/src/database/seed.ts` (`notesPaymentType` — interviews, not projects; GamingTec is not in the seed).
 - Rules: `.claude/rules/common/{version-pins,zone-of-write,git-policy,model-routing,design-gate,
-design-fidelity-review}.md`. Memory: `project_phase8_redefined_company_account`,
-  `project_accounting_migration`, `project_drop_attach_2026_07_12`, `feedback_mocked_e2e_guards`,
-  `project_mega_audit_2026_07_03` (the BIZ-02 double-credit lesson).
+design-fidelity-review}.md`.

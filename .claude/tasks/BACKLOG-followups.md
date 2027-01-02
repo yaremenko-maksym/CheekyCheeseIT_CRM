@@ -1197,7 +1197,7 @@ What was verified before applying, so as not to repeat the "renaming a job break
 - `enforce_admins` = `true` (was so before this change, not modified): the check cannot be bypassed, even by the owner.
 
 A consequence to keep in mind: **a flake in an integration spec now blocks all merges**,
-not just its own PR. The zero-tolerance for flakes from `feedback_zero_flaky_e2e` extends to
+not just its own PR. The zero-tolerance for flaky E2E extends to
 the integration run in full.
 
 **D-2 (closes item 83/84). A payout act with mixed currencies prints ONE final currency.**
@@ -1291,7 +1291,7 @@ Shown, not asserted: swapping `apps/api/src` + `packages/shared/src` for `origin
 is empty. So it is a pre-existing gap, not a regression of the task.
 
 Why this is not cosmetic: **E2E is green on CI**, because it has its own DB preparation steps.
-So a developer running E2E locally before push (which is the requirement `feedback_e2e_before_push`)
+So a developer running E2E locally before push (which `CLAUDE.md` requires)
 gets redness unrelated to their change — and gets used to explaining it with the word
 "pre-existing", exactly the phrase the zero-tolerance rule forbids without proof.
 This has already led to a wrong report once: the coder declared the run green after reading a truncated
@@ -2416,7 +2416,7 @@ an edit only in `apps/api` does not launch the `web`/`landing` suites.
 `PERSISTED_KEY_PREFIXES` includes the `projects` key; `members[].email`, `rate`,
 shares and `notesGeneral` are stored in IndexedDB for 24 hours, and since #646 also `rejectionReason` (text about why a person
 declined a money scheme), and the approvals panel on the SENIOR/DROP dashboards fills the cache where previously there was no request.
-The persist rule (memory `project_persist_query_allowlist`): auth / payment / finance / PII — never.
+The persist rule (`PERSISTED_KEY_PREFIXES` in `apps/web/app/routes/__root.tsx`): auth / payment / finance / PII — never.
 The comment above the list claims something that is not true — the same class as the 15 false comments on #645.
 
 **Direction:** either a persist-time transformer that strips sensitive fields for the `projects` key, or
@@ -2636,7 +2636,7 @@ Source: issuecomment-5540201417 on PR #648. Excerpt:
 = `/…/CheekyCheeseIT_CRM/.husky/_` (absolute), and `h` runs `$(dirname $(dirname $0))/pre-push` — the main checkout's file,
 which sat on `main` at 83b27a1c (dozens of commits behind). "The hook in main" enabled nothing until the main `main` was
 pulled up (`git merge --ff-only origin/main`). Related: `pnpm install` in any worktree rewrites `hooksPath` to that
-worktree's path (husky), and after its removal hooks break for everyone (memory `project_worktree_provisioning_gotcha`).
+worktree's path (husky), and after its removal hooks break for everyone.
 Direction: (a) the `h` wrapper hook must take `.husky/pre-push` from the **current** worktree (`git rev-parse --show-toplevel`),
 not from the `hooksPath` directory; or make `hooksPath` relative (`.husky/_`) — check how git resolves a relative
 hooksPath in a worktree; (b) in `light-track.md`/`agent-isolation.md` — a step "update the main checkout after merging changes to
@@ -2831,7 +2831,7 @@ there is no `crm-query-cache` key in IndexedDB until the first request of the ne
 
 **Closed (2027-01-02).** PR #2078: closed in the hooks and guards hygiene pass with regression tests.
 
-2026-09-07: six agents in a row taken down with "Agent stalled: no progress for 600s"; the coder of the 7c API half managed to record the cause: `mcp__codegraph__codegraph_explore` hung for 30 minutes. Earlier, by the same picture, `mcp__eslint__*` and `mcp__playwright__*` were ruled out. Until the cause is found (does the codegraph MCP server index worktree duplicates? an SQLite lock? — see `project_codegraph_adoption`), dispatch prompts and `pm-snippets.md` must forbid all MCP in subagents, and the `mcp-first.md` rule must stipulate an exception for subagents. Required behavior: an MCP call with a timeout (≤60 s) and an error instead of infinite waiting; or a codegraph server that does not block on parallel worktrees. Check: `codegraph_explore` from a subagent in a worktree returns an answer or an error within a minute.
+2026-09-07: six agents in a row taken down with "Agent stalled: no progress for 600s"; the coder of the 7c API half managed to record the cause: `mcp__codegraph__codegraph_explore` hung for 30 minutes. Earlier, by the same picture, `mcp__eslint__*` and `mcp__playwright__*` were ruled out. Until the cause is found (does the codegraph MCP server index worktree duplicates? an SQLite lock?), dispatch prompts and `pm-snippets.md` must forbid all MCP in subagents, and the `mcp-first.md` rule must stipulate an exception for subagents. Required behavior: an MCP call with a timeout (≤60 s) and an error instead of infinite waiting; or a codegraph server that does not block on parallel worktrees. Check: `codegraph_explore` from a subagent in a worktree returns an answer or an error within a minute.
 
 ## 176. The `pnpm audit` gate turns the required check red on all PRs when new advisories appear
 
@@ -5675,7 +5675,7 @@ a ref, the push would have succeeded.
    and precise; it does not restrict an agent's own scratch checkout, which is what the rule wants it
    to use.
 2. Have write-capable commands assert the branch first. The orchestrator's own discipline already
-   requires `git branch --show-current` before a write operation (`session_ops_lessons_2026_06_15`);
+   requires `git branch --show-current` before a write operation;
    this incident is what that line is for, and it was not run.
 3. Dispatch reviewers with `isolation="worktree"` after all, which the rule rejects on cost grounds —
    and that reasoning still holds, so this is the fallback, not the fix.

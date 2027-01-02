@@ -185,7 +185,7 @@ After Phase 6 push:
 - Phase 5 (GHA stub + rules extraction) — DONE (in rolling)
 - **Phase 6 (cleanup) — DONE (in rolling)** ← THIS
 
-Next: orchestrator final smoke verify → User merge approval (`merge-approved` label per `feedback_approval_from_chat`).
+Next: orchestrator final smoke verify → User merge approval (`merge-approved` label, only on the owner's explicit "merge").
 
 ---
 

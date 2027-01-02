@@ -34,7 +34,6 @@ A workflow ≈ **15× the tokens** of a normal chat (Anthropic multi-agent resea
 | 9   | **Doc-vs-reality drift sweep**            | after a milestone (route/dep/storage/phase change); monthly hygiene; agent onboarding                    | stale doc facts vs the ground-truth of the code (package.json / route-tree / deploy)                                                                                                                                                                                  |
 | 10  | **md-coherence + AI-infra reinforcement** | after a large agent-infra change; monthly hygiene; lessons → rules                                       | docs-vs-docs coherence (duplicates / dead links / contradictions) + the "work over the mistakes" loop (lessons → rules)                                                                                                                                               |
 
-> Backlog status and design details of each — the owner's memory `project_candidate_workflows`.
 > The trigger map evolves: a new workflow → a row here (+ if needed — a trigger in `contracts.md`).
 
 ---

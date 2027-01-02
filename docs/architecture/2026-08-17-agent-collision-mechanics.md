@@ -352,8 +352,7 @@ continues to pass (the test calls the scripts directly and does not depend on th
 - Incidents: PR #493, #497, #504, #544, #545, #547, #551 (dates in the Context table).
 - Verification runs of the harness and the hooks — 2026-08-17, output in the PR body
   `infra/agent-infra-mechanics`.
-- Claude Code source (leaked snapshot, `~/Desktop/programming/claude-code/`,
-  memory `reference_cc_leak_source`): `services/tools/toolExecution.ts`,
+- Claude Code source (leaked snapshot, `~/Desktop/programming/claude-code/`): `services/tools/toolExecution.ts`,
   `services/tools/toolHooks.ts`, `utils/hooks.ts`, `tools/AgentTool/constants.ts`,
   `tools/AgentTool/AgentTool.tsx`. **The snapshot is older than the running application** —
   see the caveat in D3.

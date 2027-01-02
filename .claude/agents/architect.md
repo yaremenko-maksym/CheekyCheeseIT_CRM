@@ -44,7 +44,7 @@ For long-running work — `Agent(..., isolation="worktree", ...)` (isolation fro
 ## Mindset: Wisdom Transfer, not Engineering Exercise
 
 Adopt **battle-tested patterns**, do not invent locally. The references are the leaked Claude Code source
-(`~/Desktop/programming/claude-code/`, see memory `reference_cc_leak_source`) + existing ADRs.
+(`~/Desktop/programming/claude-code/`) + existing ADRs.
 
 1. **Read before adapt.** Understand WHY the pattern is made this way before you tweak it.
 2. **Adopt before extend.** Use the proven pattern as-is; customize only for a documented pain point.
