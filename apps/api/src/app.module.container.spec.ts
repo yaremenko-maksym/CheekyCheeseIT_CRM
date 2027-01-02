@@ -177,8 +177,9 @@ import { ensureCompiledApi, requireCompiled } from './test/__test-helpers__/comp
  *
  *   - Builds via plain `tsc -p tsconfig.build.json` (this package's own
  *     production compiler settings — `nest build` is @nestjs/cli's wrapper
- *     around the SAME `tsc` invocation, plus asset-copying this test never
- *     reads) into a DEDICATED cache directory (`.build-cache/dist/`, see
+ *     around the same `tsc` invocation, plus the type check, declarations and
+ *     assets this test never reads; the `.js` is the same) into a DEDICATED
+ *     cache directory (`.build-cache/dist/`, see
  *     `CACHE_DIR` below) that `pnpm dev`/`pnpm build`/deploy never touch — no
  *     shared-directory collision with them is possible regardless of timing.
  *   - Before compiling, `isCacheFresh()` compares the cache's newest output
@@ -284,8 +285,8 @@ describe('AppModule — the real DI container resolves (backlog #42, #504 regres
       TransactionsService: typeof TransactionsService
     }>('finance/transactions.service'))
     // Above withBuildLock's own DEFAULT_DEADLINE_MS (4 min, MED-4) plus a real
-    // build (5-8 s on an idle machine, 37-81 s measured in pre-push runs on a
-    // loaded one, backlog 385) plus margin — otherwise vitest's own
+    // build (14 s measured on Windows; a full compile with type check and
+    // declarations took 40-266 s there, by load) plus margin — otherwise vitest's own
     // hook timeout would fire first with a generic "hook timed out" message,
     // hiding withBuildLock's actual, instructive error (lock path + rm -rf
     // hint).

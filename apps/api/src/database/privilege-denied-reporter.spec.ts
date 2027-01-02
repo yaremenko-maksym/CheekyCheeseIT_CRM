@@ -130,6 +130,9 @@ describe('PrivilegeDeniedReporter journal', () => {
     file = join(dir, 'journal.jsonl')
     append.mockReset()
     vi.mocked(ftruncateSync).mockReset()
+    // Windows refuses to truncate an `a+` descriptor (EPERM). The writer runs on Linux, which allows it.
+    if (process.platform === 'win32')
+      vi.mocked(ftruncateSync).mockImplementation((_fd, length) => fs.truncateSync(file, length))
     vi.mocked(closeSync).mockReset()
     open.mockReset().mockImplementation((_path, flags, mode) => fs.openSync(file, flags, mode))
     vi.spyOn(process.stderr, 'write').mockReturnValue(true)
