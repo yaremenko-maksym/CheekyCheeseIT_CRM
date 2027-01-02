@@ -10,6 +10,7 @@ import {
   renderParagraph,
   renderParagraphWithBreaks,
   renderTableBlock,
+  tokenWidth,
   wrapCellLines,
   type Cursor,
   type TextDrawer,
@@ -128,6 +129,25 @@ describe('ensureSpace', () => {
     expect(c.page).not.toBe(page)
     expect(c.y).toBeCloseTo(TOP_Y, 6)
     expect(addPageArgs).toEqual([[PAGE_W, PAGE_H]])
+  })
+})
+
+describe('tokenWidth', () => {
+  it('measures a token that fits whole, in pieces when it is long', () => {
+    expect(tokenWidth(regularFont, 'abc', 10, 500)).toBe(15)
+    expect(tokenWidth(regularFont, 'a'.repeat(2500), 10, 20_000)).toBe(12_500)
+  })
+
+  it('stops measuring once the token is past the limit', () => {
+    const measured: number[] = []
+    const font = {
+      widthOfTextAtSize: (t: string, s: number) => {
+        measured.push(t.length)
+        return t.length * s * 0.5
+      },
+    } as unknown as PDFFont
+    expect(tokenWidth(font, 'a'.repeat(100_000), 10, 500)).toBeGreaterThan(500)
+    expect(measured).toEqual([1000])
   })
 })
 

@@ -150,6 +150,11 @@ describe('ContractPdfService', () => {
     expect(turns.size).toBeGreaterThanOrEqual(20)
   })
 
+  it('renders a line with a very long run of spaces in linear time', async () => {
+    const bodyMarkdown = `a${' '.repeat(99_000)}b`
+    await expect(service.generateContractPdf(makeParams({ bodyMarkdown }))).resolves.toBeDefined()
+  }, 10_000)
+
   it('renders Cyrillic body without throwing', async () => {
     await expect(
       service.generateContractPdf(

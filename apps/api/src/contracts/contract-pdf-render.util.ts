@@ -33,6 +33,9 @@ export const BODY_SIZE = 11
 /** Y below which we break to a new page (leaves room for the footer + QR). */
 const BOTTOM_LIMIT = PDF_LAYOUT.pageMargin + 70
 
+/** Characters measured in one font call. A shorter token is measured whole. */
+const MEASURE_CHARS = 1000
+
 // ---------------------------------------------------------------------------
 // Two-column table geometry
 // ---------------------------------------------------------------------------
@@ -54,11 +57,6 @@ function isSeparatorRow(cells: string[]): boolean {
 }
 
 /**
- * Split a pipe-table row into trimmed cell strings.
- * Handles escaped pipes `\|` by treating them as a literal `|` in cell text.
- * Outer empty strings from leading/trailing `|` are discarded.
- */
-/**
  * Split text into alternating non-whitespace / whitespace tokens (whitespace
  * runs are preserved as their own tokens for width calculation). A hard line
  * break (U+2028, which `\s` also matches) is always a token of its own.
@@ -72,6 +70,23 @@ function isWhitespaceToken(token: string): boolean {
   return token.trim() === ''
 }
 
+/**
+ * Width of a token, measured only until it is past `limit`: laying out 100,000 characters in one
+ * call takes seconds, and the callers only need to know that such a token does not fit.
+ */
+export function tokenWidth(font: PDFFont, token: string, size: number, limit: number): number {
+  let width = 0
+  for (let i = 0; i < token.length && width <= limit; i += MEASURE_CHARS) {
+    width += font.widthOfTextAtSize(token.slice(i, i + MEASURE_CHARS), size)
+  }
+  return width
+}
+
+/**
+ * Split a pipe-table row into trimmed cell strings.
+ * Handles escaped pipes `\|` by treating them as a literal `|` in cell text.
+ * Outer empty strings from leading/trailing `|` are discarded.
+ */
 function parseCells(line: string): string[] {
   // Replace escaped pipes with a placeholder, split, restore.
   const PIPE_PLACEHOLDER = '\x00PIPE\x00'
@@ -356,19 +371,19 @@ export async function wrapCellLines(
         await pushCurrentLine()
         continue
       }
-      const tokenWidth = font.widthOfTextAtSize(token, size)
+      const width = tokenWidth(font, token, size, colWidth)
 
       // Skip leading whitespace when at the start of a new line.
       if (lineWidth === 0 && isWhitespaceToken(token)) continue
 
-      if (tokenWidth <= colWidth) {
+      if (width <= colWidth) {
         // Token fits as-is — check if it fits on the current line.
-        if (lineWidth + tokenWidth > colWidth) {
+        if (lineWidth + width > colWidth) {
           await pushCurrentLine()
           if (isWhitespaceToken(token)) continue
         }
         currentLine.push({ text: token, bold: run.bold })
-        lineWidth += tokenWidth
+        lineWidth += width
       } else {
         // Token is wider than the column — break it character by character.
         // This handles long Ethereum addresses, IBANs, URLs.
@@ -452,8 +467,8 @@ export async function renderParagraph(
       }
       if (afterHardBreak && isWhitespaceToken(token)) continue
       afterHardBreak = false
-      const tokenWidth = font.widthOfTextAtSize(token, opts.size)
-      if (x + tokenWidth > maxRight && x > startX) {
+      const width = tokenWidth(font, token, opts.size, maxRight - startX)
+      if (x + width > maxRight && x > startX) {
         await setImmediate()
         cursor.y -= lineHeight
         ensureSpace(pdfDoc, cursor, lineHeight)
@@ -467,7 +482,7 @@ export async function renderParagraph(
         size: opts.size,
         color: opts.color,
       })
-      x += tokenWidth
+      x += width
     }
   }
   cursor.y -= lineHeight

@@ -66,6 +66,18 @@ describe('TosPdfService', () => {
     expect(turns.size).toBeGreaterThanOrEqual(20)
   })
 
+  it.each([
+    ['a line', `a${' '.repeat(99_000)}b`],
+    ['a numbered item with a hard break', `1.${' '.repeat(49_000)}${'b '.repeat(20_000)}\u2028c`],
+  ])(
+    'renders %s with a very long run of spaces in linear time',
+    async (_name, body) => {
+      vi.spyOn(pdfGen, 'drawText').mockImplementation(() => undefined)
+      await expect(service.generateTosPdf(body)).resolves.toBeDefined()
+    },
+    10_000,
+  )
+
   it('is byte-deterministic — identical input yields identical bytes twice', async () => {
     const md = '# Terms of Service\n\nContent paragraph.\n\n- Point 1\n- Point 2'
     const first = await service.generateTosPdf(md)

@@ -280,7 +280,7 @@ export class ContractPdfService {
     let tableAcc: string[] = []
 
     for (const rawLine of rawLines) {
-      const line = rawLine.replace(/\s+$/, '')
+      const line = rawLine.trimEnd() // not /\s+$/: quadratic on a long run of inner spaces
       if (isTableRow(line)) {
         tableAcc.push(line)
       } else {

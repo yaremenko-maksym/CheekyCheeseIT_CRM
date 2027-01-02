@@ -20,7 +20,7 @@ import { rgb, type PDFDocument, type PDFFont, type PDFPage, type Color } from 'p
 
 import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
 import { PDF_COLORS, PDF_LAYOUT, PDF_BRAND } from '../common/pdf/pdf.constants'
-import { parseInlineBold, type Run } from '../contracts/contract-pdf-render.util'
+import { parseInlineBold, tokenWidth, type Run } from '../contracts/contract-pdf-render.util'
 
 // ---------------------------------------------------------------------------
 // Text sizing
@@ -110,7 +110,7 @@ export class TosPdfService {
 
     for (const rawLine of lines) {
       await setImmediate() // one line per event-loop turn: see generateContractPdf
-      const line = rawLine.replace(/\s+$/, '')
+      const line = rawLine.trimEnd() // not /\s+$/: quadratic on a long run of inner spaces
 
       // Blank line → paragraph gap
       if (line.trim() === '') {
@@ -221,7 +221,8 @@ export class TosPdfService {
       }
 
       // Numbered list (1. 2. etc.)
-      const numberedMatch = /^(\d+\.\s+)(.*)$/.exec(line)
+      // `(?!\s)` stops the quadratic retry when `.*` meets a hard break after a long run of spaces.
+      const numberedMatch = /^(\d+\.\s+)(?!\s)(.*)$/.exec(line)
       if (numberedMatch) {
         const prefix = numberedMatch[1] ?? ''
         const rest = numberedMatch[2] ?? ''
@@ -342,7 +343,7 @@ export class TosPdfService {
         const { word, bold } = token
         const font = bold ? boldFont : regularFont
         this.pdfGen.drawText(cursor.page, word, { x, y: cursor.y, font, size, color })
-        const wordWidth = font.widthOfTextAtSize(word, size)
+        const wordWidth = tokenWidth(font, word, size, availableWidth)
         const spaceWidth = regularFont.widthOfTextAtSize(' ', size)
         x += wordWidth + (i < lineTokens.length - 1 ? spaceWidth : 0)
       }
@@ -354,7 +355,7 @@ export class TosPdfService {
 
     for (const token of tokens) {
       const font = forceBold || token.bold ? boldFont : regularFont
-      const wordWidth = font.widthOfTextAtSize(token.word, size)
+      const wordWidth = tokenWidth(font, token.word, size, availableWidth)
       const spaceWidth = regularFont.widthOfTextAtSize(' ', size)
       const neededWidth =
         lineTokens.length === 0 ? wordWidth : lineX - (leftX + indent) + spaceWidth + wordWidth
@@ -396,10 +397,7 @@ export class TosPdfService {
         await flushLine(false)
       }
 
-      const currentFont = forceBold || token.bold ? boldFont : regularFont
-      const currentWidth = currentFont.widthOfTextAtSize(token.word, size)
-      const sp = regularFont.widthOfTextAtSize(' ', size)
-      lineX += (lineTokens.length === 0 ? 0 : sp) + currentWidth
+      lineX += (lineTokens.length === 0 ? 0 : spaceWidth) + wordWidth
       lineTokens.push(token)
     }
 
