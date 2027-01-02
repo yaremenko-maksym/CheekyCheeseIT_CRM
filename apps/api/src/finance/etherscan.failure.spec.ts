@@ -367,7 +367,7 @@ describe('unavailableReason: why the verifier could not answer', () => {
   const rpcError = (error: unknown) => body({ jsonrpc: '2.0', error })
 
   /** Serve `reply` for the call at `index`, the happy answers before it. */
-  async function verifyWith(reply: () => Promise<unknown>, index = 0) {
+  async function verifyWith(reply: () => Promise<unknown>, index = 0, notBefore?: Date) {
     vi.useFakeTimers()
     const logged = vi.spyOn(Logger.prototype, 'error')
     let call = 0
@@ -378,7 +378,7 @@ describe('unavailableReason: why the verifier could not answer', () => {
         return i < index ? body(HAPPY[i])() : reply()
       }),
     )
-    const pending = verify()
+    const pending = verify(notBefore)
     await vi.advanceTimersByTimeAsync(60_000)
     return { r: await pending, lines: logged.mock.calls.map(([line]) => String(line)) }
   }
@@ -448,6 +448,14 @@ describe('unavailableReason: why the verifier could not answer', () => {
     async (message, reason) => {
       const { r } = await verifyWith(body({ status: '0', message, result: null }))
       expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason })
+    },
+  )
+
+  it.each([0, 1])(
+    'the text of a refusal beside an empty result is enough, without a status, on call %i',
+    async (index) => {
+      const { r } = await verifyWith(body({ message: 'Invalid API Key', result: null }), index)
+      expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'REJECTED' })
     },
   )
 
@@ -539,6 +547,15 @@ describe('unavailableReason: why the verifier could not answer', () => {
     expect(lines).toEqual([expect.not.stringContaining('quoted')])
   })
 
+  it('the body of a successful answer is read, not cancelled', async () => {
+    const replies = HAPPY.map((reply) => new Response(JSON.stringify(reply)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(replies.shift())),
+    )
+    expect(await verify()).toMatchObject({ confirmed: true, amountUsdtMinor: '500000000' })
+  })
+
   it('no answer within 10 seconds is a TIMEOUT', async () => {
     vi.useFakeTimers()
     vi.stubGlobal(
@@ -555,10 +572,35 @@ describe('unavailableReason: why the verifier could not answer', () => {
     expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'TIMEOUT' })
   })
 
-  it('a receipt status that is neither success nor revert is MALFORMED', async () => {
-    const { r, lines } = await verifyWith(body(result({ ...RECEIPT, status: '0x2' })), 1)
-    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: 'MALFORMED' })
-    expect(lines).toEqual([expect.stringContaining('MALFORMED')])
+  // The log line is the only trace of which check refused the answer.
+  it.each<readonly [number, unknown, string, string]>([
+    [0, null, 'PROVIDER_ERROR', 'the body is not an object'],
+    [0, [result(TX)], 'PROVIDER_ERROR', 'the body is not an object'],
+    [0, { jsonrpc: '2.0' }, 'PROVIDER_ERROR', 'the body has no result'],
+    [0, { jsonrpc: '2.0', error: {} }, 'PROVIDER_ERROR', 'refused in the body'],
+    [0, { message: 'Invalid API Key' }, 'REJECTED', 'refused in the body'],
+    [0, result(true), 'MALFORMED', 'the transaction is not an object'],
+    [1, result(true), 'MALFORMED', 'the receipt has no known status'],
+    [1, result({ ...RECEIPT, status: '0x2' }), 'MALFORMED', 'the receipt has no known status'],
+    [
+      1,
+      result({ ...RECEIPT, blockNumber: '0x7c' }),
+      'MALFORMED',
+      'the transaction and its receipt do not agree',
+    ],
+    [1, result({ ...RECEIPT, logs: {} }), 'MALFORMED', 'malformed logs in the receipt'],
+    [
+      1,
+      result({ ...RECEIPT, logs: [{ ...transferTo(WALLET), data: '0x' }] }),
+      'MALFORMED',
+      'a USDT transfer without an amount',
+    ],
+    [2, result(135), 'MALFORMED', 'the head block is not a hex quantity'],
+    [3, result({}), 'MALFORMED', 'the block has no hex timestamp'],
+  ])('call %i answered with %j is %s: %s', async (index, reply, reason, summary) => {
+    const { r, lines } = await verifyWith(body(reply), index, new Date(0))
+    expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason, confirmed: false })
+    expect(lines).toEqual([`Etherscan verification unavailable: ${reason} (${summary})`])
   })
 
   it('a field of a wrong type that breaks the reading is MALFORMED', async () => {
@@ -575,12 +617,25 @@ describe('unavailableReason: why the verifier could not answer', () => {
   })
 
   it.each([
-    ['no key in production', '', 'production', WALLET, 'NO_KEY'],
-    ['no wallet, with a key', 'TEST_KEY', 'test', null, 'NO_WALLET'],
-    ['no wallet, without a key', '', 'test', null, 'NO_WALLET'],
-  ])('%s', async (_label, key, nodeEnv, wallet, reason) => {
-    const r = await makeService(key, nodeEnv).verifyDeposit(TX_HASH, wallet, 12)
+    [
+      'no key in production',
+      '',
+      'production',
+      WALLET,
+      'NO_KEY',
+      'ETHERSCAN_API_KEY not set in production, refusing to auto-confirm deposit',
+    ],
+    ['no wallet, with a key', 'TEST_KEY', 'test', null, 'NO_WALLET', 'no expected wallet'],
+    ['no wallet, without a key', '', 'test', null, 'NO_WALLET', 'no expected wallet'],
+  ])('%s', async (_label, key, nodeEnv, wallet, reason, summary) => {
+    const service = makeService(key, nodeEnv)
+    // After the constructor, which has its own line for a missing key.
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    const r = await service.verifyDeposit(TX_HASH, wallet, 12)
     expect(r).toMatchObject({ failure: 'UNAVAILABLE', unavailableReason: reason, confirmed: false })
+    expect(logged.mock.calls).toEqual([
+      [`Etherscan verification unavailable: ${reason} (${summary})`],
+    ])
   })
 
   it.each([

@@ -396,7 +396,7 @@ export class EtherscanService {
       if (err instanceof VerifierError) throw err
       if (err instanceof SyntaxError) throw new VerifierError('PROVIDER_ERROR', errorName(err))
       const code = findErrorCode(err, NETWORK_CODE)
-      const timedOut = controller.signal.aborted || /TIMED?OUT/.test(code ?? '')
+      const timedOut = controller.signal.aborted || /TIMED?OUT/.test(String(code))
       throw new VerifierError(
         timedOut ? 'TIMEOUT' : 'UNREACHABLE',
         code === null ? errorName(err) : `${errorName(err)} ${code}`,
