@@ -91,11 +91,11 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 
 ## K. RBAC matrix smoke
 
-| Sub-area                                                                                                                                                                                   | Spec                        | Status |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ------ |
-| `/api/balances/admin/:id` — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403                                                                                                               | `rbac-matrix-smoke.spec.ts` | ✅     |
-| `/api/pending-settlements/admin` — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403                                                                                                        | same                        | ✅     |
-| `/api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin` — ADMIN and MANAGER pass the role gate (MANAGER 403 from the scope check); DROP, SENIOR, JUNIOR, HR 403 | same                        | ✅     |
+| Sub-area                                                                                                                                                                             | Spec                        | Status |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ------ |
+| `/api/balances/admin/:id` — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403                                                                                                         | `rbac-matrix-smoke.spec.ts` | ✅     |
+| `/api/pending-settlements/admin` — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403                                                                                                  | same                        | ✅     |
+| `/api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin` — ADMIN 201 (real settle); MANAGER 403 from the scope check; DROP, SENIOR, JUNIOR, HR 403 by role | same                        | ✅     |
 
 ## L. Admin company details
 

@@ -6,34 +6,23 @@
  *
  *   GET  /api/balances/admin/:id                         — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403.
  *   GET  /api/pending-settlements/admin                — ADMIN 200; SENIOR, JUNIOR, HR, DROP, MANAGER 403.
- *   POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN and MANAGER pass
- *        the role gate; DROP, SENIOR, JUNIOR, HR 403. MANAGER's 403 comes from the scope check.
+ *   POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN 201;
+ *        MANAGER 403 from the scope check; DROP, SENIOR, JUNIOR, HR 403 from the role gate.
  *
- * Note (PR #262): POST /api/payments/confirm-cash and POST /api/payments/initiate-crypto
- * were deleted in PR #262. Their RBAC smoke tests have been removed accordingly.
+ * POST /api/payments/confirm-cash and POST /api/payments/initiate-crypto no longer
+ * exist, so no probe covers them. The legacy 2-segment
+ * `POST /api/pending-settlements/:id/settle-admin` route no longer exists either.
+ * The by-source-transaction probe below covers settling.
  *
- * Removed (task-receipts-e2e, following task-receipts-backend review round 1
- * MED-1): the legacy 2-segment `POST /api/pending-settlements/:id/settle-admin`
- * (obligation-id) route was deleted from the backend — it silently ignored its
- * body (no funding selection, no mandatory receipt), a privileged bypass of the
- * mandatory-receipt invariant this feature introduces. Verified dead from the
- * product surface (zero `apps/web` callers — only the 3-segment
- * `by-source-transaction` route is wired to the finance page); its RBAC smoke
- * block below was removed rather than pointed at a route that no longer exists.
- * The `by-source-transaction` RBAC test below is the sole remaining coverage of
- * this action and is unaffected (it already used the 3-segment route).
+ * Real-API. Each test logs in as a role via dev-login and probes the endpoint.
+ * The balances and pending-settlements probes are GETs with no body. The settle
+ * probe sends a valid body, so its ADMIN call is a real settle. Forbidden roles
+ * must get 403 with the expected refusal code in the body, not any 403. ADMIN
+ * must get its exact success status.
  *
- * Real-API. Each test logs in as a role via dev-login and probes the endpoint
- * with a bare-bones body sufficient to reach the RBAC branch (which runs BEFORE
- * any payload validation). For ADMIN we accept either 200 (true
- * happy path) or 400 (the RBAC check passes but the input fails) — both mean
- * the role itself wasn't blocked. The only thing we definitively reject is a
- * leaked 200 for forbidden roles.
- *
- * Why "smoke" and not full happy-path: the broader behavior is exercised in
- * the dedicated settlement specs. Here we just guard the RBAC contract — a
- * regression that widens the role check would surface across the whole matrix
- * at once.
+ * Why smoke and not full happy-path: this file guards the RBAC contract. The
+ * settlement specs check the money effects. A regression that widens a role
+ * check would surface across the whole matrix at once.
  */
 
 import { test, expect, REAL_API_BASE } from './fixtures'
@@ -62,14 +51,6 @@ const REAL_API = `${REAL_API_BASE}/api`
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
-}
-
-/** Helper: returns true if the status indicates the RBAC branch passed. */
-function rbacPassed(status: number): boolean {
-  // 200, 201, 204 — clearly passed. 400 — input validation rejected after
-  // the RBAC gate (still proves role was allowed). 404 — entity missing,
-  // also post-RBAC. 409 — conflict (idempotency), post-RBAC.
-  return [200, 201, 204, 400, 404, 409].includes(status)
 }
 
 /** The seeded MANAGER login (apps/api/src/database/seed/users.data.ts). Not in SEED_EMAILS. */
@@ -116,15 +97,9 @@ async function createOnboardedDrop(
 }
 
 /**
- * Plant a COMPANY-debt obligation using the new drop-income cascade.
+ * Plant an ADMIN-debtor obligation using the drop-income cascade.
  * Requires DROP to be onboarded (payouts go to the seeded sole ADMIN's wallet).
  * Caller receives ADMIN session back.
- *
- * task-receipts-e2e: this used to also resolve `obligationId` (via
- * `GET /pending-settlements/admin`) for the now-removed legacy 2-segment
- * `:id/settle-admin` RBAC test (dead route, MED-1 — see file header). The
- * only remaining caller settles by `sourceTxId`, so the obligation-id lookup
- * was dropped.
  */
 async function plantObligationForRbac(
   page: import('@playwright/test').Page,
@@ -136,13 +111,8 @@ async function plantObligationForRbac(
 ): Promise<{ sourceTxId: string }> {
   const { dropEmail, projectId } = opts
 
-  // Onboarding happens in the caller now (task-project-draft-status —
-  // createDropProjectViaAPI's auto-approve needs the drop past
-  // OnboardingGuard BEFORE it is even created, earlier than this helper
-  // runs). NOT repeated here: onboardDropViaAPI's own mark-ready step 409s
-  // on an already-SIGNED contract ("Cannot mark ready: contract is SIGNED,
-  // expected DRAFT") — it is idempotent for READ-only rechecks, not for a
-  // second full call.
+  // The caller onboards the DROP first. Onboarding again here would fail:
+  // the mark-ready step returns 409 on an already-SIGNED contract.
 
   // Back to the ADMIN session.
   await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -243,12 +213,7 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
     }
   })
 
-  // task-receipts-e2e: the legacy 2-segment `POST
-  // /pending-settlements/:id/settle-admin` (obligation-id) RBAC block that
-  // used to live here was REMOVED along with the backend route (dead route,
-  // MED-1 — see file header). The by-source-transaction test below is the
-  // sole remaining coverage of this action.
-  test('POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN and MANAGER pass the role gate; DROP, SENIOR, JUNIOR, HR 403', async ({
+  test('POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN 201; MANAGER 403 by scope; DROP, SENIOR, JUNIOR, HR 403 by role', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -279,12 +244,10 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
         projectId,
       })
 
-      const ghostId = sourceTxId || '11111111-1111-1111-1111-111111111111'
-      const endpointUrl = `${REAL_API}/pending-settlements/by-source-transaction/${ghostId}/settle-admin`
-      // task-receipts-backend (#10): settleSeniorPayoutSchema now requires a
-      // mandatory, currency-aware receipt — USDT ⇒ explorer link. Using a
-      // VALID receipt here means the ADMIN probe below proves a genuine
-      // 200 happy path, not just "didn't get blocked by the RBAC gate".
+      expect(sourceTxId, 'plant step must yield a SENIOR_PENDING_PAYOUT row').toBeTruthy()
+      const endpointUrl = `${REAL_API}/pending-settlements/by-source-transaction/${sourceTxId}/settle-admin`
+      // settleSeniorPayoutSchema requires a currency-aware receipt (USDT ⇒
+      // explorer link). The body is valid, so the ADMIN call below is a real settle.
       const settleBody = {
         data: {
           fundingSource: 'ADMIN_PERSONAL',
@@ -316,13 +279,10 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
       )
       await expectRefusedBy(managerRes, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE', 'MANAGER')
 
-      // ADMIN is allowed.
+      // ADMIN settles the planted obligation.
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       const adminRes = await page.request.post(endpointUrl, settleBody)
-      expect(
-        rbacPassed(adminRes.status()),
-        `Expected RBAC pass for ADMIN (got ${adminRes.status()})`,
-      ).toBe(true)
+      expect(adminRes.status(), 'ADMIN settle of the planted obligation').toBe(201)
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
