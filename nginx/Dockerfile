@@ -32,7 +32,14 @@
 FROM mcr.microsoft.com/playwright:v1.66.1-noble AS landing-builder
 
 # npm, not corepack as in the other stages: this image has Node 26, which ships no corepack.
-RUN npm install -g pnpm@7.32.4
+# npm does not check the registry signature as corepack does, so the tarball must match the sha512
+# below before it is installed. On a pnpm bump, take the new value from
+# `npm view pnpm@<version> dist.integrity` and convert it from base64 to hex.
+RUN cd /tmp \
+  && npm pack pnpm@7.32.4 \
+  && echo "82570163e98c1ff15e93e7c220416dd87eae3eac048fe406e0fd598c755cd5a4589dfd63cd42c1dfacd805cb817d0753d7c7f1739d41a159a6f3220a35c08627  pnpm-7.32.4.tgz" | sha512sum -c - \
+  && npm install -g ./pnpm-7.32.4.tgz \
+  && rm pnpm-7.32.4.tgz
 
 WORKDIR /app
 

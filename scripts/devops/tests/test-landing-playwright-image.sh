@@ -27,6 +27,27 @@ no_corepack() {
   [ -n "$stage" ] && ! grep -q corepack <<<"$stage"
 }
 
+# macOS may have no sha512sum.
+command -v sha512sum >/dev/null || sha512sum() { shasum -a 512 "$@"; }
+
+# $1 Dockerfile, $2 the file that the stub registry serves, $3 "pin" to put the hash of that file into
+# the RUN (the real hash needs the real tarball). Runs the pnpm install RUN with a stub npm.
+install_pnpm() {
+  local run dir="$WS/install" sum
+  run=$(sed -n '/^RUN cd \/tmp /,/[^\\]$/p' "$1" | sed "1s#^RUN cd /tmp #cd '$dir' #")
+  [ -n "$run" ] || { echo "no install RUN"; return 1; }
+  rm -rf "$dir" && mkdir -p "$dir"
+  if [ "${3:-}" = pin ]; then
+    sum=$(sha512sum "$2" | cut -d' ' -f1)
+    run=$(sed "s#[0-9a-f]\{128\}#$sum#" <<<"$run")
+  fi
+  (
+    served=$2
+    npm() { if [ "$1" = pack ]; then cp "$served" pnpm-7.32.4.tgz; else echo "npm $*"; fi; }
+    eval "$run"
+  )
+}
+
 echo "== test-landing-playwright-image.sh =="
 assert_green "nginx/Dockerfile and pnpm-lock.yaml name the same version" -- same_version nginx/Dockerfile pnpm-lock.yaml
 sed 's#playwright:v[0-9.]*-#playwright:v1.0.0-#' nginx/Dockerfile >"$WS/old"
@@ -36,8 +57,13 @@ assert_red "a lock file without Playwright" --contains "lock file: none" -- same
 grep -v '^FROM mcr' nginx/Dockerfile >"$WS/none"
 assert_red "no Playwright image" --contains "image: none" -- same_version "$WS/none" "$WS/lock"
 assert_green "the Playwright stage does not call corepack" -- no_corepack nginx/Dockerfile
-sed 's#^RUN npm install -g pnpm@.*#RUN corepack enable#' nginx/Dockerfile >"$WS/corepack"
+sed 's#npm install -g #corepack enable \&\& npm install -g #' nginx/Dockerfile >"$WS/corepack"
 assert_red "the Playwright stage calls corepack" --contains "corepack calls: 1" -- no_corepack "$WS/corepack"
 assert_red "no Playwright stage to read" --contains "corepack calls: 0" -- no_corepack "$WS/none"
+printf 'tarball' >"$WS/served"
+assert_green "a tarball with the pinned hash is installed" --contains "npm install -g ./pnpm-7.32.4.tgz" \
+  -- install_pnpm nginx/Dockerfile "$WS/served" pin
+assert_red "a tarball with another hash is not installed" --not-contains "npm install" \
+  -- install_pnpm nginx/Dockerfile "$WS/served"
 
 guard_test_summary "test-landing-playwright-image.sh"
