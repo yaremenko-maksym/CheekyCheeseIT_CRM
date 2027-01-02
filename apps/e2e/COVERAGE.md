@@ -88,6 +88,8 @@ channel, and no code writes `ADMIN_INCOME_CASH` or `ADMIN_INCOME_CRYPTO`. Nothin
 | GET /api/invoices/verify/:id without auth (real)     | `invoice-public-verify.spec.ts`              | ✅            |
 | Private fields stripped from response                | same                                         | ✅            |
 | 404 → error                                          | same                                         | ✅            |
+| /contract/v/:id UI states, uk and en, five widths    | `contract-public-verify.spec.ts` (mock, axe) | ⚠️ mock-based |
+| GET /api/contracts/verify/:id, real DB, in apps/api  | `contract-verify.realdb.integration.spec.ts` | ✅            |
 
 ## K. RBAC matrix smoke
 

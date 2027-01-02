@@ -148,6 +148,9 @@ export const CSP_REPORT_LIMIT = 60
  */
 export const INVOICE_VERIFY_LIMIT = 30
 
+/** Prod cap per minute and IP for the public contract check (GET /contracts/verify/:id). */
+export const CONTRACT_VERIFY_LIMIT = 30
+
 /** Default global request cap when THROTTLER_LIMIT is unset. Mirrors ThrottlerModule default in app.module.ts. */
 export const GLOBAL_LIMIT_DEFAULT = 100
 

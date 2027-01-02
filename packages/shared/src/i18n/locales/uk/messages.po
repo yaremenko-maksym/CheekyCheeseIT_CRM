@@ -286,6 +286,11 @@ msgstr "Дрібний"
 msgid "Немає з’єднання. Показуємо збережений список."
 msgstr "Немає з’єднання. Показуємо збережений список."
 
+#: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Контракт підписано"
+msgstr "Контракт підписано"
+
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Завантаження контракту…"
 msgstr "Завантаження контракту…"
@@ -5593,6 +5598,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Повторити"
 msgstr "Повторити"
 
@@ -8020,6 +8026,10 @@ msgstr "Користувача створено"
 msgid "Власник"
 msgstr "Власник"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевіряємо контракт"
+msgstr "Перевіряємо контракт"
+
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
@@ -8122,6 +8132,11 @@ msgstr "Остання успішна спроба: {lastSuccess}"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "і ще {more}"
 msgstr "і ще {more}"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Контракт не знайдено"
+msgstr "Контракт не знайдено"
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
@@ -11142,6 +11157,10 @@ msgstr "Заблоковано"
 msgid "Переглянуто"
 msgstr "Переглянуто"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевірте посилання або відскануйте QR-код ще раз."
+msgstr "Перевірте посилання або відскануйте QR-код ще раз."
+
 #. placeholder {0}: impact.projectsCount ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0> разом з усіма проєктами ({0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
@@ -11741,6 +11760,10 @@ msgstr "Весь дохід (gross) піде обраному отримувач
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Створення…"
 msgstr "Створення…"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевірка контракту"
+msgstr "Перевірка контракту"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни версії адаптера"
@@ -12410,6 +12433,7 @@ msgstr "Підготувати до підписання"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
 #: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Спробуйте ще раз трохи пізніше."
 
@@ -13664,6 +13688,7 @@ msgid "Telegram"
 msgstr "Telegram"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Дата підписання"
 msgstr "Дата підписання"
 
@@ -14050,6 +14075,11 @@ msgstr "Транскрипт не передано"
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Зарплату вказано"
 msgstr "Зарплату вказано"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Не вдалося перевірити контракт"
+msgstr "Не вдалося перевірити контракт"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
@@ -14601,6 +14631,10 @@ msgstr "Не вдалося очистити аватар"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Українська"
 msgstr "Українська"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Номер контракту"
+msgstr "Номер контракту"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx

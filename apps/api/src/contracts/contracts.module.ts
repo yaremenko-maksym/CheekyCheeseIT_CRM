@@ -9,6 +9,8 @@ import { ContractTemplatesController } from './contract-templates.controller'
 import { ContractTemplatesService } from './contract-templates.service'
 import { EmployeeContractsController } from './employee-contracts.controller'
 import { EmployeeContractsService } from './employee-contracts.service'
+import { ContractVerifyService } from './contract-verify.service'
+import { ContractsVerifyController } from './contracts-verify.controller'
 import { OnboardingContractController } from './onboarding-contract.controller'
 import { SignedContractsController } from './signed-contracts.controller'
 import { SignedContractsService } from './signed-contracts.service'
@@ -28,6 +30,7 @@ import { ContractPdfService } from './contract-pdf.service'
   imports: [DatabaseModule, PdfModule, NotificationsModule, UsersModule],
   controllers: [
     ContractTemplatesController,
+    ContractsVerifyController,
     SignedContractsController,
     EmployeeContractsController,
     OnboardingContractController,
@@ -36,6 +39,7 @@ import { ContractPdfService } from './contract-pdf.service'
   providers: [
     ContractTemplatesService,
     SignedContractsService,
+    ContractVerifyService,
     ContractPdfService,
     EmployeeContractsService,
     CompanyDetailsService,

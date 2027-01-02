@@ -286,6 +286,11 @@ msgstr "Small"
 msgid "Немає з’єднання. Показуємо збережений список."
 msgstr "No connection. Showing the saved list."
 
+#: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Контракт підписано"
+msgstr "Contract signed"
+
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Завантаження контракту…"
 msgstr "Loading the contract…"
@@ -5593,6 +5598,7 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Повторити"
 msgstr "Retry"
 
@@ -8020,6 +8026,10 @@ msgstr "User created"
 msgid "Власник"
 msgstr "Owner"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевіряємо контракт"
+msgstr "Checking the contract"
+
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
@@ -8122,6 +8132,11 @@ msgstr "Last successful attempt: {lastSuccess}"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "і ще {more}"
 msgstr "and {more} more"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Контракт не знайдено"
+msgstr "Contract not found"
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
@@ -11142,6 +11157,10 @@ msgstr "Blocked"
 msgid "Переглянуто"
 msgstr "Viewed"
 
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевірте посилання або відскануйте QR-код ще раз."
+msgstr "Check the link or scan the QR code again."
+
 #. placeholder {0}: impact.projectsCount ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0> разом з усіма проєктами ({0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
@@ -11741,6 +11760,10 @@ msgstr "The entire (gross) income will go to the selected recipient. The admin w
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Створення…"
 msgstr "Creating…"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Перевірка контракту"
+msgstr "Contract check"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни версії адаптера"
@@ -12410,6 +12433,7 @@ msgstr "Prepare for signing"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
 #: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
 
@@ -13664,6 +13688,7 @@ msgid "Telegram"
 msgstr "Telegram"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
 msgid "Дата підписання"
 msgstr "Signing date"
 
@@ -14050,6 +14075,11 @@ msgstr "No transcript received"
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Зарплату вказано"
 msgstr "Salary stated"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Не вдалося перевірити контракт"
+msgstr "Could not check the contract"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
@@ -14601,6 +14631,10 @@ msgstr "Could not clear the avatar"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Українська"
 msgstr "Ukrainian"
+
+#: apps/web/app/routes/contract.v.$id.tsx
+msgid "Номер контракту"
+msgstr "Contract number"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx

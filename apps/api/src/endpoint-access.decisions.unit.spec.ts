@@ -62,6 +62,8 @@ const PUBLIC_HANDLERS: Readonly<Record<string, string>> = {
     'clears the session cookie; must work with an expired or missing session',
   'AuthController.devLogin': 'development sign-in; refuses in production (401)',
   'ContactController.submit': 'public landing contact form; throttled',
+  'ContractsVerifyController.verify':
+    'QR check printed on a signed contract: anyone holding it may verify it',
   'CspReportsController.report': 'browser CSP violation reports carry no session',
   'HealthController.check': 'liveness probe',
   'HealthController.ready': 'readiness probe',

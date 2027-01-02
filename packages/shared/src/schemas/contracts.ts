@@ -182,6 +182,20 @@ export const contractStatusMeDtoSchema = z.object({
 export type ContractStatusMeDto = z.infer<typeof contractStatusMeDtoSchema>
 
 /**
+ * Response of the public `GET /api/contracts/verify/:id`, the target of the QR code on a signed
+ * contract PDF. Anyone can read it, so it is strict and holds these three facts only. A contract
+ * that is not in force is a 404, never another value of `signed`.
+ */
+export const contractVerifyResponseSchema = z.strictObject({
+  signed: z.literal(true),
+  contractNumber: z.string().min(1),
+  /** The UTC day of the signature, `YYYY-MM-DD`: the day that the contract PDF prints. */
+  signedOn: z.iso.date(),
+})
+
+export type ContractVerifyResponse = z.infer<typeof contractVerifyResponseSchema>
+
+/**
  * Row shape returned by GET /api/contracts/templates and
  * GET /api/contracts/templates/current/:role.
  *

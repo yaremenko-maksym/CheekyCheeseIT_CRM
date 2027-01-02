@@ -72,6 +72,7 @@ function roleWith(path: string): ShellRole {
  */
 const NOT_WALKED: Record<string, string> = {
   '/login': 'signed out, no shell',
+  '/contract/v/$id': 'public contract check, no shell: axe runs in contract-public-verify.spec.ts',
   '/invoice/v/$transactionId': 'public invoice check, no shell',
   '/onboarding': 'only for a user who has not finished onboarding, no shell',
   '/routing': 'redirects to /',
