@@ -194,12 +194,16 @@ class Ctx:
             return False
         # Windows too (422 made its scratch roots recordable): realpath resolves a junction
         # there, and a path python cannot name natively is not owned (fail-safe).
-        native = native_path(path)
-        if native is None:
+        path = tmp_norm(path)
+        root = self.scratch_root(path)
+        base = native_path(root)
+        if base is None:
             return False
+        # Compared with the native spelling: /tmp/x and /c/Users/.../Temp/x are one Windows
+        # directory. Only the root goes through cygpath; below it cygpath can resolve a link,
+        # and then the link would be compared with its own target.
+        native = base + path[len(root):]
         real = tmp_norm(to_posix(os.path.realpath(native)))
-        # Against `native`, not `path`: /tmp/x and /c/Users/.../Temp/x are one Windows directory,
-        # so the spelling alone made every recorded checkout look like a link to elsewhere.
         return real == tmp_norm(to_posix(native)) or self._owned_as_written(real)
 
     def _owned_as_written(self, path):

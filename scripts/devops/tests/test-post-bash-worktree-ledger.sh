@@ -325,6 +325,16 @@ link_dir "$SCR/sym-A" "$SCR/sym-C/link"
 assert_red "a link BELOW my recorded tree pointing at a sibling's tree is refused" \
   --contains 'WORKTREE-UNRECORDED' \
   -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-C/link"
+# The link as a MIDDLE component. cygpath resolves it when the last one is not on disk.
+step agent-A "$SID" "$REPO" "git worktree add --detach $SCR/sym-gone HEAD"
+rm -rf "$SCR/sym-gone"
+link_dir "$SCR" "$SCR/sym-C/up"
+assert_red "a sibling's tree reached THROUGH a link below my tree is refused" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-C/up/sym-A"
+assert_red "...also when that tree's directory is gone" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-C/up/sym-gone"
 assert_red "an ln in the same command as the remove is refused (link made after my check)" \
   --contains 'WORKTREE-OPAQUE' \
   -- judge agent-B "$SID" "$REPO" "ln -s $SCR/sym-A /tmp/h1-x-$$; git worktree remove --force $SCR/sym-C"
