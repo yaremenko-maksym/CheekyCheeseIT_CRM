@@ -48,7 +48,7 @@ if [ -n "$pushes_other" ]; then
   echo "pre-push: you push a ref that is not the commit checked out here. This hook does not check that ref; CI does." >&2
 fi
 
-# Non-blocking warn: lessons.md cap (RULES.md §6.4) — nudge к консолидации, не блокер.
+# Non-blocking warn: lessons.md cap (RULES.md §6.4) — a nudge to consolidate, not a blocker.
 bash scripts/check-lessons-cap.sh || true
 
 # Scoped by diff against the merge-base with origin/main (task-prepush-scope,

@@ -41,6 +41,22 @@ function renderVariant(
   )
 }
 
+describe('an unknown path below a section', () => {
+  it('desktop names the state, not the section', async () => {
+    renderVariant('desktop', ['/projects/p1/nope'])
+    expect(await screen.findByTestId('topbar-title')).toHaveTextContent('Сторінку не знайдено')
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  it.each(['mobile', 'tablet'] as const)(
+    '%s: empty, the page has the large title',
+    async (variant) => {
+      renderVariant(variant, ['/projects/p1/nope'])
+      expect((await screen.findByTestId('topbar-title')).textContent).toBe('')
+    },
+  )
+})
+
 const SLOTS: TopBarSlots = {
   uploads: <button type="button">uploads</button>,
   palette: <button type="button">palette</button>,

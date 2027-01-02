@@ -97,6 +97,9 @@ export function ManagerStatsView() {
   return (
     <div className="flex flex-col h-full" data-testid="stats-page-manager">
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6 sm:px-6">
+        <h1 className="sr-only">
+          <Trans>Статистика</Trans>
+        </h1>
         <section className="space-y-4">
           <div className="flex items-center gap-2">
             <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden="true" />

@@ -1561,6 +1561,22 @@ describe('EmployeeContractsService', () => {
       expect(v?.isEmpty).toBe(false)
     })
 
+    it('a custom key the template repeats takes the label of its first definition', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ bodyMarkdown: '{{projectName}}' }),
+      )
+      db.db.query.users.findFirst.mockResolvedValue(baseUser)
+      const definitions = [
+        { key: 'projectName', label: 'First' },
+        { key: 'projectName', label: 'Second' },
+      ]
+      mockTemplateCustomVariables(db, definitions)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
+      expect(result.variables.map((v) => v.label)).toEqual(['First'])
+      expect(result.customVariables).toEqual(definitions)
+    })
+
     const usdt = { paymentMethod: 'USDT_ERC20' }
     const fop = { paymentMethod: 'BANK_UAH_FOP' }
     const blankBank = {

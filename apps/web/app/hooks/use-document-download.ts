@@ -60,7 +60,11 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
         })
         // A preview that failed loads again with the new link.
         queryClient.setQueryData(queryKey, link)
-        window.open(link.url, '_blank', 'noopener,noreferrer')
+        // A slow link outlives the click, and then the browser blocks a new tab. The result of
+        // `window.open` cannot tell: with `noopener` it is null for an opened tab too. The link is an
+        // attachment, so in this tab it saves the file and the page stays.
+        if (navigator.userActivation?.isActive === false) saveBlobUrl(link.url, fileName)
+        else window.open(link.url, '_blank', 'noopener,noreferrer')
       }
     } catch {
       toast.error(t`Файл не завантажено. Спробуйте ще раз`)

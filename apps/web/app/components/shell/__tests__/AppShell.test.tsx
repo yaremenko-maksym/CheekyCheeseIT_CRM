@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { loadCatalog } from '@/test/i18n'
 import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
 import { ROUTE_PENDING_DELAY } from '@/hooks/use-route-pending'
+import { NotFound } from '@/components/not-found'
+import { StateFrameContext } from '@/components/state-block'
 import { AppShell } from '../AppShell'
 import { installMatchMedia, renderInRouter, setViewport, testUser } from './shell-test-utils'
 
@@ -69,6 +71,23 @@ afterEach(() => {
 })
 
 describe('AppShell', () => {
+  it('tells its page that it is inside the shell', async () => {
+    const Probe = () => <p>{useContext(StateFrameContext) === 'shell' ? 'in shell' : 'outside'}</p>
+    renderInRouter(
+      () => (
+        <>
+          <Probe />
+          <AppShell user={testUser} onboardingComplete={false}>
+            <Probe />
+          </AppShell>
+        </>
+      ),
+      { paths: ['/finance'], entries: ['/finance'] },
+    )
+    expect(await screen.findByText('outside')).toBeInTheDocument()
+    expect(screen.getByTestId('app-page')).toHaveTextContent('in shell')
+  })
+
   it('the route content survives a class change', async () => {
     renderShell(375)
     const input = await screen.findByRole('textbox', { name: 'Нотатка' })
@@ -242,6 +261,47 @@ describe('AppShell route pending', () => {
     expect(screen.getByText('/stats')).toBeVisible()
     expect(screen.queryByText('/users')).toBeNull()
     expect(screen.getByTestId('app-content')).not.toHaveAttribute('aria-busy')
+  })
+
+  it('a page state that loads behind the skeleton takes the focus once it is shown', async () => {
+    // A browser gives no focus to what is hidden; happy-dom does.
+    const focus = HTMLElement.prototype.focus
+    const onHidden = vi.fn()
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, o) {
+      const page = screen.queryByTestId('app-page')
+      if (page?.hidden && page.contains(this)) onHidden()
+      else focus.call(this, o)
+    })
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    installMatchMedia(1280)
+    const { router } = renderInRouter(
+      (outlet) => (
+        <AppShell user={testUser} onboardingComplete={false}>
+          {outlet}
+        </AppShell>
+      ),
+      {
+        paths: ['/users', '/stats'],
+        page: (path) => (path === '/stats' ? <NotFound /> : <p>{path}</p>),
+        entries: ['/users'],
+        beforeLoad: (path) => (path === '/stats' ? gate : undefined),
+      },
+    )
+    await screen.findByText('/users')
+    act(() => {
+      void router.navigate({ to: '/stats' })
+    })
+    await screen.findByTestId('route-pending-skeleton', {}, { timeout: 1000 })
+    act(() => release())
+
+    const title = await screen.findByRole('heading', { level: 1, name: 'Сторінку не знайдено' })
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(screen.queryByTestId('route-pending-skeleton')).toBeNull()
+    expect(onHidden).not.toHaveBeenCalled()
+    vi.mocked(HTMLElement.prototype.focus).mockRestore()
   })
 
   it('a fast navigation never shows the skeleton', async () => {

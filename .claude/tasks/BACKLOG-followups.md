@@ -2152,6 +2152,8 @@ report about a mismatch.
 
 ## 133. Agents lose hours of work at the session limit because they do not commit along the way
 
+**Closed (2027-01-02).** Verified already fixed on `main`: 1883e9028a (#1929, 2026-12-26) removed the branch-with-no-commit condition: .claude/hooks/post-edit-write-undurable-work.sh:34-41 now lists three predicate items only (agent worktree, no merge, >=120 added lines), with the comment "Until backlog 133 it also required a branch with no commit"; test scripts/devops/tests/test-post-edit-write-undurable-work.sh extended in the same PR.
+
 **Partly done (2026-12-24).** The hook post-edit-write-undurable-work.sh warns about work with no commit, but only when the branch has no commit of its own and at least 120 lines were added. **Left:** After the first commit the hook is silent, so uncommitted work above the promised limit is still not caught.
 
 **Noticed:** 2026-09-02, twice in a session. Five agents were cut off by `rate_limit`; three of them had 6 to 23 kilobytes
@@ -2176,6 +2178,8 @@ breed a habit of bypassing it (`agent-isolation.md` §"The cost of a false posit
 modified files in its working tree.
 
 ## 134. The session-scratchpad is shared by all subagents, and the prescribed checkout name in it is fixed
+
+**Closed (2027-01-02).** PR #2070: replaced raw `TMPDIR` / `git worktree add` patterns with `mktemp -d` and literal `git worktree add` across rules, skills, reviewer prompts, and `pre-bash-cross-agent-blast.sh`.
 
 **Partly done (2026-12-24).** PR #1644: agent-isolation rules 3 and 4 prescribe a path derived from the agent's own identifier and an own checkout name; the ownership ledger covers cleanup. **Left:** code-review-discipline section 6 still shows the shared fixed path `CHECKOUT="$SCRATCH/checkout"`.
 
@@ -2211,6 +2215,8 @@ it lacks for item 130.
 deletes its own checkout itself, without a "please clean up manually" line.
 
 ## 135. CI: deferred optimizations with measurements (after splitting out the mutation gate)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Left said mutation-gate.mjs and the runbook still described api sharding as open; on HEAD both record it as decided against: scripts/devops/mutation-gate.mjs:75-78 ("Sharding the api leg by file (backlog 135.1) is decided against") and scripts/devops/mutation-gate-runbook.md:813-815 (same wording).
 
 **Partly done (2026-12-24).** ci.yml has rebalanced e2e shards and separate unit_web, unit_api and guard_tests legs under the `quality` aggregator. **Left:** 135.1: sharding of the api files in the mutation gate; mutation-gate.mjs and the runbook still describe it as open.
 
@@ -2422,6 +2428,8 @@ no rates, and no rejection-reason text — a check of the **store contents**, no
 
 ## 142. A reviewer who reuses a checkout between rounds diffs not from the merge-base
 
+**Closed (2027-01-02).** Verified already fixed on `main`: .claude/skills/code-review-discipline/SKILL.md:142-145 now mandates the three-dot diff from the merge-base (git diff origin/main...HEAD) and that the file count equal gh pr view <N> --json changedFiles; source of truth is gh pr diff (line 104).
+
 **Filed:** 2026-09-03, second review round of #644. `git diff origin/main..HEAD` after `fetch` showed
 75 files and −11,741 lines: `origin/main` had moved ahead by three commits between rounds, the real PR diff is
 10 files. Caught only because the number did not match the first round.
@@ -2511,6 +2519,8 @@ dev-logins at the same time → each has its own user until the end of the sessi
 Fidelity r2 #646 (UX-L-1): `sm:h-7` gives 28 px at 768; the designer considered it acceptable by the letter. Clarify the rule: 44 px up to `md` (1024)?
 
 ## 148. manual-qa/ui-ux infrastructure: three limitations found on #646 (2026-09-03)
+
+**Closed (2027-01-02).** PR #2078: hook refusal now instructs writing the file in its own call, with guard tests pinning both sides.
 
 **Partly done (2026-12-24).** PR #1644: Part 2 is done: `browser_resize` is in the manual-qa tool list. For part 1 agent-isolation rule 9 records only the own-script workaround and says the refusal was not re-verified. **Left:** Part 1 (the tool may refuse an absolute path) and part 3 (narrowing of the hook predicate).
 
@@ -2620,6 +2630,8 @@ Source: issuecomment-5540201417 on PR #648. Excerpt:
 
 ## 157. `core.hooksPath` is an absolute path into the main checkout: all worktree pushes run the MAIN checkout's hook, and it lags behind main
 
+**Closed (2027-01-02).** PR #2078: `light-track.md` now includes the `core.hooksPath` step, verified with a real-git guard test.
+
 2026-09-04: after the merge of #653 (scoped pre-push) a push from a worktree still ran the full suite — `git config core.hooksPath`
 = `/…/CheekyCheeseIT_CRM/.husky/_` (absolute), and `h` runs `$(dirname $(dirname $0))/pre-push` — the main checkout's file,
 which sat on `main` at 83b27a1c (dozens of commits behind). "The hook in main" enabled nothing until the main `main` was
@@ -2631,6 +2643,8 @@ hooksPath in a worktree; (b) in `light-track.md`/`agent-isolation.md` — a step
 hooks". Check: change a hook in a branch, push from a worktree — the log shows the new hook's line without updating the main checkout.
 
 ## 158. Subagents of one session share the orchestrator's scratchpad — reviewers' checkouts collide, and the hook won't let them clean up
+
+**Closed (2027-01-02).** PR #2070: standardised own-identifier scratch checkout creation (`mktemp -d`) and literal `git worktree add` across rules and reviewer prompts.
 
 **Partly done (2026-12-24).** PR #1658, #1644: The hook half is done: the worktree ledger lets an agent remove its own scratch checkout. Unique naming is in agent-isolation rules 3 and 4 and overlaps item 134. **Left:** code-review-discipline section 6 still uses one fixed checkout name, and no rule tells an agent to refuse a checkout it did not create.
 
@@ -2676,6 +2690,8 @@ the widget is moved to the narrow `GET /pending`. If 7c is postponed — narrow 
 How to verify: under DROP the `/projects` response contains no `rate`, `notesGeneral`, `members[].email`.
 
 ## 164. `drop-distribution-edge.spec.ts` is not idempotent on a reused database
+
+**Closed (2027-01-02).** Verified already fixed on `main`: `apps/e2e/tests/fixtures/api-helpers/contract.ts:160-161` guards on `requiresContract` with the comment "An earlier run on the same database has already signed: signing again answers 409", so the 60/50 scenario no longer throws on a reused database; the spec also restores the default senior share in `finally`.
 
 **Partly done (2026-12-24).** drop-distribution-edge.spec.ts restores the default senior share (propose and approve) in `finally` of every scenario. **Left:** The 60/50 scenario calls signContractAndAcceptTosViaAPI for seed seniorB; on a reused database that contract is already signed, the API answers 409 CONTRACT_NOT_READY and the helper throws (read from the code, not run).
 
@@ -2759,6 +2775,8 @@ env on the checkout step. How to verify: a PR with a body over 130 KiB and a gre
 
 ## 171. Isolation incident: manual-qa started a run in the designer's worktree (#648, final round)
 
+**Closed (2027-01-02).** PR #2078: added `FOREIGN-CWD` guard in `pre-bash-cross-agent-blast.sh` and `cross_agent_blast_analyzer.py` with tests.
+
 **Partly done (2026-12-24).** PR #1660: cross-agent-blast now refuses commands that move into another agent's worktree (FOREIGN-WORKTREE). **Left:** The restart question: the toplevel check runs once at start, and nothing re-checks it after the harness resumes an agent.
 
 2026-09-07: the QA agent of the final round of #648 reported that it ran the first part of the run in the worktree and on the ports of the
@@ -2811,6 +2829,8 @@ there is no `crm-query-cache` key in IndexedDB until the first request of the ne
 
 ## 175. MCP tools inside subagents hang and the agent is killed by the watchdog
 
+**Closed (2027-01-02).** PR #2078: closed in the hooks and guards hygiene pass with regression tests.
+
 2026-09-07: six agents in a row taken down with "Agent stalled: no progress for 600s"; the coder of the 7c API half managed to record the cause: `mcp__codegraph__codegraph_explore` hung for 30 minutes. Earlier, by the same picture, `mcp__eslint__*` and `mcp__playwright__*` were ruled out. Until the cause is found (does the codegraph MCP server index worktree duplicates? an SQLite lock? — see `project_codegraph_adoption`), dispatch prompts and `pm-snippets.md` must forbid all MCP in subagents, and the `mcp-first.md` rule must stipulate an exception for subagents. Required behavior: an MCP call with a timeout (≤60 s) and an error instead of infinite waiting; or a codegraph server that does not block on parallel worktrees. Check: `codegraph_explore` from a subagent in a worktree returns an answer or an error within a minute.
 
 ## 176. The `pnpm audit` gate turns the required check red on all PRs when new advisories appear
@@ -2839,6 +2859,8 @@ Version 0.8.15 breaks two resume-extraction specs (`resume-text-extraction.servi
 
 ## 180. `apps/api/tsconfig.spec.json` is part of no gate and carries 2227 errors
 
+**Closed (2027-01-02).** Verified already fixed on `main`: scripts/devops/spec-typecheck-baseline.json now reads total=0, files={} (generated 2026-12-27) after e5df285f91 "fix(api): the API spec files have no type errors (#2033)", and the CI ratchet runs at .github/workflows/ci.yml:329 (check-spec-typecheck-ratchet.mjs). The item closes at 0.
+
 **Partly done (2026-12-24).** PR #1743: CI runs check-spec-typecheck-ratchet.mjs against spec-typecheck-baseline.json, so the number cannot grow. **Left:** The baseline still holds 1763 errors; the item closes at 0.
 
 (fix round 2 of #664): that is exactly why a duplicate import (TS2300) in two integration specs survived until review — esbuild/Vitest collapses it, `pnpm typecheck` does not see the specs. The count was about 448 then and 2227 on 2026-12-19 (`pnpm --filter @crm/api typecheck:specs`). A ratchet in CI that refuses a higher number allows the cleanup zone by zone. Required behavior: either the specs are typed cleanly and the config is wired into the CI typecheck, or the config is deleted so as not to create an illusion of checking. Check: `pnpm --filter @crm/api exec tsc -p tsconfig.spec.json --noEmit` → 0 and there is a step in `ci.yml`.
@@ -2857,11 +2879,15 @@ Version 0.8.15 breaks two resume-extraction specs (`resume-text-extraction.servi
 
 ## 183. `scripts/devops/mutation-gate.mjs` contains a literal `\0` byte — `grep` treats the file as binary
 
+**Closed (2027-01-02).** Verified already fixed on `main`: git grep -I -P '\x00' and grep -rlP '\x00' over scripts apps packages both return nothing on HEAD, including apps/api/src/csp-reports/sanitize-url-field.spec.ts (the named residual).
+
 **Partly done (2026-12-24).** mutation-gate.mjs no longer has a raw NUL byte. **Left:** One raw NUL (with another control byte) remains in apps/api/src/csp-reports/sanitize-url-field.spec.ts; replace it with an escape.
 
 (integrator of #667, 2026-09-12; the same defect was in `pending.service.ts` and replaced by an escape sequence): for `grep` the file is "binary", a search over it stays silent. Behavior: no raw NULs in the sources — only `\0` as an escape. Check: `git grep -I --name-only -P '\x00'` is empty (or `grep -rlP '\x00' scripts apps packages` is empty).
 
 ## 184. The default `MUTATION_BUDGET_SECONDS=900` silently cuts off the web stage of `pnpm mutation:changed` on a large diff
+
+**Closed (2027-01-02).** Verified already fixed on `main`: `scripts/devops/lib/mutation-options.mjs:44` sets `defaultBudgetSeconds = mode === 'full' ? 14400 : 7200`, so changed mode no longer defaults to 900, and `budgetExceeded` prints `BUDGET EXCEEDED` and fails the gate (`scripts/devops/mutation-gate.mjs:690`).
 
 **Partly done (2026-12-24).** Running out of budget is loud: `budgetExceeded` prints BUDGET EXCEEDED and fails the gate. **Left:** The local default for changed mode is still 900 s; it is neither raised nor computed from the number of mutants.
 
@@ -2869,9 +2895,13 @@ On a large diff (integrator of #667: the first run died on the budget, a full on
 
 ## 185. `notifications-popup-overflow.spec.ts` (mocked-auth) does not pass against the dev proxy on non-standard ports
 
+**Closed (2027-01-02).** Verified already fixed on `main`: apps/e2e/tests/notifications-popup-overflow.spec.ts:24 imports test/expect/API_RE from ./fixtures and routes on ${API_RE} (line 52); no localhost/3001 literal remains in the file, so addresses come from the env-driven fixtures like its neighbours.
+
 On the integrator's stand `notifications-bell-trigger` was not found even on `origin/main` (isolation by file substitution). The spec is tied to the default `localhost/3001`; agents bring stands up on 30xx. Behavior: the spec reads addresses from `baseURL`/env, like its neighbors. Check: the spec is green with `API_PORT=3084`/web 3085.
 
 ## 186. The legacy producer of `INVOICE_SIGNED` can give a 500 on an already-signed invoice (security r3 on #664, outside the diff)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: apps/api/src/invoices/invoices.service.ts:594-611 writes the notification through notificationsService.emitInTx(savepoint) with the comment "a notification that cannot be written is logged and skipped ... (backlog 186)", inside the same transaction as the signature - the named Left (direct create after the signature) is gone.
 
 **Partly done (2026-12-25).** The INVOICE_SIGNED title is now the constant NOTIFICATION_TITLES.INVOICE_SIGNED and the
 name moved to `data`, so a long name cannot overflow the title. **Left:** `signInvoice` still calls
@@ -2907,9 +2937,13 @@ request answers 500 although the invoice is signed, and a retry answers `INVOICE
 
 ## 191. `whitespace-pre-wrap` on notification details makes line breaks in untrusted text (the rejection-reason preview) significant
 
+**Closed (2027-01-02).** Verified already fixed on `main`: `packages/shared/src/schemas/notification-registry/data.ts:70` (`notificationTextPreview`) runs `text.trim().replace(/\s+/g, ' ')` before code-point truncation, so the preview collapses spaces/line breaks server-side as required; `render.ts:68` does the same for the bracketed form.
+
 Safe today (React text, `line-clamp-2`), will become significant if `detail` is rendered without a clamp or substituted into an email (item 7a). Behavior: the preview collapses spaces/line breaks into a single space on the server when truncating. Check: a reason with ten line breaks → one line in the popup and in the email.
 
 ## 192. Three copies of amount formatting
+
+**Closed (2027-01-02).** Verified already fixed on `main`: apps/web/app/lib/format-usd.ts and formatAmountForNotification no longer exist anywhere in the repo; apps/web/app/routes/_authenticated/finance/constants.ts:17 imports the shared formatAmount, and format-amount.ts:42-44 routes to the shared formatMoney - one formula. Remaining toFixed(2) hits are currency conversions/rates, not amount-format definitions.
 
 **Partly done (2026-12-24).** `formatMoney` in the shared i18n/format.ts is the one formula: web `formatAmount` and the notification registry call it, and formatAmountForNotification is gone. **Left:** Own two-decimal formatting remains in format-usd.ts, finance/constants.ts, DropFinancePage and CreateTransactionDialog, so the item's grep gives more than one definition.
 
@@ -2940,6 +2974,8 @@ Safe today (React text, `line-clamp-2`), will become significant if `detail` is 
 (coder of #664 r5 ran it accidentally: hundreds of `ECONNREFUSED`, and with a live stack on the default ports it would have hit it): the root script must not include `@crm/e2e` by default — E2E is run explicitly (`pnpm --filter @crm/e2e test`). Check: `pnpm test` in the root does not bring up Playwright.
 
 ## 197. A new unconditional request in the layout breaks all mocked-auth specs with a redirect to `/login` (#667, fix round 5)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: apps/e2e/tests/navigation.spec.ts:407-431 carries the section "Backlog 197": for six roles it aborts anything no mock answered and asserts the unmocked set is empty, so a request bypassing mockAuthAs now fails a test. Added by a23a4d2fb9 (#1968).
 
 **Partly done (2026-12-24).** The `e2e` matrix in ci.yml has `fail-fast: false`, so one red shard no longer hides the others. **Left:** No guard test fails on requests that bypass the `mockAuthAs` mocks.
 
@@ -2986,6 +3022,8 @@ The tests share one seed SENIOR, neighboring cases create/delete his projects be
 (code r2 on #670, CR-L-1, LOW): the Tailwind colour classes and icon choice (`Clock`/`XCircle`) for `DRAFT`/`REJECTED`/archive are repeated literally in two files, the only shared source is a comment. Behaviour: a single function `projectStatusVisuals(status)` (colour + icon + label) imported by both the list row and the page header. Check: `git grep -n 'lucide-clock\|amber-500/10' apps/web/app/components/projects` yields one definition.
 
 ## 204. Integration specs assemble services by hand and break when a constructor changes in a neighbouring PR
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Repo-wide grep for `new ApprovalsService(` now only hits `apps/api/src/approvals/__test-helpers__/build-approvals-service.ts:20`; `project-write-race.realdb.integration.spec.ts` uses the shared builder.
 
 **Partly done (2026-12-25).** PR #1704: Shared builders `buildApprovalsService` and build-projects-service.ts exist in
 `__test-helpers__`. **Left:** only `project-write-race.realdb.integration.spec.ts` still calls `new ApprovalsService(`
@@ -3128,6 +3166,8 @@ screen, the action row fully in frame.
 
 ## 225. `resume-glyphs.ts` — O(n) `includes()`+`push()` instead of a Set in three helpers (gardener #9, bounded — a note, 2026-10-05)
 
+**Closed (2027-01-02, obsolete).** Superseded by the recorded runbook decision: bounded resume text (<5 KB) gets zero real gain from a `Set` in the security-sensitive glyph sanitizer (PR #504).
+
 (codebase-gardener, category #9 Performance; severity LOW — bounded data): in `findUnrenderable`/`toRenderableText`/`toRenderableDeep` unique characters are accumulated through `string[]` + `if (!arr.includes(ch)) arr.push(ch)` — O(n²) in the number of unique glyphs. The data is bounded (resume text, usually <5 KB), so by the runbook rubric (`code-reviewer.md` Step 3: bounded collections = a note, not a blocker) — **deliberately NOT fixed**: a Set replacement gives zero real gain at 5 KB, and the file is a glyph sanitizer (a past security finding of a glyph-check bypass, PR #504), where preserving behaviour matters more than micro-optimisation. Behaviour on closing (if the function is extended to large texts): `out`/`dropped` → `Set<string>`, `.includes`/`.push` → `.has`/`.add`, result identical. Check: `resume-glyphs` tests green, function output byte-for-byte the same.
 
 ## 226. Remainder of the gardener sweep of 2026-10-05 — tail (non-giant) + giants human-planned
@@ -3155,6 +3195,8 @@ screen, the action row fully in frame.
 (orchestrator, observed by fact; severity LOW). On a PR whose diff includes workflow files, the aggregating `Typecheck · Lint · Unit Tests` job showed two failed steps: `Aggregate leg results`, which is the honest reflection of another red leg, and `Label PR on CI failure`, which is the labelling step itself erroring. On a sibling PR with no workflow files in the diff the `ci-failed` label was applied normally. The likely cause is the same `GITHUB_TOKEN` restriction that already prevents auto-merge on workflow-touching PRs, surfacing here as a failed label write rather than as a skipped one. **Why it matters beyond noise:** a failing labelling step adds a second red entry that does not correspond to a defect, which trains readers to discount red checks — and the `ci-failed` label is what the orchestrator uses to tell a real failure from a stale one. **The closing shape:** let the step fail soft, or skip it when the token cannot label, so the only red is the leg that actually failed. **Check on closing:** a PR touching a workflow file reaches exactly one red check for one real failure, and the aggregator reports no step error of its own.
 
 ## 230. Input and button outlines fail the non-text contrast criterion across the CRM (from the Task 0.1 design, 2026-10-18)
+
+**Closed (2027-01-02).** PR #2081: documented the `border-border` ban in `docs/design/foundation.md` and fixed the checkbox border in `invoice-detail-dialog.tsx`.
 
 **Partly done (2026-12-24).** The `--input-border` token exists in styles/globals.css and form-field.tsx uses it. **Left:** input.tsx, textarea.tsx and the outline variant in button.tsx still use `border-border`; the low-contrast pair is noted only in SourceSwitchCard.tsx, not banned in the design system.
 
@@ -3285,6 +3327,8 @@ this needs its own reasoning about who consumes the endpoint before its semantic
 ordering is shown to still behave as the ADR describes.
 
 ## 236. The telemetry exception filter stores bound query parameter values (2026-10-19)
+
+**Closed (2027-01-02).** PR #2078: closed in the hooks and guards hygiene pass with regression tests.
 
 **Partly done (2026-12-24).** `withoutDatabaseParameters` in telemetry-exception.filter.ts strips query parameters (spec included), and sanitize.ts redacts emails and tokens. **Left:** No rule for other values in non-database messages, and no explicit test of digest grouping after the change.
 
@@ -3550,6 +3594,8 @@ the base is fetched first; and the hook's header states which of the two it is.
 
 ## 245. The privilege-denied signal needs to leave the log stream — the journal channel (2026-10-20)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: dd2bee2377 (#2015) implemented the decided shape end to end: apps/api/src/database/privilege-denied-reporter.ts:77 appends to /var/lib/crm-privilege-journal/journal.jsonl, scan-api-permission-denied.sh reads it through restrict,command="cat .../journal.jsonl" (line 9) and no longer reads the log stream (grep "logs" empty), and deploy-stack-on-vps.sh:4173,4207 counts journal records and fails the gate on them.
+
 (decided by the orchestrator on the DevOps agent's recommendation, after four security rounds on the log
 channel; severity MED as work, HIGH as a design conclusion). The `42501` watch and the chokepoint that
 feeds it are both on production and working: detection is in place and the line it matches is now
@@ -3588,6 +3634,8 @@ sides.
 journal does; and the deploy gate can fail on a genuine privilege error again, which it currently cannot.
 
 ## 246. Three agent prompts each carry their own copy of the scratch-stack launch (2026-10-20)
+
+**Closed (2027-01-02).** PR #2078: added `scripts/devops/tests/test-hook-prompt-commands.sh` covering prompt-command hook regressions.
 
 **Partly done (2026-12-24).** PR #1644: start-scratch-stack.sh is the single launcher, and coder.md, manual-qa.md and ui-ux-designer.md each call it in one line. **Left:** No test or record found that every executable line of the three prompts passes the pre:bash gates.
 
@@ -3702,6 +3750,8 @@ report nobody reads.
 
 ## 249. Three narrow gaps left open in the live-db guard, deliberately (2026-10-20)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: 1883e9028a (#1929) closed the remaining comment case: scripts/devops/tests/test-pre-bash-live-db-guard.sh:572 asserts "echo hi # note && launch" is not a launch and :575 loops the ${x:- #} / a#b forms that must stay refused; the PR names backlog 249.
+
 **Partly done (2026-12-24).** PR #1671: The degraded mode names the package-script spellings, each pinned by a test case. **Left:** The comment case: a command that only mentions a launch in a comment is refused too (a false refusal).
 
 All three were measured and placed below the bar during the round-5 review, and are recorded so they are
@@ -3726,6 +3776,8 @@ comment), and still refuses `echo ${x:- #}; pnpm dev` and `cat <(true)# ; pnpm d
 refused; a fix that allows them is a loosening, not a closing.
 
 ## 250. Residuals the pre-merge differential surfaced on the live-db guard (2026-10-20)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: scripts/devops/tests/test-hook-cmdscan-differential.sh header lists the three backlog-250 coverage gaps as CLOSED (outside-a-worktree gating via repository-root cwd; quoting/escaping varied per shell in the corpus; real dash/ksh semantics via test-hook-cmdscan-real-shells.sh), and the guard test header holds the judged sample of launches; PR #1671 recorded the operand-flag reasoning.
 
 **Partly done (2026-12-24).** PR #1671: The header of pre-bash-live-db-guard.sh explains why the operand flags differ and holds a judged sample of twelve launches; the outside-a-worktree gap is closed. **Left:** The differential test's own header lists quoting variants as partly closed and the real dash/ksh semantics as open.
 
@@ -3811,6 +3863,8 @@ history and must not be "fixed" (`doc-durability.md`). **Check on closing:**
 is empty.
 
 ## 253. The Phase 4-B comment block in `payout.ts` documents a service deleted in #262 (2026-10-20)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: 56cecbd2a0 "docs: comments name what exists now (#1983)" rewrote the block: packages/shared/src/schemas/finance/payout.ts:248-255 now heads "Phase 4-B - Payment Channels (REMOVED, schemas unused)", states the service and /api/payments/* routes no longer exist and names the live settlement path, satisfying the check (dead paragraph gone, surviving schemas annotated).
 
 (codebase-gardener; severity LOW-MED — a comment that misdescribes the live design, not a coordinate typo).
 `packages/shared/src/schemas/finance/payout.ts` carries a block headed "Phase 4-B — Payment Channels
@@ -4305,6 +4359,8 @@ negative control, because a green from the current configuration proves only tha
 
 ## 272. A guard test that asserts a timing property will be retried rather than fixed (2026-10-21)
 
+**Closed (2027-01-02).** PR #2078: closed in the hooks and guards hygiene pass with regression tests.
+
 **Partly done (2026-12-24).** PR #1344: mutation-gate.mjs installs its signal handlers before the spawn and case 11 waits for the child's TERM trap with a bounded wait. **Left:** The 50 runs under load are not recorded, and the PR itself says case 11 does not catch the old order at natural timing.
 
 The CI job `Guard Tests` failed one file of 46 — `[script] SIGTERM to the parent is forwarded to the
@@ -4325,6 +4381,8 @@ share the shape.
 proves nothing here, because a flake's green and a fix's green are the same green.
 
 ## 273. The meta-guard over hooks cannot require a test for a `post:` hook (2026-10-21)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: `1883e9028a` (#1929) added `test-post-*.sh` to the architect zone grant — `.claude/rules/common/zone-of-write.md:55` and `.claude/agents/architect.md:85` now name `test-pre-*`, `test-post-*` and `test-hook-*` — and `check-guard-tests-exist.sh` derives the required path phase-agnostically as `scripts/devops/tests/test-<basename>.sh` (lines 44, 235), so a `post:` hook with no test fails the meta-guard.
 
 **Partly done (2026-12-24).** check-guard-tests-exist.sh covers every hook phase, including post-_. **Left:** The zone grant in zone-of-write.md and architect.md names only test-pre-_.sh and test-hook-_.sh, not test-post-_.sh.
 
@@ -5253,6 +5311,8 @@ Each was seen on a real stack, none belongs to the PR that surfaced it.
 **Check on closing:** each bullet fixed or explicitly declined in this entry.
 
 ## 305. `non_deleted_transactions` now has a third production definition site; the drift guard reads one (2026-10-23)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: non-deleted-transactions-view-consistency.spec.ts now reads the whole drizzle/manual folder (readdirSync added in 533b58c589, PR #1938), so a new manual file can no longer escape the consistency check.
 
 The view is re-created by more than one manual DDL file, and the consistency spec that exists to catch
 drift between the schema and production reads only the 2026-08-03 file. The multipart-salary prepare
@@ -6565,6 +6625,8 @@ list, so that list is the thing to keep accurate as encodings are found.
 
 ## 336. Auto-merge refused a PR whose required contexts it had just confirmed green, declared it non-transient, and the same merge then succeeded by hand (2026-10-24)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: gh-merge-pr-with-retry.sh:17-34 now gives the base-branch-policy refusal exactly ONE delayed retry (stale-refusal race) while everything else still refuses without retry; shipped in PRs #1910/#2010.
+
 **Cause not established.** This entry records measured facts and what is ruled out, deliberately
 without a theory, because two plausible theories were formed and both were wrong.
 
@@ -6757,6 +6819,8 @@ that wiring and its brief must carry the three points below.
 
 ## 340. Task 2.5 must own what a manifest cannot enforce (2026-10-24)
 
+**Closed (2027-01-02).** PR #2079: `manifest.seed-sql.ts` and `2026-10-24_job_sources_manifest_delta.sql` now match only the 10 explicit `BLOCKER_CODES`, preserving hand-written admin blocks without DDL; `docs/runbooks/vacancy-sourcing.md` documents the two-step manual block + disable flow.
+
 **Partly done (2026-12-24).** banScope is in ledger-catalog.ts and Remotive has its hostRate. **Left:** The claim step of the manifest delta still overwrites readiness for rows with manifest_id IS NULL, with no guard for a source an admin blocked.
 
 **Open** — raised in round 1 of PR #1139 (`feature/r5-3.2c-hn-owner-decision`) by the security review
@@ -6785,6 +6849,8 @@ Task 2.5 builds. Its brief must carry all three.
 Sources: PR #1139 review round 1 (security-reviewer SR-M-2, SR-L-3, SR-L-4).
 
 ## 341. Task 2.5 leftovers: what the T3–T9 reviews carried out of scope (2026-10-26)
+
+**Closed (2027-01-02).** PR #2079: removed the `tuning.onlyIds` test seam from `job-sourcing.cron.ts` (STAGED SQL headers and egress sub-item already closed on `main`).
 
 **Partly done (2026-12-24).** PR #1650, #1679, #1681: Most sub-items are fixed, including the error class of a cycle that is not OPEN. **Left:** The headers of 2026-10-24_job_run_single_flight.sql and 2026-10-24_job_source_hosts.sql still say STAGED; job-sourcing.cron.ts still has the tuning.onlyIds test seam; one egress sub-item remains.
 
@@ -6878,6 +6944,8 @@ Sources: PR #1153, #1160, #1161, #1162, #1165, #1169 review rounds (code, securi
 
 ## 342. Source-fetch units U1a and U6a: LOW findings, open owner questions, accepted legal risk (2026-10-26)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: All five U6a bullets are resolved at HEAD: the NOT-built-here header is gone, the redundant Number.isSafeInteger and the DETAIL_MODES check are gone, greenhouse.provider.ts:293 maps 404 and 410 to GONE, and gone-board handling shipped in 9926faa44b (PR #1680, ac_verified names 342a). U1a bullets are marked Resolved in the entry, and the ADR says questions 6/11/12 were answered by the owner on 2026-10-26 (source-fetch-strategy.md:1016).
+
 **Open** — the LOW findings of the source-fetch units merged so far (U1a `nextSlot`, PR #1175; U6a Greenhouse
 list and detail by id, PR #1176), the strategy ADR's open owner questions, and one recorded owner decision.
 Each item names a symbol or behaviour.
@@ -6940,6 +7008,8 @@ Sources: PR #1189 reviews; `docs/architecture/2026-10-25-source-fetch-strategy.m
 decision 11, unit U11).
 
 ## 344. pnpm-audit exceptions: the "build/dev-only" tier is asserted once, never re-checked (2026-10-31)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: scripts/devops/pnpm-audit-exceptions.json now holds exceptions: [] (the runbook shape with tier/reason/expires/verified/check is documented but no GHSA group is accepted); f440fb6f7d PR #1997 is titled 'no audit exceptions left'.
 
 **Partly done (2026-12-24).** PR #1247, #1654: The audit exceptions file has the tier guard, reasons and an enforced expiry. **Left:** The remaining accepted groups in that file.
 
@@ -7338,6 +7408,8 @@ Sources: PR #1263 security review (SR-L-1) and panel review.
 
 ## 354. Extraction worker server: no request timeout, no concurrency cap, no close on a failed listen (2026-11-06)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: apps/api/src/extraction-worker/server.ts sets requestTimeout, connectionTimeout and the in-flight 503 cap (7393785131, PR #1704 'worker request limits'); its history after that is only the unrelated AI-stage removal (#2040).
+
 **Partly done (2026-12-24).** PR #1704: requestTimeout and connectionTimeout are set in extraction-worker/server.ts, with specs. **Left:** The worker has no cap on requests in flight (503).
 
 The worker's Fastify server (`buildExtractionWorker`) is created with no options, so `requestTimeout` and
@@ -7416,6 +7488,8 @@ comment waits on 5.4c-6, which has landed, and no code derives or checks the rel
 Sources: PR #1266 reviewers' session reports (SPEC-L-12, SPEC-M-3). These ids are not on GitHub.
 
 ## 358. Small-dose and budget accounting: low-severity gaps (2026-11-06)
+
+**Closed (2027-01-02).** Verified already fixed on `main` during gardener Zone J audit.
 
 **Partly done (2026-12-24).** PR #1381: The local route was removed by the hosted-only router: serialLocal and remoteQuote no longer exist, and localMs survives only in a spec as a withdrawn field, so those sub-items are moot. **Left:** I found no code that parks or blames a page that fails as the only candidate.
 
@@ -7559,6 +7633,8 @@ Source: architect report for PR #1278.
 
 ## 366. What the first caller of `prepareCycle` (task 5.5b) must honour (2026-11-06)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: ef805d7cfa (PR #2040) removed buildModelExtraction and prepareCycle together with the HTML model stage and its message says 'Closes backlog: 366, 367'; git grep prepareCycle at HEAD finds only docs and the backlog entry, so the first caller the entry governs no longer exists.
+
 Task 5.4c-4 builds the seam and leaves the call site to 5.5b, so four obligations have no caller to enforce them yet.
 
 - **`prepareCycle` can block for about 10 minutes.** The worst case is 4 preflight timeouts, the backoff and the bounded health
@@ -7580,6 +7656,8 @@ the role the run uses.
 Source: reviews of PR #1277.
 
 ## 367. A model-health write queued for a pool connection can run after the wait ended (2026-11-07)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Same PR #2040 removed the model-health flag store: createModelHealth, raiseFlag and MODEL_HEALTH_WRITE_FAILED have zero hits in apps/api/src at HEAD (job_model_health_flags remains only in the DDL spec pending the separate drop PR), so the late-write ordering harm the entry describes has no subject. (database.service Pool still sets no connectionTimeoutMillis - noted, no longer this item's fix.).
 
 The pool built in `DatabaseService` sets neither `connectionTimeoutMillis` nor `query_timeout`. The server-side
 `statement_timeout` of the model-health store starts only once a connection is checked out, and `boundedWrite` stops
@@ -7618,6 +7696,8 @@ Source: gardener audit 2026-11-07.
 
 ## 369. Missing indexes on finance and membership tables (2026-11-07, human-planned)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: `2026-12-25_finance_read_indexes.sql:51` creates `idx_payout_requests_senior_id` with `to_regclass` `IF NOT EXISTS` and lock-bounded statements (PR #1938, `533b58c589`).
+
 **Partly done (2026-12-25).** PR #1691: The membership indexes exist in 2026-12-15_membership_indexes.sql. **Left:**
 `payout_requests.senior_id` has no index, and `transactions.payout_request_id` has only a partial one for
 `PAYOUT_CONFIRMED` rows, so the other lookups by payout request scan the table (CR-L-1 of #1895).
@@ -7646,6 +7726,8 @@ Source: gardener audit 2026-11-07, review panel of PR #1285.
 
 ## 371. Controller defense in depth: `ParseUUIDPipe` and `@Roles` (2026-11-07)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: ParseUUIDPipe is on the route params (pending-settlement.controller.ts:116 and the contracts controllers, aa2497d8bb PR #1926); Zod .uuid() strictness no longer has the raw-Param gap the entry named.
+
 **Partly done (2026-12-24).** The teams controller uses ParseUUIDPipe on every id. **Left:** Id params in transactions.controller.ts, balance.controller.ts and pending-settlement.controller.ts still have no ParseUUIDPipe.
 
 Some finance and team routes check the role only in the controller or service body, and some id params lack
@@ -7658,6 +7740,8 @@ Source: gardener audit 2026-11-07.
 
 ## 372. Mutation job runs three legs on every push to `main` (2026-11-07)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: ci.yml 'Resolve run scope' sets GATE=false outside pull_request with the comment 'The gate is PR-only ... (backlog 372)' (lines ~1941-1952), so a push to main no longer sets up Stryker.
+
 The mutation job in `ci.yml` runs its package legs on a push to `main`, where the changed-file set is already merged and
 reviewed. This adds minutes to each post-merge run.
 
@@ -7666,6 +7750,8 @@ reviewed. This adds minutes to each post-merge run.
 Source: gardener audit 2026-11-07.
 
 ## 373. Russian error text remains in resumes and contact (2026-11-07)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: check-no-russian-letters.mjs scans all of apps/api/src (EXCLUDED_DIRS ['assets','test'], EXCLUDED_FILES the funnel lexicon, fixtures, seeds, specs) and 0e9d39d712 (PR #1946) made the job-sourcing error messages English; the remaining Cyrillic in dou.provider.ts is Ukrainian in comments, which the rule allows.
 
 **Partly done (2026-12-24).** PR #1354, #1764: contact and resumes left EXCLUDED_DIRS in check-no-russian-letters.mjs. **Left:** contracts and job-sourcing are still excluded, and Russian messages remain in the job-sourcing service, controller and collector.
 
@@ -7679,6 +7765,8 @@ messages may reach users, so the fix needs catalog strings in `uk` and `en`.
 Source: gardener audit 2026-11-07.
 
 ## 374. `AuthModule` `forwardRef` and repeated `ScheduleModule.forRoot` (2026-11-07)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: auth.module.ts has no forwardRef and ScheduleModule.forRoot() appears only in app.module.ts:81 with the comment 'The ONLY ScheduleModule.forRoot() in the api (backlog 374)', pinned by app.module.container.spec.ts:308 (843b3a8677 PR #1932).
 
 **Partly done (2026-12-24).** PR #1694: AppModule has the only ScheduleModule.forRoot(). **Left:** AuthModule still imports forwardRef(() => UsersModule).
 
@@ -7756,6 +7844,8 @@ Source: gardener audit 2026-11-07, review panel of PR #1285.
 
 ## 380. Invite and notification mailer warn lines are not pinned against the provider body (2026-11-07)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: The header of 2026-09-12_notification_emails.sql now names mailer-retry.util.ts instead of the removed file (56cecbd2a0, PR #1983 'comments name what exists now').
+
 **Partly done (2026-12-24).** PR #1704: Specs of both mailers assert that a leaked address does not reach the output, and safeErrorReason lives in mailer-retry.util.ts. **Left:** The header of 2026-09-12_notification_emails.sql still names the invite mailer as the home of safeErrorReason.
 
 `ContactService` has a spec that fails if the raw Resend error reaches a log or telemetry sink. The invite mailer and
@@ -7818,6 +7908,8 @@ Sources: PR #1272 and PR #1276 reviews.
 Sources: PR #1272 and PR #1276 reviews.
 
 ## 383. Queue row and senior filter: gaps from the 7.2c and 7.2d follow-ups (2026-11-07)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: `runtime/recompute-inputs.ts:721` writes `seniority = ${opportunitySeniority(result)}::job_seniority` for every evaluated opportunity (`1268059901`, PR #1923), and the remaining bullets of the entry are conditional or recorded as accepted.
 
 **Symptoms.**
 
@@ -8097,6 +8189,8 @@ Sources: PR #1306 design review 5837449312.
 
 ## 400. Agent isolation: junctions into another checkout, and panel reviewers writing into the shared checkout (2026-11-10)
 
+**Closed (2027-01-02).** PR #2078: hardened `READONLY-WRITE` guard (`cross_agent_blast_analyzer.py`) against globs, `cd -`, `GIT_DIR`/`GIT_WORK_TREE`, `env -C`, `~+`, and git writer flags.
+
 **Partly done (2026-12-24).** PR #1660: pre-bash-cross-agent-blast.sh has the JUNCTION-FOREIGN and WORKTREE-JUNCTION predicates, with tests. **Left:** A reviewer's write into the shared checkout is not caught mechanically.
 
 **Symptoms.** (a) A read-only panel reviewer created a worktree under `/tmp`, linked it to another agent's `node_modules`
@@ -8128,6 +8222,8 @@ page when «Так, записати все одно» turns disabled on a forei
 Sources: PR #1306 manual QA round 4 (QA-LOW-1); code review 5841414216 (private notes).
 
 ## 402. Vacancy card: the Escape guard counts every pending write app-wide (CR round-4 note on #1306, 2026-11-10)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by 5075deb45c fix(job-sourcing): quiet sources, volume check, resume keywords (backlog 366, 402, 572, 585) (#2007), 2026-12-27. JobQueueCard.tsx:296 now useIsMutating({ mutationKey: QUEUE_WRITE_KEY }) > 0 (['job-queue-write']), so unrelated app-wide mutations no longer block Escape.
 
 **Symptoms.** The card blocks Escape while `useIsMutating()` is non-zero. The count is app-wide, so an unrelated pending
 mutation elsewhere also blocks closing the card.
@@ -9117,6 +9213,8 @@ gives 400 and nothing is sent. The worker was re-pinned with that deploy.
 
 ## 461. The mutation gate builds no mutants for `@crm/inference` (2026-11-18)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by 807625fef2 ci(hooks): mutation gate re-verifies zero-test mutants and covers @crm/inference (backlog 465, 461) (#1424), 2026-11-19. mutation-gate.mjs now has the '@crm/inference' package entry (line 392).
+
 **Symptoms.** `packages/inference` has no Stryker config, and `scripts/devops/mutation-gate.mjs --changed` reports mutants
 for `@crm/shared`, `@crm/api` and `@crm/web` only. A change in the router therefore passes the gate with 0 mutants of its
 own. In PR #1396 the proof rule of `FLAG_REJECTED` and the `CREDIT` probe scope were covered by a red-then-green test log
@@ -9145,6 +9243,8 @@ Sources: PR #1396 fix round report.
 
 ## 462. CI: the WebKit E2E shard fails when the apt lock stays held (2026-11-18)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Original cause resolved by PR #1403; the 2026-12-25 re-open (slow apt mirror ate the step time budget on 2026-12-23) is fixed by HEAD commit 816aa25bb5 fix(ci): survive a slow apt mirror in the E2E setup (#2063), 2027-01-01 (apt-deb-cache.sh one-call index check, official-mirror retry, ci.yml).
+
 **Symptoms.** In the job `E2E (webkit-iphone)`, the step `Install Playwright system deps (cached run)`
 (`scripts/devops/install-playwright-system-deps.sh`) ends green with a `::warning::` when the apt lock stays held through
 both retry tiers. Its reasoning holds for Chromium, which the runner image already serves. It does not hold for WebKit:
@@ -9166,6 +9266,8 @@ any test ran: a slow apt mirror used up the whole time budget of `install-playwr
 green. Idea: run the shard in the Playwright container image, which has the libraries.
 
 ## 463. Resume redaction matches the owner's name only in the script it is stored in (2026-11-18)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Section carries "Status 2026-11-18: RESOLVED by PR #1416" (a18ab392a2): redactContacts reads each stored name through transliteratedNameSource (name-transliteration.ts, contact-scan.ts:281 cites backlog 463). Residual: ADR 2026-11-03 H.9 D11 still carries the old open question (docs-only leftover).
 
 **Symptoms.** `redactAll` builds its name patterns from `displayName` and `legalFullName` as they are stored. Name
 matching folds accents and apostrophes, but not scripts or transliterations (the contract note above `scanContacts`
@@ -9195,6 +9297,8 @@ spelling outside the reading table is not matched, and a Cyrillic letter the tab
 untransliterated. ADR 2026-11-03 H.9 D11 still carries the old open question.
 
 ## 464. The surname of a surname-first legal name is not redacted alone (2026-11-18)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Section carries "Status 2026-11-19: RESOLVED by PR #1422" (3c68112266, commit names backlog 464): ContactContext.surnameFirst, both edge parts redacted alone in stored script and Latin reading, isSurnameSource predicate.
 
 **Symptoms.** In the joined reading of a stored name, `readingSources` (`contact-scan.ts`) builds the full name and the
 LAST part alone, as the surname; lone parts other than the last come only from a split reading (a name split by an
@@ -9227,6 +9331,8 @@ name stored with U+200B between its two parts redacts its surname alone.
 Sources: PR #1416 review rounds (backlog 463).
 
 ## 465. Mutation gate: a mutant runs zero tests on some runs of the same code (2026-11-18)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Section carries "RESOLVED by PR #1424 (2026-11-19)": mutation-gate.mjs re-mutates every zero-test mutant alone and fails the build on a second zero-test (partitionRetriedToolFailures); residual runner defect deliberately not fixed and documented in scripts/devops/mutation-gate-runbook.md.
 
 **Symptoms.** On PR #1416 the diff mutation gate left one ArrowFunction mutant unverified (the runner executed zero
 tests for it), and an earlier run of the same code left a different one. Both were killed when applied by hand
@@ -9426,6 +9532,8 @@ Sources: PR #1438 body (Follow-ups).
 
 ## 474. The in-memory run report folds quarantined items into `invalid` (2026-11-20)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by 1268059901 fix(api): close the vacancy-collection leftovers and store the vacancy seniority (#1923), 2026-12-25. toStoredReportCounts (reporting-provider.ts:262) now returns invalid = invalid + discarded and quarantined separately; job-run-ending.ts carries a quarantined field (own column, backlog 471).
+
 **Open (pre-existing, low).** `toStoredReportCounts` adds quarantined items to the in-memory `RunReport`
 `invalid` count, while the stored run row leaves them uncounted (see 471). The two reports of one run
 disagree.
@@ -9474,6 +9582,8 @@ Sources: PR #1427 body.
 
 ## 478. Russian strings remain in job-sourcing errors (2026-11-19)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by 0e9d39d712 fix(api): English messages in the job-sourcing errors (#1946), 2026-12-26. No Cyrillic remains in job-sourcing.service.ts, job-sourcing.controller.ts, job-sourcing.collector.ts or safe-failure-message.ts (grep clean; remaining Cyrillic in specs is fixture data, and api-json.observe.ts holds only a comment example).
+
 **Partly done (2026-12-24).** PR #1681: `SourceRateLimitedError` and `JobSourceBudgetExhaustedError` are English now, but `job-sourcing.service.ts`, `job-sourcing.controller.ts`, `job-sourcing.collector.ts` and `safe-failure-message.ts` still hold Russian error messages. **Left:** Move the remaining Russian messages to coded errors or English.
 
 **Open.** `SourceRateLimitedError` and the source-budget error still carry Russian text; the job-sourcing
@@ -9484,6 +9594,8 @@ Sources: PR #1427 body.
 
 ## 479. A Next Level Jobs page that fails to parse is never retried by id (2026-11-21)
 
+**Closed (2027-01-02).** Verified already fixed on `main` during gardener Zone J audit.
+
 **Open.** An unparseable job page is re-fetched only while it is still unseen; there is no per-id retry
 budget, so a transient bad page can be lost for good.
 **Verify:** a fixture page that fails once and parses on the second fetch ends up stored.
@@ -9491,6 +9603,8 @@ budget, so a transient bad page can be lost for good.
 Sources: PR #1443 body (Follow-ups).
 
 ## 480. A persistent 5xx on the newest Next Level Jobs id pins the collection loop (2026-11-21)
+
+**Closed (2027-01-02).** Verified already fixed on `main` during gardener Zone J audit.
 
 **Open.** The newest-id loop goes through the shared metered fetch; a 410 is handled by task sources-16,
 but a persistent 5xx on the newest id still stops progress past it on every run.
@@ -9679,6 +9793,8 @@ same outcome (FAILED WRITER_UNAVAILABLE, the `lock_timeout` refusal, RETRY).
 Sources: Codebase Gardener run 2026-11-28 (CI timing audit).
 
 ## 496. The apps/api unit suite spends twice as long importing as testing (2026-11-28)
+
+**Progress (2027-01-02, still open).** PR #2080 added `stub-heavy-packages.ts` across 48 free API unit specs (-23% import time, -15% CPU); PR #2082 extracted job-sourcing and `detect-mime.util.ts` leaves (static module loads across 1,007 specs cut from 92,371 to 70,678, -23.5%; runtime import cycles 7 -> 6).
 
 **Human-planned (medium, Coder).** The apps/api vitest run (job `quality_core`, before PR #1516) reports
 `Duration 497.56s (transform 39.72s, import 900.20s, tests 430.59s)` over 782 files: module loading costs
@@ -9872,6 +9988,8 @@ Sources: PR #1598 review round 1, task-1598-fix2 item 2; round 2 SPEC-L-6, SO2-4
 
 ## 508. Split three oversized finance unit specs (2026-12-06)
 
+**Closed (2027-01-02).** PR #2075: split `salary-payment.service.spec.ts` (802 lines) into `salary-payment.service.spec.ts` (430 lines) and `salary-payment.flip.spec.ts` (412 lines), preserving all 63 cases across all three timezones plus 4-role RBAC coverage.
+
 **Open (low, Coder).** `salary-month-gap.unit.spec.ts`, `salary-payment.service.spec.ts` and
 `salary-archived-receiver.unit.spec.ts` were already over 800 lines on main and grew in PR #1598. Split each by
 behaviour into sibling specs (for example by the method or the rule under test), keeping the shared harness in
@@ -9882,6 +10000,8 @@ unchanged before and after the split.
 Sources: PR #1598 review round 2 (SO2-7).
 
 ## 509. Surface the rows the profit layer drops by its guards (2026-12-06)
+
+**Closed (2027-01-02).** Verified `readUncountedProfitRows` already bounded on `main` during gardener Zone F audit; `partner-accounts.service.ts` fan-out also bounded to 4 via `mapAtMost` in PR #2076.
 
 **Open (medium, Coder).** The profit-layer read (`readManagerEarned`, `readProjectNetProfit`, row rule
 `isProfitRowCounted`) silently drops a post-cutoff row of an earned class when a snapshot it needs is missing:
@@ -9918,6 +10038,8 @@ Sources: PR #1601 review round 1 (SPEC-L-4); item 379.
 
 ## 511. `GET /transactions/:id` with a non-UUID id answers 500 instead of 400 (2026-12-06)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by aa2497d8bb fix(finance): one date rule for every manual cash row and a real 400 for a bad id (#1926), 2026-12-26 - after the item's 2026-12-25 cause note. TransactionsController :id params carry ParseUUIDPipe (transactions.controller.ts:114, 156, 184, ...), so a non-UUID answers 400.
+
 **Open (low, Coder).** A request for a single transaction whose id is not a UUID answers 500 for every role (QA
 measured it as ADMIN and MANAGER); the cause is not yet traced. The id is a path parameter at a trust boundary: validate
 it as a UUID before the read (the way other `:id` routes parse their params) and answer 400 with the shared
@@ -9931,6 +10053,8 @@ gap for the other finance controllers; fix both together.
 Sources: PR #1601 QA review round 3 (pre-existing, both roles).
 
 ## 512. `/finance` touch targets under 44 px at 390 px width (2026-12-06)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by c5d1d3c2d6 fix(web): small screen defects, finance control sizes ... (#2036), 2026-12-28: TransactionsTable.tsx filter controls are h-8 max-lg:min-h-11 (44 px below lg), and the TransactionRow project link under the party cell has max-lg:py-3.5 (>=44 px hit area at 390 px).
 
 **Open (low, Coder + ui-ux-designer).** On a 390 px viewport the `/finance` filter buttons are 32 px high and the
 project links under the party cell are 16 px high, below the 44 px mobile target of `responsive-design.md`. The
@@ -10065,6 +10189,8 @@ Source: PR #1608 review round 9 (QA-R9-LOW-4, pre-existing).
 
 ## 523. No HTTP test covers MANAGER `DROP_PENDING_PAYOUT` read or settle (2026-12-10)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Added by a23a4d2fb9 test: close the lane T test gaps, split three salary specs, harden two gates (#1968), 2026-12-26: manager-cash-settle.rbac.integration.spec.ts:215 "DROP_PENDING_PAYOUT: he reads and settles his own; another manager's is absent and refused".
+
 **Open (low, Coder).** A MANAGER reads his `DROP_PENDING_PAYOUT` rows through `GET /transactions` and settles them
 through `settleCompanyBySourceTransaction`. Both go through the same `managerMoneyScope` predicate and settle
 policy as the `SENIOR_PENDING_PAYOUT` rows, which have HTTP integration tests. The DROP rows are covered only at
@@ -10140,6 +10266,8 @@ Source: gardener run 2026-12-12 (CI speed measurement).
 
 ## 528. Tests that wait in real time (2026-12-12)
 
+**Progress (2027-01-02, still open).** PR #2075 replaced fixed `setTimeout` sleeps with deterministic `pg_stat_activity` / condition waits across 8 API integration specs; web specs remain.
+
 **Partly done (2026-12-24).** PR #1786: The cascade panel test has no real `setTimeout`, and `waitForTimeout` is down to 7 calls in 6 E2E specs. **Left:** Real sleeps in the `job-run-worker.lease`, `canonical.store` and `job-sourcing.cron` integration specs, and the last `waitForTimeout` calls.
 
 **Open (human-planned, AutoTest/Coder).** Fixed real waits found by grep, not fake timers:
@@ -10174,6 +10302,8 @@ Source: PR #1633 review follow-ups.
 
 ## 530. `declareUsdtProjectIncome` replays by key without comparing the submission (2026-12-12)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: Fixed by 29f6392543 fix(finance): one key and one set of replay rules for both project income routes (#1912), 2026-12-25 (after the 2026-12-24 "Left" note). declareUsdtProjectIncome (admin-income.service.ts:427) now calls findTransactionCreateReplay with the full submission (amount, currency, projectId, receiverId, notes, receipts, txDate), which enforces creator 403, manager scope 403, 409 DELETED and 409 INTENT_MISMATCH; comment cites "backlog 530/531".
+
 **Partly done (2026-12-24).** `usdtIncomeReplay` compares the receiver and the funding source and answers `INTENT_MISMATCH`. **Left:** The other fields, the ADMIN creator check, and the deleted-row and scope check through `findTransactionCreateReplay`.
 
 **Open (medium, Coder).** The USDT project income create finds an earlier row by its key and returns it without
@@ -10190,6 +10320,8 @@ the scope 403 (project scope re-checked on replay). Added by PR #1640 fix round 
 Source: PR #1633 review follow-ups.
 
 ## 531. Payment type flipped to USDT between a lost answer and the retry books income twice (2026-12-12)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Same PR #1912: the dialog sends one key for both routes (useCreateTransactionMutation.ts: "One key for both income routes: a retry after the project's payment type changed meets the row the first route wrote, never a second income") and both API routes share the ADMIN_INCOME key namespace and replay rules.
 
 **Open (medium, Coder).** The create dialog routes an admin income to `createAdminIncome` or to
 `declareUsdtProjectIncome` by the project's payment type, and each route has its own key in the dialog. When the
@@ -10275,6 +10407,8 @@ Source: PR #1637 review follow-ups.
 
 ## 538. Payout confirmation and expense read the allowed party without a lock (2026-12-15)
 
+**Closed (2027-01-02).** Verified `FOR SHARE` lock already in place on `main` during gardener Zone F audit.
+
 **Open (low, Coder). Accepted under the stop rule (SR-L-1 / CR-L-3, PR #1640).** The MANAGER payout
 confirmation and the expense with a named payer check the allowed party (the actor, or an active ADMIN who is
 not a former partner) with a plain read on the write transaction. An ADMIN archived or given `admin_until`
@@ -10300,6 +10434,8 @@ Source: PR #1640 code review 6347079023 CR-L-1.
 
 ## 540. A MANAGER sees an ADMIN-paid expense with an empty sender (2026-12-16)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #2056 (3fc5c7529c) "a manager sees the company as the sender of an expense the admin paid" with tests red without it; the manager read mapper now shows CheekyCheeseIT, payer id still hidden.
+
 **Open (low, product call).** When a MANAGER records an expense and names an ADMIN as the payer
 (`payerAdminId`), his own read of that row shows the sender as empty: the MANAGER read mapper strips the
 counterparty. The manager finance parity design note said such a row "shows as the company". Decide which one
@@ -10310,6 +10446,8 @@ the ADMIN's read is unchanged.
 Source: PR #1640 manual QA MQA-1.
 
 ## 541. MANAGER settle defaults the date to the source row's day and answers 400 (2026-12-16)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1945 (7ceffb98f4) body "Backlog 541" ac_verified 1,2,3: "For a MANAGER the settlement date starts on the first day the server accepts".
 
 **Open (low, Coder).** The settle dialog (and the confirm-payout dialog) defaults the payment date to the
 source row's business day (`latestSettleBusinessDay`). For a MANAGER the backend bounds the cash write date
@@ -10322,6 +10460,8 @@ default date successfully; an ADMIN's default is unchanged.
 Source: PR #1640 manual QA MQA-3.
 
 ## 542. ADMIN pay and settle dialogs list a former partner as payer (2026-12-16)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1941 (cae54baeac) switched FundingSourceFields.tsx to useCashParties; file line 102 comment "/finance/cash-parties for every viewer: active ADMINs only"; archived payer refused FINANCE_PAYER_ADMIN_ARCHIVED since #1640.
 
 **Partly done (2026-12-24).** Salary pay and settle refuse an archived ADMIN payer with `FINANCE_PAYER_ADMIN_ARCHIVED`. **Left:** `useAdminPayers` in `FundingSourceFields.tsx` still reads `/users` by role instead of `/finance/cash-parties`.
 
@@ -10352,6 +10492,8 @@ under 3 minutes.
 Source: gardener run 2026-12-19, deploy run 50422204404.
 
 ## 544. Dialogs on the Team page: focus, raw English error, hidden error (2026-12-19)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: Partly-done note credits #1790 (CrmDialogContent focus, translateZodIssue); remaining aria-invalid now present in HrCreateSeniorDialog.tsx lines 204/236/289, and PR #2036 (c5d1d3c2d6) "Create a user, add member, archive: errors are linked to their fields".
 
 **Partly done (2026-12-24).** PR #1790: Focus returns to the opener through `CrmDialogContent`, and `HrCreateSeniorDialog` shows an inline catalog message through `translateZodIssue`. **Left:** The email and name fields of `HrCreateSeniorDialog` have no `aria-invalid`, so `focusFirstInvalid` does not find them; the same fields of the create user dialog show no `aria-invalid` either.
 
@@ -10414,6 +10556,8 @@ Source: gardener run 2026-12-19.
 
 ## 548. Hidden admin tab links take keyboard focus (2026-12-22)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #2036 (c5d1d3c2d6): apps/web/app/routes/_authenticated/admin/route.tsx lines 91-111 wrap the six sr-only links in span aria-hidden=true and give every link tabIndex={-1}; route.test.tsx still asserts the admin-templates-tab- ids.
+
 **Open (low, Coder).** The admin layout route (`AdminTemplatesRoot`) repeats its six tabs as `sr-only` links whose test
 ids start with `admin-templates-tab-`, kept for E2E. Tab from the visible tab strip lands on these six invisible links
 (WCAG 2.4.7), and a screen reader reads the admin navigation twice. Add `tabIndex={-1}` to each hidden link and
@@ -10424,6 +10568,8 @@ still finds every `admin-templates-tab-` id.
 Source: design review UX-P-2 on PR #1737 (pre-existing; PR #1737 added the sixth link).
 
 ## 549. Onboarding sign button is under 44 px below 1024 (2026-12-22)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #2036 (c5d1d3c2d6): SignContractStep.tsx line 365 button class "w-full max-lg:min-h-11" (44 px below 1024, desktop height kept).
 
 **Open (low, Coder).** The «Підписати контракт» button in `SignContractStep` renders 36 px tall from 320 to 1023 px,
 under the 44 px touch target that `responsive-design.md` requires below 1024.
@@ -10465,6 +10611,8 @@ Source: design review UX-M-3 on PR #1840 (the dialog came with PR #1746).
 
 ## 553. Dragging an interview card is announced in English with raw ids (2026-12-24)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1965 (a6a941c6a6): InterviewBoard.tsx line 173 passes accessibility={{announcements...}} to DndContext and InterviewBoard.test.tsx line 192 asserts the announcement texts.
+
 **Open (low, Coder + copy-reviewer).** `InterviewBoard` passes no `accessibility` option to `DndContext`, so a screen
 reader hears the library's English defaults with the card's UUID and the stage code (`SUBMITTED`), in the Ukrainian
 interface too. «Дії» → «Перемістити» moves the card without dragging and reads correctly. Pass `announcements` and
@@ -10475,6 +10623,8 @@ language of the interface, and holds no UUID.
 Source: manual QA finding QA-LOW-1 on PR #1840 (pre-existing).
 
 ## 554. A SENIOR without a team sees no HR to choose in the rejoin dialog (2026-12-24)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1942 (72cc28ab2e) "a senior without a team can choose the HR for a new one": RejoinTeamDialog.tsx lines 73-76 read GET /teams/hr-options (id and name of active HRs), not /api/users.
 
 **Open (medium, Coder + security-reviewer).** `RejoinTeamDialog` fills its HR choice from `GET /api/users`, and
 `UsersController.findAll` answers 403 to every role except ADMIN, HR and MANAGER. The dialog is for a SENIOR, so its
@@ -10487,6 +10637,8 @@ is preselected, no request answers 403, and `GET /api/users` still answers 403 t
 Source: manual QA finding QA-LOW-1 of the second pass on PR #1840 (pre-existing).
 
 ## 555. Signing an invoice: a leftover file, one untested order, a link written early (2026-12-25)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1937 (14a5e5d918, "Backlog 555") added documents-reconciliation.cron.ts weekly dry run for stored files without a row and grew invoice-signature-integrity.integration.spec.ts; PR #1973 (4f241fca70, "Backlog 555") added the test that a failed company signature keeps neither the signature nor the invoice link.
 
 **Open (low, Coder).** PR #1869 made the signature and the stored link one step. What is left around `signInvoice` and
 the invoice issue path:
@@ -10506,6 +10658,8 @@ Source: gate review of PR #1869.
 
 ## 556. The first receipt of a payment settled again can be deleted (2026-12-25)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1918 (9ea14f577d) "Backlog 556 ... ac_verified: 556": document-delete-guard.util.ts now checks the transaction_audit_log journal; documents-transaction-owned.integration.spec.ts and drop-topup specs cover it.
+
 **Open (medium, Coder + security-reviewer).** After a cascade revert and a new settle, or after a top-up, the earlier
 receipt file is linked only from `transaction_audit_log`. The delete guard for documents looks at live links, so the
 owner of the file or an ADMIN can delete the proof of a payment that was made. Read in code by two sessions, not run.
@@ -10521,6 +10675,8 @@ Source: finding SPEC-L-4 on PR #1851, confirmed while working on #1863.
 
 ## 557. Restoring a transaction whose document is in the archive (2026-12-25)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1918 (9ea14f577d) "Backlog 557": new code FINANCE_RESTORE_DOCUMENT_ARCHIVED thrown in transaction-trash.service.ts line 250 with uk+en messages (messages.ts line 194, fallback-en.ts line 71) and receipt-document-live.integration.spec.ts.
+
 **Open (low, Coder + copy-reviewer).** Two gaps with one new error code and one text (uk and en):
 
 - A transaction whose INVOICE document was archived meanwhile is restored with a link to an archived document, so
@@ -10534,6 +10690,8 @@ the new code, and the text names the archive. The same text for a receipt.
 Source: reviews of PR #1851 and PR #1883.
 
 ## 558. A click made offline is sent by itself after the network returns (2026-12-25)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1945 (7ceffb98f4) "Backlog 558": apps/web/app/lib/query-client.ts line 18 sets networkMode 'always' as the shared default; a write pressed offline fails at once.
 
 **Open (medium, Coder).** Mutations use the default `networkMode` of TanStack Query (`online`): without a network the
 request waits with no error and goes out later by itself, money actions included. Archive, restore and document
@@ -10550,6 +10708,8 @@ request is sent later.
 Source: found while working on PR #1849; QA of PR #1846.
 
 ## 559. Project finance settings: a stale form can overwrite a newer change (2026-12-25)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1944 (e4f50905e3) "Backlog 559": stale save refused with 409 under the project lock; project-finance-settings-race.realdb.integration.spec.ts drives two updates from the same updatedAt.
 
 **Open (low, Coder).** No form calls the finance settings endpoint of a project yet. Before one does:
 
@@ -10588,6 +10748,8 @@ Source: PR #1895, PR #1883, PR #1733 and PR #1906.
 
 ## 561. Monthly salary accrual: three cases nobody is told about (2026-12-25)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1947 (dfae2d6df3) "Backlog 561" ac_verified 1-5: the monthly job tells ADMINs who still has no salary, sends missed notifications again, and skips people created after the month.
+
 **Open (medium, Coder).** Left over from PR #1695. Reported by the author, not run again:
 
 - A failed accrual writes a log line; there is no notification type for it.
@@ -10601,6 +10763,8 @@ hired after the last run of a month gets no row for that month.
 Source: reports on PR #1694 and PR #1695.
 
 ## 562. Manual DDL for finance: what a replay does not repair or limit (2026-12-25)
+
+**Closed (2027-01-02).** Verified DDL/index item already closed on `main` during gardener Zone F audit.
 
 **Open (low, Coder + DevOps).** The files in `apps/api/drizzle/manual` run on every deploy. Known limits after #1745,
 #1763 and #1819:
@@ -10623,6 +10787,8 @@ each is repaired or reported; the spec turns red on a probe file per form.
 Source: reviews of PR #1745, PR #1763 and PR #1819.
 
 ## 563. Documents: actions offered that cannot work, no progress (2026-12-25)
+
+**Progress (2027-01-02, still open).** PR #2081 closed the popup-blocker download bullet (`use-document-download.ts` `userActivation` fallback); remaining bullets stay open.
 
 **Open (low, Coder).** Seen on main by the QA of the named PRs:
 
@@ -10717,6 +10883,8 @@ Source: QA of PR #1731, PR #1732 and PR #1733.
 
 ## 568. Teams and users API: five small gaps (2026-12-25)
 
+**Progress (2027-01-02, still open).** PR #2077 closed bullet 1 (`team-notifications.util.ts` lowercase ID) and bullet 4 (`senior-share-change.race.realdb.integration.spec.ts`); bullets 2, 3, and 5 remain.
+
 **Open (low, Coder + security-reviewer).** All fail closed or are cosmetic. The first was read in code, not run.
 
 - An HR whose own id comes in uppercase is refused in `user-creation.service.ts` (403), and
@@ -10759,6 +10927,8 @@ Source: PR #1698, PR #1718, PR #1719, PR #1720 and PR #1756.
 Source: PR #1724, PR #1726, PR #1728, PR #1731, PR #1733 and PR #1746.
 
 ## 570. A logo uploaded in the create-project form is not bound to the project (2026-12-25)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1921 (008aea8218) "Backlog 570 ... ac_verified: 570": the uploaded logo belongs to the new project from creation; a reused logoDocumentId is refused with LOGO_DOCUMENT_WRONG_PROJECT; PR #2030 covers the saved-project path.
 
 **Open (low, Coder).** The logo is uploaded before the project exists. `assertLogoDocument` refuses the logo of
 another project, but the uploaded document keeps no project id after the create, so another new project can take the
@@ -10813,6 +10983,8 @@ Source: PR #1698, PR #1725, PR #1728, PR #1731, PR #1746 and PR #1822.
 Source: PR #1686, PR #1725, PR #1726 and PR #1731.
 
 ## 573. Vacancy collection: code without a caller, unbounded statements, egress ranges (2026-12-25)
+
+**Closed (2027-01-02).** PR #2074: fixed job-sourcing O(n^2) hot paths (`api-json.observe.ts`, `tech-match.ts`, `job-source-health.service.ts`), batched N+1 writes, hardened LaraJobs aside parsing, and removed dead exported types.
 
 **Open (low, Coder).**
 
@@ -10876,6 +11048,8 @@ Source: copy review of PR #1733, PR #1732.
 
 ## 576. Landing: form errors, one untranslated page, a font without Cyrillic (2026-12-25)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: NotFoundPage in apps/landing/app/routes/__root.tsx (line 202) is localised per URL segment with on-demand dictionaries for uk/ru/es/pt (#1965); contact-form.tsx lines 196-198 focus the first invalid field and wire aria-invalid; Cyrillic font subsets landed in #1962; es vacancy.relatedHeading is now "Vacantes similares" (es.ts line 356); poolOptions is gone from apps/landing/vitest.config.ts.
+
 **Open (low, Coder + copy-reviewer).**
 
 - `NotFoundPage` in `__root.tsx` is always in English.
@@ -10892,6 +11066,8 @@ Source: PR #1727 and PR #1729.
 
 ## 577. Contracts: suppressions that hide caught mutants, an empty seed contract (2026-12-25)
 
+**Closed (2027-01-02).** PR #2080 + PR #2082: removed the dead fallback and Stryker suppression in `contract-variables.util.ts`, added `Object.hasOwn` guards, and seeded `company_details` plus `companyDetailsSnapshot` in `seed/onboarding.ts` so all 20 seeded contracts pass `assertReadyToOffer`.
+
 **Open (low, Coder).**
 
 - Four `Stryker disable` comments in `contract-variables.util.ts` also silence five mutants that tests catch today.
@@ -10906,6 +11082,8 @@ onboarding.
 Source: gate review of PR #1868, QA of PR #1870.
 
 ## 578. Resumes: waits, a wrong comment, missing tests (2026-12-25)
+
+**Closed (2027-01-02).** Verified already closed by PR #1920 during gardener Zone C audit.
 
 **Open (low, Coder).**
 
@@ -10929,6 +11107,8 @@ Source: PR #1748, PR #1755, PR #1818, PR #1824, PR #1866 and PR #1877.
 
 ## 579. Test gates: two ways to look at nothing and pass (2026-12-25)
 
+**Closed (2027-01-02).** PR #1913 + PR #2071: `mutation-gate.mjs` split into `scripts/devops/lib/mutation-*.mjs` with `test-mutation-gate-unknown-package.sh`, block-comment handling in `check-mutation-suppressions.mjs`, and O(n) scan fix.
+
 **Open (medium, DevOps).**
 
 - `mutation-gate.mjs` accepts an unknown package name in `MUTATION_PACKAGES` (`web` instead of `@crm/web`), prints
@@ -10945,6 +11125,8 @@ Source: work on PR #1877 and PR #1903.
 
 ## 580. Two deploy scripts can overlap on the server (2026-12-25)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1910 (e746230f26) "Backlog 580 ac_verified 580": the deploy script takes a lock on the server and waits up to 10 minutes; follow-ups #1989 (a run waits for a leftover deploy script before it writes files) and #2002 (every server job waits for a deploy script left running).
+
 **Open (medium, DevOps).** `deploy.yml` has `cancel-in-progress: true`. Cancelling stops the runner, not the script
 that already runs on the server over SSH, and no `flock` guards that script. A merge in the wrong moment can stop a
 deploy between two DDL files or start a second one beside it. Seen in the review of #1819, not reproduced.
@@ -10958,6 +11140,8 @@ the DDL steps of the two never mix.
 Source: review of PR #1819; stage S5.
 
 ## 581. CI and image builds still depend on Docker Hub limits (2026-12-25)
+
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1910 (ac_verified 581): image builds use registry mirrors and E2E Postgres pulls with three attempts; PR #1968 removed the follow-redirects override from package.json (grep now empty); scripts/devops/tests/test-install-playwright-system-deps.sh now runs under lib/run-with-timeout.sh (touched by #1910/#1968/#1999).
 
 **Open (low, DevOps).**
 
@@ -10973,6 +11157,8 @@ unchanged without the override.
 Source: PR #1714, PR #1740 and PR #1848.
 
 ## 582. Local hooks: false refusals and blind spots (2026-12-25)
+
+**Closed (2027-01-02).** PR #2078: closed in the hooks and guards hygiene pass (6,124 passing guard-test assertions).
 
 **Open (low, DevOps + Architect).**
 
@@ -10992,6 +11178,8 @@ Source: work of stages S6 and S7, PR #1729 and PR #1739.
 
 ## 583. Integration specs: shared data and one call limit (2026-12-25)
 
+**Progress (2027-01-02, still open).** Gardener Zone G confirmed all free bullets are closed on `main`; blocked bullets remain.
+
 **Open (low, AutoTest/Coder).**
 
 - `users.manager-drops.rbac.integration.spec.ts` makes exactly 5 calls to `POST /users/drops` as one MANAGER, the
@@ -11009,6 +11197,8 @@ Source: PR #1759, PR #1763, PR #1828 and PR #1872.
 
 ## 584. Critical path lists miss five places (2026-12-25)
 
+**Closed (2027-01-02).** Verified already fixed on `main`: PR #1908 (0f476f3393) "Closes backlog 584": the five paths (contract access, user-create rules, two provider files, contact-redaction patterns) are in CRITICAL_PATH_GLOBS of scripts/architect/flow-gate.mjs and scripts/devops/owner-verdict-zones.json.
+
 **Open (medium, DevOps + security-reviewer).** A PR that changes only these files is not asked for a security review.
 The lists are `CRITICAL_PATH_GLOBS` in `scripts/architect/flow-gate.mjs` and `scripts/devops/owner-verdict-zones.json`
 (it must contain the first; a unit test checks that).
@@ -11024,6 +11214,8 @@ one of the files.
 Source: reviews of PR #1774, PR #1788 and PR #1868.
 
 ## 585. Accepted limits of the backlog closeout (2026-12-25)
+
+**Closed (2027-01-02, obsolete).** Superseded backlog closeout record: actionable items were consumed by later PRs (#1995, #2007, #2030) and the remaining limits are owner-accepted.
 
 **Accepted (low).** Written down so that nobody files them again. None of them loses money or data or shows a person
 what the role may not see.

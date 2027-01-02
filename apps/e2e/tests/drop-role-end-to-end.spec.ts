@@ -14,11 +14,11 @@
  *   5. DROP posts DROP_INCOME via API.
  *   6. ADMIN validates → payout_request created.
  *   7. DROP pays payout_request → cascade emits:
- *        SENIOR_PENDING_PAYOUT (PENDING_PAYMENT) — COMPANY debt
+ *        SENIOR_PENDING_PAYOUT (PENDING_PAYMENT) — ADMIN-debtor obligation
  *        DROP_PENDING_PAYOUT (PAID) — a record of the share the DROP kept
  *          before paying (owner decision 2026-12-05: never paid with money)
  *        DROP_INCOME (PAID)
- *   8. ADMIN settles the senior COMPANY debt via the by-source-transaction
+ *   8. ADMIN settles the senior's ADMIN-debtor obligation via the by-source-transaction
  *      endpoint → SENIOR_INCOME in place; the same call on the drop's
  *      retained IOU is refused (400 FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE).
  *   9. ADMIN cleanup-archives the DROP → all related projects archived.
@@ -36,7 +36,7 @@
  * task-drop-share-pending-parity (2026-07-27): the drop's own slice used to
  * post directly as a PAID `PAYOUT_DROP` from the pay cascade (bypassing the
  * owner's "pending until confirmed with a receipt" rule). It now books a
- * `DROP_PENDING_PAYOUT` COMPANY debt. When the DROP itself pays the payout it
+ * `DROP_PENDING_PAYOUT` ADMIN-debtor obligation. When the DROP itself pays the payout it
  * keeps that slice first, so the IOU is booked settled-by-retention (PAID)
  * and every settle path refuses it (owner decision 2026-12-05).
  */
@@ -71,9 +71,7 @@ function uniqueSuffix(): string {
 }
 
 test.describe('DROP role — end-to-end journey', () => {
-  test('create → onboard → income → validate → pay → company settle → archive', async ({
-    page,
-  }) => {
+  test('create → onboard → income → validate → pay → ADMIN settle → archive', async ({ page }) => {
     const suffix = uniqueSuffix()
     const dropEmail = `e2e-drop-${suffix}@cheekycheese.dev`
 
@@ -151,7 +149,7 @@ test.describe('DROP role — end-to-end journey', () => {
         'no PAYOUT_DROP should exist for a retained drop share',
       ).toBe(false)
 
-      // Step 8: ADMIN settles the senior's COMPANY debt via the by-source-transaction
+      // Step 8: ADMIN settles the senior's ADMIN-debtor obligation via the by-source-transaction
       // endpoint (this is what the finance-page SettleSeniorPayoutDialog calls); the
       // same call on the drop's retained IOU is refused (a record only).
       const senior = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
@@ -205,19 +203,19 @@ test.describe('DROP role — end-to-end journey', () => {
       )
       expect(payoutDropRows, 'a retained drop share is never paid with money').toHaveLength(0)
 
-      // Obligation is gone from /company list — match by sourceTransactionId (precise)
+      // Obligation is gone from the /admin list — match by sourceTransactionId (precise)
       // since seniorA may have other pending obligations from parallel test runs.
-      const companyListRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
-      const companyList = (await companyListRes.json()) as Array<{
+      const adminListRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
+      const adminList = (await adminListRes.json()) as Array<{
         seniorId: string
         sourceTransactionId: string
       }>
       expect(
-        companyList.find((o) => o.sourceTransactionId === sourceTxId),
-        'senior obligation should be removed from /company after settle',
+        adminList.find((o) => o.sourceTransactionId === sourceTxId),
+        'senior obligation should be removed from /admin after settle',
       ).toBeFalsy()
       expect(
-        companyList.find((o) => o.sourceTransactionId === dropSourceTxId),
+        adminList.find((o) => o.sourceTransactionId === dropSourceTxId),
         'the retained drop obligation is never listed as open',
       ).toBeFalsy()
     } finally {
