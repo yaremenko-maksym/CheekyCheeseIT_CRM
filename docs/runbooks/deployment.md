@@ -2001,7 +2001,7 @@ does NOT contain a URL to `app.cheekycheese.tech` (this is the responsibility of
 the last check before sending it to the Google Search Console, see item 4 below).
 
 **3. Prerender in the prod build.** `nginx/Dockerfile` (the `landing-builder` stage) was switched from
-`node:20-alpine` to `mcr.microsoft.com/playwright:v1.59.1-noble` (Chromium requires glibc — Alpine
+`node:20-alpine` to `mcr.microsoft.com/playwright:v1.66.1-noble` (Chromium requires glibc — Alpine
 does not fit; the version is pinned to the `@playwright/test` from `pnpm-lock.yaml`, upgrade them together). After
 the ordinary `vite build` comes a **forward-compatible guard**: if `apps/landing/package.json` has a
 `build:prerender` script (added by a separate parallel task
@@ -2069,7 +2069,7 @@ the red flag is visible, but does not block the merge hard; the orchestrator/rev
 - **task-infra-seo-gates** (nginx configtest + curl smoke passed locally via docker, see the PR —
   but NOT on real prod): `curl -I https://app.cheekycheese.tech/` really contains
   `X-Robots-Tag: noindex`; `https://app.cheekycheese.tech/robots.txt` really returns `Disallow: /`
-  through Cloudflare (not only directly on the origin); `mcr.microsoft.com/playwright:v1.59.1-noble` as
+  through Cloudflare (not only directly on the origin); `mcr.microsoft.com/playwright:v1.66.1-noble` as
   the base image of `landing-builder` does not increase the deploy build time above an acceptable level (the first
   real prod deploy after merge — measure it).
 

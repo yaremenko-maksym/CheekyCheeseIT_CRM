@@ -1136,8 +1136,11 @@ sleep 30
 STUB
 chmod +x "$T/stub-hung-gh"
 hung_recheck() { # <seconds for the fetch>
-  env REPO=acme/crm PR_NUMBER=7 HEAD_SHA="$HEAD" D="$T/rh" OWNER="$OWNER" GH_BIN="$T/stub-hung-gh" \
-    FETCH_TIMEOUT_SECONDS="$1" timeout 25 bash "$RECHECK"
+  . "$REPO/scripts/devops/lib/run-with-timeout.sh" # stock macOS has no `timeout`
+  run_with_timeout 25 env REPO=acme/crm PR_NUMBER=7 HEAD_SHA="$HEAD" D="$T/rh" OWNER="$OWNER" \
+    GH_BIN="$T/stub-hung-gh" FETCH_TIMEOUT_SECONDS="$1" bash "$RECHECK"
+  printf '%s\n' "$_TIMEOUT_OUT"
+  return "$_TIMEOUT_RC"
 }
 assert_red "Recheck: a hung read -> exit 1 with the reason" --contains "could not be read again" --contains "rc=124" \
   -- hung_recheck 1

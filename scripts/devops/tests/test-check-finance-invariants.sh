@@ -257,6 +257,10 @@ cat >"$FAKE_SSH_LOG.stdin"
 [ -n "${FAKE_SSH_ERR:-}" ] && printf "%s\n" "$FAKE_SSH_ERR" >&2
 [ -n "${FAKE_SSH_OUT:-}" ] && cat "$FAKE_SSH_OUT"
 exit "${FAKE_SSH_RC:-0}"'
+# macOS has no timeout; the fake ssh needs no deadline.
+command -v timeout >/dev/null || guard_test_shim "$SHIMS" timeout '#!/usr/bin/env bash
+shift 3
+exec "$@"'
 PIN="$(sed -n "s/^HOST_KEY_FINGERPRINT='\(SHA256:[^']*\)'$/\1/p" "$CHECK")"
 SSH_LOG="$WS/ssh.log"
 

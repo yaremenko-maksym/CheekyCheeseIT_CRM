@@ -30,7 +30,11 @@ comments** — link here.
   **Two things rest on this pin, not one:** `require(esm)` is available only from **22.12**, and
   `@rgrove/parse-xml` (below) resolves in `apps/api` through nothing else. A drop to Node 20 breaks
   both, and the second one breaks at runtime rather than at install.
-- **pnpm:** 7.32.4 (strict).
+  **One exception:** the `landing-builder` stage of `nginx/Dockerfile` runs the Node of the Playwright
+  image (26).
+- **pnpm:** 7.32.4 (strict). The `landing-builder` stage of `nginx/Dockerfile` also names the version, with
+  a pinned sha512, because its image has no corepack. A pnpm bump changes both in the same PR as
+  `packageManager`; `test-landing-playwright-image.sh` fails when that file and `packageManager` differ.
 
 ### Frontend
 
@@ -105,6 +109,10 @@ in `package.json`):
 ### Infra
 
 - **PostgreSQL:** 16-alpine (Docker Compose).
+- **Playwright:** one version for `apps/e2e`, `apps/landing` and the image tag of the `landing-builder`
+  stage in `nginx/Dockerfile` (`mcr.microsoft.com/playwright:v<version>-noble`: the image holds the
+  browsers of that version only). Bump all of them in one PR; `test-landing-playwright-image.sh` fails when
+  the tag and `pnpm-lock.yaml` differ.
 
 ### i18n
 

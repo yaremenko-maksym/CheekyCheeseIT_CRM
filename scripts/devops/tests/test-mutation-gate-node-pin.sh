@@ -177,7 +177,8 @@ assert_green "MUTATION_GATE_NODE_PINNED=1 on an acceptable running node -> conti
 make_script_node() {
   local dir="$1" version="$2"
   mkdir -p "$dir"
-  cp "$(command -v node)" "$dir/real-node"
+  # Not `command -v node`: a version manager puts its shim there, not a Node binary.
+  cp "$(node -p process.execPath)" "$dir/real-node"
   # A shared-library build (Homebrew) looks for ../lib/libnode beside the binary; without
   # it the copy dies at load and every case below fails for that reason (backlog 579).
   local lib

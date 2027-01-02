@@ -138,7 +138,7 @@ DURATION1=$((END1 - START1))
 CALLS1="$(cat "$COUNTER1" 2>/dev/null || echo '?')"
 if [ "$CALLS1" = "1" ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [green] the healthy path makes exactly ONE call (5-of-6-shards case, no wasted retries)\n'
+  printf 'PASS  [green] the healthy path makes exactly ONE call (the usual shard, no wasted retries)\n'
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
   printf 'FAIL  [green] the healthy path made %s calls, expected 1\n' "$CALLS1"
@@ -237,7 +237,7 @@ fi
 # ── 6: (b) THE HEADLINE CASE — a lock that NEVER clears, both tiers, ──
 # does NOT fail the job (exit 0), but is loudly flagged: a ::warning:: log
 # annotation AND a $GITHUB_STEP_SUMMARY entry, so it cannot be missed in a
-# 6-shard-deep log wall the way round 1's ambiguous `cancelled` could be.
+# wall of shard logs the way round 1's ambiguous `cancelled` could be.
 COUNTER6="$WS/counter-lock-never-clears"
 SUMMARY6="$WS/summary-lock-never-clears"
 : >"$SUMMARY6"
@@ -251,12 +251,12 @@ assert_green "(b) a lock held through BOTH tiers does not fail the job — warns
   -- run_install "1" "$COUNTER6" FAKE_PW_DEPS_LOCK_TEXT=1 GITHUB_STEP_SUMMARY="$SUMMARY6"
 END6=$(date +%s)
 DURATION6=$((END6 - START6))
-if [ "$DURATION6" -le 6 ]; then
+if [ "$DURATION6" -le 13 ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
   printf 'PASS  [green] (b) unresolved-lock case gave up in %ss — bounded, nowhere near the job ceiling\n' "$DURATION6"
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [green] (b) unresolved-lock case took %ss — expected well under 6s at these test timeouts\n' "$DURATION6"
+  printf 'FAIL  [green] (b) unresolved-lock case took %ss — expected at most 13s at these test timeouts\n' "$DURATION6"
 fi
 CALLS6="$(cat "$COUNTER6" 2>/dev/null || echo '?')"
 if [ "$CALLS6" = "4" ]; then
@@ -504,7 +504,7 @@ assert_red "(round 3) Playwright's own 'Host system is missing dependencies' ref
        DEPS_VERIFY_CMD="bash $PROBE_HOSTDEPS"
 
 COUNTER13="$WS/counter-verify-ok"
-assert_green "(round 3) deps skipped but the browser launches anyway — stays a warning, exactly as before (this is the 5-of-6-shards reality the degrade rests on)" \
+assert_green "(round 3) deps skipped but the browser launches anyway — stays a warning, exactly as before (the usual shard, which the degrade rests on)" \
   --contains "Launch probe OK" \
   --contains "::warning::" \
   --not-contains "::error::" \

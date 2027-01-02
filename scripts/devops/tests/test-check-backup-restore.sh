@@ -19,7 +19,6 @@ LOG="$WS/docker.log"
 mkdir -p "$WS/tmp" "$WS/dockerroot"
 # The real timeout, resolved before any shim is on PATH.
 REAL_TIMEOUT="$(command -v timeout)"
-[ -n "$REAL_TIMEOUT" ] || { echo "FAIL  no timeout on PATH"; exit 1; }
 
 guard_test_shim "$SHIMS" docker '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
@@ -31,10 +30,10 @@ printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
 if [ "$1" = rm ] && [ "${FAKE_TERM_ON_RM:-}" = 1 ]; then
   p=$PPID
   for _ in 1 2 3 4; do
-    case "$(tr "\0" " " <"/proc/$p/cmdline" 2>/dev/null)" in
+    case "$(ps -ww -o command= -p "$p")" in
       *check-backup-restore.sh*) kill -TERM "$p" && echo "TERM $p" >>"$FAKE_DOCKER_LOG.term"; break ;;
     esac
-    p="$(awk "{print \$4}" "/proc/$p/stat" 2>/dev/null)"
+    p="$(ps -o ppid= -p "$p" | tr -d " ")"
     [ -n "$p" ] || break
   done
 fi
@@ -109,6 +108,23 @@ echo "$$" >"$FAKE_SETSID_LOG.pid"
 exec "$@"'
 
 # Records every timeout call, then runs the real one.
+# macOS has none: the same deadline and exit codes for the options the drill uses.
+if [ -z "$REAL_TIMEOUT" ]; then
+  REAL_TIMEOUT="$WS/timeout"
+  cat >"$REAL_TIMEOUT" <<'PL'
+#!/usr/bin/perl
+shift while $ARGV[0] eq '--foreground';
+splice @ARGV, 0, 2 if $ARGV[0] eq '-k';
+my $limit = shift;
+my $pid = fork // die;
+if (!$pid) { exec @ARGV or exit 127 }
+$SIG{ALRM} = sub { kill 'TERM', $pid; waitpid $pid, 0; exit 124 };
+alarm $limit;
+waitpid $pid, 0;
+exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+PL
+  chmod +x "$REAL_TIMEOUT"
+fi
 guard_test_shim "$SHIMS" timeout "#!/usr/bin/env bash
 printf '%s\n' \"\$*\" >>\"\$FAKE_TIMEOUT_LOG\"
 exec '$REAL_TIMEOUT' \"\$@\""
@@ -253,15 +269,16 @@ assert_green "the one watchdog launch line closes the lock fd" -- \
   bash -c "[ \"\$(grep -cE '^ *setsid .*9>&- ' '$DRILL')\" = 1 ]"
 # A freshly created lock file is private (mode 600). Skipped, with the reason
 # printed, on a filesystem that keeps no Unix modes (NTFS under Git Bash).
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; } # GNU, else BSD (macOS)
 rm -f "$WS/mode-probe" "$WS/fresh.lock"
 (umask 077 && touch "$WS/mode-probe")
-if [ "$(stat -c %a "$WS/mode-probe")" = 600 ]; then
+if [ "$(mode_of "$WS/mode-probe")" = 600 ]; then
   drill DRILL_LOCK_FILE="$WS/fresh.lock" >/dev/null 2>&1
   assert_green "ok run: a freshly created lock file has mode 600" \
-    -- bash -c "[ \"\$(stat -c %a '$WS/fresh.lock')\" = 600 ]"
+    -- test "$(mode_of "$WS/fresh.lock")" = 600
 else
   echo "SKIP  ok run: a freshly created lock file has mode 600 (no Unix modes here: a" \
-    "file made under umask 077 shows $(stat -c %a "$WS/mode-probe"))"
+    "file made under umask 077 shows $(mode_of "$WS/mode-probe"))"
 fi
 assert_green "ok run: the verify query sent is the one --verify-sql prints (the one CI runs for real)" \
   -- bash -c "DECLARED_TABLES=projects,transactions,users CORE_TABLES=users,projects,transactions \
@@ -338,11 +355,9 @@ watchdog_kept() {
   local pid c kids=()
   pid="$(watchdog_pid)"
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo "watchdog not running"; return 1; fi
-  tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "$WS/tmp/crm-restore-drill" ||
+  ps -ww -o command= -p "$pid" | grep -q -- "$WS/tmp/crm-restore-drill" ||
     { echo "pid $pid is not this test's watchdog"; return 1; }
-  for c in /proc/[0-9]*/stat; do
-    [ "$(awk '{print $4}' "$c" 2>/dev/null)" = "$pid" ] && kids+=("$(awk '{print $1}' "$c")")
-  done
+  for c in $(pgrep -P "$pid"); do kids+=("$c"); done
   kill "$pid"
   [ "${#kids[@]}" = 0 ] || kill "${kids[@]}" 2>/dev/null || true
   echo "watchdog kept; stopped by the test"
@@ -492,7 +507,7 @@ assert_green "an empty DECLARED_TABLES list: not_run bad_input" \
 # ── leftovers of a killed run (host reboot) ───────────────────────────────────
 NOW=$(date +%s)
 mkdir -p "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/crm-restore-drill.NEWdir" "$WS/tmp/keep-me"
-touch -d '2 hours ago' "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/keep-me"
+perl -e 'utime time - 7200, time - 7200, @ARGV' "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/keep-me"
 drill FAKE_PS_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm-restore-drill-x crm-postgres-1" \
   FAKE_VOL_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm_pgdata" >"$WS/sweep.out"
 assert_green "sweep: a stale drill container and volume are removed by exact name" \

@@ -235,7 +235,7 @@ _TOKEN = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*
 # `key: value` with a bare key. A spread, a shorthand, a method and a computed, quoted or escaped key do not match.
 _PROPERTY = re.compile(r"([A-Za-z_$][\w$]*)\s*:\s*(.+)", re.DOTALL)
 # The options the guard knows. The rest of Playwright's options are refused, because many of them change which
-# specs run; before you add one here, check with a real run that it does not (these: Playwright 1.59.1).
+# specs run; before you add one here, check with a real run that it does not (these: Playwright 1.66.1).
 # `maxFailures` can stop a run early, but only after a failure, so that run is red.
 KNOWN_CONFIG_KEYS = {
     "testDir", "fullyParallel", "forbidOnly", "retries", "workers", "reporter", "timeout", "expect",

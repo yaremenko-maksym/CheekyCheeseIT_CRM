@@ -39,7 +39,7 @@ fi
 bad=$(jq -r '.[] | select((type != "string") or (gsub("\\s"; "") == "") or test("[\\r\\n]")) | tojson' <<<"$file_json")
 [ -z "$bad" ] || stop "$SHOWN has a name that is blank or not a string: $(tr '\n' ' ' <<<"$bad")"
 dup=$(jq -r 'group_by(.) | map(select(length > 1) | .[0]) | .[]' <<<"$file_json")
-[ -z "$dup" ] || stop "$SHOWN has a duplicate: $(paste -sd ',' <<<"$dup")"
+[ -z "$dup" ] || stop "$SHOWN has a duplicate: $(paste -sd ',' - <<<"$dup")"
 
 errf=$(mktemp)
 trap 'rm -f "$errf"' EXIT
