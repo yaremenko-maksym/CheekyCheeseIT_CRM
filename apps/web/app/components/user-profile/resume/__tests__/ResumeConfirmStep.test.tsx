@@ -179,7 +179,7 @@ const summary = () => screen.getByTestId('resume-confirm-block-summary')
 describe('ResumeConfirmStep — what the blocks show', () => {
   it('the summary facts line: headline, whole years, the first five skills', () => {
     renderStep()
-    expect(within(summary()).getByText('Backend · 2 роки · a, b, c, d, e')).toBeInTheDocument()
+    expect(within(summary()).getByText('Backend, 2 роки, a, b, c, d, e')).toBeInTheDocument()
   })
 
   it('the view tabs are named, and the busy lines show only while a run is busy', () => {
@@ -198,7 +198,7 @@ describe('ResumeConfirmStep — what the blocks show', () => {
   it('a job title joins role and company, and drops an empty company', () => {
     renderStep()
     expect(
-      within(block(0)).getByRole('heading', { name: 'Lead Engineer · Acme' }),
+      within(block(0)).getByRole('heading', { name: 'Lead Engineer, Acme' }),
     ).toBeInTheDocument()
     expect(within(block(1)).getByRole('heading', { name: 'Lead Engineer' })).toBeInTheDocument()
   })
@@ -227,12 +227,12 @@ describe('ResumeConfirmStep — what the blocks show', () => {
     renderStep(dto({ verificationReport: { gates: [], fallbacks: ['summary'] } }))
     expect(
       within(summary()).getByText(
-        'Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є.',
+        'Згенерований текст не пройшов звірку з фактами. Тут ваші нотатки як є.',
       ),
     ).toBeInTheDocument()
     expect(
       within(block(0)).queryByText(
-        'Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є.',
+        'Згенерований текст не пройшов звірку з фактами. Тут ваші нотатки як є.',
       ),
     ).not.toBeInTheDocument()
   })

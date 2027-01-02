@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases, firstSkeletonBlock } from '@/test/route-pending'
-import { firstPaintOpacity } from '@/test/motion'
+import { fadingOpacities, firstPaintOpacity } from '@/test/motion'
 
 const { navigateMock, viewer } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
@@ -32,6 +32,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   return {
     ...real,
     useNavigate: () => navigateMock,
+    useParams: () => ({}),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({
       options,
@@ -55,7 +56,7 @@ import { Route as DocumentsRoute } from '../documents'
 import { Route as ProjectDetailRoute } from '../projects/$projectId'
 import { Route as ProjectsRoute } from '../projects/index'
 import { Route as TeamDetailRoute } from '../team/$teamId'
-import { Route as TeamsRoute } from '../team/index'
+import { Route as TeamsRoute } from '../team/route'
 import { Route as UsersRoute } from '../users/index'
 
 type Role = SessionUser['role']
@@ -126,15 +127,17 @@ describe('legacy pages paint without an entrance fade', () => {
   it('/users: the toolbar and the table', async () => {
     renderPage(UsersRoute, 'ADMIN')
     await expectRoutePendingPhases()
-    const search = screen.getByPlaceholderText('Пошук за ім’ям, email, Telegram, технологіями…')
-    expect(firstPaintOpacity(search, 4)).toBe('1')
-    expect(firstPaintOpacity(firstSkeletonBlock(), 5)).toBe('1')
+    // The v2 desktop table has no motion wrapper: nothing above the toolbar or the skeleton may
+    // paint a first-frame opacity other than the final one.
+    expect(fadingOpacities(screen.getByTestId('users-desk-search'))).toEqual([])
+    expect(fadingOpacities(firstSkeletonBlock())).toEqual([])
   })
 
   it('/team: the list', async () => {
     renderPage(TeamsRoute, 'ADMIN')
     await expectRoutePendingPhases()
-    expect(firstPaintOpacity(firstSkeletonBlock(), 1)).toBe('1')
+    // No motion wrapper above the skeleton either.
+    expect(fadingOpacities(firstSkeletonBlock())).toEqual([])
   })
 
   it('/documents: the ADMIN status filter', () => {

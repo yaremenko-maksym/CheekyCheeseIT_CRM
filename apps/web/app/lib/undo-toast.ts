@@ -29,6 +29,8 @@ export interface FeedbackEntry {
   message: MessageDescriptor
   action?: { label: MessageDescriptor; run: () => void }
   durationMs: number
+  /** Undo only: the id of what it brings back, for `dismissUndoOf`. */
+  subject?: string
 }
 
 // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
@@ -51,6 +53,9 @@ function push(entry: Omit<FeedbackEntry, 'id'>): void {
   commit([...queue, { ...entry, id: `feedback-${++seq}` }])
 }
 
+const sameWords = (e: FeedbackEntry, { id, values }: MessageDescriptor) =>
+  !e.action && e.message.id === id && JSON.stringify(e.message.values) === JSON.stringify(values)
+
 /**
  * A success message (foundation §11 «Snackbar»): 4 s, or 6 s with an action. The action is
  * optional and must be reachable elsewhere. Never for a failure or an unknown outcome.
@@ -59,6 +64,8 @@ export function snackbar(p: {
   message: MessageDescriptor
   action?: { label: MessageDescriptor; run: () => void }
 }): void {
+  // Said again while the same words still wait for their turn: once is enough (quick switches).
+  if (!p.action && queue.some((e) => !visible.includes(e) && sameWords(e, p.message))) return
   push({
     kind: 'snackbar',
     message: p.message,
@@ -67,6 +74,13 @@ export function snackbar(p: {
   })
 }
 
+/** Why an undo sent nothing: what its save stored is not there any more. */
+export const UNDO_MOVED = msg`Нічого не змінено: відтоді тут уже зберегли інше значення`
+
+// «Скасувати» alone is «Cancel» in the catalog.
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
+const UNDO_LABEL = msg({ message: 'Скасувати', context: 'undo' })
+
 /**
  * «Скасувати» for an action that already has a real reversal endpoint. The message names the
  * object and the change («Архівовано: Олена Коваль»).
@@ -74,23 +88,39 @@ export function snackbar(p: {
 export function undoToast(p: {
   message: MessageDescriptor
   undo: () => Promise<void>
+  /** The action's word where «Скасувати» would mislead (Users: «Відновити», open point 24). */
+  label?: MessageDescriptor
+  subject?: string
   /**
    * A failed undo is caught and handed here, never left unhandled: the caller shows its own
    * failure UI (an inline alert, never a snackbar). Without it the error goes to
    * `reportCaughtError` (the telemetry funnel), not to an unhandled rejection.
    */
-  onError?: (error: unknown) => void
+  onError?: (error: unknown) => void | Promise<void>
 }): void {
   const onError =
     p.onError ??
     ((error: unknown) => {
       reportCaughtError(error)
     })
+  // A double press is one request; a press after its end is a new try.
+  let running = false
+  const run = () => {
+    if (running) return
+    running = true
+    void p
+      .undo()
+      .catch(onError)
+      .finally(() => {
+        running = false
+      })
+  }
   push({
     kind: 'undo',
     message: p.message,
-    action: { label: msg`Скасувати`, run: () => void p.undo().catch(onError) },
+    action: { label: p.label ?? UNDO_LABEL, run },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
+    ...(p.subject ? { subject: p.subject } : {}),
   })
 }
 
@@ -98,8 +128,24 @@ export function dismissFeedback(id: string): void {
   commit(queue.filter((e) => e.id !== id))
 }
 
-/** Drops every toast (tests). */
+/** The subject was brought back by another control: its undo is spent. */
+export function dismissUndoOf(subject: string): void {
+  commit(queue.filter((e) => e.subject !== subject))
+}
+
+let session = Symbol()
+
+/**
+ * Changes with every `clearSnackbars`. A slow write reads it at its start and compares it at its
+ * end, so what it would announce or offer never lands in the next account's session.
+ */
+export function feedbackSession(): symbol {
+  return session
+}
+
+/** Drops every toast (a changed account, tests). */
 export function clearSnackbars(): void {
+  session = Symbol()
   // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
   commit([])
 }

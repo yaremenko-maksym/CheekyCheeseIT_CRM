@@ -45,8 +45,8 @@ const STATUS_VARIANTS: Record<
 // ─── Frozen banner messages ───────────────────────────────────────────────────
 
 const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>> = {
-  READY_TO_SIGN: msg`Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку`,
-  SIGNED: msg`Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг`,
+  READY_TO_SIGN: msg`Контракт надіслано на підпис, редагування заблоковано. Щоб внести правки, поверніть його в чернетку`,
+  SIGNED: msg`Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
 
 /** The neutral dashed state of the tab: no template, or no contract yet. */
@@ -76,7 +76,7 @@ function ContractEmptyState({
   )
 }
 
-const DISCARDED_EDIT_MESSAGE = msg`Статус контракту змінився — ваші незбережені зміни скасовано`
+const DISCARDED_EDIT_MESSAGE = msg`Статус контракту змінився. Ваші незбережені зміни скасовано`
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -277,7 +277,10 @@ export function ContractTab({
       className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       data-testid="contract-signed-pdf-withheld"
     >
-      <Trans>Підписаний контракт може переглядати лише його користувач або адміністратор</Trans>
+      <Trans>
+        Підписаний контракт може переглядати лише співробітник, з яким його укладено, або
+        адміністратор
+      </Trans>
     </div>
   )
 
@@ -369,8 +372,8 @@ export function ContractTab({
         )}
       </div>
 
-      {/* Two-column layout on wide screens: editor | PDF preview */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Editor and PDF side by side where the section is wide enough for both */}
+      <div className="grid grid-cols-1 gap-6 @min-[700px]:grid-cols-2">
         {/* Left: Markdown editor */}
         <ContractEditor
           value={editorBody}

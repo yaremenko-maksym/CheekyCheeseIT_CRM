@@ -33,7 +33,10 @@ beforeEach(async () => {
 
 const MANAGER_SESSION = { id: 'manager-1', role: 'MANAGER', displayName: 'Manager' }
 const session = vi.hoisted(() => ({ user: null as object | null }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: session.user }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: session.user }),
+  isStillSignedInAs: async () => true,
+}))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -42,6 +45,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -81,8 +85,7 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
 
-const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 // Exactly one HR exists -> create mode pre-selects it (see
 // `useTeamSelection`), so the SENIOR flow needs no picker clicks.
@@ -135,6 +138,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { UserDialog } from '../UserDialog'
 
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { said } from '@/test/feedback'
 
 const createdUser = { data: { id: 'new-user-id-1', email: 'new@example.com', role: 'JUNIOR' } }
 
@@ -217,7 +221,7 @@ describe('UserDialog — MANAGER create', () => {
       monthlySalary: 1000,
     })
     for (const key of PRIVATE_KEYS) expect(key in body, key).toBe(false)
-    expect(toastSuccess).toHaveBeenCalledWith('Користувача створено', { duration: 4500 })
+    expect(said()).toEqual(['Користувача створено'])
     expect(screen.queryByTestId('contract-editor-mock')).toBeNull()
     expect(mockPatch).not.toHaveBeenCalled()
   })
@@ -241,13 +245,12 @@ describe('UserDialog — MANAGER create', () => {
 
   it('DROP: POST /users/drops with the chosen language and no private keys', async () => {
     const user = userEvent.setup()
-    mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, team: { id: 't1' } } })
+    mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, teamId: 't1' } })
     const onClose = vi.fn()
     render(<UserDialog mode="create" open={true} onClose={onClose} />)
     await fillBasics(user, 'drop@example.com')
     await selectRole(user, label('DROP'))
-    await user.click(screen.getByTestId('user-locale-select'))
-    await user.click(await screen.findByRole('option', { name: 'English' }))
+    await user.click(screen.getByTestId('user-locale-select-en'))
     await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))

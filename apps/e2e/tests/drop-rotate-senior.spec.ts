@@ -62,6 +62,7 @@ test.describe('Drop rotate-senior — AC4', () => {
     await withFullTeamList(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     const rotateBtn = page.getByTestId('team-rotate-senior-button')
     await expect(rotateBtn).toBeVisible()
     // Active senior exists → label reads «Сменить синьора».
@@ -76,6 +77,8 @@ test.describe('Drop rotate-senior — AC4', () => {
     // Add/Edit/Archive must still be present — only the rotate affordance
     // is gated behind `team.type === 'DROP'`.
     await expect(page.getByTestId('team-add-member-button')).toBeVisible()
+    await page.getByTestId('team-actions').click()
+    await expect(page.getByTestId('team-archive-button')).toBeVisible()
     await expect(page.getByTestId('team-rotate-senior-button')).toHaveCount(0)
   })
 
@@ -84,6 +87,7 @@ test.describe('Drop rotate-senior — AC4', () => {
   }) => {
     await withFullTeamList(page)
     await page.goto(`/team/${DROP_TEAM_VACANT.id}`)
+    await page.getByTestId('team-actions').click()
     const rotateBtn = page.getByTestId('team-rotate-senior-button')
     await expect(rotateBtn).toBeVisible()
     await expect(rotateBtn).toContainText(/Призначити сеньйора/i)
@@ -95,26 +99,33 @@ test.describe('Drop rotate-senior — AC4', () => {
     await withFullTeamList(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-rotate-senior-button').click()
 
-    const dialog = page.getByTestId('team-rotate-senior-dialog')
-    await expect(dialog).toBeVisible()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByTestId('team-rotate-senior-dialog')).toBeVisible()
     // Body copy mentions the current senior — proves we resolved
     // `activeSenior` from the team detail and surfaced it in the dialog.
     await expect(dialog.getByText(/Поточного сеньйора/i)).toBeVisible()
-    await expect(dialog.getByText(USERS.senior.displayName)).toBeVisible()
+    await expect(dialog.getByTestId('rotate-before')).toHaveText(USERS.senior.displayName)
   })
 
-  test('Submit button is disabled until a new senior is picked', async ({ asAdmin: page }) => {
+  test('Without a new senior the form says so and sends nothing', async ({ asAdmin: page }) => {
+    const sent: string[] = []
+    page.on('request', (req) => {
+      if (req.method() !== 'GET' && req.url().includes('/teams/')) sent.push(req.url())
+    })
     await withFullTeamList(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-rotate-senior-button').click()
     const dialog = page.getByTestId('team-rotate-senior-dialog')
     await expect(dialog).toBeVisible()
 
-    const submit = page.getByTestId('team-rotate-senior-submit')
-    await expect(submit).toBeDisabled()
+    await page.getByTestId('team-rotate-senior-submit').click()
+    await expect(dialog.getByText('Оберіть нового сеньйора', { exact: true })).toBeVisible()
+    expect(sent).toEqual([])
   })
 
   // Role matrix aligned with the owner decision of 2026-12-23: only ADMIN and MANAGER rotate.
@@ -124,13 +135,15 @@ test.describe('Drop rotate-senior — AC4', () => {
     await withFullTeamList(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
     await expect(page.getByTestId('team-add-member-button')).toBeVisible()
-    await expect(page.getByTestId('team-rotate-senior-button')).toHaveCount(0)
+    // The menu would hold nothing else for an HR, so there is none.
+    await expect(page.getByTestId('team-actions')).toHaveCount(0)
   })
 
   test('MANAGER sees the rotate-senior button on a live drop-team', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
     await withFullTeamList(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
+    await page.getByTestId('team-actions').click()
     await expect(page.getByTestId('team-rotate-senior-button')).toBeVisible()
   })
 
@@ -140,6 +153,7 @@ test.describe('Drop rotate-senior — AC4', () => {
     await withFullTeamList(page)
     await page.goto(`/team/${TEAMS[0]!.id}`)
 
+    await expect(page.getByTestId('team-members')).toBeVisible()
     // The dialog is gated behind the button — without the button it cannot
     // be opened from the UI. The test guards against ever rendering the
     // dialog markup unconditionally.

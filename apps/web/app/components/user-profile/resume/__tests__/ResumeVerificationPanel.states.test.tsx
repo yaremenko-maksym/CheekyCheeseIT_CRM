@@ -361,7 +361,7 @@ describe('VerificationBadge', () => {
       { wrapper: I18nTestProvider },
     )
     expect(screen.getByTestId('resume-verified-meta')).toHaveTextContent(
-      'Перевірено 1 лист. 2026 р. · Olena',
+      'Перевірено 1 лист. 2026 р., Olena',
     )
     expect(screen.getByTestId('resume-verification-status')).toHaveAttribute('tabindex', '-1')
     expect(screen.queryByTestId('resume-recheck-needed')).not.toBeInTheDocument()

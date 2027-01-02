@@ -65,6 +65,7 @@ test.describe('Drop user archive — real-API (AC2)', () => {
       // Wait for the users list to render. We don't filter on archived
       // status — the freshly-created drop is active, so it surfaces on
       // the default «Активные» tab.
+      await page.getByTestId(`user-row-menu-${dropId}`).click()
       const archiveBtn = page.getByTestId(`user-row-archive-${dropId}`)
       await expect(archiveBtn).toBeVisible({ timeout: 10_000 })
       await archiveBtn.click()

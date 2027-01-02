@@ -311,13 +311,13 @@ describe('ResumeTab — the contact check reads the printed Telegram', () => {
   it('an HR override of the Telegram is the handle the notes are checked against', () => {
     setData(withHandle('alex_doe_tg'))
     render(tab())
-    expect(screen.getByText(/Місце роботи 1 · Нотатки/)).toBeInTheDocument()
+    expect(screen.getByText(/Місце роботи 1, Нотатки/)).toBeInTheDocument()
   })
 
   it('without an override the profile Telegram is checked', () => {
     setData(withHandle(null))
     render(<ResumeTab userId="senior-1" displayName="Alex Doe" telegram="alex_doe_tg" />)
-    expect(screen.getByText(/Місце роботи 1 · Нотатки/)).toBeInTheDocument()
+    expect(screen.getByText(/Місце роботи 1, Нотатки/)).toBeInTheDocument()
   })
 })
 

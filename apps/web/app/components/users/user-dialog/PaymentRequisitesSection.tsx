@@ -1,15 +1,16 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Coins, Landmark } from 'lucide-react'
-import type { PaymentMethod } from '@crm/shared'
+import { Coins, Info, Landmark } from 'lucide-react'
+import { bankUahRequisitesSchema, usdtRequisitesSchema, type PaymentMethod } from '@crm/shared'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { translateZodCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { type Role } from '../constants'
 import { Field, Section } from '../section'
-import { ibanPattern, rnokppPattern, usdtWalletPattern } from './validation'
+import { fieldError, ibanPattern, isUsdtOnly, rnokppPattern, usdtWalletPattern } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -19,6 +20,8 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 
 interface PaymentRequisitesSectionProps {
   form: Pick<AnyForm, 'Field' | 'Subscribe'>
+  /** The person's own payout details: the wallet label and the bank name have a maximum. */
+  own?: boolean
 }
 
 /**
@@ -27,23 +30,26 @@ interface PaymentRequisitesSectionProps {
  * Pure move out of UserDialog — method gating and validators unchanged. Payload
  * building stays in the parent `onSubmit`.
  */
-export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps) {
+export function PaymentRequisitesSection({ form, own = false }: PaymentRequisitesSectionProps) {
   const { t, i18n } = useLingui()
   return (
     <form.Subscribe selector={(s) => s.values.role}>
       {(role) => {
-        const usdtOnly = role === 'SENIOR' || role === 'ADMIN'
+        const usdtOnly = isUsdtOnly(role)
         const roleLabel = i18n._(ROLE_LABEL_MESSAGES[role as Role])
         return (
           <Section title={t`Реквізити для виплат`}>
             {usdtOnly ? (
-              <p className="text-xs text-muted-foreground">
-                <Trans>Для ролі «{roleLabel}» доступні лише виплати в USDT ERC-20.</Trans>
+              <p className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <span>
+                  <Trans>Для ролі «{roleLabel}» доступні лише виплати в USDT ERC-20.</Trans>
+                </span>
               </p>
             ) : (
               <form.Field name="paymentMethod">
                 {(field) => (
-                  <Field label={t`Спосіб виплати`} required>
+                  <Field label={t`Спосіб виплати`} name="paymentMethod" required>
                     {/* ut-15 + ut-24: iOS-style segmented control with a
                       sliding gold pill. Implemented via the shared
                       <SegmentedToggle> primitive (apps/web/app/components/ui/segmented-toggle.tsx)
@@ -95,19 +101,32 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const showError = field.state.meta.isTouched && field.state.meta.isDirty
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
-                          <Field label={t`Гаманець USDT (ERC-20)`} error={err} required>
+                          <Field
+                            label={t`Гаманець USDT (ERC-20)`}
+                            name="walletUsdtErc20"
+                            error={err}
+                            required
+                          >
                             {(control) => (
-                              <Input
+                              // It wraps, so the whole address can be read before it is saved.
+                              <Textarea
                                 {...control}
-                                placeholder="0x..."
+                                placeholder="0x"
+                                // Two lines where a browser cannot fit the field to its text.
+                                rows={2}
                                 value={field.state.value}
-                                onChange={(e) => field.handleChange(e.target.value)}
+                                onChange={(e) =>
+                                  field.handleChange(e.target.value.replace(/[\r\n]/g, ''))
+                                }
+
                                 onBlur={field.handleBlur}
                                 autoComplete="off"
                                 autoCapitalize="off"
                                 autoCorrect="off"
                                 spellCheck={false}
                                 className={cn(
+                                  // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+                                  'field-sizing-content min-h-9 py-1.5 text-base break-all max-lg:min-h-11 max-lg:py-2.5 pointer-coarse:min-h-11 pointer-coarse:py-2.5 md:text-sm',
                                   err && 'border-destructive focus-visible:ring-destructive/30',
                                 )}
                                 data-testid="user-dialog-wallet"
@@ -117,9 +136,21 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         )
                       }}
                     </form.Field>
-                    <form.Field name="walletUsdtLabel">
+                    <form.Field
+                      name="walletUsdtLabel"
+                      validators={{
+                        onBlur: ({ value, fieldApi }) =>
+                          own && fieldApi.state.meta.isDirty
+                            ? fieldError(usdtRequisitesSchema.shape.walletUsdtLabel, value.trim())
+                            : undefined,
+                      }}
+                    >
                       {(field) => (
-                        <Field label={t`Мітка гаманця (необов’язково)`}>
+                        <Field
+                          label={t`Мітка гаманця (необов’язково)`}
+                          name="walletUsdtLabel"
+                          error={field.state.meta.errors[0]}
+                        >
                           {(control) => (
                             <Input
                               {...control}
@@ -140,9 +171,10 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                       validators={{
                         onBlur: ({ value, fieldApi }) => {
                           if (!fieldApi.state.meta.isDirty) return undefined
-                          return value.trim().length >= 3
-                            ? undefined
-                            : translateZodCode('RECIPIENT_NAME_MIN')
+                          return fieldError(
+                            bankUahRequisitesSchema.shape.bankUahRecipient,
+                            value.trim(),
+                          )
                         },
                       }}
                     >
@@ -150,7 +182,12 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const showError = field.state.meta.isTouched && field.state.meta.isDirty
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
-                          <Field label={t`ПІБ отримувача (ФОП)`} error={err} required>
+                          <Field
+                            label={t`ПІБ отримувача (ФОП)`}
+                            name="bankUahRecipient"
+                            error={err}
+                            required
+                          >
                             {(control) => (
                               <Input
                                 {...control}
@@ -185,7 +222,7 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const showError = field.state.meta.isTouched && field.state.meta.isDirty
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
-                          <Field label="IBAN" error={err} required>
+                          <Field label="IBAN" name="bankUahIban" error={err} required>
                             {(control) => (
                               <Input
                                 {...control}
@@ -221,7 +258,7 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const showError = field.state.meta.isTouched && field.state.meta.isDirty
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
-                          <Field label={t`РНОКПП`} error={err} required>
+                          <Field label={t`РНОКПП`} name="bankUahRnokpp" error={err} required>
                             {(control) => (
                               <Input
                                 {...control}
@@ -241,9 +278,24 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         )
                       }}
                     </form.Field>
-                    <form.Field name="bankUahBankName">
+                    <form.Field
+                      name="bankUahBankName"
+                      validators={{
+                        onBlur: ({ value, fieldApi }) =>
+                          own && fieldApi.state.meta.isDirty
+                            ? fieldError(
+                                bankUahRequisitesSchema.shape.bankUahBankName,
+                                value.trim(),
+                              )
+                            : undefined,
+                      }}
+                    >
                       {(field) => (
-                        <Field label={t`Банк (необов’язково)`}>
+                        <Field
+                          label={t`Банк (необов’язково)`}
+                          name="bankUahBankName"
+                          error={field.state.meta.errors[0]}
+                        >
                           {(control) => (
                             <Input
                               {...control}

@@ -20,7 +20,9 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+import { said } from '@/test/feedback'
 import { api } from '@/lib/axios'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { toast } from 'sonner'
 import {
   useArchiveEntity,
@@ -62,14 +64,22 @@ function renderProbe<TVariables>(
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+  clearSnackbars()
 })
 
 afterEach(() => onlineManager.setOnline(true))
 
 describe('useArchiveEntity — success toast per entity type', () => {
+  it('team: the snackbar, as the other writes of a team', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
+    renderProbe(() => useArchiveEntity('team', 'e-1'), undefined)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(said()).toEqual(['Команду та сеньйора архівовано']))
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it.each<[EntityType, string]>([
     ['user', 'Користувача заархівовано'],
-    ['team', 'Команду та сеньйора заархівовано'],
     ['project', 'Проєкт заархівовано'],
   ])('%s → %s', async (entityType, expected) => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
@@ -88,9 +98,7 @@ describe('useArchiveEntity — error toast', () => {
     })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Проєкт уже заархівовано'),
-    )
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Проєкт уже заархівовано'))
   })
 
   it('never shows the raw text of a codeless backend error', async () => {
@@ -108,7 +116,9 @@ describe('useArchiveEntity — error toast', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 
   // Mutation-gate gap-fill: the optional-chaining CHAIN itself
@@ -122,7 +132,9 @@ describe('useArchiveEntity — error toast', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { data: {} } })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 
   it('a response with NO data at all does not throw reading .message off it — falls back cleanly', async () => {
@@ -133,14 +145,49 @@ describe('useArchiveEntity — error toast', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({ response: {} })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 
   it('a rejection value that is not an object at all does not throw — falls back cleanly', async () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(null)
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
+  })
+})
+
+describe('a write of a team', () => {
+  const noAnswer = { isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' }
+  const fire = () => userEvent.click(screen.getByTestId('fire'))
+
+  it('refused without a reason: names the team', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 400 } })
+    renderProbe(() => useArchiveEntity('team', 'e-refused'), undefined)
+    await fire()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося архівувати команду. Спробуйте ще раз трохи пізніше.',
+      ),
+    )
+  })
+
+  it('without an answer holds the next one of the same team, not of another', async () => {
+    const send = api.delete as ReturnType<typeof vi.fn>
+    send.mockRejectedValueOnce(noAnswer).mockResolvedValue({ data: null })
+    const { unmount } = renderProbe(() => useArchiveEntity('team', 'e-lost'), undefined)
+    await fire()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await fire()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    unmount()
+    renderProbe(() => useArchiveEntity('team', 'e-other'), undefined)
+    await fire()
+    await waitFor(() => expect(said()).toEqual(['Команду та сеньйора архівовано']))
+    expect(send.mock.calls).toEqual([['/teams/e-lost'], ['/teams/e-other']])
   })
 })
 
@@ -156,7 +203,7 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
     renderProbe(() => useUnarchiveEntity('team', 'e-1', true), {})
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду та дропа відновлено'))
+    await waitFor(() => expect(said()).toContain('Команду та дропа відновлено'))
   })
 
   it('team', async () => {
@@ -164,13 +211,13 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Команду та сеньйора відновлено'),
+      expect(said()).toContain('Команду та сеньйора відновлено'),
     )
   })
 
-  it('project, no cascade', async () => {
+  it.each([{}, undefined])('project, no cascade (%j)', async (asked) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
-    renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
+    renderProbe<never>(() => useUnarchiveEntity('project', 'e-1'), asked as never)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Проєкт відновлено'))
   })
@@ -230,7 +277,9 @@ describe('useUnarchiveEntity — error toast', () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 400 } })
     renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити. Спробуйте ще раз'),
+    )
   })
 })
 
@@ -242,9 +291,38 @@ it('useUnarchiveEntity: two presses before the next render send one request', as
     button.click()
     button.click()
   })
-  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  await waitFor(() => expect(said()).toEqual(['Команду та сеньйора відновлено']))
   expect(api.post).toHaveBeenCalledTimes(1)
-  expect(toast.success).toHaveBeenCalledTimes(1)
+})
+
+describe('another account signed in before the answer', () => {
+  const REFUSED = { response: { status: 400, data: { message: 'no' } } }
+  it.each([
+    ['archive, done', useArchiveEntity, 'user', null],
+    ['archive, refused', useArchiveEntity, 'user', REFUSED],
+    ['archive of a team, no answer', useArchiveEntity, 'team', {}],
+    ['restore, done', useUnarchiveEntity, 'team', null],
+    ['restore, refused', useUnarchiveEntity, 'user', REFUSED],
+  ] as const)('%s: nothing is said to them', async (name, hook, type, error) => {
+    let end!: () => void
+    const answer = new Promise((resolve, reject) => {
+      end = () => (error ? reject(error as Error) : resolve({ data: {} }))
+    })
+    vi.mocked(api.delete).mockReturnValue(answer as never)
+    vi.mocked(api.post).mockReturnValue(answer as never)
+    renderProbe<never>(() => hook(type, name) as never, undefined as never)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() =>
+      expect(vi.mocked(api.delete).mock.calls.length + vi.mocked(api.post).mock.calls.length).toBe(
+        1,
+      ),
+    )
+    act(() => clearSnackbars())
+    await act(async () => end())
+    expect(said()).toEqual([])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
 })
 
 describe('offline', () => {

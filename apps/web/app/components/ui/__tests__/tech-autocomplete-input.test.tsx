@@ -172,6 +172,42 @@ describe('TechAutocompleteInput — Escape key behaviour', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    'Escape that cancels an input method candidate keeps the text and the dialog: %o',
+    (ime) => {
+      const parentKeyDown = vi.fn()
+      document.addEventListener('keydown', parentKeyDown, true)
+      render(<Controlled />)
+      const input = getInput()
+      fireEvent.change(input, { target: { value: 'Re' } })
+      // `true`: the default action is left to the input method.
+      expect(fireEvent.keyDown(input, { key: 'Escape', ...ime })).toBe(true)
+      document.removeEventListener('keydown', parentKeyDown, true)
+      expect(input).toHaveValue('Re')
+      expect(parentKeyDown).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(
+    ['Enter', 'Tab'].flatMap((key) => [
+      { key, isComposing: true },
+      { key, keyCode: 229 },
+    ]),
+  )('a key that accepts an input method candidate adds no tag: %o', (press) => {
+    const onChange = vi.fn()
+    render(<Controlled onChange={onChange} />)
+    const input = getInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'Re' } })
+    // `true`: the default action is left to the input method.
+    expect(fireEvent.keyDown(input, press)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue('Re')
+    // The same key once the word is composed takes the suggestion.
+    fireEvent.keyDown(input, { key: press.key })
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
   it('prevents the default action of Escape', () => {
     render(<Controlled />)
     // `false`: the default action was prevented.
@@ -278,13 +314,13 @@ describe('TechAutocompleteInput — chip interactions', () => {
 describe('TechAutocompleteInput — placeholder + chip remove button labels', () => {
   it('shows the default placeholder when no chips are entered', () => {
     render(<Controlled />)
-    expect(getInput()).toHaveAttribute('placeholder', 'Почніть вводити технологію…')
+    expect(getInput()).toHaveAttribute('placeholder', 'Почніть вводити технологію')
   })
 
   it('shows the limit-reached placeholder (and disables the input) once maxItems is hit', () => {
     render(<Controlled initial={['React']} maxItems={1} />)
     const input = getInput()
-    expect(input).toHaveAttribute('placeholder', 'Досягнуто ліміт 1 тегів')
+    expect(input).toHaveAttribute('placeholder', 'Досягнуто ліміту: 1 тегів')
     expect(input).toBeDisabled()
   })
 

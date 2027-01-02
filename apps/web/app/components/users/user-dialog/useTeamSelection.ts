@@ -35,10 +35,8 @@ type UseTeamSelectionArgs = {
 }
 
 /**
- * SENIOR/DROP team controls for UserDialog: the HR multiselect
- * selection state, the inline HR error, the stale-closure refs read by the
- * parent's onSubmit, and the effect that seeds all of it (create defaults /
- * edit-from-active-team).
+ * The HRs picked in the form and what seeds them: the only HR there is (create), or the team a
+ * SENIOR edit writes to (edit).
  */
 export function useTeamSelection({
   editingUser,
@@ -50,32 +48,18 @@ export function useTeamSelection({
 }: UseTeamSelectionArgs) {
   // SENIOR-only team controls (HR multiselect)
   const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
-  // Drop role - phase 1 fix (AC6): inline validation error shown under the
-  // HR multiselect. Set when submit fails the «HR ≥ 1» guard; cleared as
-  // soon as the user adds an HR (handled via `handleHrChange` below) so the
-  // red error message doesn't linger after the user fixed the issue.
-  const [hrError, setHrError] = useState<string | undefined>(undefined)
-  // Wrapping setter so we clear the error optimistically when the user
-  // edits the selection — matches `touched` semantics in TanStack Form.
-  const handleHrChange = (next: string[]) => {
-    setSelectedHrIds(next)
-    if (hrError && next.length > 0) setHrError(undefined)
-  }
-
-  // Refs to avoid stale-closure in onSubmit
-  const selectedHrIdsRef = useRef(selectedHrIds)
-  useEffect(() => {
-    selectedHrIdsRef.current = selectedHrIds
-  }, [selectedHrIds])
 
   // Server snapshot of the seeded team; null until an edit has seeded (teams loading, create).
   const seededTeamRef = useRef<SeededTeamSnapshot | null>(null)
+  /** The person changed the list since it was seeded: a later answer must not run over it. */
+  const picked = useRef(false)
 
   /**
    * Senior's team is the team a SENIOR edit writes to (`seniorEditTeam`, active SENIOR member).
    * Existing HR in that team (with leftAt=NULL) seed selections.
    */
   useEffect(() => {
+    if (picked.current) return
     if (isEdit && editingUser && editingUser.role === 'SENIOR' && allTeams) {
       const seniorsTeam = seniorEditTeam(allTeams, editingUser.id)
       const activeHrIds = seniorsTeam
@@ -97,10 +81,15 @@ export function useTeamSelection({
 
   return {
     selectedHrIds,
-    hrError,
-    setHrError,
-    handleHrChange,
-    selectedHrIdsRef,
+    pickHrIds: (hrIds: string[]) => {
+      picked.current = true
+      setSelectedHrIds(hrIds)
+    },
+    /** The server has this list now: the next change is judged against it, the next answer seeds. */
+    hrIdsSaved: (hrIds: string[]) => {
+      picked.current = false
+      if (seededTeamRef.current) seededTeamRef.current = { hrIds }
+    },
     seededTeamRef,
   }
 }

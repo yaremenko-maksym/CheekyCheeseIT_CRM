@@ -1,11 +1,11 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { useLingui } from '@lingui/react/macro'
 import { z } from 'zod'
-import { CONTRACT_ROLES } from '@crm/shared'
+import { adminUpdateUserSchema, CONTRACT_ROLES } from '@crm/shared'
 import { Input } from '@/components/ui/input'
-import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
+import { translateZodIssue } from '@/lib/axios-utils'
 import { Field, Section } from '../section'
+import { fieldError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -36,13 +36,7 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
               validators={{
                 onBlur: ({ value, fieldApi }) => {
                   if (!fieldApi.state.meta.isDirty) return undefined
-                  if (!value.trim()) {
-                    // The API cannot clear a name that is on record: say so, do not drop the edit.
-                    // Stryker disable next-line OptionalChaining: the user dialog always sets defaultValues, only the type of TanStack Form leaves them optional
-                    return fieldApi.form.options.defaultValues?.legalFullName
-                      ? translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
-                      : undefined
-                  }
+                  if (!value.trim()) return undefined
                   const r = z
                     .string()
                     .min(5, 'zod.LEGAL_FULL_NAME_MIN')
@@ -51,36 +45,18 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   if (r.success) return undefined
                   return translateZodIssue(r.error.issues[0])
                 },
-                // A3-3 AC6 / bug #2: surface superRefine error on submit attempt
-                // for contract-eligible roles (SENIOR/HR/JUNIOR/DROP/MANAGER).
-                // This fires when form.handleSubmit() is called and makes the
-                // red border + error text visible without requiring blur first.
-                onSubmit: ({ value }) => {
-                  if (isCreate && CONTRACT_ROLES.has(role) && !value.trim()) {
-                    return translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
-                  }
-                  return undefined
-                },
               }}
             >
               {(field) => {
-                // Show inline error in two cases:
-                // 1. onBlur validator fired (field was touched + dirty)
-                // 2. onSubmit validator fired (user clicked «Далее» without
-                //    filling legalFullName for a contract-eligible role).
-                //    TanStack Form populates errorMap.onSubmit after handleSubmit.
-                const blurErr =
-                  // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only onBlur validator bails on !isDirty and runs only on blur (isTouched), so `errorMap.onBlur` can exist only when the field is both touched and dirty; the gate cannot change what is rendered
-                  field.state.meta.isTouched && field.state.meta.isDirty
-                    ? (field.state.meta.errorMap.onBlur as string | undefined)
-                    : undefined
-                const submitErr = field.state.meta.errorMap.onSubmit as string | undefined
-                const err = submitErr ?? blurErr
-                const showError = !!err
+                // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validator bails on !isDirty and runs only on blur (isTouched); the gate cannot change what is rendered
+                const showError = field.state.meta.isTouched && field.state.meta.isDirty
+                const err = showError ? field.state.meta.errors[0] : undefined
                 return (
                   <Field
                     label={t`Юридичне ПІБ`}
-                    error={showError ? err : undefined}
+                    name="legalFullName"
+                    error={err}
+                    required={isCreate && CONTRACT_ROLES.has(role)}
                     hint={t`Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.`}
                   >
                     {(control) => (
@@ -90,12 +66,8 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                         value={field.state.value}
                         onChange={(e) => field.handleChange(e.target.value)}
                         onBlur={field.handleBlur}
-                        aria-invalid={showError ? true : undefined}
                         autoCapitalize="words"
                         autoComplete="off"
-                        className={cn(
-                          showError && 'border-destructive focus-visible:ring-destructive/30',
-                        )}
                         data-testid="user-dialog-legal-full-name"
                       />
                     )}
@@ -105,10 +77,20 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
             </form.Field>
 
             {/* ── Адреса реєстрації (ФОП) ──────────────────────── */}
-            <form.Field name="registrationAddress">
+            <form.Field
+              name="registrationAddress"
+              validators={{
+                onBlur: ({ value, fieldApi }) =>
+                  fieldApi.state.meta.isDirty
+                    ? fieldError(adminUpdateUserSchema.shape.registrationAddress, value.trim())
+                    : undefined,
+              }}
+            >
               {(field) => (
                 <Field
                   label={t`Адреса реєстрації (ФОП)`}
+                  name="registrationAddress"
+                  error={field.state.meta.errors[0]}
                   hint={t`Ця адреса підставляється в текст контракту`}
                 >
                   {(control) => (

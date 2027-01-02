@@ -106,24 +106,27 @@ test.describe('Team archive — list page tab', () => {
     )
 
     await page.goto(`/team/${archivedTeam.id}`)
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-unarchive-button').click()
     await unarchived
     // Toast confirms pair-unarchive happened
     // task-i18n-stage3a (Task 2) — use-archive.ts's toast is now uk (source
     // locale) via useLingui(), not the pre-i18n Russian literal.
-    await expect(page.getByText(/Команду та сеньйора відновлено/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Команду та сеньйора відновлено/).first()).toBeVisible({
+      timeout: 3000,
+    })
   })
 })
 
 test.describe('Team detail page — admin actions', () => {
-  // ut-39b: «Действия» dropdown replaced with explicit «Архивировать» /
-  // «Восстановить» buttons. Add / Edit remain as primary actions.
-  test('ADMIN sees explicit Archive button on active team detail', async ({ asAdmin: page }) => {
+  // Archive and restore are in the menu of the team; add and edit are actions of its sections.
+  test('ADMIN has Archive in the menu of an active team', async ({ asAdmin: page }) => {
     await page.route(`${API_GLOB}/teams/${activeTeam.id}`, (r) =>
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(activeTeam) }),
     )
     await page.goto(`/team/${activeTeam.id}`)
     await expect(page.getByRole('heading', { name: activeTeam.name })).toBeVisible()
+    await page.getByTestId('team-actions').click()
     await expect(page.getByTestId('team-archive-button')).toBeVisible()
   })
 
@@ -133,7 +136,9 @@ test.describe('Team detail page — admin actions', () => {
     )
     await page.goto(`/team/${activeTeam.id}`)
     await expect(page.getByRole('heading', { name: activeTeam.name })).toBeVisible()
-    await expect(page.getByTestId('team-archive-button')).not.toBeVisible()
+    // The menu would hold nothing else for an HR, so there is none.
+    await expect(page.getByTestId('team-members')).toBeVisible()
+    await expect(page.getByTestId('team-actions')).toHaveCount(0)
   })
 
   test('ADMIN sees members list and add-member button on team detail', async ({
@@ -171,6 +176,7 @@ test.describe('Team detail page — admin actions', () => {
     )
     await page.goto(`/team/${activeTeam.id}`)
     // ut-39b: explicit Archive button replaces the «Действия» dropdown.
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-archive-button').click()
 
     const dialog = page.getByRole('dialog')
@@ -214,6 +220,7 @@ test.describe('Team detail page — admin actions', () => {
 
     await page.goto(`/team/${activeTeam.id}`)
     // ut-39b: explicit Archive button.
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-archive-button').click()
 
     await page.getByTestId('archive-confirm-input').fill(USERS.senior.displayName)
@@ -235,10 +242,13 @@ test.describe('Team detail page — admin actions', () => {
     )
 
     await page.goto(`/team/${archivedTeam.id}`)
-    await expect(page.getByTestId('team-archived-badge')).toBeVisible()
+    await expect(
+      page.getByTestId('team-detail-page').getByTestId('team-archived-badge'),
+    ).toBeVisible()
 
     // ut-39b: explicit Unarchive button replaces the dropdown action.
+    await page.getByTestId('team-actions').click()
     await expect(page.getByTestId('team-unarchive-button')).toBeVisible()
-    await expect(page.getByTestId('team-archive-button')).not.toBeVisible()
+    await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
   })
 })

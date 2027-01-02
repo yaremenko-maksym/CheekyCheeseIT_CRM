@@ -1,14 +1,14 @@
 import { Link } from '@tanstack/react-router'
-import { Briefcase } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import type { ProjectDto, Role, TeamDto } from '@crm/shared'
-import { getInitialsBySpaceSplit } from '@/lib/initials'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { ProjectLogo } from '@/components/projects/ProjectLogo'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { SectionEmpty } from '@/components/user-profile/ProfileStates'
+import { RecordList, RecordSection, ROW_LINK } from '@/components/user-profile/RecordSection'
+import { cn } from '@/lib/utils'
+import { TEAM_ROW } from './MembersCard'
 
-/** Active Projects card for the team detail page (display-only). */
+/** The active projects of the team, one row each: the project, the company, the junior. */
 export function ActiveProjectsCard({
   visibleProjects,
   viewerRole,
@@ -19,91 +19,60 @@ export function ActiveProjectsCard({
   members: TeamDto['members']
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Briefcase className="h-5 w-5" />
-          <Trans>Активні проєкти</Trans>
-          {visibleProjects.length > 0 && (
-            <Badge className="ml-auto bg-emerald-500/15 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20">
-              {visibleProjects.length}
-            </Badge>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {visibleProjects.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4 text-center">
-            <Trans>Немає активних проєктів</Trans>
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {visibleProjects.map((project) => {
-              const juniorMember = project.members?.find(
-                (m: { role: string; leftAt: string | null }) =>
-                  m.role === 'JUNIOR' && m.leftAt === null,
-              )
-              // RBAC rule #1: SENIOR viewer must not see junior identity.
-              // junior slot still visible (project has a junior), but name/avatar hidden.
-              const showJuniorIdentity = viewerRole !== 'SENIOR'
-              const junior =
-                showJuniorIdentity && juniorMember
-                  ? members.find((m) => m.userId === juniorMember.userId)
-                  : null
-              return (
+    <RecordSection title={<Trans>Активні проєкти</Trans>} testId="team-projects">
+      {visibleProjects.length === 0 ? (
+        <SectionEmpty>
+          <Trans>Немає активних проєктів</Trans>
+        </SectionEmpty>
+      ) : (
+        <RecordList>
+          {visibleProjects.map((project) => {
+            const assigned = project.members?.find((m) => m.role === 'JUNIOR' && m.leftAt === null)
+            // RBAC rule #1: a SENIOR sees that there is a junior, not who it is.
+            const hidden = viewerRole === 'SENIOR'
+            const junior =
+              assigned && !hidden ? members.find((m) => m.userId === assigned.userId) : undefined
+            return (
+              <li key={project.id} data-list-row className="flex">
                 <Link
-                  key={project.id}
                   to="/projects/$projectId"
                   params={{ projectId: project.id }}
-                  className="flex items-center gap-3 rounded-lg border border-border/60 bg-card/50 p-3 transition-all hover:border-primary/30 hover:bg-card"
+                  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                  className={cn(ROW_LINK, TEAM_ROW, 'grid-cols-[36px_minmax(0,1fr)_16px]')}
                 >
                   <ProjectLogo
                     documentId={project.logoDocumentId}
                     externalUrl={project.logoExternalUrl}
                     companyName={project.companyName}
                     fallback={project.companyName.slice(0, 2).toUpperCase()}
-                    avatarClassName="h-8 w-8 rounded-md shrink-0 [&_[data-slot=avatar-fallback]]:rounded-md [&_[data-slot=avatar-fallback]]:text-xs"
+                    avatarClassName="size-9 rounded-[10px] [&_[data-slot=avatar-fallback]]:rounded-[10px] [&_[data-slot=avatar-fallback]]:bg-primary/15 [&_[data-slot=avatar-fallback]]:text-[13px] [&_[data-slot=avatar-fallback]]:text-primary"
                   />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{project.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{project.companyName}</p>
+                  <span className="block min-w-0 [overflow-wrap:anywhere]">
+                    <span className="block text-base leading-6 font-medium text-foreground">
+                      {project.name}
+                    </span>
+                    <span className="block">{project.companyName}</span>
                     {junior ? (
-                      <div
-                        className="flex items-center gap-1.5 mt-1"
-                        data-testid="project-junior-slot"
-                      >
-                        <Avatar className="h-4 w-4">
-                          {junior.avatarUrl && (
-                            <AvatarImage src={junior.avatarUrl} alt={junior.displayName} />
-                          )}
-                          <AvatarFallback className="bg-muted text-[8px]">
-                            {getInitialsBySpaceSplit(junior.displayName)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="text-xs text-muted-foreground truncate">
-                          {junior.displayName}
-                        </span>
-                      </div>
-                    ) : juniorMember && !showJuniorIdentity ? (
-                      // SENIOR viewer: slot occupied but identity hidden
-                      <p className="text-xs text-muted-foreground/60 mt-1">
+                      <span data-testid="project-junior-slot" className="block">
+                        {junior.displayName}
+                      </span>
+                    ) : assigned && hidden ? (
+                      <span className="block">
                         <Trans>Джуніора призначено</Trans>
-                      </p>
+                      </span>
                     ) : (
-                      <p className="text-xs text-destructive mt-1">
+                      <span className="block text-amber-300">
                         <Trans>Джуніора не призначено</Trans>
-                      </p>
+                      </span>
                     )}
-                  </div>
-                  <Badge className="shrink-0 bg-emerald-500/15 text-emerald-400 border-emerald-500/25 text-[10px]">
-                    <Trans>Активний</Trans>
-                  </Badge>
+                  </span>
+                  <ChevronRight aria-hidden className="mt-1 size-4" />
                 </Link>
-              )
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+              </li>
+            )
+          })}
+        </RecordList>
+      )}
+    </RecordSection>
   )
 }

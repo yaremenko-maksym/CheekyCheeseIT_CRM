@@ -65,9 +65,21 @@ export interface BottomSheetProps {
   description?: React.ReactNode | undefined
   /** Default `['content']`. */
   detents?: SheetDetents | undefined
-  /** `false` hides the close control; Escape, swipe-down and an outside press are refused. */
+  /** `false` hides the icon close; Escape, swipe-down and an outside press are refused. */
   dismissible?: boolean | undefined
+  /**
+   * Text of the close control in the mobile form chrome (foundation «Mobile form chrome»): it leads
+   * the header, the title is centred, the description is for screen readers only. While the sheet is
+   * not dismissible the control keeps its place and its focus, and a press on it is refused.
+   */
+  closeLabel?: React.ReactNode | undefined
   footer?: React.ReactNode | undefined
+  /** What takes focus on open; unset keeps the Base UI default (the first tabbable element). */
+  /** `alertdialog`: a question that has to be answered. */
+  role?: 'dialog' | 'alertdialog'
+  initialFocus?: React.RefObject<HTMLElement | null> | undefined
+  /** What takes focus back on close; unset keeps the Base UI default (the previous focus). */
+  finalFocus?: React.RefObject<HTMLElement | null> | undefined
   children: React.ReactNode
 }
 
@@ -83,7 +95,11 @@ export function BottomSheet({
   description,
   detents = ['content'],
   dismissible = true,
+  closeLabel,
   footer,
+  role = 'dialog',
+  initialFocus,
+  finalFocus,
   children,
 }: BottomSheetProps): React.JSX.Element {
   const { t } = useLingui()
@@ -218,6 +234,9 @@ export function BottomSheet({
           {/* Ends above the mobile tab bar when the shell shows one (--sheet-bottom, globals.css). */}
           <Drawer.Viewport className="fixed inset-x-0 top-0 bottom-[var(--sheet-bottom,0px)] z-50 flex items-end">
             <Drawer.Popup
+              role={role}
+              initialFocus={initialFocus}
+              finalFocus={finalFocus}
               data-presentation="bottom"
               data-state={
                 open
@@ -246,26 +265,49 @@ export function BottomSheet({
                 <div aria-hidden className="flex h-6 shrink-0 items-center justify-center">
                   <div className="h-[5px] w-9 rounded-full bg-muted-foreground/40" />
                 </div>
-                <div className="flex shrink-0 items-start gap-2 px-4 pb-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <Drawer.Title className="text-lg font-semibold text-foreground">
+                {closeLabel ? (
+                  <div className="grid shrink-0 grid-cols-[minmax(max-content,1fr)_max-content_minmax(max-content,1fr)] items-center gap-2 px-4 pb-1">
+                    <Drawer.Close
+                      aria-disabled={!dismissible || undefined}
+                      // The press leaves the focus in a field, so a layout that follows the focus
+                      // (and the keyboard) does not move the control from under the finger.
+                      onMouseDown={(e) => e.preventDefault()}
+                      className={cn(
+                        '-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        !dismissible && 'cursor-default opacity-45',
+                      )}
+                    >
+                      {closeLabel}
+                    </Drawer.Close>
+                    <Drawer.Title className="text-[17px] font-semibold text-foreground">
                       {title}
                     </Drawer.Title>
                     {description ? (
-                      <Drawer.Description className="text-sm text-muted-foreground">
-                        {description}
-                      </Drawer.Description>
+                      <Drawer.Description className="sr-only">{description}</Drawer.Description>
                     ) : null}
                   </div>
-                  {dismissible ? (
-                    <Drawer.Close
-                      aria-label={t`Закрити`}
-                      className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <X className="h-5 w-5" aria-hidden />
-                    </Drawer.Close>
-                  ) : null}
-                </div>
+                ) : (
+                  <div className="flex shrink-0 items-start gap-2 px-4 pb-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <Drawer.Title className="text-lg font-semibold text-foreground">
+                        {title}
+                      </Drawer.Title>
+                      {description ? (
+                        <Drawer.Description className="text-sm text-muted-foreground">
+                          {description}
+                        </Drawer.Description>
+                      ) : null}
+                    </div>
+                    {dismissible ? (
+                      <Drawer.Close
+                        aria-label={t`Закрити`}
+                        className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <X className="h-5 w-5" aria-hidden />
+                      </Drawer.Close>
+                    ) : null}
+                  </div>
+                )}
                 <Drawer.Content
                   className={cn(
                     // Stryker disable next-line StringLiteral: pure layout (scroll container sizing and padding); happy-dom computes no layout or overflow.

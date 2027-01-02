@@ -31,14 +31,17 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
   notificationPreferencesResponseClientSchema,
   type NewNotificationType,
   type NotificationPreferencesResponseClient,
 } from '@crm/shared'
+import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 export const NOTIFICATION_PREFERENCES_QUERY_KEY = ['notification-preferences'] as const
 
@@ -60,6 +63,12 @@ export interface UpdateNotificationPreferenceVars {
   emailEnabled: boolean
 }
 
+interface ToggleContext {
+  previousItem: NotificationPreferencesResponseClient['items'][number] | undefined
+  /** Whose press it was: a late answer is not for the next account. */
+  session: symbol
+}
+
 /**
  * Toggles a single type's email channel. The backend endpoint accepts a
  * BATCH body (`{ items: [...] }`, 1..10 entries) — this hook always sends a
@@ -76,7 +85,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
   void,
   Error,
   UpdateNotificationPreferenceVars,
-  { previousItem: NotificationPreferencesResponseClient['items'][number] | undefined }
+  ToggleContext
 > {
   const qc = useQueryClient()
   const { t } = useLingui()
@@ -84,12 +93,15 @@ export function useUpdateNotificationPreference(): UseMutationResult<
     void,
     Error,
     UpdateNotificationPreferenceVars,
-    { previousItem: NotificationPreferencesResponseClient['items'][number] | undefined }
+    ToggleContext
   >({
+    ...NEVER_PARKED,
     mutationFn: async ({ type, emailEnabled }) => {
+      assertOnline()
       await api.put('/notifications/preferences', { items: [{ type, emailEnabled }] })
     },
     onMutate: async ({ type, emailEnabled }) => {
+      const session = feedbackSession()
       await qc.cancelQueries({ queryKey: NOTIFICATION_PREFERENCES_QUERY_KEY })
       const previous = qc.getQueryData<NotificationPreferencesResponseClient>(
         NOTIFICATION_PREFERENCES_QUERY_KEY,
@@ -102,7 +114,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
           ),
         })
       }
-      return { previousItem }
+      return { previousItem, session }
     },
     // CR-M-1 (code-review, fix-round 2, PR #675): rolling back to the WHOLE
     // snapshot taken at THIS mutation's `onMutate` clobbers any row a
@@ -116,6 +128,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
     // touches exactly the one row this mutation owns and leaves every
     // sibling row's independent optimistic state untouched.
     onError: (err, { type }, context) => {
+      if (context && context.session !== feedbackSession()) return
       if (context?.previousItem) {
         const restored = context.previousItem
         qc.setQueryData<NotificationPreferencesResponseClient>(
@@ -132,10 +145,11 @@ export function useUpdateNotificationPreference(): UseMutationResult<
       // through the catalog; the fallback names the next step, not just the
       // failure.
       const reason = getApiErrorMessage(err, t`Спробуйте ще раз`)
-      toast.error(t`Не вдалося зберегти налаштування — ${reason}`)
+      toast.error(t`Не вдалося зберегти налаштування. ${reason}`)
     },
-    onSuccess: () => {
-      toast.success(t`Збережено`)
+    onSuccess: (_data, _, { session }) => {
+      if (session !== feedbackSession()) return
+      snackbar({ message: msg`Збережено` })
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: NOTIFICATION_PREFERENCES_QUERY_KEY })

@@ -352,11 +352,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   CONTRACT_NOT_DRAFT: /* i18n */ {
     id: 'api-error.CONTRACT_NOT_DRAFT',
-    message: 'Контракт більше не чернетка — оновіть сторінку',
+    message: 'Контракт більше не чернетка. Оновіть сторінку',
   },
   CONTRACT_STATUS_CHANGED: /* i18n */ {
     id: 'api-error.CONTRACT_STATUS_CHANGED',
-    message: 'Статус контракту щойно змінився — сторінку вже оновлено',
+    message: 'Статус контракту щойно змінився. Сторінку вже оновлено',
   },
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: /* i18n */ {
     id: 'api-error.CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
@@ -384,12 +384,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_UNFILLED_PLACEHOLDER',
     message:
-      '{unsaved, select, yes {Значення за замовчуванням ще не збережено — натисніть «Готовий до підписання» у формі заповнення. } other {}}Заповніть поля, перш ніж позначати контракт готовим до підписання — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}',
+      '{unsaved, select, yes {Значення за замовчуванням ще не збережено. Натисніть «Готовий до підписання» у формі заповнення. } other {}}Перш ніж позначати контракт готовим до підписання, заповніть поля, які порожні або ще містять позначку «[ВПИШИ]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}',
   },
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
     message:
-      '{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
+      '{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ]» або незаповнена змінна. Заповніть її, перш ніж позначати контракт готовим до підписання',
   },
   CONTRACT_COMPANY_DETAILS_MISSING: /* i18n */ {
     id: 'api-error.CONTRACT_COMPANY_DETAILS_MISSING',
@@ -431,11 +431,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   ARCHIVED_USER_CANNOT_JOIN_TEAM: /* i18n */ {
     id: 'api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM',
-    message: 'Користувача заархівовано — додати до команди не можна',
+    message: 'Заархівованого користувача не можна додати до команди',
   },
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: /* i18n */ {
     id: 'api-error.TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
-    message: 'У команді немає активного сеньйора — заархівувати її не можна',
+    message: 'Команду без активного сеньйора не можна заархівувати',
   },
   TEAM_NOT_ARCHIVED: /* i18n */ {
     id: 'api-error.TEAM_NOT_ARCHIVED',
@@ -492,7 +492,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   TEAM_CANNOT_REMOVE_SENIOR: /* i18n */ {
     id: 'api-error.TEAM_CANNOT_REMOVE_SENIOR',
-    message: 'Прибрати сеньйора з команди не можна — заархівуйте саму команду',
+    message: 'Сеньйора не можна прибрати з команди. Заархівуйте саму команду',
   },
   TEAM_ACCOUNTANT_REQUIRED_MINIMUM_ONE: /* i18n */ {
     id: 'api-error.TEAM_ACCOUNTANT_REQUIRED_MINIMUM_ONE',
@@ -506,7 +506,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.TEAM_UNEXPECTED_USER_ROLE',
     message:
       'Потрібен {expectedRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} MANAGER {менеджер} other {співробітник}}, ' +
-      'а вибраний користувач — {actualRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} MANAGER {менеджер} other {співробітник}}',
+      'а роль вибраного користувача: {actualRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} MANAGER {менеджер} other {співробітник}}',
   },
   TEAM_DROP_TEAMS_ONLY: /* i18n */ {
     id: 'api-error.TEAM_DROP_TEAMS_ONLY',
@@ -627,9 +627,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_ADMIN_NOT_ALLOWED: "An administrator can't have an employee contract",
   CONTRACT_MANAGER_NOT_ALLOWED: "A manager doesn't need an employee contract",
   CONTRACT_NOT_EDITABLE: 'This contract can no longer be edited',
-  CONTRACT_NOT_DRAFT: 'This contract is no longer a draft — refresh the page',
-  CONTRACT_STATUS_CHANGED:
-    "The contract's status just changed — the page now shows the current one",
+  CONTRACT_NOT_DRAFT: 'This contract is no longer a draft. Refresh the page',
+  CONTRACT_STATUS_CHANGED: "The contract's status just changed. The page now shows the current one",
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT:
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
@@ -639,9 +638,9 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
     'This browser is now signed in to another account, so the contract was not signed. Refresh the page and check who you are signed in as',
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
-    "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
+    "{unsaved, select, yes {Default values aren't saved yet. Press “Ready to sign” in the fill form. } other {}}Before marking the contract ready, fill in the fields that are empty or still contain a placeholder mark “[ВПИШИ]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
-    "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ: …]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
+    "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   CONTRACT_COMPANY_DETAILS_MISSING:
     'These company details are not filled in: {fields}. The contract cannot be marked ready to sign without them. Fill them in on the Company details page. Only an administrator can open it.',
   COMPANY_DETAILS_STALE:
@@ -655,8 +654,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN:
     "Only an administrator can change the senior's share at the team level",
   TEAM_ALREADY_ARCHIVED: 'The team is already archived',
-  ARCHIVED_USER_CANNOT_JOIN_TEAM: "The user is archived — they can't be added to the team",
-  TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: "An archived user can't be added to the team",
+  TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "A team without an active senior can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
   TEAM_RESTORES_ANOTHER_TEAM:
     "This team can't be restored: its drop or senior comes back from the archive with another team. Restore their most recently archived team instead",
@@ -671,7 +670,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_DROP_ON_OTHER_DROP_TEAM: 'This drop is already on another drop team',
   TEAM_USER_ALREADY_MEMBER: 'The user is already a team member',
   TEAM_MEMBER_NOT_FOUND: 'Team member not found',
-  TEAM_CANNOT_REMOVE_SENIOR: "The senior can't be removed from a team — archive the team instead",
+  TEAM_CANNOT_REMOVE_SENIOR: "The senior can't be removed from a team. Archive the team instead",
   TEAM_ACCOUNTANT_REQUIRED_MINIMUM_ONE: 'This section is not available for your role',
   TEAM_USER_NOT_FOUND_OR_WRONG_ROLE: "The specified user wasn't found or has the wrong role",
   TEAM_UNEXPECTED_USER_ROLE:

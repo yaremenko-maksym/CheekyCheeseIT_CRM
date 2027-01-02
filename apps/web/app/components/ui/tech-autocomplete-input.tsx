@@ -2,9 +2,10 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { TECHNOLOGIES } from '@crm/shared'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, isImeKey } from '@/lib/utils'
 
 export interface TechAutocompleteInputProps {
   value: string[]
@@ -22,6 +23,8 @@ export interface TechAutocompleteInputProps {
   className?: string
   /** Id of the field's inline error, wired to the text input as `aria-describedby`. */
   errorId?: string | undefined
+  /** Id of the text input, for its label. */
+  id?: string | undefined
 }
 
 const DEFAULT_MAX_ITEMS = 30
@@ -53,11 +56,14 @@ export function TechAutocompleteInput({
   onBlur,
   className,
   errorId,
+  id,
 }: TechAutocompleteInputProps) {
   const { t } = useLingui()
   const [input, setInput] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
   const [isFocused, setIsFocused] = useState(false)
+  // The next chip comes under the finger that removed one.
+  const removals = useDoublePress()
   const deferredInput = useDeferredValue(input)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -69,6 +75,8 @@ export function TechAutocompleteInput({
       const onEscape = (e: KeyboardEvent) => {
         if (e.key !== 'Escape' || e.target !== inputRef.current) return
         e.stopPropagation()
+        // The input method cancels its candidate itself; the text stays.
+        if (isImeKey(e)) return
         e.preventDefault()
         setInput('')
         setActiveIdx(0)
@@ -114,6 +122,7 @@ export function TechAutocompleteInput({
   }
 
   function removeTag(tag: string) {
+    removals.changed()
     onChange(value.filter((x) => x !== tag))
   }
 
@@ -127,6 +136,8 @@ export function TechAutocompleteInput({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // The key picks an input method candidate; the word is not finished yet.
+    if (isImeKey(e.nativeEvent)) return
     if (e.key === 'Tab' || e.key === 'Enter') {
       const highlighted = suggestions[activeIdx]
       const raw = input.trim()
@@ -181,7 +192,9 @@ export function TechAutocompleteInput({
               <span className="leading-none">{tag}</span>
               <button
                 type="button"
-                onClick={() => removeTag(tag)}
+                onClick={() => {
+                  if (!removals.tooSoon()) removeTag(tag)
+                }}
                 // R65: a 32x28 target. Left stops at the label (gap-2); right and vertical stop
                 // halfway into the 6 px chip gap, so no label or neighbouring target is covered.
                 className="relative flex h-4 w-4 items-center justify-center rounded-sm after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-[''] transition-colors hover:bg-destructive/20 hover:text-destructive focus:outline-none focus:ring-1 focus:ring-ring"
@@ -198,6 +211,7 @@ export function TechAutocompleteInput({
       <div className="relative">
         <Input
           ref={inputRef}
+          id={id}
           value={input}
           onChange={(e) => {
             setInput(e.target.value)
@@ -207,8 +221,8 @@ export function TechAutocompleteInput({
           onFocus={() => setIsFocused(true)}
           placeholder={
             limitReached
-              ? t`Досягнуто ліміт ${maxItems} тегів`
-              : (placeholder ?? t`Почніть вводити технологію…`)
+              ? t`Досягнуто ліміту: ${maxItems} тегів`
+              : (placeholder ?? t`Почніть вводити технологію`)
           }
           disabled={limitReached}
           // Same invalid style as the neighbouring inputs (tokens, so light and dark both follow).

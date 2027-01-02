@@ -126,7 +126,7 @@ describe('ContractPdfPreview', () => {
       expect(screen.getByText(/Вбудований перегляд PDF недоступний/)).toBeInTheDocument()
     })
     const link = screen.getByRole('link', { name: 'Завантажити контракт' })
-    expect(link).toHaveAttribute('download', 'Контракт — попередній перегляд.pdf')
+    expect(link).toHaveAttribute('download', 'Попередній перегляд контракту.pdf')
   })
 
   it('shows error state and generic toast on non-429 fetch failure', async () => {
@@ -144,7 +144,7 @@ describe('ContractPdfPreview', () => {
     // (`isLoading || iframeLoading`) is a SIBLING of the error block, not a
     // replacement for it, so a stuck `iframeLoading=true` would visually
     // stack the spinner overlay ON TOP of the error message forever.
-    expect(screen.queryByText('Завантаження PDF…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Завантаження PDF')).not.toBeInTheDocument()
   })
 
   it('shows 429 throttle toast when fetch returns 429 response error', async () => {
@@ -496,7 +496,7 @@ describe('ContractPdfPreview — loading-state transitions and abort/error-race 
     // In flight: `setIsLoading(true)` (line 79) uniquely drives the refresh
     // button's own `disabled` — `iframeLoading` does not touch that button.
     expect(screen.getByTestId('contract-pdf-refresh-btn')).toBeDisabled()
-    expect(screen.getByText('Завантаження PDF…')).toBeInTheDocument()
+    expect(screen.getByText('Завантаження PDF')).toBeInTheDocument()
 
     await act(async () => {
       resolveFetch({ blobUrl: FAKE_BLOB_URL, revoke: mockRevoke })
@@ -511,12 +511,12 @@ describe('ContractPdfPreview — loading-state transitions and abort/error-race 
     // (`isLoading || iframeLoading`) and the iframe's `invisible` class must
     // both still be present right here, BEFORE that `load` event fires.
     const iframe = screen.getByTitle('Попередній перегляд контракту')
-    expect(screen.getByText('Завантаження PDF…')).toBeInTheDocument()
+    expect(screen.getByText('Завантаження PDF')).toBeInTheDocument()
     expect(iframe.className).toContain('invisible')
 
     fireEvent.load(iframe)
 
-    expect(screen.queryByText('Завантаження PDF…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Завантаження PDF')).not.toBeInTheDocument()
     expect(iframe.className).not.toContain('invisible')
   })
 

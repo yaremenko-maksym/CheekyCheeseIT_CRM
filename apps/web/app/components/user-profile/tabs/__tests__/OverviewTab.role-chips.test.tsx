@@ -1,7 +1,7 @@
 /**
  * OverviewTab — a SENIOR's technical roles replace the free-text stack card
  * (senior roles PR 5, `docs/design/senior-roles-ui.md`). The profile shows every
- * role (no "+N"); a legacy SENIOR with none keeps the "не вказано" card and never
+ * role (no "+N"); a legacy SENIOR with none keeps the "Не вказано" card and never
  * shows the stale stack. Every other role keeps the stack card unchanged.
  */
 import { render, screen, within } from '@testing-library/react'
@@ -79,7 +79,7 @@ describe('OverviewTab — technical roles of a senior (senior roles PR 5)', () =
       ],
     })
     const roles = screen.getByTestId('profile-technical-roles')
-    expect(within(roles).getByRole('heading', { name: 'Технічні ролі' })).toBeInTheDocument()
+    expect(within(roles).getByText('Технічні ролі')).toBeInTheDocument()
     expect(within(roles).getAllByTestId(/^role-chip-/)).toHaveLength(4)
     expect(within(roles).getByText('QA-інженер (мануальне тестування)')).toBeInTheDocument()
     expect(screen.queryByTestId('role-chips-more')).toBeNull()
@@ -87,11 +87,11 @@ describe('OverviewTab — technical roles of a senior (senior roles PR 5)', () =
     expect(screen.queryByText('Zzstale')).toBeNull()
   })
 
-  it('a legacy SENIOR with no roles keeps the card with "не вказано", not the stale stack', () => {
+  it('a legacy SENIOR with no roles keeps the card with "Не вказано", not the stale stack', () => {
     renderTab({ techStack: ['Zzstale'], technicalRoles: [] })
     const roles = screen.getByTestId('profile-technical-roles')
-    expect(within(roles).getByRole('heading', { name: 'Технічні ролі' })).toBeInTheDocument()
-    expect(within(roles).getByText('не вказано')).toBeInTheDocument()
+    expect(within(roles).getByText('Технічні ролі')).toBeInTheDocument()
+    expect(within(roles).getByText('Не вказано')).toBeInTheDocument()
     expect(screen.queryByTestId('role-chips')).toBeNull()
     expect(screen.queryByText('Zzstale')).toBeNull()
   })
@@ -99,17 +99,17 @@ describe('OverviewTab — technical roles of a senior (senior roles PR 5)', () =
   it('a JUNIOR keeps the "Технології" stack card and shows no role chips', () => {
     renderTab({ role: 'JUNIOR', techStack: ['Zzgo'], technicalRoles: [] })
     const stack = screen.getByTestId('profile-tech-stack')
-    expect(within(stack).getByRole('heading', { name: 'Технології' })).toBeInTheDocument()
+    expect(within(stack).getByText('Технології')).toBeInTheDocument()
     expect(within(stack).getByText('Zzgo')).toBeInTheDocument()
     expect(screen.queryByTestId('profile-technical-roles')).toBeNull()
     expect(screen.queryByText('Технічні ролі')).toBeNull()
     expect(screen.queryByTestId('role-chips')).toBeNull()
   })
 
-  it('a JUNIOR with no stack sees "не вказано" in the stack card', () => {
+  it('a JUNIOR with no stack sees "Не вказано" in the stack card', () => {
     renderTab({ role: 'JUNIOR', techStack: [], technicalRoles: [] })
     expect(
-      within(screen.getByTestId('profile-tech-stack')).getByText('не вказано'),
+      within(screen.getByTestId('profile-tech-stack')).getByText('Не вказано'),
     ).toBeInTheDocument()
   })
 

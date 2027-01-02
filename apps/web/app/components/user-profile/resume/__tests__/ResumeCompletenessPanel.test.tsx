@@ -52,12 +52,12 @@ describe('ResumeCompletenessPanel', () => {
   it('enables Submit and shows the clean title once nothing is missing', () => {
     const { onSubmit } = renderPanel()
     expect(
-      screen.getByRole('heading', { name: 'Усе заповнено — можна надсилати' }),
+      screen.getByRole('heading', { name: 'Усе заповнено, можна надсилати' }),
     ).toBeInTheDocument()
     // The clean state is announced by the same live region, not only shown.
     const live = screen.getByTestId('resume-completeness-live')
     expect(live).toHaveAttribute('aria-live', 'polite')
-    expect(live).toHaveTextContent('Усе заповнено — можна надсилати')
+    expect(live).toHaveTextContent('Усе заповнено, можна надсилати')
     const submit = screen.getByRole('button', { name: 'Надіслати на перевірку' })
     expect(submit).toBeEnabled()
     fireEvent.click(submit)
@@ -91,7 +91,7 @@ describe('ResumeCompletenessPanel', () => {
     expect(submit).not.toHaveAttribute('aria-describedby')
     expect(screen.queryByTestId('resume-facts-submit-already-verified')).not.toBeInTheDocument()
     expect(screen.getByTestId('resume-completeness-live')).toHaveTextContent(
-      'Усе заповнено — можна надсилати',
+      'Усе заповнено, можна надсилати',
     )
     fireEvent.click(submit)
     expect(onSubmit).toHaveBeenCalledTimes(1)
@@ -110,7 +110,7 @@ describe('ResumeCompletenessPanel', () => {
     const { onFocusField } = renderPanel({
       issues: [{ path: 'experience.1.notes', code: 'NO_NOTES' }],
     })
-    const row = screen.getByRole('button', { name: /Місце роботи 2 · Нотатки/ })
+    const row = screen.getByRole('button', { name: /Місце роботи 2, Нотатки/ })
     expect(row).toHaveTextContent('Додайте хоча б одну нотатку про досягнення')
     fireEvent.click(row)
     expect(onFocusField).toHaveBeenCalledWith('experience.1.notes')
@@ -156,11 +156,11 @@ describe('every completeness code reads its own text', () => {
     ['NO_NOTES', 'Додайте хоча б одну нотатку про досягнення'],
     ['TOO_FEW_SKILLS', 'Потрібно щонайменше 5 навичок разом із технологіями з досвіду'],
     ['ENGLISH_MISSING', 'Додайте англійську до мов'],
-    ['NON_LATIN', 'Пишіть лише латиницею — резюме англійською'],
+    ['NON_LATIN', 'Пишіть лише латиницею: резюме англійською'],
     ['NAME_NON_LATIN', 'Ім’я в шапці резюме має бути латиницею. Виправте його в шапці'],
     [
       'CONTACT_IN_TEXT',
-      'Приберіть ім’я, email або телефон — контакти не потрапляють у текст резюме',
+      'Приберіть ім’я, email або телефон: контакти не потрапляють у текст резюме',
     ],
     ['LINK_INVALID', 'Вкажіть назву й адресу https:// або mailto:'],
     ['YEAR_INVALID', 'Рік має бути між 1950 і 2100'],

@@ -8,7 +8,7 @@ import type {
 } from '@crm/shared'
 import { type Currency } from '@/components/ui/amount-currency-input'
 import { type Role } from '../constants'
-import { defaultPaymentMethod } from './validation'
+import { defaultPaymentMethod, isPhoneEmpty } from './validation'
 
 /**
  * The share pre-filled when a NEW senior is created (owner decision 2026-11-28), and the
@@ -16,6 +16,9 @@ import { defaultPaymentMethod } from './validation'
  * on the row; legacy income rows without a snapshot stay at 26 (`company-share.ts`).
  */
 export const NEW_SENIOR_SHARE_PERCENT = 40
+
+/** The share a new DROP starts with; a stored NULL shows as this too. */
+export const DEFAULT_DROP_SHARE_PERCENT = 5
 
 /**
  * Single source of the UserDialog form default values. Used by BOTH the
@@ -86,9 +89,9 @@ export function buildUserDialogDefaults(
     // ignored — re-seed to default for safety.
     teamMode: 'CREATE_NEW' as TeamMode,
     dropTeamId: '' as string,
-    // DROP role — share % the drop keeps from each payout. Default 5
+    // DROP role — share % the drop keeps from each payout. The default
     // matches the spec and `createDropSchema` default.
-    dropSharePercent: editingUser?.dropSharePercent ?? 5,
+    dropSharePercent: editingUser?.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT,
     // task-manager-share-slider: a MANAGER's share of net profit starts at 0 (refused on submit);
     // edit shows the stored percent, a stored NULL as 0.
     managerSharePercent: editingUser?.managerSharePercent ?? 0,
@@ -97,4 +100,14 @@ export function buildUserDialogDefaults(
     // ФОП юридические данные для контракта
     registrationAddress: editingUser?.registrationAddress ?? '',
   }
+}
+
+type FormValues = ReturnType<typeof buildUserDialogDefaults>
+
+/** Is there input to lose? The phone input writes its country code on mount; that is not input. */
+export function isFormChanged(value: FormValues, initial: FormValues): boolean {
+  const comparable = (v: FormValues) =>
+    // Stryker disable next-line StringLiteral: equivalent, any one mark for «no number» on both sides
+    JSON.stringify({ ...v, phone: isPhoneEmpty(v.phone) ? '' : v.phone })
+  return comparable(value) !== comparable(initial)
 }

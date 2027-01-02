@@ -21,6 +21,7 @@
 
 import { test, expect, USERS, TEAMS, DROP_TEAM_VACANT, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { openCreateForm, pickRole } from './fixtures/user-form'
 
 const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
 
@@ -46,22 +47,20 @@ test.describe('Drop add-senior flow — AC2', () => {
     const uk = await loadMessages('uk')
     await withVacantDropTeam(page)
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     await expect(dialog.getByTestId('user-dialog-team-mode')).toBeVisible()
     await expect(dialog.getByTestId('user-dialog-team-mode-create-new')).toBeVisible()
     await expect(dialog.getByTestId('user-dialog-team-mode-join-drop')).toBeVisible()
 
-    // Spec text — both radios carry the wording from the dialog labels.
-    await expect(dialog.getByText(assertInCatalog(uk, 'Створити свою команду'))).toBeVisible()
-    await expect(dialog.getByText(assertInCatalog(uk, 'Додати до команди дропа'))).toBeVisible()
+    await expect(dialog.getByTestId('user-dialog-team-mode-create-new')).toHaveText(
+      assertInCatalog(uk, 'Своя команда'),
+    )
+    await expect(dialog.getByTestId('user-dialog-team-mode-join-drop')).toHaveText(
+      assertInCatalog(uk, 'Команда дропа'),
+    )
   })
 
   test('JOIN_DROP_TEAM option is enabled when a vacant drop-team exists', async ({
@@ -70,17 +69,13 @@ test.describe('Drop add-senior flow — AC2', () => {
     const uk = await loadMessages('uk')
     await withVacantDropTeam(page)
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     const joinRadio = dialog.getByTestId('user-dialog-team-mode-join-drop')
     await expect(joinRadio).toBeEnabled()
+    await joinRadio.click()
     // Helper text — should announce that at least one team is available.
     // `<Plural>` (one/few/many/other) — all four uk branches covered.
     await expect(
@@ -101,13 +96,8 @@ test.describe('Drop add-senior flow — AC2', () => {
       }),
     )
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     await expect(
@@ -122,13 +112,8 @@ test.describe('Drop add-senior flow — AC2', () => {
     const uk = await loadMessages('uk')
     await withVacantDropTeam(page)
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     await dialog.getByTestId('user-dialog-team-mode-join-drop').click()
@@ -152,21 +137,14 @@ test.describe('Drop add-senior flow — AC2', () => {
     const uk = await loadMessages('uk')
     await withVacantDropTeam(page)
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     const joinRadio = dialog.getByTestId('user-dialog-team-mode-join-drop')
     await expect(joinRadio).toBeEnabled({ timeout: 5_000 })
 
-    // The whole RadioGroup row is wrapped in a <label> — clicking it is
-    // the canonical activation surface, mirrors a user tap on the option.
-    await dialog.getByText(assertInCatalog(uk, 'Додати до команди дропа')).click()
+    await joinRadio.click()
 
     // Drop-team picker should mount.
     const dropTrigger = dialog.getByTestId('user-dialog-drop-team-trigger')
@@ -181,13 +159,8 @@ test.describe('Drop add-senior flow — AC2', () => {
     const uk = await loadMessages('uk')
     await withVacantDropTeam(page)
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     // The default mode is CREATE_NEW — HR chip should be auto-selected
     // (single-HR fixture) and the drop-team trigger should NOT be visible.

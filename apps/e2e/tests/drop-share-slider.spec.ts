@@ -25,20 +25,12 @@
  * shape without polluting the DB. (Real DB hits would defeat the purpose
  * of testing edge clamping — we just need to confirm the value the
  * frontend *would* send.)
- *
- * Submit-button drift (task-drop-share-slider-shard — never run on a real
- * runner before, per PR #376 MED-1): A3-3 turned CREATE mode into a 3-step
- * wizard — step 1's button is `wizard-next-btn` ("Далее"), which calls the
- * same `form.handleSubmit()` and (for DROP) fires the POST immediately, same
- * as before. `user-dialog-submit` only renders in EDIT mode now (see
- * `users.spec.ts` A3-3 comment / `UserDialog.tsx` — `!isCreate` branch). This
- * spec previously targeted the now edit-only `user-dialog-submit`, which
- * silently never resolved in CREATE mode.
  */
 
 import { test, expect, API_RE } from './fixtures'
 import { VALID_USDT_WALLET } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 import type { Locator, Page } from '@playwright/test'
 
 // task-e2e-origin-agnostic: these page.route() calls are MOCKS — matching
@@ -69,13 +61,7 @@ import type { Locator, Page } from '@playwright/test'
  * — `PopoverPrimitive.Portal`), so the option locators below are page-scoped,
  * not dialog-scoped (playwright-patterns skill — Radix async-select pattern).
  *
- * `legalFullName` is also required for CREATE-mode contract-eligible roles
- * (SENIOR/HR/JUNIOR/DROP — see the `legalFullName` field's
- * `onSubmit` validator in `UserDialog.tsx`, A3-3 AC6/bug#2): without it,
- * `form.handleSubmit()` fails validation and returns before ever calling our
- * `onSubmit` — no toast, no network call, dialog stays open. This is the
- * actual reason the mocked POST never fired; filling it is required for ANY
- * dataset, same as the HR selection above.
+ * It ends on the last step, where the share, the requisites and the legal name are.
  */
 async function fillBaseDropFields(
   page: Page,
@@ -83,11 +69,8 @@ async function fillBaseDropFields(
   email: string,
   name: string,
 ): Promise<void> {
-  await dialog.getByTestId('user-dialog-email').fill(email)
-  await dialog.getByTestId('user-dialog-name').fill(name)
-  await dialog.getByTestId('user-dialog-legal-full-name').fill('Testenko Test Testovych')
-  await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
-  await dialog.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
+  const uk = await loadMessages('uk')
+  await pickRole(page, assertInCatalog(uk, 'Дроп'), { email, name })
 
   // HR — the multiselect wrapper renders once `hrUsers.length > 0` (data
   // loaded), regardless of whether anything is auto-selected yet.
@@ -97,6 +80,11 @@ async function fillBaseDropFields(
     await hrAddTrigger.click()
     await page.locator('[data-testid^="user-dialog-hr-option-"]').first().click()
   }
+
+  await toStep(page, 3)
+  await dialog.getByTestId('user-dialog-legal-full-name').fill('Testenko Test Testovych')
+  await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
+  await dialog.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 }
 
 test.describe('Drop share slider — extreme values (AC4)', () => {
@@ -117,11 +105,8 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
       }),
     )
 
-    const uk = await loadMessages('uk')
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
 
     const dialog = page.getByTestId('user-dialog')
     await fillBaseDropFields(page, dialog, 'drop-zero@example.dev', 'Drop Zero')
@@ -136,7 +121,7 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
     const postReq = page.waitForRequest(
       (req) => req.url().endsWith('/api/users/drops') && req.method() === 'POST',
     )
-    await dialog.getByTestId('wizard-next-btn').click()
+    await dialog.getByTestId('user-dialog-submit').click()
     const req = await postReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
     expect(body['dropSharePercent']).toBe(0)
@@ -154,11 +139,8 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
       }),
     )
 
-    const uk = await loadMessages('uk')
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
 
     const dialog = page.getByTestId('user-dialog')
     await fillBaseDropFields(page, dialog, 'drop-max@example.dev', 'Drop Max')
@@ -170,7 +152,7 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
     const postReq = page.waitForRequest(
       (req) => req.url().endsWith('/api/users/drops') && req.method() === 'POST',
     )
-    await dialog.getByTestId('wizard-next-btn').click()
+    await dialog.getByTestId('user-dialog-submit').click()
     const req = await postReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
     expect(body['dropSharePercent']).toBe(100)
@@ -192,11 +174,8 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
       }),
     )
 
-    const uk = await loadMessages('uk')
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
 
     const dialog = page.getByTestId('user-dialog')
     await fillBaseDropFields(page, dialog, 'drop-neg@example.dev', 'Drop Neg')
@@ -214,7 +193,7 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
     const postReq = page.waitForRequest(
       (req) => req.url().endsWith('/api/users/drops') && req.method() === 'POST',
     )
-    await dialog.getByTestId('wizard-next-btn').click()
+    await dialog.getByTestId('user-dialog-submit').click()
     const req = await postReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
     expect(body['dropSharePercent']).toBe(0)
@@ -234,11 +213,8 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
       }),
     )
 
-    const uk = await loadMessages('uk')
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
 
     const dialog = page.getByTestId('user-dialog')
     await fillBaseDropFields(page, dialog, 'drop-ovr@example.dev', 'Drop Ovr')
@@ -254,7 +230,7 @@ test.describe('Drop share slider — extreme values (AC4)', () => {
     const postReq = page.waitForRequest(
       (req) => req.url().endsWith('/api/users/drops') && req.method() === 'POST',
     )
-    await dialog.getByTestId('wizard-next-btn').click()
+    await dialog.getByTestId('user-dialog-submit').click()
     const req = await postReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
     expect(body['dropSharePercent']).toBe(100)

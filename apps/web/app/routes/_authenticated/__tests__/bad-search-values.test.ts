@@ -8,7 +8,7 @@ import { Route as finance } from '../finance/index'
 import { Route as interviews } from '../interviews/index'
 import { Route as onboarding } from '../onboarding/index'
 import { Route as projects } from '../projects/index'
-import { Route as team } from '../team/index'
+import { Route as team } from '../team/route'
 import { Route as users } from '../users/index'
 import { Route as vacancy } from '../vacancies/$vacancyId'
 
@@ -39,8 +39,6 @@ describe('a bad search value is dropped, the good ones stay', () => {
     ['/onboarding', onboarding, 'step', ['NOPE'], ['tos', 'contract']],
     ['/projects', projects, 'status', ['NOPE'], ['ARCHIVED']],
     ['/projects', projects, 'archived', ['NOPE', 'true', 1, 0, null], [true, false]],
-    ['/team', team, 'archived', ['NOPE', 'true', 1, 0, null], [true, false]],
-    ['/users', users, 'archived', ['NOPE', 'true', 1, 0, null], [true, false]],
     ['/vacancies/$vacancyId', vacancy, 'tab', ['NOPE'], ['applications', 'details']],
   ])('%s %#', (_, route, key, bad, good) => {
     for (const value of bad) {
@@ -48,5 +46,28 @@ describe('a bad search value is dropped, the good ones stay', () => {
     }
     for (const value of good) expect(read(route, { [key]: value })).toStrictEqual({ [key]: value })
     expect(read(route, {})).toStrictEqual({})
+  })
+
+  // These two read the checked search once more on the page, so a dropped key may be absent.
+  it.each([
+    ['/team', team, 'status', ['NOPE', 1], { status: 'archived' }],
+    ['/team', team, 'sort', ['NOPE', 1], { sort: 'members' }],
+    ['/team', team, 'archived', ['NOPE', 1, 0, null, false], { status: 'archived' }],
+    ['/users', users, 'status', ['NOPE', 1], { status: 'all' }],
+    ['/users', users, 'role', ['NOPE', 1], { role: 'HR' }],
+    ['/users', users, 'sort', ['NOPE', 1], { sort: '-added' }],
+    ['/users', users, 'archived', ['NOPE', 1, 0, null, false], { status: 'archived' }],
+  ])('%s %#', (_, route, key, bad, good) => {
+    for (const value of bad) {
+      expect(read(route, { q: 'ann', [key]: value })).toStrictEqual({ q: 'ann' })
+    }
+    expect(read(route, good)).toStrictEqual(good)
+  })
+
+  it.each([
+    ['/team', team],
+    ['/users', users],
+  ])('%s: an old archive link opens the archive', (_, route) => {
+    expect(read(route, { archived: true })).toStrictEqual({ status: 'archived' })
   })
 })

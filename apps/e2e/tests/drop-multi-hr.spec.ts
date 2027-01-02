@@ -59,12 +59,12 @@ test.describe('Drop create — multi-HR (AC5)', () => {
       // UI-level assertion: drop-team detail surfaces both HRs in the members
       // grid (each HR row carries the user's display name).
       await page.goto(`/team/${teamId}`)
-      // Members section scope — exclude sidebar / header repetitions.
-      const main = page.locator('main')
-      await expect(main.getByText(hrA.displayName, { exact: false })).toBeVisible({
+      // The members only: the HRs are named under «Про команду» too.
+      const members = page.getByTestId('team-members')
+      await expect(members.getByText(hrA.displayName, { exact: false })).toBeVisible({
         timeout: 10_000,
       })
-      await expect(main.getByText(hrB.displayName, { exact: false })).toBeVisible()
+      await expect(members.getByText(hrB.displayName, { exact: false })).toBeVisible()
     } finally {
       await cleanupDropViaAPI(page, dropId)
     }

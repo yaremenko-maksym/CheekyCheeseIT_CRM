@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { i18n } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { LOCALES, type Locale } from '@crm/shared'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { LOCALES, type Locale, type SessionUser } from '@crm/shared'
+import { RecordSection } from './RecordSection'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
@@ -13,6 +15,7 @@ import {
   markLocaleConfirmedByUser,
   requestLocaleSwitchFocus,
 } from '@/lib/i18n'
+import { dismissUndoOf, UNDO_MOVED, undoToast } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
 
 /**
@@ -32,8 +35,10 @@ import { cn } from '@/lib/utils'
 // eslint-disable-next-line lingui/no-unlocalized-strings -- language names, not UI copy: a language never needs translating into itself
 const LOCALE_LABELS: Record<Locale, string> = { uk: 'Українська', en: 'English' }
 
+const FAILED = msg`Не вдалося змінити мову інтерфейсу. Спробуйте ще раз`
+
 export function LanguageSection({ current }: { current: Locale }) {
-  const { invalidate } = useAuth()
+  const { user, invalidate } = useAuth()
   const { t } = useLingui()
   // Tracks whether a choice is in flight — dims the wrapper (`opacity-60` +
   // `aria-busy`) and guards re-entry in `choose` below, blocking a second
@@ -107,6 +112,7 @@ export function LanguageSection({ current }: { current: Locale }) {
     // would silently re-open that door with nothing left to catch it.
     if (pending || locale === current) return
     setPending(true)
+    dismissUndoOf('locale')
     try {
       await api.patch('/users/me', { locale })
       // Both markers below MUST be set before `activateLocale` — that call
@@ -116,6 +122,33 @@ export function LanguageSection({ current }: { current: Locale }) {
       requestLocaleSwitchFocus(locale)
       await activateLocale(locale)
       invalidate()
+      undoToast({
+        message: msg`Мову інтерфейсу змінено`,
+        subject: 'locale',
+        undo: async () => {
+          const { data: now } = await api.get<SessionUser>('/auth/me')
+          // Stryker disable next-line OptionalChaining: equivalent, the switch stands only on the page of who is signed in
+          if (now.id !== user?.id || now.locale !== locale) {
+            // First the language of the account, then the words in it.
+            await activateLocale(now.locale)
+            invalidate()
+            toast.error(i18n._(UNDO_MOVED))
+            return
+          }
+          await api.patch('/users/me', { locale: current })
+          markLocaleConfirmedByUser(current)
+          await activateLocale(current)
+          invalidate()
+        },
+        // In the language of the page by then.
+        onError: (err) => {
+          // The choice is saved: the refetched account activates it.
+          if (isUserSavedViewUnavailable(err)) {
+            invalidate()
+            toast.error(getApiErrorMessage(err))
+          } else toast.error(i18n._(FAILED))
+        },
+      })
     } catch (err) {
       // CR-M-3 follow-up ("точка 3", PR #706 fix-round 3 review): if
       // `activateLocale` throws after a successful PATCH, the focus request
@@ -135,21 +168,15 @@ export function LanguageSection({ current }: { current: Locale }) {
       // (copy-review COPY-H-1, PR #696 fix-round 1). This toast has exactly
       // one scenario ("could not save the language choice"), so a catalog
       // string beats trying to relay whatever the backend said.
-      toast.error(t`Не вдалося змінити мову інтерфейсу. Спробуйте ще раз`)
+      toast.error(i18n._(FAILED))
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">
-          <Trans>Мова інтерфейсу</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {/* Wrapper carries the pending state instead of `disabled` on
+    <RecordSection title={<Trans>Мова інтерфейсу</Trans>}>
+      {/* Wrapper carries the pending state instead of `disabled` on
             `SegmentedToggle` (UX-M-2, PR #696 fix-round 2): a disabled
             button loses DOM focus to `<body>` in Chromium and it is never
             restored. `opacity-60` signals the wait visually; `aria-busy`
@@ -160,26 +187,25 @@ export function LanguageSection({ current }: { current: Locale }) {
             focus-loss on a second real mouse click during `pending`, just
             through a different mechanism. Clicks stay routed to the
             button; re-entry is guarded in `choose` above instead. */}
-        <div
-          ref={wrapperRef}
-          aria-busy={pending}
-          data-testid="locale-switcher-wrapper"
-          className={cn(pending && 'opacity-60')}
-        >
-          <SegmentedToggle
-            value={current}
-            onChange={choose}
-            options={LOCALES.map((locale) => ({
-              value: locale,
-              label: LOCALE_LABELS[locale],
-            }))}
-            ariaLabel={t`Мова інтерфейсу`}
-            testId="locale-option"
-            layoutId="locale-switcher"
-            className="w-fit"
-          />
-        </div>
-      </CardContent>
-    </Card>
+      <div
+        ref={wrapperRef}
+        aria-busy={pending}
+        data-testid="locale-switcher-wrapper"
+        className={cn(pending && 'opacity-60')}
+      >
+        <SegmentedToggle
+          value={current}
+          onChange={choose}
+          options={LOCALES.map((locale) => ({
+            value: locale,
+            label: LOCALE_LABELS[locale],
+          }))}
+          ariaLabel={t`Мова інтерфейсу`}
+          testId="locale-option"
+          layoutId="locale-switcher"
+          className="w-fit"
+        />
+      </div>
+    </RecordSection>
   )
 }

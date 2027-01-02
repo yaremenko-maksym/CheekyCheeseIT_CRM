@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ResumeVerificationFailure } from '../ResumeVerificationFailure'
 
-const REASON = 'Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти.'
+const REASON = 'Спершу збережіть зміни у фактах. Повторна перевірка читає лише збережене.'
 
 function renderFailure(retryDisabled: boolean, disabled = false) {
   return render(

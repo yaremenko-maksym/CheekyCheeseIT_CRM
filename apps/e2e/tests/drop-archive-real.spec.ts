@@ -76,6 +76,7 @@ test.describe('Drop-team archive — real-API (AC1)', () => {
 
       // Step 4: navigate to the drop-team detail and click Архівувати.
       await page.goto(`/team/${teamId}`)
+      await page.getByTestId('team-actions').click()
       const archiveBtn = page.getByTestId('team-archive-button')
       await expect(archiveBtn).toBeVisible({ timeout: 10_000 })
       await archiveBtn.click()
@@ -196,7 +197,7 @@ test.describe('Drop-team archive — real-API (AC1)', () => {
     let cleanedUp = false
     try {
       await page.goto(`/team/${teamId}`)
-      await expect(page.getByTestId('team-archive-button')).toBeVisible({ timeout: 10_000 })
+      await page.getByTestId('team-actions').click()
       await page.getByTestId('team-archive-button').click()
 
       const dialog = page.getByRole('dialog')

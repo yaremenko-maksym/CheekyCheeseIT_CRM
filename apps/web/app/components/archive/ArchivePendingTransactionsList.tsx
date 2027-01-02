@@ -34,10 +34,10 @@ export function ArchivePendingTransactionsList({
   // the same list looked like they came from different systems. Both paths
   // now go through the same `formatDate(..., 'monthYear')` style this PR
   // already introduced for exactly this shape («Травень 2026» / «May 2026»).
-  function formatPeriod(tx: ArchivePendingTransaction): string {
+  function formatPeriod(tx: ArchivePendingTransaction): string | null {
     if (tx.salaryMonth) return formatDate(new Date(`${tx.salaryMonth}-01`), locale, 'monthYear')
     if (tx.txDate) return formatDate(tx.txDate, locale)
-    return '—'
+    return null
   }
 
   if (!transactions || transactions.length === 0) return null
@@ -49,7 +49,7 @@ export function ArchivePendingTransactionsList({
     >
       <p className="text-sm font-medium text-destructive">
         <Trans>
-          Незакриті транзакції, що чекають виплати ({transactions.length}) — залишаться в системі і
+          Незакриті транзакції, що чекають виплати ({transactions.length}) залишаться в системі і
           підлягатимуть виплаті
         </Trans>
       </p>
@@ -61,7 +61,7 @@ export function ArchivePendingTransactionsList({
             className="flex items-center justify-between gap-3"
           >
             <span className="text-muted-foreground">
-              {i18n._(TYPE_LABEL_MESSAGES[tx.type])} · {formatPeriod(tx)}
+              {[i18n._(TYPE_LABEL_MESSAGES[tx.type]), formatPeriod(tx)].filter(Boolean).join(', ')}
             </span>
             <span className="shrink-0 font-medium tabular-nums text-foreground">
               {/* UX-M-2 (fix-round 2): was `formatAmount(tx.amount, tx.currency)` —

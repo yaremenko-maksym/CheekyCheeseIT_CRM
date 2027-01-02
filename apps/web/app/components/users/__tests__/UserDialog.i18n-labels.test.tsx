@@ -14,8 +14,6 @@
  * team-mode radios need a click to reach their second branch.
  */
 import {
-  act,
-  fireEvent,
   render as rtlRender,
   screen,
   waitFor,
@@ -26,7 +24,6 @@ import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { loadedProfile } from '@/test/loaded-profile'
 import { i18n } from '@lingui/core'
 import type { TeamDto, UserProfileDto } from '@crm/shared'
 
@@ -46,6 +43,7 @@ beforeEach(async () => {
 // ── Mocks (same shape as UserDialog.create-wizard.test.tsx) ────────────────
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -56,6 +54,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -95,12 +94,16 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-
-vi.mock('@/hooks/use-user-profile', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/use-user-profile')>()),
-  useUser: loadedProfile,
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // Flexible per-queryKey `useQuery` mock — lets individual tests supply just
 // the fixture their scenario needs (vacant drop-teams, a junior's active
@@ -172,7 +175,7 @@ describe('UserDialog — Identity + contract-data sections (JUNIOR default)', ()
     expect(screen.getByText('Роль')).toBeInTheDocument()
     expect(screen.getByText('Мова інтерфейсу')).toBeInTheDocument()
     expect(
-      screen.getByText('Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.'),
+      screen.getByText('Користувач може змінити мову інтерфейсу у своєму профілі.'),
     ).toBeInTheDocument()
   })
 
@@ -207,7 +210,7 @@ describe('UserDialog — Identity + contract-data sections (JUNIOR default)', ()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     expect(screen.getByText('Професія')).toBeInTheDocument()
     expect(screen.getByText('Технології')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Почніть вводити: React, Node.js…')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Почніть вводити: React, Node.js')).toBeInTheDocument()
   })
 
   it('Section «Фінанси» (JUNIOR default): salary amount + currency labels', () => {
@@ -221,7 +224,7 @@ describe('UserDialog — Identity + contract-data sections (JUNIOR default)', ()
   it('Section «Команда» (JUNIOR create): project field label + hint', () => {
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     expect(screen.getByText('Команда')).toBeInTheDocument()
-    expect(screen.getByText('Проєкт')).toBeInTheDocument()
+    expect(screen.getByText('Проєкт (необов’язково)')).toBeInTheDocument()
     expect(screen.getByText('Можна прикріпити пізніше в розділі «Проєкти»')).toBeInTheDocument()
   })
 })
@@ -231,7 +234,7 @@ describe('UserDialog — Section «Реквізити для виплат» (JUN
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     expect(screen.getByText('Реквізити для виплат')).toBeInTheDocument()
     expect(screen.getByText('Спосіб виплати')).toBeInTheDocument()
-    const group = screen.getByRole('radiogroup', { name: 'Спосіб виплати' })
+    const group = screen.getByRole('radiogroup', { name: 'Спосіб виплати', hidden: true })
     expect(within(group).getByText('USDT ERC-20')).toBeInTheDocument()
     expect(within(group).getByText('ФОП (UAH)')).toBeInTheDocument()
     // Default payment method for JUNIOR is BANK_UAH_FOP — the FOP note, not
@@ -262,7 +265,7 @@ describe('UserDialog — Section «Реквізити для виплат» (JUN
   it('switching the toggle to USDT ERC-20 flips the note AND reveals the wallet fields', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    const group = screen.getByRole('radiogroup', { name: 'Спосіб виплати' })
+    const group = screen.getByRole('radiogroup', { name: 'Спосіб виплати', hidden: true })
     await user.click(within(group).getByText('USDT ERC-20'))
 
     expect(
@@ -324,6 +327,7 @@ describe('UserDialog — role SENIOR: share field, USDT-only requisites, team se
     await selectRole(user, 'Сеньйор')
 
     expect(screen.queryByText('Немає команд дропа без активного сеньйора.')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('user-dialog-team-mode-join-drop'))
     // <Plural> one="# команда доступна." — exact for count=1.
     expect(screen.getByText('1 команда доступна.')).toBeInTheDocument()
   })
@@ -389,7 +393,7 @@ describe('UserDialog — JUNIOR edit mode: read-only "Активні проєк�
     render(<UserDialog mode="edit" user={juniorProfile} onClose={vi.fn()} />)
     expect(screen.getByText('Команда')).toBeInTheDocument()
     expect(screen.getByText('Активні проєкти')).toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-junior-projects')).toHaveTextContent('Acme — Website')
+    expect(screen.getByTestId('user-dialog-junior-projects')).toHaveTextContent('Acme: Website')
   })
 
   it('the submit button reads "Зберегти" (exact) while idle — the ONLY place submitLabel is actually rendered', () => {
@@ -399,141 +403,5 @@ describe('UserDialog — JUNIOR edit mode: read-only "Активні проєк�
     render(<UserDialog mode="edit" user={juniorProfile} onClose={vi.fn()} />)
     expect(screen.getByTestId('user-dialog-submit')).toHaveTextContent('Зберегти')
     expect(screen.getByTestId('user-dialog-submit')).not.toHaveTextContent('Зберігаємо')
-  })
-})
-
-// ── Email-change confirmation dialog (edit mode only) ──────────────────────
-
-describe('UserDialog — email-change confirmation dialog (edit mode)', () => {
-  const seniorProfile: UserProfileDto = {
-    id: 'senior-9',
-    email: 'old@example.dev',
-    displayName: 'Сеньйор Едіт',
-    role: 'SENIOR',
-    avatarUrl: null,
-    avatarDocumentId: null,
-    telegram: null,
-    phone: null,
-    techStack: null,
-    paymentMethod: 'USDT_ERC20',
-    walletUsdtErc20: '0x' + '1'.repeat(40),
-    walletUsdtLabel: null,
-    bankUahRecipient: null,
-    bankUahIban: null,
-    bankUahRnokpp: null,
-    bankUahBankName: null,
-    seniorSharePercent: 26,
-    dropSharePercent: null,
-    legalFullName: 'Тестов Тест Тестович',
-    monthlySalary: null,
-    salaryCurrency: 'USD',
-    archivedAt: null,
-    adminNote: null,
-    createdAt: new Date().toISOString(),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture, real UserProfileDto has more fields than this scenario needs
-  } as any
-
-  it('shows the old/new email pair, exactly labeled "Старий:"/"Новий:"', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={seniorProfile} onClose={vi.fn()} />)
-
-    const emailInput = screen.getByTestId('user-dialog-email')
-    await user.clear(emailInput)
-    await user.type(emailInput, 'new@example.dev')
-    await user.tab()
-
-    const dialog = await screen.findByTestId('email-change-warning')
-    // The two labels and the two addresses sit as sibling text/element nodes
-    // inside one <span> (no per-label wrapper), so `toHaveTextContent`
-    // (whole-subtree substring match) is the correct query here — `getByText`
-    // matches per-element own-text and would see "Старий: Новий:" concatenated
-    // as this span's single computed text, never "Старий:" alone.
-    //
-    // Each assertion below includes the LITERAL SPACE that follows the label
-    // ("для {' '}", "Старий:{' '}", "Новий:{' '}") on purpose: that `{' '}`
-    // is itself a separate StringLiteral mutant (JSX text alone survives —
-    // `toHaveTextContent`'s whitespace-normalizing substring match cannot
-    // tell "Старий:" from "Старий: " apart on its own, but it CAN tell
-    // "Старий: old@…" from the space-stripped "Старий:old@…").
-    expect(dialog).toHaveTextContent(
-      'Зміна email може розірвати вхід через Google для Сеньйор Едіт',
-    )
-    expect(dialog).toHaveTextContent('Старий: old@example.dev')
-    expect(dialog).toHaveTextContent('Новий: new@example.dev')
-    expect(dialog).toHaveTextContent('new@example.dev')
-  })
-
-  // Parent wiring of EmailChangeWarningDialog (state + form revert live in UserDialog).
-  async function openWarning() {
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={seniorProfile} onClose={vi.fn()} />)
-    const emailInput = screen.getByTestId('user-dialog-email')
-    await user.clear(emailInput)
-    await user.type(emailInput, 'new@example.dev')
-    await user.tab()
-    await screen.findByTestId('email-change-warning')
-    return { user, emailInput }
-  }
-
-  it('«Скасувати» reverts the email field to the original and closes the warning', async () => {
-    const { user, emailInput } = await openWarning()
-    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
-    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    expect(emailInput).toHaveValue('old@example.dev')
-  })
-
-  it('«Підтвердити зміну» keeps the new email and closes the warning', async () => {
-    const { user, emailInput } = await openWarning()
-    await user.click(screen.getByTestId('email-change-confirm'))
-    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    expect(emailInput).toHaveValue('new@example.dev')
-  })
-
-  it.each([
-    ['the control the admin was heading for', 'user-dialog-submit'],
-    ['the edit dialog when the browser names no control', null],
-  ])('gives the focus back to %s, and does not open again', async (_name, testId) => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={seniorProfile} onClose={vi.fn()} />)
-    const dialog = screen.getByRole('dialog')
-    const emailInput = screen.getByTestId('user-dialog-email')
-    await user.clear(emailInput)
-    await user.type(emailInput, 'new@example.dev')
-    const next = testId ? screen.getByTestId(testId) : null
-    act(() => (next ? next.focus() : emailInput.blur()))
-    await user.click(screen.getByTestId('email-change-confirm'))
-    await waitFor(() => expect(next ?? dialog).toHaveFocus())
-    expect(screen.queryByTestId('email-change-warning')).toBeNull()
-  })
-
-  it('a click outside straight from the changed email asks first and keeps the dialog open', async () => {
-    const onClose = vi.fn()
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={seniorProfile} onClose={onClose} />)
-    const emailInput = screen.getByTestId('user-dialog-email')
-    const clickOutside = async () => {
-      fireEvent.pointerDown(document.body)
-      act(() => emailInput.blur())
-      fireEvent.click(document.body)
-      await act(() => new Promise((r) => setTimeout(r)))
-    }
-    await user.clear(emailInput)
-    await user.type(emailInput, 'new@example.dev')
-    await clickOutside()
-    expect(screen.getByTestId('email-change-warning')).toBeInTheDocument()
-    expect(onClose).not.toHaveBeenCalled()
-
-    // Answered: the next click outside closes the dialog as always.
-    await user.click(within(screen.getByTestId('email-change-warning')).getByText('Скасувати'))
-    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    await clickOutside()
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('Escape puts the stored email back, so that the next save cannot send the new one unasked', async () => {
-    const { user, emailInput } = await openWarning()
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    expect(emailInput).toHaveValue('old@example.dev')
   })
 })

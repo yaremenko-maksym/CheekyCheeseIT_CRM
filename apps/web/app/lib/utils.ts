@@ -42,3 +42,8 @@ export function amountFieldText(stored: string): string {
   const text = parseFloat(stored).toString()
   return AMBIGUOUS_AMOUNT.test(text) ? `${text}0` : text
 }
+
+/** The key belongs to an input method (IME). Safari reports the accepting Enter only as 229. */
+export function isImeKey(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229
+}

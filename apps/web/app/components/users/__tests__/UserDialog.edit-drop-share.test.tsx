@@ -31,7 +31,6 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { loadedProfile } from '@/test/loaded-profile'
 
 // task-i18n-stage3a (Task 1) blast-radius: `UserDialog` renders the shared
 // `TechAutocompleteInput`/`PhoneInput` (`components/ui/`), which now call
@@ -49,6 +48,7 @@ beforeEach(async () => {
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -59,6 +59,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -87,8 +88,14 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-vi.mock('@/hooks/use-user-profile', () => ({
-  useUser: loadedProfile,
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
 }))
 
 // Real useMutation pass-through (mirrors UserDialog.create-wizard.test.tsx) so
@@ -128,6 +135,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { saveEdit } from './form-actions'
 
 const dropUser: UserProfileDto = {
   id: 'drop-1',
@@ -188,7 +196,7 @@ describe('UserDialog — edit-mode DROP share % persists on submit (prod bug rep
     fireEvent.blur(shareInput)
     expect(shareInput).toHaveValue(10)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalled()
@@ -196,6 +204,56 @@ describe('UserDialog — edit-mode DROP share % persists on submit (prod bug rep
 
     const [, body] = mockPatch.mock.calls[0] as [string, Record<string, unknown>]
     expect(body).toHaveProperty('dropSharePercent', 10)
+  })
+
+  // Stored nothing, shown as 5: only the move says that 5 is meant.
+  it('5 set on purpose over a share that is not stored is input, and is sent', async () => {
+    const user = userEvent.setup()
+    render(
+      <UserDialog mode="edit" user={{ ...dropUser, dropSharePercent: null }} onClose={vi.fn()} />,
+    )
+    const shareInput = await screen.findByRole('spinbutton', { name: 'Частка дропа у відсотках' })
+    fireEvent.change(shareInput, { target: { value: '6' } })
+    fireEvent.change(shareInput, { target: { value: '5' } })
+    expect(shareInput).toHaveValue(5)
+
+    fireEvent.click(screen.getByTestId('user-dialog-cancel'))
+    fireEvent.click(await screen.findByTestId('user-dialog-leave-safe'))
+    await saveEdit(user)
+
+    await waitFor(() => expect(mockPatch).toHaveBeenCalled())
+    expect(mockPatch.mock.calls[0]?.[1]).toHaveProperty('dropSharePercent', 5)
+  })
+
+  it.each([
+    ['only looked at', null, false],
+    ['moved and put back to the stored one', 5, true],
+  ])('a share %s is not sent', async (_name, stored, moved) => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <UserDialog mode="edit" user={{ ...dropUser, dropSharePercent: stored }} onClose={onClose} />,
+    )
+    const shareInput = await screen.findByRole('spinbutton', { name: 'Частка дропа у відсотках' })
+    if (moved) {
+      fireEvent.change(shareInput, { target: { value: '6' } })
+      fireEvent.change(shareInput, { target: { value: '5' } })
+    }
+    fireEvent.focus(shareInput)
+    fireEvent.blur(shareInput)
+    await saveEdit(user)
+    await waitFor(() => expect(mockPatch).toHaveBeenCalled())
+    expect(mockPatch.mock.calls[0]?.[1]).not.toHaveProperty('dropSharePercent')
+  })
+
+  it('a stored share moved and put back is no input: closing asks nothing', async () => {
+    const onClose = vi.fn()
+    render(<UserDialog mode="edit" user={dropUser} onClose={onClose} />)
+    const shareInput = await screen.findByRole('spinbutton', { name: 'Частка дропа у відсотках' })
+    fireEvent.change(shareInput, { target: { value: '6' } })
+    fireEvent.change(shareInput, { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('user-dialog-cancel'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -219,7 +277,7 @@ describe('UserDialog — edit-mode SENIOR share % persists on submit (regression
     fireEvent.blur(shareInput)
     expect(shareInput).toHaveValue(30)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalled()

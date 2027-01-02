@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { useUser } from '@/hooks/use-user-profile'
 
@@ -19,18 +19,23 @@ type UseEditingUserArgs = {
  * viewer sees every field unmasked there. Until it loads we fall back to the
  * list-item so identity (name/email/role) renders instantly.
  *
+ * Only an answer of this opening counts. The cached profile may be older than a save the banner has
+ * just reported, and a form seeded from it would show, and send back, the values before that save.
+ *
  * `fullProfileLoadedId` is a marker used to re-trigger `form.reset` once the
  * full /:id profile lands: null while only the slim list-item is available,
  * then the user id.
  */
 export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
-  const {
-    data: fullProfile,
-    isError,
-    isFetching,
-    isPaused,
-    refetch,
-  } = useUser(listUser?.id, isEdit && open && !!listUser?.id)
+  const { data, isError, isFetching, isPaused, isFetchedAfterMount, refetch } = useUser(
+    listUser?.id,
+    isEdit && open && !!listUser?.id,
+    'always',
+  )
+  // Kept once there: a later refetch that fails takes nothing from the form.
+  const [landed, setLanded] = useState(false)
+  if (!landed && isFetchedAfterMount && !isError) setLanded(true)
+  const fullProfile = landed ? data : undefined
   const editingUser: UserProfileDto | null = useMemo(() => {
     if (!isEdit || !listUser) return null
     // buildProfileView returns `{ user, permissions, data }`; `.user` is the

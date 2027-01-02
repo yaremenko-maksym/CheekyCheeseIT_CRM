@@ -120,31 +120,10 @@
   "/pending @375": {
     "label-content-name-mismatch": 1
   },
-  "/profile @1440 ADMIN": {
-    "aria-allowed-attr": 1,
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 DROP": {
-    "aria-allowed-attr": 1,
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 HR": {
-    "aria-allowed-attr": 1,
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 JUNIOR": {
-    "aria-allowed-attr": 1,
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 MANAGER": {
-    "aria-allowed-attr": 1,
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 SENIOR": {
+  "/profile @1440": {
     "label-content-name-mismatch": 3
   },
   "/profile @375": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 2
   },
   "/profile/$userId @1440": {
@@ -210,40 +189,30 @@
     "label-content-name-mismatch": 1
   },
   "/team @1440 ADMIN": {
-    "button-name": 1,
     "label-content-name-mismatch": 2
   },
   "/team @1440 DROP": {
     "label-content-name-mismatch": 2,
-    "target-size": 3
+    "target-size": 2
   },
   "/team @1440 HR": {
-    "button-name": 1,
     "label-content-name-mismatch": 2
   },
   "/team @1440 MANAGER": {
-    "button-name": 1,
     "label-content-name-mismatch": 2
   },
   "/team @1440 SENIOR": {
     "label-content-name-mismatch": 2,
-    "target-size": 3
+    "target-size": 2
   },
   "/team @375": {
-    "button-name": 1,
     "label-content-name-mismatch": 1
   },
   "/users @1440": {
-    "button-name": 2,
-    "color-contrast": 7,
-    "label-content-name-mismatch": 2,
-    "target-size": 6
+    "label-content-name-mismatch": 2
   },
   "/users @375": {
-    "button-name": 2,
-    "color-contrast": 7,
-    "label-content-name-mismatch": 1,
-    "target-size": 16
+    "label-content-name-mismatch": 1
   },
   "/vacancies @1440": {
     "label-content-name-mismatch": 2

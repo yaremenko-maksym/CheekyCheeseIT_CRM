@@ -73,7 +73,7 @@ export function ChangePersonalEmailDialog({
   // is non-null — true for both `isRemoval` (field cleared) AND an ordinary
   // change (field holds a different, valid address). Only the FIRST-time
   // set (`currentEmail === null`, nothing to revoke) is purely additive.
-  // `ArchiveUserDialog`'s submit button uses the same `destructive` variant
+  // `ArchiveUserConfirmDialog`'s submit button uses the same `destructive` variant
   // for its own irreversible action, and `AdminActionsMenu`'s "Архивировать"
   // item is styled the same red — this dialog's default (`primary`, same
   // gold as a no-consequence "Сохранить") didn't visually distinguish a
@@ -81,7 +81,7 @@ export function ChangePersonalEmailDialog({
   // here (copy-review PR #623 round 4 owns that wording separately).
   //
   // COPY-L-3 (security-review PR #623 closing round) — revisited, kept as
-  // is: `ArchiveUserDialog`'s own destructive button DOES name the action
+  // is: `ArchiveUserConfirmDialog`'s own destructive button DOES name the action
   // ("Архивировать", not "Сохранить"), which is the stronger precedent and
   // an argument for renaming this one too. Not doing it: (1) "Сохранить" is
   // still the grammatically correct verb for what this click actually does
@@ -89,7 +89,7 @@ export function ChangePersonalEmailDialog({
   // action that has no less-severe reading; (2) the consequence is already
   // spelled out in PROSE immediately above the button (`description`
   // below), so the admin is not relying on the button label alone the way
-  // `ArchiveUserDialog`'s confirmation (typed name, no body text) does; (3)
+  // `ArchiveUserConfirmDialog`'s confirmation (typed name, no body text) does; (3)
   // an existing regression test
   // (`ChangePersonalEmailDialog.test.tsx`, "submit button is the
   // destructive variant … even though the label stays 'Сохранить'") already
@@ -167,18 +167,17 @@ export function ChangePersonalEmailDialog({
   // an nbsp can only hold the line count or raise it, never lower it).
   const description = isAdding ? (
     <Trans>
-      На цю адресу одразу піде запрошення — увійти нею співробітник зможе лише після того, як
-      підтвердить адресу
+      На цю адресу одразу піде запрошення. Увійти з нею співробітник зможе лише після підтвердження
     </Trans>
   ) : isRemoval ? (
     <Trans>
-      Видаліть — і вхід за цією адресою закриється одразу, навіть якщо співробітник уже підтвердив
-      її
+      Щойно ви видалите адресу, увійти з нею стане неможливо, навіть якщо співробітник її вже
+      підтвердив
     </Trans>
   ) : (
     <Trans>
-      Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже
-      підтвердив її — на нову адресу піде запрошення
+      Щойно ви збережете зміну, увійти з поточною адресою стане неможливо, навіть якщо співробітник
+      її вже підтвердив. На нову адресу піде запрошення
     </Trans>
   )
 
@@ -186,7 +185,7 @@ export function ChangePersonalEmailDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          {/* COPY-M-10: title names the ACTION (matches ArchiveUserDialog's
+          {/* COPY-M-10: title names the ACTION (matches ArchiveUserConfirmDialog's
               own house style), not the field — the field already has its
               own <Label> 40px below, and repeating it there was the finding. */}
           <DialogTitle>
@@ -283,7 +282,7 @@ export function ChangePersonalEmailDialog({
             {/* COPY-M-11: the button names the actual destructive action
                 instead of the neutral "Сохранить" — the last word the admin
                 reads before an irreversible revoke must not be the softest
-                one in the dialog (ArchiveUserDialog's own precedent). */}
+                one in the dialog (ArchiveUserConfirmDialog's own precedent). */}
             {isRemoval ? <Trans>Видалити адресу</Trans> : <Trans>Зберегти</Trans>}
           </Button>
         </DialogFooter>

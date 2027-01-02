@@ -42,7 +42,9 @@ test.describe('HR create senior dialog', () => {
 
     // The dialog closes and a success toast confirms the creation.
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Сеньйора створено, команду сформовано')).toBeVisible()
+    await expect(
+      page.locator('[data-feedback]').getByText('Сеньйора створено, команду сформовано'),
+    ).toBeVisible()
 
     expect(posted).toHaveLength(1)
     const body = posted[0]!
@@ -67,7 +69,7 @@ test.describe('HR create senior dialog', () => {
       expect(body).not.toHaveProperty(key)
     }
     // And no validation-failure toast.
-    await expect(page.getByText('Не вдалося створити команду')).toHaveCount(0)
+    await expect(page.getByText('Не вдалося створити сеньйора')).toHaveCount(0)
   })
 
   test('with no role the dialog shows the floor error inline and does not POST', async ({

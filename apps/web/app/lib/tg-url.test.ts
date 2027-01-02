@@ -1,23 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { safeTelegramHref, tgDisplay, tgUrl } from './tg-url'
-
-describe('tgUrl', () => {
-  it('prepends https://t.me/ to a bare handle', () => {
-    expect(tgUrl('team_kovalenko')).toBe('https://t.me/team_kovalenko')
-  })
-
-  it('strips leading @ before building the URL', () => {
-    expect(tgUrl('@maksym_yaremenko')).toBe('https://t.me/maksym_yaremenko')
-  })
-
-  it('passes through an already-valid https URL unchanged', () => {
-    expect(tgUrl('https://t.me/some_channel')).toBe('https://t.me/some_channel')
-  })
-
-  it('does not double-strip @ when handle has no @', () => {
-    expect(tgUrl('nopre')).toBe('https://t.me/nopre')
-  })
-})
+import { safeTelegramHref, tgDisplay } from './tg-url'
 
 describe('tgDisplay', () => {
   it('returns @handle for bare handle', () => {

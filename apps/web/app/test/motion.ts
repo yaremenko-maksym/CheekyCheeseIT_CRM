@@ -9,3 +9,16 @@ export function firstPaintOpacity(el: HTMLElement, levelsUp = 0): string | undef
   for (let i = 0; i < levelsUp; i++) node = node?.parentElement ?? null
   return node?.style.opacity
 }
+
+/**
+ * The first-frame inline opacities, on `el` and every ancestor, that are not the final one: an
+ * empty list means nothing above the element fades in (markup with no motion wrapper included).
+ */
+export function fadingOpacities(el: HTMLElement | null): string[] {
+  const found: string[] = []
+  for (let node = el; node; node = node.parentElement) {
+    const opacity = node.style.opacity
+    if (opacity !== '' && opacity !== '1') found.push(opacity)
+  }
+  return found
+}

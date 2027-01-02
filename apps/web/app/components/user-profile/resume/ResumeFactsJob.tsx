@@ -78,7 +78,10 @@ export function JobBlock({
   const techA11y = a11y(`${base}.technologies`)
 
   return (
-    <div className="space-y-3 rounded-lg border p-3" data-testid={`resume-facts-job-${index}`}>
+    <div
+      className="@container space-y-3 rounded-lg border p-3"
+      data-testid={`resume-facts-job-${index}`}
+    >
       {/* flex-wrap: at 320 the actions drop below the title, as on the facts card headers (QA-11). */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">
@@ -148,7 +151,7 @@ export function JobBlock({
           />
           {fieldError(`${base}.location`)}
         </div>
-        <div className="space-y-1.5 lg:col-span-2 xl:col-span-1">
+        <div className="space-y-1.5 sm:col-span-2 @min-[480px]:col-span-1">
           <Label htmlFor={startA11y.id}>
             <Trans>Початок</Trans>
           </Label>
@@ -168,7 +171,7 @@ export function JobBlock({
           />
           {fieldError(`${base}.start`)}
         </div>
-        <div className="space-y-1.5 lg:col-span-2 xl:col-span-1">
+        <div className="space-y-1.5 sm:col-span-2 @min-[480px]:col-span-1">
           <Label htmlFor={endA11y.id}>
             <Trans>Кінець</Trans>
           </Label>

@@ -2,8 +2,8 @@
  * PR #1996: the alert of a list that did not load. Where the keyboard focus goes when "retry" is
  * pressed (CR-L-5 / UX-L-4), that a failure belongs to one opening of its dialog (UX-L-5), and that
  * its alert stays until that dialog has faded out (QA-LOW-5). One table over every place that shows
- * `CashPartiesLoadError`, nine in dialogs and one on the profile page, then the two lists of `RejoinTeamDialog`, which have the same button without
- * the alert (CR-L-9 / UX-L-8). The queries are real: only the API boundary is mocked.
+ * `CashPartiesLoadError`, then the transactions of a profile, which have the alert of that page, and the two
+ * lists of `RejoinTeamDialog`, which have the same button without the alert (CR-L-9 / UX-L-8). The queries are real: only the API boundary is mocked.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactElement } from 'react'
@@ -186,21 +186,6 @@ const PLACES: Place[] = [
     alert: 'salary-gap-error',
     target: 'salary-gap-month',
   },
-  {
-    // On a page, not in a dialog. An empty list has no control either: the first button of its card.
-    place: 'transactions of a profile',
-    user: ADMIN,
-    ui: (
-      <main>
-        <button>navigation</button>
-        <FinanceTab userId="junior-1" />
-      </main>
-    ),
-    endpoint: '/users/junior-1/transactions',
-    data: [],
-    alert: 'profile-transactions-error',
-    target: 'profile-transactions',
-  },
 ]
 
 /** Shows the place with its failed list; every later request waits for `settle`. */
@@ -255,7 +240,7 @@ describe.each(PLACES)('retry in the load alert: $place', (place) => {
     await settle.resolve(place.data)
     await waitFor(() => expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument())
     const field = screen.getByTestId(place.target)
-    // The month picker and the card of a profile are groups: their first select stands for them.
+    // The month picker is a group: its first select stands for it.
     const control = field.matches('button') ? field : within(field).getAllByRole('combobox')[0]
     await waitFor(() => expect(control).toHaveFocus())
     expect(control).toBeEnabled()
@@ -292,6 +277,57 @@ describe.each(PLACES)('a failure of an earlier opening: $place', (place) => {
     pickType('admin_income')
     reopen()
     await expectOnlyNewFailure(3)
+  })
+})
+
+describe('the transactions of a profile', () => {
+  const place: Omit<Place, 'target'> = {
+    place: 'transactions of a profile',
+    user: ADMIN,
+    ui: (
+      <main data-focus-holder="" tabIndex={-1}>
+        <button>navigation</button>
+        <FinanceTab userId="junior-1" />
+      </main>
+    ),
+    endpoint: '/users/junior-1/transactions',
+    data: [],
+    alert: 'profile-transactions-error',
+  }
+  async function pressRetry() {
+    const shown = await showFailed({ ...place, target: '' })
+    const button = within(shown.box).getByRole('button', { name: 'Повторити' })
+    act(() => button.focus())
+    fireEvent.click(button)
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+    return { ...shown, button }
+  }
+
+  it('a list that loads leaves the focus with the page, not with the navigation', async () => {
+    const { settle } = await pressRetry()
+    await settle.resolve([])
+    await waitFor(() => expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument())
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
+
+  it('a second failure keeps the focus on the button, which says that its press was heard', async () => {
+    const { button, settle } = await pressRetry()
+    expect(button).toHaveFocus()
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    await settle.reject()
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'))
+    expect(button).toBeInTheDocument()
+    expect(button).toHaveFocus()
+  })
+
+  it('a failure of an earlier visit is not shown while the list loads anew; a new one is', async () => {
+    const { settle, reopen } = await showFailed({ ...place, target: '' })
+    reopen()
+    expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument()
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument()
+    await settle.reject()
+    expect(await screen.findByTestId(place.alert)).toBeInTheDocument()
   })
 })
 
@@ -339,7 +375,7 @@ describe('a dialog that fades out', () => {
         </QueryClientProvider>
       )
       const { rerender } = render(page(true), { wrapper: I18nTestProvider })
-      const button = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+      const button = await screen.findByRole('button', { name: 'Повторити' })
       rerender(page(false))
       expect(screen.getByTestId('rejoin-team-dialog')).toHaveAttribute('data-state', 'closed')
       expect(button).toBeInTheDocument()
@@ -408,7 +444,7 @@ describe('retry in the team dialog of a returning SENIOR: a list that loads move
 
   /** Presses the only retry button and answers it with `data`. */
   async function pressRetry(data: unknown) {
-    const button = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    const button = await screen.findByRole('button', { name: 'Повторити' })
     let resolve!: (data: unknown) => void
     load.mockImplementationOnce(() => new Promise((done) => (resolve = done)))
     act(() => button.focus())
@@ -448,8 +484,8 @@ describe('retry in the team dialog of a returning SENIOR: a list that loads move
 
   it.each([
     { to: 'the chosen option', data: [TEAM], target: 'rejoin-team-mode-join-drop' },
-    // The chosen option is disabled when no team is left.
-    { to: 'the other option', data: [], target: 'rejoin-team-mode-create-new' },
+    // With no team left the choice moves to the own team.
+    { to: 'the own team', data: [], target: 'rejoin-team-mode-create-new' },
   ])('"join a team" is chosen, $data.length rows: to $to', async ({ data, target }) => {
     load.mockResolvedValueOnce([TEAM])
     load.mockRejectedValueOnce(new Error('offline'))
@@ -459,7 +495,7 @@ describe('retry in the team dialog of a returning SENIOR: a list that loads move
     fireEvent.click(join)
     await act(() => qc.refetchQueries({ queryKey: ['teams', 'rejoin-options'] }))
     await pressRetry(data)
-    expect(join).toBeChecked()
+    expect(screen.getByTestId(target)).toBeChecked()
     await waitFor(() => expect(screen.getByTestId(target)).toHaveFocus())
   })
 })

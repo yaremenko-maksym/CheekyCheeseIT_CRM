@@ -1,13 +1,14 @@
 /**
  * task-manager-share-slider (AC 1, 3, 4): a MANAGER has no salary. The finance section shows the
- * manager's share of net profit as a ShareSlider (0-100, starting at 0), refuses 0 on submit, and
+ * manager's share of net profit as a ShareSlider (0-100, starting at 0), and
  * renders it only for an ADMIN viewer (`canSetManagerShare`).
  */
-import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { FormIssuesContext } from '../../form-issues'
 import { FinanceSection } from '../FinanceSection'
 
 function render(ui: ReactElement) {
@@ -26,13 +27,11 @@ function Harness({
   managerSharePercent = 0,
   canSetManagerShare = true,
   isCreate = true,
-  onSubmit,
 }: {
   role?: string
   managerSharePercent?: number
   canSetManagerShare?: boolean | 'omit'
   isCreate?: boolean
-  onSubmit?: () => void
 }) {
   const form = useForm({
     defaultValues: {
@@ -43,7 +42,6 @@ function Harness({
       monthlySalary: '',
       salaryCurrency: 'USD',
     },
-    onSubmit: () => onSubmit?.(),
   })
   return (
     <>
@@ -51,12 +49,10 @@ function Harness({
         form={form}
         isCreate={isCreate}
         editingUser={null}
-        exchangeRates={undefined}
         {...(canSetManagerShare !== 'omit' && { canSetManagerShare })}
       />
       <button data-testid="to-manager" onClick={() => form.setFieldValue('role', 'MANAGER')} />
       <button data-testid="to-junior" onClick={() => form.setFieldValue('role', 'JUNIOR')} />
-      <button data-testid="submit" onClick={() => void form.handleSubmit()} />
     </>
   )
 }
@@ -92,23 +88,14 @@ describe('FinanceSection — MANAGER', () => {
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
   })
 
-  it('refuses a submit at 0 with a field error and marks the input invalid', async () => {
-    const onSubmit = vi.fn()
-    render(<Harness onSubmit={onSubmit} />)
-    fireEvent.click(screen.getByTestId('submit'))
-    expect(
-      await screen.findByText('Вкажіть частку менеджера від чистого прибутку: від 1 до 100%'),
-    ).toBeInTheDocument()
+  it('the issue the form found is the error of the share', () => {
+    render(
+      <FormIssuesContext.Provider value={{ managerSharePercent: 'Вкажіть частку' }}>
+        <Harness />
+      </FormIssuesContext.Provider>,
+    )
+    expect(screen.getByText('Вкажіть частку')).toBeInTheDocument()
     expect(numberInput()).toHaveAttribute('aria-invalid', 'true')
-    expect(onSubmit).not.toHaveBeenCalled()
-  })
-
-  it('submits once the share is above 0', async () => {
-    const onSubmit = vi.fn()
-    render(<Harness onSubmit={onSubmit} />)
-    fireEvent.change(slider(), { target: { value: '40' } })
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
   })
 
   it('shows the stored percent on edit', () => {
@@ -127,13 +114,10 @@ describe('FinanceSection — MANAGER', () => {
     expect(screen.getByTestId('amount-currency')).toBeInTheDocument()
   })
 
-  it('a non-ADMIN viewer sees neither the slider nor a salary, and 0 does not block submit', async () => {
-    const onSubmit = vi.fn()
-    render(<Harness canSetManagerShare={false} managerSharePercent={30} onSubmit={onSubmit} />)
+  it('a non-ADMIN viewer sees neither the slider nor a salary', () => {
+    render(<Harness canSetManagerShare={false} managerSharePercent={30} />)
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
     expect(screen.queryByText('30%')).not.toBeInTheDocument()
     expect(screen.queryByTestId('amount-currency')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
   })
 })

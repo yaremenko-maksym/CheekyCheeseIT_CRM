@@ -23,7 +23,7 @@
  * network at all is pinned where the gate now lives
  * (`use-pending-items.test.ts`).
  */
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import {
@@ -38,6 +38,7 @@ import { ROLES } from '@crm/shared'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { navItemsFor } from '@/lib/nav-model'
 import { NavSidebar } from '../nav-sidebar'
+import { dropWrite, putWrite } from '@/lib/user-writes'
 
 let mockIsComplete = false
 
@@ -176,6 +177,25 @@ describe('NavSidebar — «Чекають рішення» nav item (label, link
 
     const link = await screen.findByRole('link', { name: 'Чекають рішення' })
     expect(link).toHaveAttribute('href', '/pending')
+  })
+
+  it('an unsettled write of the Users screen marks «Користувачі» only', async () => {
+    mockIsComplete = true
+    putWrite({
+      id: 'w',
+      kind: 'edit',
+      state: 'failed',
+      userId: 'u-1',
+      name: 'Ірина',
+      open: false,
+      holdsValues: false,
+    })
+    renderSidebar({ user: adminUser })
+    const link = await screen.findByRole('link', { name: 'Користувачі: є невирішені повідомлення' })
+    expect(link).toContainElement(screen.getByTestId('nav-attention-dot'))
+    act(() => dropWrite('w'))
+    expect(screen.queryByTestId('nav-attention-dot')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Користувачі' })).toBeInTheDocument()
   })
 
   it('badge count attaches to the /pending item ONLY — not to any other nav item', async () => {

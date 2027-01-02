@@ -69,6 +69,32 @@ test.describe('Senior teamless surfaces — AC5/AC7', () => {
     await expect(dialog.getByText(USERS.hr.displayName)).toBeVisible()
   })
 
+  for (const width of [320, 768])
+    test(`${width} px: every control of the rejoin dialog and the day of the availability fit a finger`, async ({
+      asTeamlessSenior: page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/profile')
+      const height = async (one: import('@playwright/test').Locator) =>
+        (await one.boundingBox())!.height
+      await page.getByTestId('senior-availability-status-free').click()
+      const day = page.getByTestId('senior-availability-from')
+      await expect(day).toBeVisible()
+      expect(await height(day)).toBeGreaterThanOrEqual(44)
+
+      await page.getByTestId('profile-rejoin-button').click()
+      const dialog = page.getByTestId('rejoin-team-dialog')
+      await dialog.getByTestId('rejoin-team-mode-join-drop').click()
+      await expect(dialog.getByTestId('rejoin-drop-team-trigger')).toBeVisible()
+      const controls = [
+        dialog.getByTestId('rejoin-drop-team-trigger'),
+        dialog.getByTestId('rejoin-team-submit'),
+        dialog.getByRole('button', { name: assertInCatalog(uk, 'Скасувати'), exact: true }),
+        dialog.getByTestId('dialog-close'),
+      ]
+      for (const one of controls) expect(await height(one)).toBeGreaterThanOrEqual(44)
+    })
+
   test('A senior who left a free drop team can join it again', async ({
     asTeamlessSenior: page,
   }) => {

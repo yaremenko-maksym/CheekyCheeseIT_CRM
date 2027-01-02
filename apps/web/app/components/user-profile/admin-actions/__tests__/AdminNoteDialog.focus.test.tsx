@@ -9,6 +9,11 @@ import { AdminNoteDialog } from '../AdminNoteDialog'
 
 vi.mock('@/lib/axios', () => ({ api: { patch: vi.fn() } }))
 
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
+
 beforeEach(() => loadCatalog('uk'))
 
 // The profile page renders the dialog only while it is open, next to its own "Add" button.
@@ -51,7 +56,9 @@ it('closes after the save while the profile refetch is still pending', async () 
     </I18nTestProvider>,
   )
   await userEvent.click(screen.getByRole('button', { name: 'add' }))
-  await userEvent.click(await screen.findByRole('button', { name: 'Зберегти' }))
+  // An untouched note sends nothing.
+  await userEvent.type(await screen.findByRole('textbox'), 'Н')
+  await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(refresh).toHaveBeenCalledExactlyOnceWith({ queryKey: ['user-profile', 'u-1'] })
 })

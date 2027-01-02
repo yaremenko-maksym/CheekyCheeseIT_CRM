@@ -4,6 +4,7 @@
  * refuses that with a 403 until onboarding is done), as the JUNIOR hub does (PR #1334 QA-LOW-2).
  * The seam is the HTTP client: the real gate and the real `useMe` run, only `api.get` is faked.
  */
+import type { ReactNode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +13,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn() }))
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'junior-1', role: 'JUNIOR' } }),
 }))
@@ -26,7 +30,7 @@ vi.mock('@/lib/axios', () => ({
     delete: () => Promise.reject(new Error('not mocked')),
   },
 }))
-vi.mock('../UserProfileHeader', () => ({ UserProfileHeader: () => null }))
+vi.mock('../ProfileIdentity', () => ({ ProfileIdentity: () => null }))
 vi.mock('../AvatarUploadDialog', () => ({ AvatarUploadDialog: () => null }))
 vi.mock('../tabs/OverviewTab', () => ({ OverviewTab: () => null }))
 

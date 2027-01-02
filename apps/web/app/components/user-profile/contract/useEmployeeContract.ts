@@ -4,7 +4,10 @@ import { useLingui } from '@lingui/react/macro'
 import type { EmployeeContractDto, EmployeeContractStatus, RevertContractBody } from '@crm/shared'
 import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { assertOnline, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
+import { feedbackSession } from '@/lib/undo-toast'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
 
@@ -118,87 +121,107 @@ async function refetchContractOn409(
 export function useSaveContractBody(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
+    ...NEVER_PARKED,
     mutationFn: async (bodyMarkdown: string) => {
+      assertOnline()
       const res = await api.patch<unknown>(`/users/${userId}/contract`, { bodyMarkdown })
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       // SO8-M-2: refetch first, so the page already shows the current status when the toast lands.
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** POST /api/users/:id/contract/ready — DRAFT → READY_TO_SIGN. */
 export function useMarkContractReady(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
+    ...NEVER_PARKED,
     mutationFn: async () => {
+      assertOnline()
       const res = await api.post<unknown>(`/users/${userId}/contract/ready`)
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       // The refusal can name several fields to fill in: the default 4 s is too short to read it.
       toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`), { duration: 10_000 })
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** POST /api/users/:id/contract/revert — READY_TO_SIGN | SIGNED → DRAFT. */
 export function useRevertContract(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
+    ...NEVER_PARKED,
     // `expectedStatus` = the status the page shows (the one the dialog's warning was chosen from);
     // the API refuses with 409 when the contract moved meanwhile (e.g. got signed).
     mutationFn: async (expectedStatus: RevertContractBody['expectedStatus']) => {
+      assertOnline()
       const body: RevertContractBody = { expectedStatus }
       const res = await api.post<unknown>(`/users/${userId}/contract/revert`, body)
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** POST /api/users/:id/contract/reset — re-derive body from active template. DRAFT only. */
 export function useResetContractToTemplate(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
+    ...NEVER_PARKED,
     mutationFn: async () => {
+      assertOnline()
       const res = await api.post<unknown>(`/users/${userId}/contract/reset`)
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 // ─── PDF blob fetch ───────────────────────────────────────────────────────────
@@ -252,25 +275,30 @@ export function useContractVariables(userId: string) {
 export function useSaveContractCustomValues(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
+    ...NEVER_PARKED,
     mutationFn: async (customValues: Record<string, string>) => {
+      assertOnline()
       const res = await api.patch<unknown>(`/users/${userId}/contract/custom-values`, {
         customValues,
       })
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       // SO9-M-1: DRAFT-only write — on a 409 refetch first, then toast (same order as the other hooks).
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти значення змінних`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 // ─── Re-export shared type for convenience ────────────────────────────────────

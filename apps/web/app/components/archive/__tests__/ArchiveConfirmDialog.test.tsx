@@ -24,7 +24,9 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { said } from '@/test/feedback'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -45,6 +47,7 @@ import { ArchiveConfirmDialog } from '../ArchiveConfirmDialog'
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  clearSnackbars()
   await loadCatalog('uk')
 })
 
@@ -113,7 +116,7 @@ describe('ArchiveConfirmDialog — fetch + loading', () => {
     renderDialog({ entityType: 'team', entityId: 't-1', entityName: 'Gamma' })
 
     expect((await screen.findByRole('alert')).textContent).toBe(expected)
-    expect(screen.queryByText('Рахуємо, що зміниться…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Рахуємо, що зміниться')).not.toBeInTheDocument()
     expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('archive-confirm-input')).not.toBeInTheDocument()
     expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
@@ -201,7 +204,7 @@ describe('ArchiveConfirmDialog — renderImpactText: user delegates to UserArchi
 })
 
 describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DROP)', () => {
-  it('legacy SENIOR team (teamType absent): uses seniorName, falls back to "—" when missing', async () => {
+  it('legacy SENIOR team (teamType absent): uses seniorName, says that the name is missing', async () => {
     mockGet({
       type: 'team',
       isPaired: true,
@@ -216,21 +219,21 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     await screen.findByText(/і її сеньйор/)
     const text = dialog.textContent ?? ''
     expect(text).toContain('Beta Team')
-    expect(text).toContain('—') // seniorName fallback
+    expect(text).toContain('(ім’я не вказано)')
     expect(text).not.toContain('дроп')
     // COPY-M-13: no more "При архівації будуть архівовані" tautology.
     expect(text).toContain('В архів підуть')
     expect(text).not.toContain('При архівації будуть архівовані')
     // `{' '}` boundaries: "сеньйор" -> seniorName/fallback, block1 -> block2.
-    expect(text).toContain('сеньйор —')
+    expect(text).toContain('сеньйор (ім’я не вказано): це пов’язана пара')
     expect(text).toContain('стосується. Це еквівалентно')
     // MUT-1 (fix-round 2): the `</Trans>{' '}<Trans>` boundary itself
     // (legacy-SENIOR branch's own copy of the same block1→block2 join —
     // a SEPARATE source line from the pair-cascade one above).
     expect(text).toContain('). 2 HR у команді залишаються активними учасниками')
-    expect(text).toContain('архівація їх не стосується')
+    expect(text).toContain('Архівація їх не стосується')
     // The closing "equivalent to archiving the senior" sentence repeats the fallback.
-    expect(text).toContain('Це еквівалентно архівації сеньйора —.')
+    expect(text).toContain('Це еквівалентно архівації сеньйора (ім’я не вказано).')
   })
 
   it('legacy SENIOR team with a senior name: both sentences name the senior', async () => {
@@ -282,7 +285,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain(
       '). Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо. 1 HR у команді залишається активним учасником',
     )
-    expect(text).toContain('архівація його не стосується')
+    expect(text).toContain('Архівація його не стосується')
   })
 
   it('DROP team: seniorWillBeDetached=false renders the "немає" branch, not the detach sentence', async () => {
@@ -307,8 +310,8 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain('стосується. Активного сеньйора')
   })
 
-  it('DROP team: seniorWillBeDetached=true with NO seniorName shows "—" for it', async () => {
-    // Pins the `impact.seniorName || '—'` fallback — every
+  it('DROP team: seniorWillBeDetached=true with NO seniorName says so', async () => {
+    // Pins the fallback for a missing name — every
     // other seniorWillBeDetached=true test in this file provides a
     // non-empty seniorName, so that branch had zero coverage.
     mockGet({
@@ -327,7 +330,9 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     const dialog = await screen.findByRole('dialog')
     await screen.findByText(/і її дроп/)
     const text = dialog.textContent ?? ''
-    expect(text).toContain('Активного сеньйора буде від’єднано від команди без архівації: —.')
+    expect(text).toContain(
+      'Активного сеньйора буде від’єднано від команди без архівації: (ім’я не вказано).',
+    )
   })
 
   it('DROP team: a blank drop name counts as no drop', async () => {
@@ -353,7 +358,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
 
 describe('ArchiveConfirmDialog — a team whose name starts with the word "команда"', () => {
   it.each([
-    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop — пов’язана пара'],
+    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop: це пов’язана пара'],
     ['without a drop', undefined, 'В архів піде тільки Команда Гама: активного дропа'],
   ])('%s: the word stands once', async (_case, dropName, expected) => {
     mockGet({
@@ -573,7 +578,7 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
 
       await user.type(screen.getByTestId('archive-confirm-input'), 'Gamma')
       await user.click(screen.getByTestId('archive-confirm-submit'))
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду заархівовано'))
+      await vi.waitFor(() => expect(said()).toEqual(['Команду архівовано']))
     },
   )
 
@@ -689,7 +694,11 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
     await vi.waitFor(() => expect(submit).toHaveAttribute('aria-disabled', 'true'))
     // A browser drops the focus of a `disabled` button to <body>; jsdom does not, so check the mechanism.
     expect(submit).not.toBeDisabled()
-    expect(submit).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
+    expect(submit).toHaveClass('aria-disabled:cursor-not-allowed', 'aria-disabled:opacity-50')
+    // The busy button takes the second click of a double one itself: nothing behind it gets it.
+    expect(submit).not.toHaveClass('aria-disabled:pointer-events-none')
+    await user.click(submit)
+    expect(api.delete).toHaveBeenCalledOnce()
 
     refuse(new Error('500'))
     await vi.waitFor(() => expect(submit).not.toHaveAttribute('aria-disabled'))
@@ -699,8 +708,8 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
   })
 
   it.each([
-    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа заархівовано'],
-    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора заархівовано'],
+    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа архівовано'],
+    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора архівовано'],
   ])(
     'a %s team: the success text names who was archived with it',
     async (teamType, extra, name, expected) => {
@@ -719,10 +728,12 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
       const user = userEvent.setup()
       renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma Team' })
 
-      await user.type(await screen.findByPlaceholderText(name), name)
+      // The sentence over the field is its name.
+      const field = await screen.findByRole('textbox', { name: /^Для підтвердження введіть/ })
+      await user.type(field, name)
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+      await vi.waitFor(() => expect(said()).toEqual([expected]))
     },
   )
 })

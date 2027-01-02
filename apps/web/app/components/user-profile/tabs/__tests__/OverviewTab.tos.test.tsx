@@ -21,7 +21,10 @@ import { formatDate } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { OverviewTab } from '../OverviewTab'
 
-beforeEach(() => loadCatalog('uk'))
+beforeEach(async () => {
+  me = { id: 'admin-1', role: 'ADMIN' }
+  await loadCatalog('uk')
+})
 
 // mutation-gate (@crm/web, Fix-round B, CI-MUT): `formatDate(tosAcceptedAt,
 // locale, 'short')` -> `formatDate(..., "")` survived. `'short'`'s ONLY
@@ -36,6 +39,9 @@ vi.mock('@crm/shared', async (importOriginal) => {
   return { ...actual, formatDate: vi.fn(actual.formatDate) }
 })
 const formatDateMock = vi.mocked(formatDate)
+
+let me = { id: 'admin-1', role: 'ADMIN' }
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: me }) }))
 
 // OverviewTab renders AdminNoteDialog conditionally — it imports a mutation
 // hook internally. Mock the hook to prevent fetch calls in unit tests.
@@ -110,15 +116,9 @@ describe('OverviewTab — ToS acceptance marker', () => {
 
     // Card heading
     expect(screen.getByTestId('tos-acceptance-card')).toBeInTheDocument()
-    // Accepted text contains the date (formatted ru-RU) and version
     const text = screen.getByTestId('tos-accepted-text').textContent ?? ''
-    expect(text).toContain('15.01.2026')
-    expect(text).toContain('v1')
-    // task-i18n-stage3b (Task 1), mutation-gate coverage — the "Прийнято:"
-    // PREFIX itself (not just the interpolated date) had no assertion; a
-    // mutant emptying that literal would still pass the two checks above.
-    expect(text).toContain('Прийнято:')
-    expect(formatDateMock).toHaveBeenCalledWith('2026-01-15T10:00:00.000Z', 'uk', 'short')
+    expect(text).toMatch(/^Прийнято 15 січня 2026.*, v1$/)
+    expect(formatDateMock).toHaveBeenCalledWith('2026-01-15T10:00:00.000Z', 'uk', 'long')
   })
 
   it('AC-2: renders "Не принято" when tosAcceptedAt is null', () => {

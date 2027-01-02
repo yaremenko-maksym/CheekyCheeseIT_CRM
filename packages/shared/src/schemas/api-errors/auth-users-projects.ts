@@ -257,11 +257,11 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   ADMIN_CREATION_FORBIDDEN: /* i18n */ {
     id: 'api-error.ADMIN_CREATION_FORBIDDEN',
-    message: 'Створити адміністратора не можна — пул фіксований',
+    message: 'Створити адміністратора не можна: нових адміністраторів у CRM не додають',
   },
   ADMIN_ROLE_ASSIGNMENT_FORBIDDEN: /* i18n */ {
     id: 'api-error.ADMIN_ROLE_ASSIGNMENT_FORBIDDEN',
-    message: 'Призначити роль адміністратора не можна — пул фіксований',
+    message: 'Призначити роль адміністратора не можна: нових адміністраторів у CRM не додають',
   },
   ALREADY_ACTIVE_PROJECT_MEMBER: /* i18n */ {
     id: 'api-error.ALREADY_ACTIVE_PROJECT_MEMBER',
@@ -337,7 +337,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   DROP_CREATE_VIA_DEDICATED_ENDPOINT: /* i18n */ {
     id: 'api-error.DROP_CREATE_VIA_DEDICATED_ENDPOINT',
-    message: 'Створити дропа цим способом не можна',
+    message: 'Дропа створюють окремо, разом із його командою',
   },
   DROP_NOT_FOUND: /* i18n */ {
     id: 'api-error.DROP_NOT_FOUND',
@@ -349,7 +349,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT: /* i18n */ {
     id: 'api-error.DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT',
-    message: 'Змінити роль на «дроп» цим способом не можна',
+    message: 'Змінити роль на «дроп» не можна: дропа створюють окремо, разом із його командою',
   },
   DROP_SHARE_OVERRIDE_FORBIDDEN: /* i18n */ {
     id: 'api-error.DROP_SHARE_OVERRIDE_FORBIDDEN',
@@ -374,7 +374,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   ENTITLEMENT_TARGET_ARCHIVED: /* i18n */ {
     id: 'api-error.ENTITLEMENT_TARGET_ARCHIVED',
     message:
-      'Користувача заархівовано — змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву',
+      'Користувача архівовано: змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву',
   },
   FORBIDDEN_INSUFFICIENT_ROLE: /* i18n */ {
     id: 'api-error.FORBIDDEN_INSUFFICIENT_ROLE',
@@ -422,7 +422,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   IMPERSONATION_SELF_FORBIDDEN: /* i18n */ {
     id: 'api-error.IMPERSONATION_SELF_FORBIDDEN',
-    message: 'Увійти як самого себе не можна',
+    message: 'Не можна ввійти від імені самого себе: ви вже у своєму обліковому записі',
   },
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: /* i18n */ {
     id: 'api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN',
@@ -471,7 +471,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   MANAGER_ARCHIVE_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_ARCHIVE_OUT_OF_SCOPE',
     message:
-      'Архівування зачепить проєкти або команди поза вашою зоною — зверніться до адміністратора',
+      'Архівування зачепить проєкти або команди поза вашою зоною. Зверніться до адміністратора',
   },
   MANAGER_ASSIGN_ADMIN_ONLY: /* i18n */ {
     id: 'api-error.MANAGER_ASSIGN_ADMIN_ONLY',
@@ -483,7 +483,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_DROP_ROLE_LIVE_TIES: /* i18n */ {
     id: 'api-error.MANAGER_DROP_ROLE_LIVE_TIES',
-    message: 'Дроп ще прив’язаний до проєкту або команди дропа — роль змінить адміністратор',
+    message: 'Дроп ще прив’язаний до проєкту або команди дропа. Роль змінить адміністратор',
   },
   MANAGER_FIELD_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_FIELD_FORBIDDEN',
@@ -495,7 +495,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
-    message: 'Пропозицію частки, зроблену для вас, розглядає адміністратор',
+    message: 'Рішення про запропоновану вам частку ухвалює адміністратор',
   },
   PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
     id: 'api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
@@ -507,11 +507,12 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_USER_NOT_EXCLUSIVE: /* i18n */ {
     id: 'api-error.MANAGER_USER_NOT_EXCLUSIVE',
-    message: 'Ця людина працює також в інших проєктах або командах — зверніться до адміністратора',
+    message:
+      'Ця людина працює також поза вашими проєктами й командами. Зверніться до адміністратора',
   },
   MANAGER_ROLE_CHANGE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_ROLE_CHANGE_FORBIDDEN',
-    message: 'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+    message: 'Роль менеджера задають лише під час створення профілю. Змінити її не можна',
   },
   MANAGER_TEAM_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_TEAM_OUT_OF_SCOPE',
@@ -531,7 +532,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_NO_SALARY: /* i18n */ {
     id: 'api-error.MANAGER_NO_SALARY',
-    message: 'Менеджер не отримує зарплату — приберіть суму',
+    message: 'Менеджер не отримує зарплату. Приберіть суму',
   },
   METHOD_DROP_ONLY: /* i18n */ {
     id: 'api-error.METHOD_DROP_ONLY',
@@ -547,7 +548,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   PERSONAL_EMAIL_ALREADY_VERIFIED: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_ALREADY_VERIFIED',
-    message: 'Особистий email уже підтверджено — повторне запрошення не потрібне',
+    message: 'Особистий email уже підтверджено. Повторне запрошення не потрібне',
   },
   PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK',
@@ -595,7 +596,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   SENIOR_ADMIN_USDT_ONLY: /* i18n */ {
     id: 'api-error.SENIOR_ADMIN_USDT_ONLY',
-    message: 'Для сеньйора й адміністратора доступний лише один спосіб виплати — USDT ERC-20',
+    message: 'Для сеньйора й адміністратора доступний лише один спосіб виплати: USDT ERC-20',
   },
   SENIOR_MIN_ROLES: /* i18n */ {
     id: 'api-error.SENIOR_MIN_ROLES',
@@ -691,8 +692,9 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     'Your access to the CRM has been turned off. If this is a mistake, contact an admin',
   ACTIVE_MEMBER_NOT_FOUND: 'Active member not found in the project',
   ADMIN_CANNOT_CHANGE_OWN_ROLE: "An admin can't change their own role",
-  ADMIN_CREATION_FORBIDDEN: "You can't create an admin — the pool is fixed",
-  ADMIN_ROLE_ASSIGNMENT_FORBIDDEN: "You can't assign the admin role — the pool is fixed",
+  ADMIN_CREATION_FORBIDDEN: "You can't create an admin: new admins are not added in the CRM",
+  ADMIN_ROLE_ASSIGNMENT_FORBIDDEN:
+    "You can't assign the admin role: new admins are not added in the CRM",
   ALREADY_ACTIVE_PROJECT_MEMBER: 'The user is already an active member of this project',
   ALREADY_HAS_ACTIVE_TEAM: 'You already have an active team',
   ARCHIVED_USER_CANNOT_JOIN_PROJECT: "The user is archived — they can't be added to the project",
@@ -711,17 +713,18 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   DROP_ARCHIVED: 'The drop is already archived',
   DROP_ARCHIVE_ADMIN_ONLY: 'Only an admin can archive a drop',
   DROP_CREATE_ADMIN_ONLY: 'Only an admin can create a drop',
-  DROP_CREATE_VIA_DEDICATED_ENDPOINT: "A drop can't be created this way",
+  DROP_CREATE_VIA_DEDICATED_ENDPOINT: 'A drop is created separately, together with its team',
   DROP_NOT_FOUND: 'Drop not found',
   DROP_PROJECT_ACCESS_DENIED: 'Drop projects are only available to drops',
-  DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT: "The role can't be changed to drop this way",
+  DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT:
+    "The role can't be changed to drop: a drop is created separately, together with its team",
   DROP_SHARE_OVERRIDE_FORBIDDEN: "Only an admin can change the drop's project share",
   DROP_TEAM_ID_REQUIRED: 'Choose the drop team to add the senior to',
   EMAIL_ALREADY_IN_USE: 'This email is already taken. Enter a different one',
   EMAIL_NOT_AUTHORIZED: "This email doesn't have access. Contact an admin",
   EMAIL_TAKEN_BY_ANOTHER_USER: 'This email is already taken. Enter a different one',
   ENTITLEMENT_TARGET_ARCHIVED:
-    "The user is archived — their role and payment terms can't be changed. Earned payouts are settled as usual; to change the terms, restore the user from the archive first",
+    "The user is archived: their role and payment terms can't be changed. Earned payouts are settled as usual; to change the terms, restore the user from the archive first",
   FORBIDDEN_INSUFFICIENT_ROLE: "You don't have permission to do this",
   GOOGLE_ACCOUNT_MISMATCH: 'This email is already linked to a different Google account',
   GOOGLE_CREDENTIAL_INVALID: "Couldn't verify your Google sign-in. Try again",
@@ -734,7 +737,8 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     "You're already signed in as another employee — return to your own account first",
   IMPERSONATION_NOT_ACTIVE: "You're not signed in as another employee",
   IMPERSONATION_ORIGIN_UNAVAILABLE: "Couldn't return to your own account. Sign in again",
-  IMPERSONATION_SELF_FORBIDDEN: "You can't sign in as yourself",
+  IMPERSONATION_SELF_FORBIDDEN:
+    "You can't sign in as yourself: you are already in your own account",
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: "You can't sign in as another admin",
   INVITE_ALREADY_USED: 'The invitation has already been used',
   INVITE_EXPIRED: 'The invitation has expired',
@@ -748,19 +752,19 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   LOGO_DOCUMENT_WRONG_CATEGORY: 'This document is not a logo',
   LOGO_DOCUMENT_WRONG_PROJECT: 'This document belongs to another project',
   MANAGER_ARCHIVE_OUT_OF_SCOPE:
-    'Archiving would also touch projects or teams outside your scope — ask an administrator',
+    'Archiving would also touch projects or teams outside your scope. Ask an administrator',
   MANAGER_ASSIGN_ADMIN_ONLY: 'Only an administrator can assign the manager of a project or team',
   MANAGER_ASSIGN_NOT_A_MANAGER: 'The selected person is not an active manager',
   MANAGER_DROP_ROLE_LIVE_TIES:
-    'The drop is still tied to a project or a drop team — an administrator changes the role',
+    'The drop is still tied to a project or a drop team. An administrator changes the role',
   MANAGER_FIELD_FORBIDDEN: 'Only an administrator can change this field',
   MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can only create a senior, a junior or HR',
-  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: 'An administrator handles a share proposal made for you',
+  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: 'An admin decides on the share proposed for you',
   PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN:
     "On a manager's own project the senior share is always 0 and cannot be changed",
   MANAGER_PROJECT_OUT_OF_SCOPE: "This isn't your project",
   MANAGER_USER_NOT_EXCLUSIVE:
-    'This person also works outside your projects and teams — ask an administrator',
+    'This person also works outside your projects and teams. Ask an administrator',
   MANAGER_ROLE_CHANGE_FORBIDDEN:
     "The manager role is set only when the profile is created and can't be changed",
   MANAGER_TEAM_OUT_OF_SCOPE: "This isn't your team",
@@ -772,7 +776,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",
   PERSONAL_EMAIL_ALREADY_VERIFIED:
-    "The personal email is already verified — there's no need to send another invitation",
+    "The personal email is already verified. There's no need to send another invitation",
   PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK: 'The personal email must be different from the work email',
   PERSONAL_EMAIL_NOT_SET: 'The user has no personal email set',
   PROJECT_ALREADY_ARCHIVED: 'The project is already archived',

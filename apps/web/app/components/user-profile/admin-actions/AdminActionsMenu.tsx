@@ -1,8 +1,7 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
-  Zap,
-  ChevronDown,
+  MoreHorizontal,
   Pencil,
   StickyNote,
   Archive,
@@ -20,9 +19,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { ActionKey, UserProfileDto } from '@crm/shared'
 import { useResendPersonalEmailInvite, useUnarchiveUser } from '@/hooks/use-user-profile'
+import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
 import { UserDialog } from '@/components/users/UserDialog'
+import { useAuth } from '@/context/auth'
 import { AdminNoteDialog } from './AdminNoteDialog'
-import { ArchiveUserDialog } from './ArchiveUserDialog'
 import { ChangePersonalEmailDialog } from './ChangePersonalEmailDialog'
 
 /** Edit-related ActionKeys that collectively gate the «Редактировать» button. */
@@ -50,7 +50,11 @@ export function AdminActionsMenu({
   const { t } = useLingui()
   const [open, setOpen] = useState<OpenDialog>(null)
   const close = () => setOpen(null)
+  const { user: viewer } = useAuth()
   const isArchived = !!user.archivedAt
+  const asksArchive = useRef(false)
+  // The page has learned that it is done: there is nothing left to ask.
+  if (open === 'archive' && isArchived) setOpen(null)
   const unarchiveMutation = useUnarchiveUser(userId, user.role)
   const resendInviteMutation = useResendPersonalEmailInvite(userId)
 
@@ -144,13 +148,26 @@ export function AdminActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-1" data-testid="admin-actions-trigger">
-            <Zap className="h-4 w-4" />
-            <Trans>Дії</Trans>
-            <ChevronDown className="h-4 w-4" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 self-start"
+            aria-label={t`Інші дії`}
+            data-testid="admin-actions-trigger"
+          >
+            <MoreHorizontal className="size-5" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent
+          align="end"
+          className="w-56"
+          onCloseAutoFocus={() => {
+            if (!asksArchive.current) return
+            asksArchive.current = false
+            // Only now: the question gives the focus back to the button of the menu.
+            setOpen('archive')
+          }}
+        >
           {menuItems.map((item) => (
             // Use `Fragment` (not `<span>`) so Radix sees DropdownMenuItem as a
             // direct child — required for arrow-key keyboard cycling.
@@ -167,9 +184,11 @@ export function AdminActionsMenu({
                       : undefined
                 }
                 disabled={item.key === 'resend-invite' && resendInviteMutation.isPending}
-                onClick={() =>
-                  item.key === 'resend-invite' ? resendInviteMutation.mutate() : setOpen(item.key)
-                }
+                onClick={() => {
+                  if (item.key === 'resend-invite') resendInviteMutation.mutate()
+                  else if (item.key === 'archive') asksArchive.current = true
+                  else setOpen(item.key)
+                }}
                 className={item.key === 'archive' ? 'text-destructive focus:text-destructive' : ''}
               >
                 {item.icon}
@@ -198,7 +217,12 @@ export function AdminActionsMenu({
       {open === 'set-note' && (
         <AdminNoteDialog userId={userId} currentNote={user.adminNote} onClose={close} />
       )}
-      {open === 'archive' && <ArchiveUserDialog user={user} onClose={close} />}
+      <ArchiveUserConfirmDialog
+        user={open === 'archive' ? user : null}
+        canRestore={() => viewer?.role === 'ADMIN'}
+        onClose={close}
+        onReopen={() => setOpen('archive')}
+      />
       {open === 'change-personal-email' && (
         <ChangePersonalEmailDialog
           userId={userId}

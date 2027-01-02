@@ -34,7 +34,9 @@ function focusFirst(targets: HTMLElement[]) {
   for (const target of targets) {
     if (document.activeElement !== document.body) break
     const inside = target.matches(ROW) && !target.hasAttribute('tabindex')
-    const el = inside ? target.querySelector<HTMLElement>('a[href], button:not([disabled])') : target
+    const el = inside
+      ? target.querySelector<HTMLElement>('a[href], button:not([disabled])')
+      : target
     el?.focus()
   }
   const held = document.activeElement

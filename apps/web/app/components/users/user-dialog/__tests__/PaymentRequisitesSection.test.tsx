@@ -18,6 +18,8 @@ function render(ui: ReactElement) {
 interface Defaults {
   role?: string
   paymentMethod?: string
+  walletUsdtLabel?: string
+  bankUahBankName?: string
 }
 
 const REQUIRED_FIELDS = [
@@ -37,7 +39,15 @@ function forcedFieldErrors() {
   return { fields: Object.fromEntries(REQUIRED_FIELDS.map((f) => [f, 'forced error'])) }
 }
 
-function Harness({ defaults = {}, forceErrorOn }: { defaults?: Defaults; forceErrorOn?: 'blur' }) {
+function Harness({
+  defaults = {},
+  forceErrorOn,
+  own,
+}: {
+  defaults?: Defaults
+  forceErrorOn?: 'blur'
+  own?: boolean
+}) {
   const form = useForm({
     ...(forceErrorOn === 'blur' ? { validators: { onBlur: forcedFieldErrors } } : {}),
     defaultValues: {
@@ -54,7 +64,7 @@ function Harness({ defaults = {}, forceErrorOn }: { defaults?: Defaults; forceEr
   })
   return (
     <>
-      <PaymentRequisitesSection form={form} />
+      <PaymentRequisitesSection form={form} {...(own && { own })} />
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
       </form.Subscribe>
@@ -183,6 +193,12 @@ describe('PaymentRequisitesSection — wallet validators', () => {
     expect(screen.queryByText('Вкажіть адресу USDT ERC-20')).not.toBeInTheDocument()
   })
 
+  it('the line breaks of a pasted address are not a part of it', () => {
+    render(<Harness />)
+    type('user-dialog-wallet', '0xAbC\r\n123\n')
+    expect(values()).toMatchObject({ walletUsdtErc20: '0xAbC123' })
+  })
+
   it('writes the nickname label to the form', () => {
     render(<Harness />)
     fireEvent.change(screen.getByPlaceholderText('наприклад: основний'), {
@@ -271,15 +287,59 @@ describe('PaymentRequisitesSection — bank validators', () => {
     type('user-dialog-bank-iban', ` ${VALID_IBAN} `)
     type('user-dialog-bank-rnokpp', ' 1234567890 ')
     await waitFor(() => expect(values().bankUahRnokpp).toBe(' 1234567890 '))
-    expect(screen.queryByText('ПІБ отримувача — мінімум 3 символи')).not.toBeInTheDocument()
+    expect(screen.queryByText('ПІБ отримувача: мінімум 3 символи')).not.toBeInTheDocument()
     expect(screen.queryByText(/IBAN має бути у форматі/)).not.toBeInTheDocument()
     expect(screen.queryByText('Введіть 10 цифр РНОКПП')).not.toBeInTheDocument()
+  })
+
+  it('rejects a recipient over 255 characters', async () => {
+    render(<Harness defaults={BANK} />)
+    type('user-dialog-bank-recipient', 'І'.repeat(255))
+    await waitFor(() => expect(screen.getByTestId('can-submit')).toHaveTextContent('true'))
+    type('user-dialog-bank-recipient', 'І'.repeat(256))
+    expect(await screen.findByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['wallet label', {}, 'наприклад: основний', 100],
+    ['bank name', BANK, 'ПриватБанк', 255],
+  ])('own profile: a %s over its maximum is refused on blur', async (_n, defaults, hint, max) => {
+    render(<Harness own defaults={defaults} />)
+    const input = screen.getByPlaceholderText(hint)
+    // The spaces around it are not kept, so they do not count.
+    fireEvent.change(input, { target: { value: ` ${'б'.repeat(max)} ` } })
+    fireEvent.blur(input)
+    await Promise.resolve()
+    expect(input).not.toHaveAttribute('aria-invalid')
+    fireEvent.change(input, { target: { value: 'б'.repeat(max + 1) } })
+    fireEvent.blur(input)
+    expect(await screen.findByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it.each([
+    ['wallet label', { walletUsdtLabel: 'б'.repeat(101) }, 'наприклад: основний'],
+    ['bank name', { ...BANK, bankUahBankName: 'б'.repeat(256) }, 'ПриватБанк'],
+  ])('own profile: a stored long %s is not flagged before an edit', async (_n, defaults, hint) => {
+    render(<Harness own defaults={defaults} />)
+    fireEvent.blur(screen.getByPlaceholderText(hint))
+    await Promise.resolve()
+    expect(screen.getByPlaceholderText(hint)).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('the form of an admin has no such limit', async () => {
+    render(<Harness />)
+    const input = screen.getByPlaceholderText('наприклад: основний')
+    fireEvent.change(input, { target: { value: 'б'.repeat(101) } })
+    fireEvent.blur(input)
+    await Promise.resolve()
+    expect(input).not.toHaveAttribute('aria-invalid')
   })
 
   it('rejects a recipient shorter than 3 chars (trimmed)', async () => {
     render(<Harness defaults={BANK} />)
     type('user-dialog-bank-recipient', ' Ів ')
-    expect(await screen.findByText('ПІБ отримувача — мінімум 3 символи')).toBeInTheDocument()
+    expect(await screen.findByText('ПІБ отримувача: мінімум 3 символи')).toBeInTheDocument()
   })
 
   it.each([

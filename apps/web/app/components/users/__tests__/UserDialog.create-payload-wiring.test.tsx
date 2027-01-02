@@ -35,6 +35,7 @@ beforeEach(async () => {
 })
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -45,6 +46,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -135,6 +137,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { submitCreate } from './form-actions'
 
 const createdUser = { data: { id: 'new-user-id-1', email: 'new@example.com', role: 'JUNIOR' } }
 
@@ -151,7 +154,7 @@ async function selectRole(user: ReturnType<typeof userEvent.setup>, optionName: 
   await user.click(within(listbox).getByRole('option', { name: optionName }))
 }
 
-const techEl = () => screen.getByPlaceholderText('Почніть вводити: React, Node.js…')
+const techEl = () => screen.getByPlaceholderText('Почніть вводити: React, Node.js')
 async function addTech(user: ReturnType<typeof userEvent.setup>, ...techs: string[]) {
   for (const tech of techs) await user.type(techEl(), `${tech}{Enter}`)
 }
@@ -178,7 +181,7 @@ describe('UserDialog — create payload wiring', () => {
       screen.getByTestId('user-dialog-wallet'),
       '0x1234567890abcdef1234567890abcdef12345678',
     )
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     await waitFor(() => {
       expect(mockPost.mock.calls.filter((c) => String(c[0]) === '/users')).toHaveLength(1)
@@ -206,21 +209,21 @@ describe('UserDialog — create payload wiring', () => {
     await user.type(screen.getByTestId('user-dialog-email'), 'senior@example.com')
     await user.type(screen.getByTestId('user-dialog-name'), 'Senior Person')
     await selectRole(user, 'Сеньйор')
-    expect(screen.queryByPlaceholderText('Почніть вводити: React, Node.js…')).toBeNull()
+    expect(screen.queryByPlaceholderText('Почніть вводити: React, Node.js')).toBeNull()
     await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Senior Legal Person')
     await addRoles(user, 'QA_ENGINEER', 'BACKEND_ENGINEER')
     await user.type(
       screen.getByTestId('user-dialog-wallet'),
       '0x1234567890abcdef1234567890abcdef12345678',
     )
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     await waitFor(() => expect(postBody()).toBeDefined())
     expect(postBody().technicalRoles).toStrictEqual(['BACKEND_ENGINEER', 'QA_ENGINEER'])
     expect('techStack' in postBody()).toBe(false)
   })
 
-  it('non-SENIOR create: the salary is sent and the PATCH after going Back re-sends it via the same helper', async () => {
+  it('non-SENIOR create: the salary is sent', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
@@ -231,25 +234,10 @@ describe('UserDialog — create payload wiring', () => {
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
     await user.type(screen.getByTestId('amount-currency-amount-input'), '1500.5')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-    )
-    const postBody = mockPost.mock.calls.find((c) => String(c[0]) === '/users')?.[1]
-    expect(postBody).toMatchObject({ monthlySalary: 1500.5, salaryCurrency: 'USD' })
-
-    await user.click(screen.getByTestId('wizard-back-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
-    expect(mockPatch.mock.calls[0]?.[1]).toMatchObject({
-      monthlySalary: 1500.5,
-      salaryCurrency: 'USD',
-    })
+    await waitFor(() => expect(postBody()).toBeDefined())
+    expect(postBody()).toMatchObject({ monthlySalary: 1500.5, salaryCurrency: 'USD' })
   })
 
   // manager-role plan PR 2: onSubmit takes neither the SENIOR nor the DROP branch for a MANAGER —
@@ -267,10 +255,13 @@ describe('UserDialog — create payload wiring', () => {
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
     expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
-    fireEvent.change(screen.getByRole('slider', { name: 'Частка менеджера у відсотках' }), {
-      target: { value: '40' },
-    })
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    fireEvent.change(
+      screen.getByRole('slider', { name: 'Частка менеджера у відсотках', hidden: true }),
+      {
+        target: { value: '40' },
+      },
+    )
+    await submitCreate(user)
 
     await waitFor(() => expect(postBody()).toBeDefined())
     expect(mockPost.mock.calls.map((c) => String(c[0]))).not.toContain('/users/drops')
@@ -290,38 +281,6 @@ describe('UserDialog — create payload wiring', () => {
       expect(key in postBody()).toBe(false)
     }
   })
-
-  it('SENIOR create: the PATCH after going Back carries the selected HR and forced USDT', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await user.type(screen.getByTestId('user-dialog-email'), 'senior@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Senior Person')
-    await selectRole(user, 'Сеньйор')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Senior Legal Person')
-    await addRoles(user, 'BACKEND_ENGINEER')
-    await user.type(
-      screen.getByTestId('user-dialog-wallet'),
-      '0x1234567890abcdef1234567890abcdef12345678',
-    )
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('wizard-back-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
-    expect(mockPatch.mock.calls[0]?.[1]).toMatchObject({
-      paymentMethod: 'USDT_ERC20',
-      walletUsdtErc20: '0x1234567890abcdef1234567890abcdef12345678',
-      hrIds: [HR_ID],
-    })
-  })
 })
 
 describe('UserDialog — SENIOR role floor (>= 1 technical role)', () => {
@@ -337,7 +296,7 @@ describe('UserDialog — SENIOR role floor (>= 1 technical role)', () => {
       screen.getByTestId('user-dialog-wallet'),
       '0x1234567890abcdef1234567890abcdef12345678',
     )
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     const error = await screen.findByText('Сеньйору потрібна щонайменше одна технічна роль')
     expect(rolesTrigger().getAttribute('aria-describedby')).toBe(error.id)
@@ -358,7 +317,7 @@ describe('UserDialog — SENIOR role floor (>= 1 technical role)', () => {
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
     await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     await waitFor(() => {
       expect(mockPost.mock.calls.filter((c) => String(c[0]) === '/users')).toHaveLength(1)
@@ -376,13 +335,12 @@ describe('UserDialog — DROP create payload wiring', () => {
     await user.type(screen.getByTestId('user-dialog-email'), 'drop@example.com')
     await user.type(screen.getByTestId('user-dialog-name'), 'Drop Person')
     await selectRole(user, 'Дроп')
-    await user.click(screen.getByTestId('user-locale-select'))
-    await user.click(await screen.findByRole('option', { name: 'English' }))
+    await user.click(screen.getByTestId('user-locale-select-en'))
     await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Drop Legal Person')
     await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Drop Person')
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     await waitFor(() =>
       expect(mockPost.mock.calls.filter((c) => String(c[0]) === '/users/drops')).toHaveLength(1),

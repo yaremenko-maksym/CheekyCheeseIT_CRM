@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
@@ -31,6 +31,7 @@ vi.mock('sonner', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { toast } from 'sonner'
 
 const mockPatch = api.patch as ReturnType<typeof vi.fn>
@@ -329,6 +330,28 @@ describe.each([
 
     expect(invalidateSpy).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith(...toastArgs)
+  })
+})
+
+describe('another account signed in before the refusal', () => {
+  it.each([
+    ['save', useSaveContractBody, '# Body'],
+    ['ready', useMarkContractReady, undefined],
+    ['revert', useRevertContract, 'SIGNED'],
+    ['reset', useResetContractToTemplate, undefined],
+    ['values', useSaveContractCustomValues, {}],
+  ] as const)('%s: nothing is said to them', async (_, hook, arg) => {
+    let refuse!: (error: unknown) => void
+    const answer = new Promise((_resolve, reject) => (refuse = reject))
+    for (const send of [mockPatch, mockPost]) send.mockReset().mockReturnValue(answer)
+    vi.mocked(toast.error).mockReset()
+    const { result } = renderHook(() => hook('user-uuid'), { wrapper: makeWrapper(makeQC()) })
+    act(() => (result.current.mutate as (value: unknown) => void)(arg))
+    await waitFor(() => expect(mockPatch.mock.calls.length + mockPost.mock.calls.length).toBe(1))
+    act(() => clearSnackbars())
+    await act(async () => refuse(new Error('no')))
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
 

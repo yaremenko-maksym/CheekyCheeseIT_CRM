@@ -220,26 +220,19 @@ test.describe('Drop RBAC visibility — AC8 (phase 3 update)', () => {
     await expect(page.getByTestId('contract-tab')).toHaveCount(0)
   })
 
-  test('back-button NOT visible for DROP on /team/$teamId (PR #198)', async ({ asDrop: page }) => {
-    // PR #198: $teamId.tsx hides back-button for SENIOR, JUNIOR, and DROP.
-    // DROP redirects to its single team — back would loop. Button omitted via
-    // {user?.role !== 'SENIOR' && user?.role !== 'JUNIOR' && user?.role !== 'DROP'}.
+  test('DROP has no button back to a list on /team/$teamId (PR #198)', async ({ asDrop: page }) => {
+    // The list sends a DROP to the single team they have, so a way back would loop.
     await page.goto('/team')
     // DROP auto-redirects to team detail (teams.length===1)
     await expect(page).toHaveURL(/\/team\/.+/, { timeout: 8_000 })
-    // back-button must be absent for DROP
-    await expect(page.getByTestId('back-button')).toHaveCount(0)
+    await expect(page.getByTestId('team-members')).toBeVisible()
+    await expect(page.getByTestId('team-close')).toHaveCount(0)
   })
 
-  test('back-button IS visible for ADMIN on /team/$teamId', async ({ asAdmin: page }) => {
-    // ADMIN is NOT in the hidden-roles list → back-button is rendered.
-    // This is a regression guard: if someone accidentally broadens the hide condition,
-    // ADMIN (and HR) would lose the «back» affordance.
-    // Use direct goto with the fixture team id (TEAMS[0].id = 'team-1-id') to avoid
-    // clicking the card which has a z-20 overlay div that intercepts pointer events.
+  test('ADMIN closes /team/$teamId and is back at the list', async ({ asAdmin: page }) => {
     await page.goto(`/team/${TEAMS[0]!.id}`)
     await expect(page).toHaveURL(new RegExp(`/team/${TEAMS[0]!.id}`), { timeout: 8_000 })
-    // back-button must be present for ADMIN
-    await expect(page.getByTestId('back-button')).toBeVisible({ timeout: 8_000 })
+    await page.getByTestId('team-close').click()
+    await expect(page).toHaveURL(/\/team$/)
   })
 })

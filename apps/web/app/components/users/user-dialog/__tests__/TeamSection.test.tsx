@@ -74,7 +74,6 @@ interface Overrides {
   role?: string
   teamMode?: string
   isCreate?: boolean
-  locked?: boolean
   hrUsers?: UserProfileDto[]
   selectedHrIds?: string[]
   hrError?: string
@@ -85,7 +84,6 @@ interface Overrides {
 
 interface Spies {
   handleHrChange: Mock<(next: string[]) => void>
-  onClose: Mock<() => void>
 }
 
 function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
@@ -104,7 +102,6 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
       <TeamSection
         form={form}
         isCreate={isCreate}
-        locked={o.locked}
         isEdit={!isCreate}
         hrUsers={o.hrUsers ?? [HR_A, HR_B]}
         selectedHrIds={o.selectedHrIds ?? []}
@@ -113,7 +110,6 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
         vacantDropTeams={o.vacantDropTeams ?? []}
         availableJuniorProjects={o.availableJuniorProjects ?? []}
         juniorActiveProjects={o.juniorActiveProjects ?? []}
-        onClose={spies.onClose}
       />
       <button
         type="button"
@@ -148,7 +144,6 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
 function setup(o: Overrides = {}) {
   const spies: Spies = {
     handleHrChange: vi.fn<(next: string[]) => void>(),
-    onClose: vi.fn<() => void>(),
   }
   render(<Harness o={o} spies={spies} />)
   return spies
@@ -225,6 +220,13 @@ describe('TeamSection — SENIOR', () => {
     expect(screen.getByTestId('user-dialog-team-mode-join-drop')).toBeInTheDocument()
   })
 
+  it('the two team modes and their group are named', () => {
+    setup({ vacantDropTeams: [dropTeam('t1', 'Захід', true, [])] })
+    const group = screen.getByRole('radiogroup', { name: 'Тип команди' })
+    expect(within(group).getByRole('radio', { name: 'Своя команда' })).toBeInTheDocument()
+    expect(within(group).getByRole('radio', { name: 'Команда дропа' })).toBeInTheDocument()
+  })
+
   it('edit: no team-mode picker, legacy HR control', () => {
     setup({ isCreate: false })
     expect(screen.queryByTestId('user-dialog-team-mode')).not.toBeInTheDocument()
@@ -240,8 +242,7 @@ describe('TeamSection — SENIOR', () => {
   it('create + CREATE_NEW: HR is required and shows hrError', () => {
     setup({ hrError: 'Оберіть мінімум одного HR' })
     expect(screen.getByText('Оберіть мінімум одного HR')).toBeInTheDocument()
-    // team-mode field + HR field are both required in create
-    expect(screen.getAllByText('*')).toHaveLength(2)
+    expect(screen.getAllByText('*')).toHaveLength(1)
     expect(screen.queryByTestId('user-dialog-drop-team-trigger')).not.toBeInTheDocument()
   })
 
@@ -263,14 +264,24 @@ describe('TeamSection — SENIOR', () => {
   })
 
   it('JOIN radio is enabled and pluralises the vacant count', () => {
-    setup({ vacantDropTeams: [dropTeam('t1', 'Alpha', true, ['H1'])] })
+    setup({
+      teamMode: 'JOIN_DROP_TEAM',
+      vacantDropTeams: [dropTeam('t1', 'Alpha', true, ['H1'])],
+    })
     expect(screen.getByTestId('user-dialog-team-mode-join-drop')).toBeEnabled()
     expect(screen.getByText('1 команда доступна.')).toBeInTheDocument()
     expect(screen.queryByText('Немає команд дропа без активного сеньйора.')).not.toBeInTheDocument()
   })
 
+  it('CREATE_NEW says what it makes instead of the count', () => {
+    setup({ vacantDropTeams: [dropTeam('t1', 'Alpha', true, [])] })
+    expect(screen.getByText('Нова команда сеньйора. Оберіть склад нижче.')).toBeInTheDocument()
+    expect(screen.queryByText('1 команда доступна.')).not.toBeInTheDocument()
+  })
+
   it('JOIN radio pluralises few / many', () => {
     setup({
+      teamMode: 'JOIN_DROP_TEAM',
       vacantDropTeams: [
         dropTeam('t1', 'A', true, []),
         dropTeam('t2', 'B', true, []),
@@ -296,7 +307,7 @@ describe('TeamSection — SENIOR', () => {
     setup({ teamMode: 'JOIN_DROP_TEAM' })
     expect(
       screen.getByText(
-        'Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду».',
+        'Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Своя команда».',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-drop-team-trigger')).not.toBeInTheDocument()
@@ -314,7 +325,7 @@ describe('TeamSection — SENIOR', () => {
     await user.click(screen.getByTestId('user-dialog-drop-team-trigger'))
     const listbox = await screen.findByRole('listbox')
     const alpha = within(listbox).getByRole('option', { name: /Alpha/ })
-    expect(alpha).toHaveTextContent('Dmytro Drop · HR: Hanna, Hlib')
+    expect(alpha).toHaveTextContent('Dmytro Drop, HR: Hanna, Hlib')
     expect(alpha).not.toHaveTextContent('Left HR')
     const beta = within(listbox).getByRole('option', { name: /Beta/ })
     expect(beta).toHaveTextContent('Дропа не призначено')
@@ -332,22 +343,22 @@ describe('TeamSection — JUNIOR', () => {
       availableJuniorProjects: [project('p1', 'Website', 'Acme'), project('p2', 'App', 'Beta')],
     })
     expect(screen.getByRole('heading', { name: 'Команда' })).toBeInTheDocument()
-    expect(screen.getByText('Проєкт')).toBeInTheDocument()
+    expect(screen.getByText('Проєкт (необов’язково)')).toBeInTheDocument()
     expect(screen.getByText('Можна прикріпити пізніше в розділі «Проєкти»')).toBeInTheDocument()
     await user.click(screen.getByRole('combobox'))
     const listbox = await screen.findByRole('listbox')
-    expect(within(listbox).getByRole('option', { name: 'Acme — Website' })).toBeInTheDocument()
-    expect(within(listbox).getByRole('option', { name: 'Beta — App' })).toBeInTheDocument()
-    await user.click(within(listbox).getByRole('option', { name: 'Acme — Website' }))
+    expect(within(listbox).getByRole('option', { name: 'Acme: Website' })).toBeInTheDocument()
+    expect(within(listbox).getByRole('option', { name: 'Beta: App' })).toBeInTheDocument()
+    await user.click(within(listbox).getByRole('option', { name: 'Acme: Website' }))
     await waitFor(() => expect(values().projectId).toBe('p1'))
     await user.click(screen.getByRole('combobox'))
-    await user.click(await screen.findByRole('option', { name: '— не обрано —' }))
+    await user.click(await screen.findByRole('option', { name: 'Без проєкту' }))
     await waitFor(() => expect(values().projectId).toBe(''))
   })
 
-  it('create: placeholder shows "— не обрано —" while nothing is chosen', () => {
+  it('create: placeholder shows "Без проєкту" while nothing is chosen', () => {
     setup({ role: 'JUNIOR', availableJuniorProjects: [project('p1', 'Website', 'Acme')] })
-    expect(screen.getByRole('combobox')).toHaveTextContent('— не обрано —')
+    expect(screen.getByRole('combobox')).toHaveTextContent('Без проєкту')
   })
 
   it('create: no eligible projects shows the empty hint instead of a select', () => {
@@ -361,7 +372,7 @@ describe('TeamSection — JUNIOR', () => {
       role: 'JUNIOR',
       juniorActiveProjects: [project('p9', 'Hidden', 'Nope')],
     })
-    expect(screen.queryByText('Nope — Hidden')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nope: Hidden')).not.toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-junior-projects')).not.toBeInTheDocument()
   })
 
@@ -373,8 +384,8 @@ describe('TeamSection — JUNIOR', () => {
       juniorActiveProjects: [project('p9', 'Portal', 'Gamma')],
     })
     expect(screen.getByText('Активні проєкти')).toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-junior-projects')).toHaveTextContent('Gamma — Portal')
-    expect(screen.queryByText('Acme — Website')).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-junior-projects')).toHaveTextContent('Gamma: Portal')
+    expect(screen.queryByText('Acme: Website')).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     expect(screen.queryByText('Немає активних проєктів')).not.toBeInTheDocument()
     const link = screen.getByRole('link', { name: 'Керувати в розділі «Проєкти» →' })
@@ -382,26 +393,31 @@ describe('TeamSection — JUNIOR', () => {
   })
 
   it('edit: empty active projects shows the empty hint, still offers the link', () => {
-    const spies = setup({ role: 'JUNIOR', isCreate: false })
+    setup({ role: 'JUNIOR', isCreate: false })
     expect(screen.getByText('Немає активних проєктів')).toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-junior-projects')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'Керувати в розділі «Проєкти» →' }))
-    expect(spies.onClose).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('link', { name: 'Керувати в розділі «Проєкти» →' })).toHaveAttribute(
+      'href',
+      '/projects',
+    )
   })
 })
 
-const DROP_TEAM_ERR = 'Оберіть команду дропа'
+// The placeholder says the same, so the error is found by the mark it puts on the select.
+const refused = () =>
+  screen.getByTestId('user-dialog-drop-team-trigger').getAttribute('aria-invalid') === 'true'
 
 describe('TeamSection — JOIN_DROP_TEAM picker', () => {
   const teams = [dropTeam('t1', 'Alpha', true, ['Hanna'])]
 
   it('shows the field label and the placeholder while nothing is chosen', () => {
     setup({ teamMode: 'JOIN_DROP_TEAM', vacantDropTeams: teams })
-    expect(screen.getByText('Команда дропа')).toBeInTheDocument()
-    // team-mode field + drop-team field are both required in create
-    expect(screen.getAllByText('*')).toHaveLength(2)
+    expect(screen.getByRole('combobox', { name: /^Команда дропа/ })).toBe(
+      screen.getByTestId('user-dialog-drop-team-trigger'),
+    )
+    expect(screen.getAllByText('*')).toHaveLength(1)
     expect(screen.getByTestId('user-dialog-drop-team-trigger')).toHaveTextContent(
-      '— оберіть команду дропа —',
+      'Оберіть команду дропа',
     )
   })
 
@@ -411,7 +427,7 @@ describe('TeamSection — JOIN_DROP_TEAM picker', () => {
     fireEvent.click(screen.getByTestId('act-set-drop'))
     const trigger = screen.getByTestId('user-dialog-drop-team-trigger')
     await waitFor(() => expect(trigger).toHaveTextContent('Alpha'))
-    expect(trigger).not.toHaveTextContent('— оберіть команду дропа —')
+    expect(trigger).not.toHaveTextContent('Оберіть команду дропа')
     await user.click(trigger)
     expect(await screen.findByRole('option', { name: /Alpha/ })).toHaveAttribute(
       'aria-selected',
@@ -434,7 +450,7 @@ describe('TeamSection — JOIN_DROP_TEAM picker', () => {
     setup({ teamMode: 'JOIN_DROP_TEAM', vacantDropTeams: [team] })
     await user.click(screen.getByTestId('user-dialog-drop-team-trigger'))
     const option = await screen.findByRole('option', { name: /Alpha/ })
-    expect(option).toHaveTextContent('AlphaCurrent Drop · HR: First HR')
+    expect(option).toHaveTextContent('AlphaCurrent Drop, HR: First HR')
     expect(option).not.toHaveTextContent('Old Drop')
   })
 
@@ -456,7 +472,7 @@ describe('TeamSection — JOIN_DROP_TEAM picker', () => {
     setup({ teamMode: 'JOIN_DROP_TEAM', vacantDropTeams: teams })
     fireEvent.click(screen.getByTestId('act-validate'))
     await new Promise((r) => setTimeout(r, 30))
-    expect(screen.queryByText(DROP_TEAM_ERR)).not.toBeInTheDocument()
+    expect(refused()).toBe(false)
   })
 
   it('required error: a pristine validate leaves no stale error once the field is later edited', async () => {
@@ -465,7 +481,7 @@ describe('TeamSection — JOIN_DROP_TEAM picker', () => {
     await new Promise((r) => setTimeout(r, 30))
     fireEvent.click(screen.getByTestId('act-set-drop'))
     fireEvent.click(screen.getByTestId('act-clear-drop'))
-    expect(screen.queryByText(DROP_TEAM_ERR)).not.toBeInTheDocument()
+    expect(refused()).toBe(false)
   })
 
   it('required error: dirty + emptied + validated shows the message, hidden when untouched', async () => {
@@ -473,9 +489,10 @@ describe('TeamSection — JOIN_DROP_TEAM picker', () => {
     fireEvent.click(screen.getByTestId('act-set-drop'))
     fireEvent.click(screen.getByTestId('act-clear-drop'))
     fireEvent.click(screen.getByTestId('act-validate'))
-    expect(await screen.findByText(DROP_TEAM_ERR)).toBeInTheDocument()
+    await waitFor(() => expect(refused()).toBe(true))
+    expect(screen.getAllByText('Оберіть команду дропа')).toHaveLength(2)
     fireEvent.click(screen.getByTestId('act-untouch-dropTeamId'))
-    expect(screen.queryByText(DROP_TEAM_ERR)).not.toBeInTheDocument()
+    expect(refused()).toBe(false)
   })
 
   it('a chosen team raises no required error when validated', async () => {
@@ -483,35 +500,7 @@ describe('TeamSection — JOIN_DROP_TEAM picker', () => {
     fireEvent.click(screen.getByTestId('act-set-drop'))
     fireEvent.click(screen.getByTestId('act-validate'))
     await new Promise((r) => setTimeout(r, 30))
-    expect(screen.queryByText(DROP_TEAM_ERR)).not.toBeInTheDocument()
-  })
-})
-
-describe('TeamSection — team-mode radio styling', () => {
-  // The radio card styling lives on the wrapping <label>; no accessible query reaches it.
-  const label = (testId: string) =>
-    // eslint-disable-next-line testing-library/no-node-access
-    screen.getByTestId(testId).closest('label') as HTMLElement
-
-  it('selected card is highlighted, the other is neutral; JOIN dims when no vacant teams', () => {
-    setup()
-    const createNew = label('user-dialog-team-mode-create-new')
-    const join = label('user-dialog-team-mode-join-drop')
-    expect(createNew).toHaveClass('cursor-pointer', 'border-primary/50', 'bg-primary/5')
-    expect(createNew).not.toHaveClass('border-input')
-    expect(join).toHaveClass('cursor-pointer', 'border-input', 'hover:bg-muted/40', 'opacity-60')
-    expect(join).not.toHaveClass('border-primary/50')
-  })
-
-  it('with vacant teams JOIN is not dimmed; selecting it swaps the highlight', () => {
-    setup({ teamMode: 'JOIN_DROP_TEAM', vacantDropTeams: [dropTeam('t1', 'Alpha', true, [])] })
-    const createNew = label('user-dialog-team-mode-create-new')
-    const join = label('user-dialog-team-mode-join-drop')
-    expect(join).toHaveClass('border-primary/50', 'bg-primary/5')
-    expect(join).not.toHaveClass('border-input')
-    expect(join).not.toHaveClass('opacity-60')
-    expect(createNew).toHaveClass('border-input', 'hover:bg-muted/40')
-    expect(createNew).not.toHaveClass('border-primary/50')
+    expect(refused()).toBe(false)
   })
 })
 
@@ -520,43 +509,9 @@ describe('TeamSection — JUNIOR create select sentinel', () => {
     const user = userEvent.setup()
     setup({ role: 'JUNIOR', availableJuniorProjects: [project('p1', 'Website', 'Acme')] })
     await user.click(screen.getByRole('combobox'))
-    expect(await screen.findByRole('option', { name: '— не обрано —' })).toHaveAttribute(
+    expect(await screen.findByRole('option', { name: 'Без проєкту' })).toHaveAttribute(
       'aria-selected',
       'true',
     )
-  })
-})
-
-// After "Back" the wizard saves without these fields, so a change was lost.
-describe('TeamSection — once the wizard has sent the create', () => {
-  const join = {
-    teamMode: 'JOIN_DROP_TEAM',
-    defaults: { dropTeamId: 't1' },
-    vacantDropTeams: [dropTeam('t1', 'Team One', true, [])],
-  }
-  const junior = { role: 'JUNIOR', availableJuniorProjects: [project('p1', 'Alpha', 'Acme')] }
-
-  it.each([true, false])('team mode and drop team: locked %s', (locked) => {
-    setup({ ...join, locked })
-    for (const id of [
-      'user-dialog-team-mode-create-new',
-      'user-dialog-team-mode-join-drop',
-      'user-dialog-drop-team-trigger',
-    ]) {
-      expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(locked)
-    }
-    expect(screen.getByTestId('user-dialog-drop-team-trigger')).toHaveTextContent('Team One')
-  })
-
-  it.each([true, false])('project of a junior: locked %s', (locked) => {
-    setup({ ...junior, locked })
-    const trigger = screen.getByTestId('user-dialog-junior-project-trigger') as HTMLButtonElement
-    expect(trigger.disabled).toBe(locked)
-  })
-
-  it('the HR chips of an own team stay open: a later save sends them', () => {
-    const spies = setup({ locked: true, selectedHrIds: ['hr-a', 'hr-b'] })
-    fireEvent.click(screen.getByTestId('user-dialog-hr-remove-hr-a'))
-    expect(spies.handleHrChange).toHaveBeenCalledWith(['hr-b'])
   })
 })

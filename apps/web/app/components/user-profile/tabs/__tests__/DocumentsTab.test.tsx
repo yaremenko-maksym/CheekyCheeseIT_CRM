@@ -98,6 +98,44 @@ describe('DocumentsTab — the person’s documents, read only', () => {
     expect(useDocuments).toHaveBeenCalledWith({ ownerId: PERSON_ID, includeDeleted: false })
   })
 
+  it('a failed first load is an error with a retry, not an empty list (P-M-8)', async () => {
+    const refetch = vi.fn().mockResolvedValue({})
+    const error = { response: { status: 500 } }
+    useDocuments.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error,
+      refetch,
+    })
+    renderTab(manager)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
+    expect(screen.queryByText('Тут з’являться документи профілю')).toBeNull()
+    expect(screen.queryByTestId('profile-stale')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [500, true],
+    [403, false],
+  ])('a refresh refused with %i keeps the rows: %s', async (status, kept) => {
+    const error = { response: { status } }
+    useDocuments.mockReturnValue({ data: [doc], isLoading: false, isError: true, error })
+    renderTab(manager)
+    await screen.findByText('Повторити')
+    expect(screen.queryByTestId('document-card') !== null).toBe(kept)
+    expect(screen.queryByTestId('profile-stale') !== null).toBe(kept)
+  })
+
+  it('the first load shows neither an error nor the stale notice', async () => {
+    useDocuments.mockReturnValue({ data: undefined, isLoading: true, isError: false, error: null })
+    renderTab(manager)
+    await screen.findByTestId('profile-documents-tab')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByTestId('profile-stale')).toBeNull()
+  })
+
   it('MANAGER: download only — no upload, no delete on the card or in the dialog', async () => {
     useDocuments.mockReturnValue({ data: [doc], isLoading: false })
     renderTab(manager)
@@ -112,11 +150,8 @@ describe('DocumentsTab — the person’s documents, read only', () => {
     expect(screen.queryByTestId('document-detail-delete')).not.toBeInTheDocument()
   })
 
-  it.each([
-    ['an empty list', []],
-    ['no data yet', undefined],
-  ])('%s: the profile empty state, no card', async (_case, data) => {
-    useDocuments.mockReturnValue({ data, isLoading: false })
+  it('an empty list: the profile empty state, no card', async () => {
+    useDocuments.mockReturnValue({ data: [], isLoading: false })
     renderTab(manager)
     expect(await screen.findByText('Тут з’являться документи профілю')).toBeInTheDocument()
     expect(screen.queryByTestId('document-card')).not.toBeInTheDocument()

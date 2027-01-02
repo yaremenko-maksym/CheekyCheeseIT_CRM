@@ -63,8 +63,8 @@ test.describe('Drop-team direct URL — JUNIOR RBAC (AC6)', () => {
       // on the page (header, members list, etc.).
       await expect(page.getByText(dropDisplayName, { exact: false })).toHaveCount(0)
 
-      // Sanity: the «team-archive-button» (ADMIN-only) is never rendered.
-      await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
+      // Sanity: the menu with «Архівувати» (ADMIN-only) is never rendered.
+      await expect(page.getByTestId('team-actions')).toHaveCount(0)
       await expect(page.getByTestId('team-edit-button')).toHaveCount(0)
     } finally {
       // Re-login as ADMIN to clean up the drop.

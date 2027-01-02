@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Search, Wallet, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { Search, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TransactionDto, TotalEarnedDto } from '@crm/shared'
 import { totalEarnedSchema } from '@crm/shared'
-import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -30,6 +29,7 @@ import {
 } from '@/routes/_authenticated/finance/constants'
 import { useShownPartyNames } from '@/routes/_authenticated/finance/components/transaction-row/shown-parties'
 import { TransactionRow } from '@/routes/_authenticated/finance/components/TransactionRow'
+import { SectionFailed, StaleNotice } from '../ProfileStates'
 import { TransactionDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog'
 
 /**
@@ -45,6 +45,8 @@ import { TransactionDetailDialog } from '@/routes/_authenticated/finance/compone
 // Roles for which «всего заработано с нами» is a meaningful figure (people the
 // company actually pays: senior payouts / drop shares / junior+HR salary).
 // ADMIN targets are intentionally excluded — admins are partners, not payees.
+// Stryker disable next-line ArrayDeclaration: equivalent, without an answer the skeleton or the failure shows, never these rows
+const NONE: TransactionDto[] = []
 const EARNED_TARGET_ROLES: ReadonlyArray<Role> = ['SENIOR', 'DROP', 'JUNIOR', 'HR']
 
 export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?: Role }) {
@@ -86,7 +88,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     staleTime: 60_000,
   })
 
-  const transactionsQuery = useQuery({
+  const query = useQuery({
     queryKey: ['profile-transactions', userId, role],
     // ADMIN: use the privileged /users/:id/transactions endpoint
     // which returns every tx the target was part of (MANAGER: the rows of his
@@ -102,10 +104,8 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     staleTime: 30_000,
   })
   // `isPending`, not `isLoading`: without a connection there is no answer yet either.
-  // Stryker disable next-line ArrayDeclaration: equivalent, without data the card draws the skeleton or the alert, never this list
-  const { data: transactions = [], isPending } = transactionsQuery
-  // A failed re-read keeps the rows it has.
-  const loadFailed = useLoadError(transactionsQuery) !== null && !transactionsQuery.data
+  const { data: transactions = NONE, isPending } = query
+  const loadFailed = useLoadError(query) !== null && !query.data
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
@@ -113,6 +113,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     staleTime: todayRateStaleTime,
   })
 
+  const searchField = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -209,56 +210,58 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   // of whether the row list is non-empty.
   const earnedCard =
     showTotalEarned && totalEarned ? (
-      <Card className="mb-3 border-primary/30 bg-primary/5" data-testid="total-earned-card">
-        <CardContent className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Wallet className="h-4 w-4" aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                <Trans>Усього виплачено цій людині</Trans>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                <Trans>Сума всіх виплат за весь час</Trans>
-              </p>
-            </div>
-          </div>
-          <span
-            className="text-xl md:text-2xl font-bold tabular-nums min-w-0 break-words"
-            data-testid="total-earned-amount"
-          >
-            {/* A plain space before the currency: a long amount wraps there, not inside a word. */}
-            {formatAmount(totalEarned.totalEarned, totalEarned.currency).replace(
-              `\u00a0${totalEarned.currency}`,
-              ` ${totalEarned.currency}`,
-            )}
-          </span>
-        </CardContent>
-      </Card>
+      <div className="mb-6" data-testid="total-earned-card">
+        <p className="text-[13px] leading-5 text-muted-foreground">
+          <Trans>Усього виплачено цій людині</Trans>
+        </p>
+        <p
+          className="text-[28px] leading-9 font-semibold tabular-nums break-words"
+          data-testid="total-earned-amount"
+        >
+          {/* A plain space before the currency: a long amount wraps there, not inside a word. */}
+          {formatAmount(totalEarned.totalEarned, totalEarned.currency).replace(
+            `\u00a0${totalEarned.currency}`,
+            ` ${totalEarned.currency}`,
+          )}
+        </p>
+      </div>
     ) : null
 
+  // Rows that did not come are not «none» (SP-M-5).
+  if (loadFailed) {
+    return (
+      <>
+        {earnedCard}
+        <div data-testid="profile-transactions-error">
+          <SectionFailed query={query} />
+        </div>
+      </>
+    )
+  }
   return (
     <>
       {earnedCard}
-      <Card data-testid="profile-transactions" data-focus-home>
+      {query.isError && <StaleNotice query={query} />}
+      <Card data-testid="profile-transactions">
         <CardContent className="p-0">
           {/* Filter bar — same look as /finance; always visible (chrome-in-place) */}
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border">
             <div className="relative flex-1 min-w-40">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
+                ref={searchField}
                 type="search"
                 enterKeyHint="search"
-                className="h-8 pl-8 text-sm"
-                placeholder={t`Пошук…`}
+                className="h-11 pl-8 text-base lg:pointer-fine:h-9 lg:pointer-fine:text-sm"
+                placeholder={t`Пошук`}
+                aria-label={t`Пошук`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 disabled={isPending}
               />
             </div>
             <Select value={typeFilter} onValueChange={setTypeFilter} disabled={isPending}>
-              <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+              <SelectTrigger className="h-11 w-auto min-w-32 max-w-44 text-sm lg:pointer-fine:h-9">
                 <SelectValue placeholder={typeFilterPlaceholder} />
               </SelectTrigger>
               <SelectContent>
@@ -273,7 +276,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isPending}>
-              <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+              <SelectTrigger className="h-11 w-auto min-w-32 max-w-44 text-sm lg:pointer-fine:h-9">
                 <SelectValue placeholder={statusFilterPlaceholder} />
               </SelectTrigger>
               <SelectContent>
@@ -291,8 +294,10 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1 text-muted-foreground"
+                className="h-8 gap-1 text-muted-foreground pointer-coarse:min-h-11"
                 onClick={() => {
+                  // This button goes away with the filters.
+                  searchField.current!.focus()
                   setSearch('')
                   setTypeFilter('all')
                   setStatusFilter('all')
@@ -303,16 +308,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             )}
           </div>
 
-          {loadFailed ? (
-            <CardContent className="py-6">
-              <CashPartiesLoadError
-                testId="profile-transactions-error"
-                message={<Trans>Не вдалося завантажити транзакції.</Trans>}
-                retrying={transactionsQuery.isFetching}
-                onRetry={() => void transactionsQuery.refetch()}
-              />
-            </CardContent>
-          ) : isPending ? (
+          {isPending ? (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -366,7 +362,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             // `transactions.length === 0`, which the branch above already
             // caught. One canon text for the one reachable case.
             <div className="py-14 text-center text-sm text-muted-foreground">
-              <Trans>Нічого не знайдено — скиньте фільтри</Trans>
+              <Trans>Нічого не знайдено. Скиньте фільтри</Trans>
             </div>
           ) : (
             <div className="overflow-x-auto">

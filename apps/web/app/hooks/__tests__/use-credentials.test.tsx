@@ -6,7 +6,7 @@
  * the real `onSuccess`/`onError` callbacks never ran under coverage. Pins
  * the exact uk toast text for each hook's success AND error path.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -21,12 +21,12 @@ vi.mock('sonner', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { toast } from 'sonner'
 import {
   useCreateCredential,
   useUpdateCredential,
   useDeleteCredential,
-  useUpdateUserCredential,
 } from '../use-credentials'
 
 function MutationProbe<TVariables>({
@@ -61,6 +61,43 @@ function renderProbe<TVariables>(
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+})
+
+describe('another account signed in before the answer', () => {
+  const ID = '11111111-1111-4111-8111-111111111111'
+  const ROW = {
+    id: ID,
+    projectId: '22222222-2222-4222-8222-222222222222',
+    label: 'GitHub',
+    login: null,
+    url: null,
+    notes: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+  const HOOKS = [
+    ['create', useCreateCredential, { label: 'GitHub', password: 'invented-one' }],
+    ['update', useUpdateCredential, { id: ID, data: { label: 'GitLab' } }],
+    ['delete', useDeleteCredential, ID],
+  ] as const
+  it.each(HOOKS.flatMap((row) => [[...row, true] as const, [...row, false] as const]))(
+    '%s: nothing is said to them',
+    async (_, hook, arg, done) => {
+      let end!: () => void
+      const answer = new Promise((resolve, reject) => {
+        end = () => (done ? resolve({ data: ROW }) : reject(new Error('no')))
+      })
+      const sends = [api.post, api.patch, api.delete].map((send) => vi.mocked(send))
+      for (const send of sends) send.mockReturnValue(answer as never)
+      renderProbe<never>(() => hook('p1') as never, arg as never)
+      await userEvent.click(screen.getByTestId('fire'))
+      await waitFor(() => expect(sends.flatMap((send) => send.mock.calls)).toHaveLength(1))
+      act(() => clearSnackbars())
+      await act(async () => end())
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('useCreateCredential', () => {
@@ -149,35 +186,3 @@ describe('useDeleteCredential', () => {
   })
 })
 
-describe('useUpdateUserCredential', () => {
-  it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {
-      id: '11111111-1111-4111-8111-111111111111',
-      projectId: '22222222-2222-4222-8222-222222222222',
-      label: 'GitHub',
-      login: 'a',
-      url: null,
-      notes: null,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    } })
-    renderProbe(() => useUpdateUserCredential('user-1'), {
-      id: 'cred-1',
-      data: { login: 'a', password: 'b' },
-    })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Зміни збережено'))
-  })
-
-  it('error toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUpdateUserCredential('user-1'), {
-      id: 'cred-1',
-      data: { login: 'a', password: 'b' },
-    })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти пароль. Спробуйте ще раз'),
-    )
-  })
-})

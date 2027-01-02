@@ -62,6 +62,10 @@ describe('getApiErrorMessage', () => {
     expect(getApiErrorMessage(err)).toBe('Некоректний запит.')
   })
 
+  it('an error without words gives the fallback, not an empty line', () => {
+    expect(getApiErrorMessage(new Error(), 'Спробуйте ще раз')).toBe('Спробуйте ще раз')
+  })
+
   it('falls back to err.message when no response', () => {
     const err = new Error('Network Error')
     expect(getApiErrorMessage(err)).toBe('Network Error')

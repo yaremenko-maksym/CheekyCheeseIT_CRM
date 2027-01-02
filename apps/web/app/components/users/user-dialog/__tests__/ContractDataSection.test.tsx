@@ -1,21 +1,20 @@
 /**
  * Characterization tests for `ContractDataSection` (legalFullName +
  * registrationAddress) after it moved out of `UserDialog.tsx` verbatim. Pins the
- * ADMIN gate, labels, the onBlur validator, the create-only onSubmit "required
- * for contract" rule and the error-visibility gating through a real TanStack form.
+ * ADMIN gate, labels, the onBlur validator and the error-visibility gating through a real
+ * TanStack form. "Required for a contract" is a rule of the request (`requests.test.ts`).
  */
-import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
-import { useEffect, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { FormIssuesContext } from '../../form-issues'
 import { ContractDataSection } from '../ContractDataSection'
 
 function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
-
-let submit: (() => Promise<void>) | undefined
 
 function Harness({
   role = 'SENIOR',
@@ -29,9 +28,6 @@ function Harness({
   registrationAddress?: string
 }) {
   const form = useForm({ defaultValues: { role, legalFullName, registrationAddress } })
-  useEffect(() => {
-    submit = () => form.handleSubmit()
-  })
   return (
     <>
       <ContractDataSection form={form} isCreate={isCreate} />
@@ -49,14 +45,7 @@ const legal = () => screen.getByTestId('user-dialog-legal-full-name') as HTMLInp
 const address = () => screen.getByTestId('user-dialog-registration-address') as HTMLInputElement
 const values = () => JSON.parse(screen.getByTestId('values').textContent ?? '{}')
 
-async function submitForm() {
-  await act(async () => {
-    await submit?.()
-  })
-}
-
 beforeEach(async () => {
-  submit = undefined
   await loadCatalog('uk')
 })
 
@@ -104,21 +93,7 @@ describe('ContractDataSection', () => {
     fireEvent.change(legal(), { target: { value: 'abc' } })
     fireEvent.blur(legal())
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
-    expect(legal()).toHaveClass('border-destructive')
     expect(legal()).toHaveAccessibleDescription(screen.getByRole('alert').textContent ?? '')
-  })
-
-  // The update leaves an empty name out, so the old one stayed after a "saved" message.
-  it.each([
-    { stored: 'Іваненко Іван Іванович', valid: 'false' },
-    { stored: '', valid: 'true' },
-  ])('an edit that empties the name "$stored": the form is valid = $valid', async (row) => {
-    render(<Harness isCreate={false} legalFullName={row.stored} />)
-    fireEvent.change(legal(), { target: { value: 'Петренко Петро' } })
-    fireEvent.change(legal(), { target: { value: ' ' } })
-    await submitForm()
-    expect(screen.getByTestId('valid')).toHaveTextContent(row.valid)
-    expect(legal().classList.contains('border-destructive')).toBe(row.valid === 'false')
   })
 
   it('accepts a legal name of exactly 5 characters', async () => {
@@ -162,34 +137,43 @@ describe('ContractDataSection', () => {
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBeNull())
   })
 
-  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])(
-    'on submit with an empty legal name, role %s is required in create mode',
-    async (role) => {
-      render(<Harness role={role} isCreate />)
-      await submitForm()
-      await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
-    },
-  )
-
-  it('on submit with an empty legal name, edit mode shows no required error', async () => {
-    render(<Harness role="SENIOR" isCreate={false} />)
-    await submitForm()
-    expect(legal().getAttribute('aria-invalid')).toBeNull()
+  it('shows the issue the form found, and marks the name required on create only', () => {
+    const { unmount } = render(
+      <FormIssuesContext.Provider value={{ legalFullName: 'Вкажіть ПІБ' }}>
+        <Harness />
+      </FormIssuesContext.Provider>,
+    )
+    expect(screen.getByText('Вкажіть ПІБ')).toBeInTheDocument()
+    expect(legal()).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Юридичне ПІБ')).toHaveTextContent('Юридичне ПІБ*')
+    unmount()
+    render(<Harness isCreate={false} />)
+    expect(screen.getByText('Юридичне ПІБ')).toHaveTextContent(/^Юридичне ПІБ$/)
   })
 
-  it('on submit with a whitespace-only legal name, create mode still requires it', async () => {
-    render(<Harness role="SENIOR" isCreate legalFullName="   " />)
-    await submitForm()
-    await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
+  it.each([
+    ['legal name', legal, 200],
+    ['registration address', address, 500],
+  ])('the %s is refused on blur one character over its maximum', async (_n, input, max) => {
+    render(<Harness />)
+    fireEvent.change(input(), { target: { value: ` ${'а'.repeat(max)} ` } })
+    fireEvent.blur(input())
+    await Promise.resolve()
+    expect(input().getAttribute('aria-invalid')).toBeNull()
+    fireEvent.change(input(), { target: { value: 'а'.repeat(max + 1) } })
+    fireEvent.blur(input())
+    expect(await screen.findByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+    expect(input().getAttribute('aria-invalid')).toBe('true')
   })
 
-  it('on submit with a filled legal name, no required error appears', async () => {
-    render(<Harness role="SENIOR" isCreate legalFullName="Іваненко Іван Іванович" />)
-    await submitForm()
-    expect(legal().getAttribute('aria-invalid')).toBeNull()
+  it('a stored address over the maximum is not flagged before it is edited', async () => {
+    render(<Harness registrationAddress={'а'.repeat(501)} />)
+    fireEvent.blur(address())
+    await Promise.resolve()
+    expect(address().getAttribute('aria-invalid')).toBeNull()
   })
 
-  it('registrationAddress has no validation and no error styling', async () => {
+  it('a short registrationAddress is accepted', async () => {
     render(<Harness />)
     fireEvent.change(address(), { target: { value: 'x' } })
     fireEvent.blur(address())

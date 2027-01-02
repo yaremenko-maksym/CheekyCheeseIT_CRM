@@ -57,7 +57,7 @@ describe('QUEUED / RUNNING — named progress, not a bare spinner', () => {
     const panel = screen.getByTestId('resume-progress')
     expect(panel).toHaveTextContent('Резюме в черзі на розпізнавання')
     expect(panel).toHaveTextContent(
-      'Вкладку можна закрити — розпізнавання триває на сервері, результат з’явиться тут.',
+      'Вкладку можна закрити. Розпізнавання триває на сервері, а результат з’явиться тут.',
     )
   })
 
@@ -111,7 +111,7 @@ describe('FAILED — each failure code has its own, actionable hint', () => {
     expect(panel).toHaveTextContent('Ліміт оновиться')
     // Not the plain fallback hint — the time-aware sentence replaces it.
     expect(panel).not.toHaveTextContent(
-      'Добовий ліміт автоматичного розпізнавання вичерпано. Заповніть резюме вручну — форма нижче працює.',
+      'Добовий ліміт автоматичного розпізнавання вичерпано. Резюме можна заповнити вручну у формі нижче.',
     )
   })
 
@@ -123,7 +123,7 @@ describe('FAILED — each failure code has its own, actionable hint', () => {
     })
     const panel = screen.getByTestId('resume-failed')
     expect(panel).toHaveTextContent(
-      'Добовий ліміт автоматичного розпізнавання вичерпано. Заповніть резюме вручну — форма нижче працює.',
+      'Добовий ліміт автоматичного розпізнавання вичерпано. Резюме можна заповнити вручну у формі нижче.',
     )
     expect(panel).not.toHaveTextContent('Ліміт оновиться')
   })

@@ -64,6 +64,8 @@ vi.mock('sonner', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { toast } from 'sonner'
 
 const PENDING: PendingSeniorShare = {
@@ -349,7 +351,7 @@ describe('OverviewTab — pending share informational badge (any viewer who can 
     // The WHOLE sentence, both facts and the live number — a partial match
     // would survive the name or the percent being dropped.
     const line = screen.getByText(/Чекає підтвердження від Senior One/)
-    expect(line.textContent).toBe('Чекає підтвердження від Senior One — поки діє 26%')
+    expect(line.textContent).toBe('Чекає підтвердження від Senior One. Поки діє 26%')
   })
 
   it('the live percent in that line is the ACTIVE one, not the proposed one', () => {
@@ -414,26 +416,24 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
 
   beforeEach(() => {
     vi.clearAllMocks()
+    clearSnackbars()
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { user: { seniorSharePercent: CONFIRMED_PERCENT }, permissions: {}, data: {} },
     })
   })
 
-  it("the exact copy names BOTH the active and the pending percent, with the spaces JSX needs an explicit {' '} for", () => {
+  it('the exact copy names BOTH the active and the pending percent, each beside its name', () => {
     // task-648-fix-round-1 (COPY-M-5/COPY-M-6): "доля по умолчанию" (no
     // "базов*"), and BOTH numbers on screen — the default fixture's
     // `seniorSharePercent: 26` is the ACTIVE value shown alongside the
     // PENDING 55.
     renderTab(makeUser({ role: 'SENIOR', pendingSeniorShare: PENDING }), 'self')
     const banner = screen.getByTestId('pending-base-share-approval-banner')
-    // A single assertion spanning the JSX text nodes AND the `{' '}` spacers
-    // AND the <span>s — `.toContain(...)` on the individual pieces
-    // separately would not notice a `{' '}` collapsing to `{''}` (the
-    // substrings would still individually be present, just run together).
+    // Each number beside its own name, in one assertion: two loose numbers could be swapped.
     expect(banner.textContent).toContain(
-      'Вашу частку за замовчуванням пропонують змінити: зараз 26%, пропонують 55%',
+      'Вашу частку за замовчуванням пропонують змінитиЗараз26%Пропонують55%',
     )
-    expect(banner.textContent).toContain('діє 26%')
+    expect(banner.textContent).toContain('Поки ви не підтвердите, діє 26%')
   })
 
   it('approve: POSTs to the approve endpoint with no body and shows the exact success toast', async () => {
@@ -444,9 +444,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
       expect(api.post).toHaveBeenCalledWith(`/users/${USER_ID}/senior-share/approve`),
     )
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        `Частка за замовчуванням тепер ${CONFIRMED_PERCENT}%`,
-      ),
+      expect(said()).toContain(`Частка за замовчуванням тепер ${CONFIRMED_PERCENT}%`),
     )
   })
 
@@ -544,13 +542,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['user-profile', 'me'] })
   })
 
-  it('approve: button label switches to "Подтверждение…" while the mutation is in flight, back to "Подтвердить" after', async () => {
-    // task-648-fix-round-1 (COPY-M-9): kills the StringLiteral mutants on
-    // both branches of `approveMutation.isPending ? 'Подтверждение…' :
-    // 'Подтвердить'` — every OTHER approve test resolves/rejects
-    // synchronously enough that the button never observably sits in the
-    // pending state, so this is the only test that holds it open on
-    // purpose (an unresolved promise) to look at it mid-flight.
+  it('approve: while the request runs the button keeps its label, says it is busy and sends nothing more', async () => {
     let resolvePost!: (value: unknown) => void
     ;(api.post as ReturnType<typeof vi.fn>).mockReturnValue(
       new Promise((resolve) => {
@@ -562,16 +554,22 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     const approveButton = screen.getByTestId('pending-base-share-approve-button')
     expect(approveButton).toHaveTextContent('Підтвердити')
     await user.click(approveButton)
-    await waitFor(() => expect(approveButton).toHaveTextContent('Підтвердження…'))
+    await waitFor(() => expect(approveButton).toHaveAttribute('aria-busy', 'true'))
+    expect(approveButton).toHaveTextContent('Підтвердити')
+    const rejectButton = screen.getByTestId('pending-base-share-reject-button')
+    expect(rejectButton).toHaveAttribute('aria-disabled', 'true')
+    await user.click(approveButton)
+    await user.click(rejectButton)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('pending-base-share-reject-reason')).toBeNull()
     resolvePost({
       data: { user: { seniorSharePercent: CONFIRMED_PERCENT }, permissions: {}, data: {} },
     })
-    await waitFor(() => expect(approveButton).toHaveTextContent('Підтвердити'))
+    await waitFor(() => expect(approveButton).not.toHaveAttribute('aria-busy'))
+    expect(rejectButton).not.toHaveAttribute('aria-disabled')
   })
 
-  it('reject: confirm button label switches to "Отклонение…" while the mutation is in flight', async () => {
-    // task-648-fix-round-1 (COPY-M-9): same reasoning as the approve test
-    // above, for the reject-confirm button's own ternary.
+  it('reject: while the request runs the button keeps its label, says it is busy and sends nothing more', async () => {
     let resolvePost!: (value: unknown) => void
     ;(api.post as ReturnType<typeof vi.fn>).mockReturnValue(
       new Promise((resolve) => {
@@ -585,7 +583,10 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     const confirmButton = screen.getByTestId('pending-base-share-reject-confirm')
     expect(confirmButton).toHaveTextContent('Відхилити')
     await user.click(confirmButton)
-    await waitFor(() => expect(confirmButton).toHaveTextContent('Відхиляємо…'))
+    await waitFor(() => expect(confirmButton).toHaveAttribute('aria-busy', 'true'))
+    expect(confirmButton).toHaveTextContent('Відхилити')
+    await user.click(confirmButton)
+    expect(api.post).toHaveBeenCalledTimes(1)
     resolvePost({ data: { ok: true } })
   })
 
@@ -669,14 +670,14 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
       }),
     )
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
+      expect(said()).toContain(
         // task-648-fix-round-5 (COPY-M-20): the profile-half toast now
         // matches the dialog's own canonical wording verbatim ("Отклонить
         // предложение" two screens up) — "предложение", not "новый
         // процент", is what got rejected.
         // COPY-M-9 (#667 fix-round 4): and the object leads the sentence,
         // as it does in the confirming half and in the row itself.
-        'Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину',
       ),
     )
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['user-profile', USER_ID] })

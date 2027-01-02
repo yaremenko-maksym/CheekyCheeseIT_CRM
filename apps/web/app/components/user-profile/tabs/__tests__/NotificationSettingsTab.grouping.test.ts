@@ -156,7 +156,7 @@ describe('rowTitle', () => {
 describe('rowExplanation', () => {
   it('locked row → the fixed "cannot disable" text, even for a nominally-unknown type', () => {
     expect(rowExplanation(row('PROJECT_CONFIRM_REQUIRED', { locked: true }))).toBe(
-      'Листи про запити на підтвердження та підпис вимкнути не можна — без них процес зупиниться',
+      'Листи про запити на підтвердження та підпис вимкнути не можна, інакше процес зупиниться',
     )
   })
 
@@ -176,31 +176,20 @@ describe('rowExplanation', () => {
 })
 
 describe('rowExplanationId', () => {
-  // COPY-M-2 (copy-review, fix-round 2, PR #675): a locked row's
-  // aria-describedby now points at the ONE shared group-level paragraph, not
-  // a per-row id — same id regardless of which of the three locked types
-  // this row is, but distinct per layout (desktop/mobile render the shared
-  // paragraph in two separate DOM subtrees).
-  it('locked row → the shared per-layout id, identical across different locked types', () => {
-    expect(rowExplanationId(row('PROJECT_CONFIRM_REQUIRED', { locked: true }), 'desktop')).toBe(
-      'notification-pref-explain-locked-desktop',
-    )
-    expect(rowExplanationId(row('SHARE_CONFIRM_REQUIRED', { locked: true }), 'desktop')).toBe(
-      'notification-pref-explain-locked-desktop',
-    )
-    expect(rowExplanationId(row('PROJECT_CONFIRM_REQUIRED', { locked: true }), 'mobile')).toBe(
-      'notification-pref-explain-locked-mobile',
-    )
+  // COPY-M-2: every locked row points at the one paragraph of their group.
+  it('locked rows share one id', () => {
+    for (const type of ['PROJECT_CONFIRM_REQUIRED', 'SHARE_CONFIRM_REQUIRED'])
+      expect(rowExplanationId(row(type, { locked: true }))).toBe('notification-pref-explain-locked')
   })
 
-  it('unlocked unknown type → a per-row, per-type id (unchanged from before COPY-M-2)', () => {
-    expect(rowExplanationId(row('FUTURE_TYPE_XYZ'), 'desktop')).toBe(
-      'notification-pref-explain-desktop-FUTURE_TYPE_XYZ',
+  it('an unlocked unknown type has an id of its own', () => {
+    expect(rowExplanationId(row('FUTURE_TYPE_XYZ'))).toBe(
+      'notification-pref-explain-FUTURE_TYPE_XYZ',
     )
   })
 
   it('unlocked known type → no id at all', () => {
-    expect(rowExplanationId(row('TRANSACTION_ADDED'), 'desktop')).toBeUndefined()
+    expect(rowExplanationId(row('TRANSACTION_ADDED'))).toBeUndefined()
   })
 })
 

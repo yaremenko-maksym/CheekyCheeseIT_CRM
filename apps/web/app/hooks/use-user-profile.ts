@@ -1,18 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseMutationResult } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
-import { msg, select } from '@lingui/core/macro'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import type {
-  PaymentRequisites,
-  ProjectDetailDto,
-  SetNoteDto,
-  UpdateProfileDto,
-  UserProfileDto,
-  UserWithPermissionsResponse,
-} from '@crm/shared'
+import type { ProjectDetailDto, UserProfileDto, UserWithPermissionsResponse } from '@crm/shared'
+import { refreshAfterUserArchive } from '@/hooks/use-archive'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
-import { extractBackendMessage, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import {
+  assertOnline,
+  getApiErrorMessage,
+  getAxiosStatus,
+  hasNoAnswer,
+  isUserSavedViewUnavailable,
+} from '@/lib/axios-utils'
+import { dismissUndoOf, feedbackSession, snackbar } from '@/lib/undo-toast'
+import { dropWrite, putWrite } from '@/lib/user-writes'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -25,9 +29,8 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // rename of the key must reach these two invalidations too, and a literal
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
-import { refreshAfterUserArchive } from '@/hooks/use-archive'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /**
  * task-648-fix-round-1 (COPY-H-4). `ApprovalsService.assertRespondable`'s two
@@ -86,12 +89,18 @@ export function seniorShareErrorMessage(err: unknown, fallback?: string): string
   return getApiErrorMessage(err, fallback ?? i18n._(msg`Не вдалося виконати дію. Спробуйте ще раз`))
 }
 
-export function useUser(userId: string | undefined, enabled = true) {
+export function useUser(
+  userId: string | undefined,
+  enabled = true,
+  /** `always`: asked again on every mount, however fresh the cached answer is. */
+  refetchOnMount: true | 'always' = true,
+) {
   return useQuery({
     queryKey: ['user-profile', userId],
     queryFn: () => api.get<UserWithPermissionsResponse>(`/users/${userId}`).then((r) => r.data),
     enabled: enabled && !!userId,
     staleTime: 30_000,
+    refetchOnMount,
   })
 }
 
@@ -101,77 +110,6 @@ export function useMe(enabled = true) {
     queryFn: () => api.get<UserWithPermissionsResponse>('/users/me').then((r) => r.data),
     enabled,
     staleTime: 30_000,
-  })
-}
-
-export function useUpdateMe() {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationKey: ['update-me'],
-    mutationFn: (data: UpdateProfileDto) => api.patch('/users/me', data).then((r) => r.data),
-    // On any outcome here and in the writes below: an error can follow a saved edit (USER_SAVED_VIEW_UNAVAILABLE).
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
-      // Refresh /auth/me — avatar / displayName feed the global header dropdown.
-      qc.invalidateQueries({ queryKey: ['auth', 'me'] })
-    },
-    onSuccess: () => toast.success(t`Збережено`),
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося зберегти профіль. Спробуйте ще раз`)),
-  })
-}
-
-export function useUpdateMeRequisites() {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationKey: ['update-me-requisites'],
-    mutationFn: (data: PaymentRequisites) =>
-      api.patch('/users/me/requisites', data).then((r) => r.data),
-    // Not returned: the mutation would wait for the refetch.
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
-    },
-    onSuccess: () => toast.success(t`Реквізити оновлено`),
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося оновити реквізити. Спробуйте ще раз`)),
-  })
-}
-
-export function useAdminSetNote(userId: string) {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationFn: (data: SetNoteDto) => api.patch(`/users/${userId}/note`, data).then((r) => r.data),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-    },
-    onSuccess: () => toast.success(t`Нотатку збережено`),
-    onError: (e: Error) => toast.error(getApiErrorMessage(e)),
-  })
-}
-
-export function useArchiveUser(userId: string, archivedRole: UserProfileDto['role']) {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
-    networkMode: 'always',
-    mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
-    onSettled: () => refreshAfterUserArchive(qc),
-    onSuccess: () =>
-      toast.success(
-        // Stryker disable next-line ObjectLiteral,StringLiteral: the select() macro must read these options at compile time, a changed one fails the transform before any test
-        select(archivedRole, {
-          SENIOR: 'Сеньйора й команду заархівовано',
-          DROP: 'Дропа й команду заархівовано',
-          other: 'Користувача заархівовано',
-        }),
-      ),
-    onError: (err: unknown) => {
-      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
-    },
   })
 }
 
@@ -186,12 +124,18 @@ export function useArchiveUser(userId: string, archivedRole: UserProfileDto['rol
 export function useResendPersonalEmailInvite(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
-    mutationFn: () =>
-      api
-        .post<{ ok: true; delivered: boolean }>(`/users/${userId}/personal-email/resend-invite`)
-        .then((r) => r.data),
-    onSuccess: (data) => {
+  const mutation = useMutation({
+    ...NEVER_PARKED,
+    mutationFn: async () => {
+      assertOnline()
+      const res = await api.post<{ ok: true; delivered: boolean }>(
+        `/users/${userId}/personal-email/resend-invite`,
+      )
+      return res.data
+    },
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       // COPY-M-1 (copy-review PR #623 round 4): the API now reports whether
       // the mail actually left the process — `sendInvite` swallows delivery
@@ -199,16 +143,19 @@ export function useResendPersonalEmailInvite(userId: string) {
       // return `{ ok: true }`, so this toast claimed the mail was resent
       // even when nothing was sent.
       if (data.delivered) {
-        toast.success(t`Запрошення надіслано на особистий email`)
+        snackbar({ message: msg`Запрошення надіслано на особистий email` })
       } else {
         toast.error(
-          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+          t`Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
         )
       }
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося надіслати запрошення. Спробуйте ще раз`)),
+    onError: (e: Error, _, session) => {
+      if (session !== feedbackSession()) return
+      toast.error(getApiErrorMessage(e, t`Не вдалося надіслати запрошення. Спробуйте ще раз`))
+    },
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -221,14 +168,19 @@ export function useResendPersonalEmailInvite(userId: string) {
 export function useChangePersonalEmail(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
-    mutationFn: (personalEmail: string | null) =>
-      api
-        .patch<{ ok: true; delivered: boolean | null }>(`/users/${userId}/personal-email`, {
-          personalEmail,
-        })
-        .then((r) => r.data),
-    onSuccess: (data) => {
+  const mutation = useMutation({
+    ...NEVER_PARKED,
+    mutationFn: async (personalEmail: string | null) => {
+      assertOnline()
+      const res = await api.patch<{ ok: true; delivered: boolean | null }>(
+        `/users/${userId}/personal-email`,
+        { personalEmail },
+      )
+      return res.data
+    },
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       if (data.delivered === null) {
         // COPY-M-13 (copy-review PR #623 round 5): this branch's own comment
@@ -237,18 +189,21 @@ export function useChangePersonalEmail(userId: string) {
         // practice this IS the removal branch, and a generic "saved" toast
         // (the same word an admin-note edit gets) said nothing about the
         // access that was just revoked.
-        toast.success(t`Особистий email видалено — увійти через нього більше не можна`)
+        snackbar({ message: msg`Особистий email видалено. Увійти через нього більше не можна` })
       } else if (data.delivered) {
-        toast.success(t`Запрошення надіслано на особистий email`)
+        snackbar({ message: msg`Запрошення надіслано на особистий email` })
       } else {
         toast.error(
-          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+          t`Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
         )
       }
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося змінити особистий email. Спробуйте ще раз`)),
+    onError: (e: Error, _, session) => {
+      if (session !== feedbackSession()) return
+      toast.error(getApiErrorMessage(e, t`Не вдалося змінити особистий email. Спробуйте ще раз`))
+    },
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -298,6 +253,34 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
+export const shareAnswerKey = (scope: PendingShareScope, id: string) => [
+  // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
+  'senior-share-answer',
+  scope,
+  id,
+]
+
+/**
+ * One answer at a time per proposal, read at the press: the button learns of the other answer only
+ * with the next render.
+ */
+export function useOneAnswer<TData, TError, TVariables>(
+  scope: PendingShareScope,
+  id: string,
+  mutation: UseMutationResult<TData, TError, TVariables>,
+): UseMutationResult<TData, TError, TVariables> {
+  const qc = useQueryClient()
+  const mutate: typeof mutation.mutate = (...call) => {
+    if (qc.isMutating({ mutationKey: shareAnswerKey(scope, id) }) === 0) mutation.mutate(...call)
+  }
+  return { ...mutation, mutate } as typeof mutation
+}
+
+/** While either answer is on its way, the buttons of both are dimmed. */
+export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
+  return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
+}
+
 /**
  * task-pending-share (position 5, design spec §4.3), generalized by
  * task-pending-screen addendum item 2 (2026-09-07) to cover BOTH the
@@ -324,17 +307,21 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
     // Both scopes can appear on the /pending screen's `mine` list.
     qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
-  return useMutation({
-    // Stryker disable next-line ArrowFunction: `.then((r) => r.data)`'s resolved value IS consumed now (onSuccess reads the confirmed percent for the toast — task-648-fix-round-1 COPY-M-3), so this directive only needs to cover the narrower "the callback identity itself" mutant, not "the value is never read".
-    mutationFn: () =>
-      api
-        .post<UserWithPermissionsResponse | ProjectDetailDto>(
-          scope === 'user'
-            ? `/users/${id}/senior-share/approve`
-            : `/projects/${id}/senior-share/approve`,
-        )
-        .then((r) => r.data),
-    onSuccess: (data) => {
+  const mutation = useMutation({
+    mutationKey: shareAnswerKey(scope, id),
+    ...NEVER_PARKED,
+    mutationFn: async () => {
+      assertOnline()
+      const response = await api.post<UserWithPermissionsResponse | ProjectDetailDto>(
+        scope === 'user'
+          ? `/users/${id}/senior-share/approve`
+          : `/projects/${id}/senior-share/approve`,
+      )
+      return response.data
+    },
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       invalidate()
       const percent = confirmedPercentOf(scope, data)
       // task-648-fix-round-1 (COPY-M-3): names the ACTUAL confirmed value —
@@ -346,24 +333,27 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
       // each other and the row acted on vanishes as the toast appears.
       // «Доля по умолчанию» is also exactly how the row is titled there.
       const projectName = projectNameOf(data)
-      toast.success(
-        percent === null
-          ? t`Пропозицію щодо частки підтверджено`
-          : scope === 'user'
-            ? t`Частка за замовчуванням тепер ${percent}%`
-            : projectName !== null
-              ? t`Частка в проєкті «${projectName}» тепер ${percent}%`
-              : t`Частка в проєкті тепер ${percent}%`,
-      )
+      snackbar({
+        message:
+          percent === null
+            ? msg`Пропозицію щодо частки підтверджено`
+            : scope === 'user'
+              ? msg`Частка за замовчуванням тепер ${percent}%`
+              : projectName !== null
+                ? msg`Частка в проєкті «${projectName}» тепер ${percent}%`
+                : msg`Частка в проєкті тепер ${percent}%`,
+      })
     },
     // task-648-fix-round-1 (QA-MED-5): refetch on failure too — a stale
     // banner/row from a proposal already resolved elsewhere (409/404) must
     // not stay clickable, showing a number that no longer means anything.
-    onError: (e: unknown) => {
+    onError: (e: unknown, _, session) => {
+      if (session !== feedbackSession()) return
       toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
       invalidate()
     },
   })
+  return useOneAnswer(scope, id, mutation)
 }
 
 /** Rejection counterpart of `useApproveSeniorShareChange` — reason required (design spec §3 decision 3). Same `scope` generalization, same reasoning. */
@@ -380,9 +370,12 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
     }
     qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
-  return useMutation({
+  const mutation = useMutation({
+    mutationKey: shareAnswerKey(scope, id),
+    ...NEVER_PARKED,
     // Stryker disable next-line ArrowFunction: the mutated node here is the WHOLE `mutationFn` value — `onSuccess` below takes no argument (a rejection has no confirmed percent to name), so the resolved response body is never read by anything downstream.
     mutationFn: async (reason: string) => {
+      assertOnline()
       const response = await api.post<unknown>(
         scope === 'user'
           ? `/users/${id}/senior-share/reject`
@@ -391,7 +384,9 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       )
       return response.data
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       invalidate()
       // task-648-fix-round-5 (COPY-M-20) kept ONE sentence for both scopes,
       // because the only two callers then were pages about a single subject.
@@ -405,44 +400,230 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       // lowercase and the en translator never sees the full sentence, so the
       // two languages agreeing on grammar was accidental.
       const projectName = projectNameOf(data)
-      toast.success(
-        scope === 'user'
-          ? t`Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину`
-          : projectName !== null
-            ? t`Частка в проєкті «${projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину`
-            : t`Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину`,
-      )
+      snackbar({
+        message:
+          scope === 'user'
+            ? msg`Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
+            : projectName !== null
+              ? msg`Частка в проєкті «${projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
+              : msg`Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину`,
+      })
     },
-    onError: (e: unknown) => {
+    onError: (e: unknown, _, session) => {
+      if (session !== feedbackSession()) return
       toast.error(seniorShareErrorMessage(e, t`Не вдалося відхилити. Спробуйте ще раз`))
       invalidate()
     },
   })
+  return useOneAnswer(scope, id, mutation)
 }
 
-/** `role`: a SENIOR and a DROP come back together with their team. */
-export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
+/** The undo of an archive that somebody has taken back or repeated since: nothing was sent. */
+class ArchivedAnewError extends Error {}
+/** Nobody could say when the person was archived, or somebody else asks by now: no restore was sent. */
+class ArchiveNotReadError extends Error {}
+
+/** `made`: when the archive was made that is to be taken back. */
+async function assertSameArchive(userId: string, made: string): Promise<void> {
+  const { user } = await api
+    .get<UserWithPermissionsResponse>(`/users/${userId}`)
+    .then(({ data }) => data)
+    .catch(() => {
+      throw new ArchiveNotReadError()
+    })
+  // shortcut: a change in the milliseconds between this read and the restore is not seen.
+  if (user.archivedAt?.toString() !== made) throw new ArchivedAnewError()
+}
+
+// Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
+const unarchiveUserKey = (userId: string) => ['user-unarchive', userId]
+
+/**
+ * The restore write and its side effects, shared by the profile menu and the Users list.
+ * `role`: a SENIOR and a DROP come back together with their team.
+ */
+function useUnarchiveOptions(
+  userId: string,
+  role: UserProfileDto['role'] | undefined,
+  /** Who came back, where the page does not say it. */
+  name?: string,
+) {
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
-  // `toastMessage` instead.
+  // `message` instead.
   const { t } = useLingui()
-  const mutation = useMutation({
-    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
-    networkMode: 'always',
+  return {
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
-    onSettled: () => refreshAfterUserArchive(qc),
+    // At the start: the archive snackbar must not send a second restore behind this one.
+    onMutate: () => {
+      dismissUndoOf(userId)
+      return feedbackSession()
+    },
+    /**
+     * On any outcome: an error can follow a saved restore (USER_SAVED_VIEW_UNAVAILABLE).
+     * @returns the refetches, for a caller that waits for the Users list
+     */
+    refresh: () => refreshAfterUserArchive(qc),
     onSuccess: () => {
-      const toastMessage =
-        role === 'SENIOR'
-          ? t`Сеньйора та команду відновлено`
+      const message = name
+        ? role === 'SENIOR'
+          ? msg`Сеньйора та команду відновлено: ${name}`
           : role === 'DROP'
-            ? t`Дропа та команду відновлено`
-            : t`Користувача відновлено`
-      toast.success(toastMessage)
+            ? msg`Дропа та команду відновлено: ${name}`
+            : msg`Користувача відновлено: ${name}`
+        : role === 'SENIOR'
+          ? msg`Сеньйора та команду відновлено`
+          : role === 'DROP'
+            ? msg`Дропа та команду відновлено`
+            : msg`Користувача відновлено`
+      snackbar({ message })
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),
+  }
+}
+
+/**
+ * One restore at a time per user: the pending state is read from the mutation cache by user, so
+ * every control shares it and a second request is never sent while one is pending.
+ */
+function useOneRestore(
+  userId: string,
+  options: Pick<ReturnType<typeof useUnarchiveOptions>, 'mutationFn'> & {
+    onMutate: () => unknown
+    onSuccess: (data: unknown, variables: void, session: unknown) => unknown
+    onError: (error: Error, variables: void, session: unknown) => void
+    onSettled: () => unknown
+  },
+) {
+  const qc = useQueryClient()
+  const mutationKey = unarchiveUserKey(userId)
+  // Offline a restore fails at once: a parked one would be sent after a reconnect, maybe by someone
+  // else.
+  const { mutate } = useMutation({ ...options, mutationKey, ...NEVER_PARKED })
+  const isPending = useIsMutating({ mutationKey }) > 0
+  return {
+    isPending,
+    mutate: () => {
+      if (qc.isMutating({ mutationKey }) === 0) mutate()
+    },
+  }
+}
+
+/** The profile menu's restore: pending for the write alone, as before the Users list was rebuilt. */
+export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
+  const { refresh, onSuccess, onError, ...options } = useUnarchiveOptions(userId, role)
+  return useOneRestore(userId, {
+    ...options,
+    onSuccess: (_data, _, session) => {
+      if (session === feedbackSession()) onSuccess()
+    },
+    onError: (error, _, session) => {
+      if (session === feedbackSession()) onError(error)
+    },
+    onSettled: () => {
+      void refresh()
+    },
   })
-  return useOneAtATime(mutation)
+}
+
+/**
+ * The one restore entry of a user for every control of the Users list that offers it (desktop row,
+ * touch row, row sheet): the pending state is read from the mutation cache by user, so it is shared
+ * by every mounted control and survives a row that unmounts and mounts again, and a second request
+ * is never sent while one is pending. Pending lasts until the Users list has refetched.
+ *
+ * The cached lists take the new status from the successful write first: if the refetch then fails,
+ * nothing offers a second restore. The list on the screen keeps the row (`use-restored-rows.ts`).
+ *
+ * A failure stays above the list until it is settled (`lib/user-writes.ts`), not in a toast: the
+ * control may be gone with its row.
+ */
+export function useGuardedUnarchive(
+  userId: string,
+  opts: {
+    name: string
+    role?: UserProfileDto['role']
+    /** Before the person leaves the cached archive: the list that shows them keeps the row. */
+    onRestored?: () => void
+    /** For an undo: when its archive was made, if that is known. */
+    archivedAt?: () => string | undefined
+  },
+) {
+  const qc = useQueryClient()
+  const { i18n } = useLingui()
+  const { mutationFn, onMutate, onSuccess, onError, refresh } = useUnarchiveOptions(
+    userId,
+    opts.role,
+    opts.name,
+  )
+  const writeId = `restore-${userId}`
+  const markRestored = () => {
+    opts.onRestored?.()
+    dropWrite(writeId)
+    for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
+      const rows = query.state.data
+      if (!Array.isArray(rows)) continue
+      const archiveOnly =
+        (query.queryKey[1] as { archived?: string } | undefined)?.archived === 'true'
+      qc.setQueryData(
+        query.queryKey,
+        archiveOnly
+          ? rows.filter((row: { id: string }) => row.id !== userId)
+          : rows.map((row: { id: string }) =>
+              row.id === userId ? { ...row, archivedAt: null } : row,
+            ),
+      )
+    }
+  }
+  const restore = useOneRestore(userId, {
+    mutationFn: async () => {
+      const made = opts.archivedAt?.()
+      const session = feedbackSession()
+      if (made) await assertSameArchive(userId, made)
+      if (session !== feedbackSession()) throw new ArchiveNotReadError()
+      return mutationFn()
+    },
+    onMutate,
+    onError: (error, _, session) => {
+      // The account changed meanwhile: the name is not for the new one.
+      if (session !== feedbackSession()) return
+      if (error instanceof ArchivedAnewError) {
+        const { name } = opts
+        toast.error(
+          i18n._(msg`Нічого не змінено: користувача ${name} тим часом відновили або архівували ще раз`),
+        )
+        return
+      }
+      if (isUserSavedViewUnavailable(error)) {
+        markRestored()
+        onError(error)
+        return
+      }
+      putWrite({
+        id: writeId,
+        kind: 'restore',
+        state:
+          !(error instanceof ArchiveNotReadError) && hasNoAnswer(error) ? 'unknown' : 'failed',
+        userId,
+        name: opts.name,
+        open: false,
+        holdsValues: false,
+        onRetry: () => {
+          dropWrite(writeId)
+          restore.mutate()
+        },
+      })
+    },
+    onSuccess: (_data, _, session) => {
+      // As above.
+      if (session !== feedbackSession()) return
+      markRestored()
+      onSuccess()
+    },
+    // Returned, so the write stays pending until the mounted Users list has the server's answer.
+    onSettled: refresh,
+  })
+  return restore
 }

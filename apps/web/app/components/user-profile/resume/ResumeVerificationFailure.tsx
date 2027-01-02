@@ -53,7 +53,7 @@ export const VERIFICATION_CODES: Record<
   },
   RENDER_FAILED: {
     title: msg`Не вдалося зібрати PDF`,
-    body: msg`Спробуйте ще раз. Якщо повториться — змініть шаблон або зверніться до адміністратора.`,
+    body: msg`Спробуйте ще раз. Якщо помилка повториться, змініть шаблон або зверніться до адміністратора.`,
     actions: RT,
   },
   ATS_CHECK_FAILED: {
@@ -83,7 +83,7 @@ export const VERIFICATION_CODES: Record<
   },
   STALLED: {
     title: msg`Перевірка зупинилася`,
-    body: msg`Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено.`,
+    body: msg`Перевірка тривала надто довго й зупинилась. Факти збережено, тож просто запустіть її ще раз.`,
     actions: R,
   },
 }
@@ -234,7 +234,7 @@ export function ResumeVerificationFailure({
           <p className="min-w-0">
             <span className="font-semibold">
               <Trans>
-                Зміна шаблону чи оформлення не пройшла перевірку — залишено попередній варіант.
+                Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант.
               </Trans>
             </span>{' '}
             {body}
@@ -310,9 +310,7 @@ export function ResumeVerificationFailure({
           className="mt-2 text-xs text-muted-foreground"
           data-testid="resume-verification-retry-reason"
         >
-          <Trans>
-            Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти.
-          </Trans>
+          <Trans>Спершу збережіть зміни у фактах. Повторна перевірка читає лише збережене.</Trans>
         </p>
       )}
     </section>

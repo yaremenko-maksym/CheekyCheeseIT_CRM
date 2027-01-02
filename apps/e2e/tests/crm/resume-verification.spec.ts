@@ -14,7 +14,7 @@
  * is a CI shard's `files:` entry, so no ci.yml edit is needed.
  */
 import { randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import {
   USERS,
   mockAuthAs,
@@ -34,6 +34,7 @@ import {
   type ResumeStub,
 } from '../fixtures/senior-resume-mocks'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { stickingOut } from '../fixtures/screen-check'
 
 let uk: Record<string, string>
 test.beforeAll(async () => {
@@ -400,6 +401,40 @@ test.describe('Verified base resume — check and confirm', () => {
       )
       expect(fit.map((f) => f.text).sort()).toEqual(['2020', 'Month', 'September', 'Year'])
       expect(fit.filter((f) => f.cut || f.gap < 2 || f.out !== 0)).toEqual([])
+    })
+  }
+
+  // The section stands beside the 200 px list of the page: its layout follows its own width.
+  // 1264: a 1280 px window less the classic scrollbar that CI draws.
+  for (const width of [1024, 1264, 1280, 1440]) {
+    test(`${width} px: the facts and the confirm step stay inside the section`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const server = await openResume(page, 'hr', hr({}))
+      const section = page.getByRole('region', { name: assertInCatalog(uk, 'Резюме') })
+      const form = page.getByTestId('resume-facts-form')
+      const panel = page.getByTestId('resume-completeness-panel')
+      await expect(form).toBeVisible()
+      expect(await stickingOut(section)).toEqual([])
+      const beside = async (left: Locator, right: Locator) => {
+        const [a, b] = [(await left.boundingBox())!, (await right.boundingBox())!]
+        return a.x + a.width <= b.x
+      }
+      // 488 px at 1024 is one column; from 1264 the panel stands beside the form.
+      expect(await beside(form, panel)).toBe(width > 1024)
+      // Beside it from a 700 px section, less the 320 px panel; a scrollbar takes from the section.
+      expect((await form.boundingBox())!.width).toBeGreaterThanOrEqual(380)
+
+      server.current = hr({ version: 2, verificationStatus: 'AWAITING_CONFIRM', staged: STAGED })
+      await page.reload()
+      await expect(page.getByTestId('resume-confirm-step')).toBeVisible()
+      const tabs = section.getByRole('tab', { name: 'PDF' })
+      await expect(tabs).toBeVisible({ visible: width === 1024 })
+      const text = page.getByTestId('resume-confirm-block-summary')
+      await expect(text).toBeVisible()
+      expect((await text.boundingBox())!.width).toBeGreaterThan(300)
+      expect(await stickingOut(section)).toEqual([])
     })
   }
 

@@ -1,100 +1,46 @@
-import { Check } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLingui } from '@lingui/react/macro'
-import { cn } from '@/lib/utils'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { CreateStep } from './user-dialog/create-steps'
 
-export interface CreateWizardStepperProps {
-  current: 1 | 2 | 3
+const STEPS: Record<CreateStep, MessageDescriptor> = {
+  1: msg`Особа`,
+  2: msg`Роль і команда`,
+  3: msg`Виплати`,
 }
 
-type StepState = 'done' | 'active' | 'upcoming'
-
-const STEPS: { label: MessageDescriptor }[] = [
-  { label: msg`Дані` },
-  { label: msg`Контракт` },
-  { label: msg`Підтвердження` },
-]
-
-function getStepState(stepIndex: number, current: number): StepState {
-  if (stepIndex + 1 < current) return 'done'
-  if (stepIndex + 1 === current) return 'active'
-  return 'upcoming'
-}
-
-export function CreateWizardStepper({ current }: CreateWizardStepperProps) {
-  const { t, i18n } = useLingui()
+/** Where the create form is: «Крок 1 з 3», the step's name and three bars. */
+export function CreateWizardStepper({ current }: { current: CreateStep }) {
+  const { i18n } = useLingui()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shown = useRef(current)
+  // A new step starts at its top, and a screen reader hears its name. Not on open: there the
+  // container places the focus.
+  useEffect(() => {
+    if (shown.current === current) return
+    shown.current = current
+    // Stryker disable next-line OptionalChaining: equivalent, the heading is mounted when effects run
+    heading.current?.focus()
+  }, [current])
   return (
-    <nav
-      aria-label={t`Кроки створення користувача`}
-      className="flex items-center gap-0 w-full mb-4"
-    >
-      {STEPS.map((step, index) => {
-        const state = getStepState(index, current)
-        const stepNumber = index + 1
-        const isLast = index === STEPS.length - 1
-
-        return (
-          <div key={stepNumber} className="flex items-center flex-1 min-w-0">
-            {/* Step indicator */}
-            <div
-              data-testid={`wizard-step-${stepNumber}`}
-              data-state={state}
-              className="flex items-center gap-2 min-w-0"
-            >
-              {/* Circle — shrink-0 so it stays a circle once the parent gives
-                  up its own shrink-0 (UX-LOW-1: at 320px the uk label
-                  "Підтвердження" no longer fits nowrap without clipping past
-                  the dialog edge — the fix is letting the LABEL wrap, not
-                  letting this icon deform). */}
-              <div
-                data-testid={`wizard-step-${stepNumber}-circle`}
-                className={cn(
-                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors',
-                  state === 'done' && 'border-primary bg-primary text-primary-foreground',
-                  state === 'active' &&
-                    'border-primary bg-background text-primary ring-2 ring-primary/20',
-                  state === 'upcoming' && 'border-border bg-muted text-muted-foreground',
-                )}
-              >
-                {state === 'done' ? (
-                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                ) : (
-                  <span>{stepNumber}</span>
-                )}
-              </div>
-
-              {/* Label — wraps at the narrowest widths instead of
-                  overflowing past the dialog edge (nowrap from `sm` up,
-                  where every locale's label fits on one line). `break-words`
-                  matters here specifically for uk: "Підтвердження" is ONE
-                  word with no space to wrap on, so whitespace-normal alone
-                  cannot break it — only overflow-wrap can. */}
-              <span
-                className={cn(
-                  'min-w-0 text-xs font-medium whitespace-normal break-words sm:whitespace-nowrap',
-                  state === 'active' && 'text-primary',
-                  state === 'done' && 'text-foreground',
-                  state === 'upcoming' && 'text-muted-foreground',
-                )}
-              >
-                {i18n._(step.label)}
-              </span>
-            </div>
-
-            {/* Connector line between steps */}
-            {!isLast && (
-              <div
-                className={cn(
-                  'mx-2 h-[2px] flex-1 rounded transition-colors',
-                  state === 'done' ? 'bg-primary' : 'bg-border',
-                )}
-                aria-hidden="true"
-              />
-            )}
-          </div>
-        )
-      })}
-    </nav>
+    <div className="pb-4" data-testid="wizard-stepper" data-step={current}>
+      <h2 ref={heading} tabIndex={-1} className="scroll-mt-4 outline-none">
+        <span className="block text-xs text-muted-foreground">
+          <Trans>Крок {current} з 3</Trans>
+        </span>
+        <span className="block text-base font-semibold">{i18n._(STEPS[current])}</span>
+      </h2>
+      <div aria-hidden className="mt-2 grid grid-cols-3 gap-1.5">
+        {[1, 2, 3].map((step) => (
+          <div
+            key={step}
+            data-testid={`wizard-step-${step}`}
+            data-state={step <= current ? 'done' : 'upcoming'}
+            className="h-1 rounded-full bg-border data-[state=done]:bg-primary"
+          />
+        ))}
+      </div>
+    </div>
   )
 }

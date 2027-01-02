@@ -350,11 +350,12 @@ test.describe('Regression — ADMIN and HR still see JUNIOR identity (not broken
 
     await page.goto(`/team/${TEAM_WITH_JUNIOR.id}`)
     const uk = await loadMessages('uk')
-    const main = page.locator('main')
-    await expect(main.getByText(assertInCatalog(uk, 'Активні проєкти'))).toBeVisible()
-    // Scope to main to avoid strict-mode violation: junior name may appear
+    // From 1024 px the team is a panel, and a modal one is drawn outside of <main>.
+    const team = page.getByTestId('team-detail-page')
+    await expect(team.getByText(assertInCatalog(uk, 'Активні проєкти'))).toBeVisible()
+    // Scope to the team to avoid strict-mode violation: junior name may appear
     // in both members list and active-projects slot → use first() to pick one.
-    await expect(main.getByText(USERS.junior.displayName).first()).toBeVisible()
+    await expect(team.getByText(USERS.junior.displayName).first()).toBeVisible()
   })
 
   test('HR sees junior name in team members', async ({ asHr: page }) => {

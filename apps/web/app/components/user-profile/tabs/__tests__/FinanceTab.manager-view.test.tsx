@@ -154,30 +154,26 @@ describe('FinanceTab — a failed list is not an empty list', () => {
   it('says that the first load failed, and the button loads the list again', async () => {
     serve(Promise.reject(new Error('network')))
     renderTab()
-    expect(await screen.findByTestId('profile-transactions-error')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
     expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
 
     serve(Promise.resolve({ data: [TX] }))
-    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
-    retry.focus()
-    fireEvent.click(retry)
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(rowProps).toHaveBeenCalled())
-    expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
-    // The type filter, the first button of the card.
-    await waitFor(() => expect(screen.getAllByRole('combobox')[0]).toHaveFocus())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('hides the reset of the filters while the list is loaded again', async () => {
+  it('keeps the message and the pressed button, without the filters, while the list is loaded again', async () => {
     serve(Promise.reject(new Error('network')))
     renderTab()
-    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'a' } })
-    expect(screen.getByRole('button', { name: 'Скинути' })).toBeInTheDocument()
-
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
     serve(new Promise(() => {}))
+    retry.focus()
     fireEvent.click(retry)
-    await waitFor(() => expect(screen.getByRole('searchbox')).toBeDisabled())
-    expect(screen.queryByRole('button', { name: 'Скинути' })).not.toBeInTheDocument()
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   })
 
   it('without a connection there is no answer yet, so no row is drawn', async () => {
@@ -212,7 +208,8 @@ describe('FinanceTab — a failed list is not an empty list', () => {
       expect.arrayContaining([`/balances/total-earned/${TARGET_ID}`]),
     )
     expect(screen.queryByText(PLAIN_EMPTY)).not.toBeInTheDocument()
-    expect(screen.queryByTestId('profile-transactions-error')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByTestId('profile-stale')).toBeInTheDocument()
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 })

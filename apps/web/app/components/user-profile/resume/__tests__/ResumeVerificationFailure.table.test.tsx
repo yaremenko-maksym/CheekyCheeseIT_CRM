@@ -53,7 +53,7 @@ describe('each code has its own title, body and actions (§10.3)', () => {
     [
       'RENDER_FAILED',
       'Не вдалося зібрати PDF',
-      'Спробуйте ще раз. Якщо повториться — змініть шаблон або зверніться до адміністратора.',
+      'Спробуйте ще раз. Якщо помилка повториться, змініть шаблон або зверніться до адміністратора.',
       [RETRY, TEMPLATE],
     ],
     [
@@ -84,7 +84,7 @@ describe('each code has its own title, body and actions (§10.3)', () => {
     [
       'STALLED',
       'Перевірка зупинилася',
-      'Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено.',
+      'Перевірка тривала надто довго й зупинилась. Факти збережено, тож просто запустіть її ще раз.',
       [RETRY],
     ],
   ] as const)('%s', (code, title, body, buttons) => {
@@ -239,7 +239,7 @@ describe('the warning variant', () => {
     const warning = screen.getByTestId('resume-verification-warning')
     expect(warning).toHaveAttribute('role', 'status')
     expect(warning).toHaveTextContent(
-      'Зміна шаблону чи оформлення не пройшла перевірку — залишено попередній варіант.',
+      'Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант.',
     )
     expect(warning).toHaveTextContent('Частина тексту не читається з PDF.')
     // The title and the body are one sentence pair, a space apart.

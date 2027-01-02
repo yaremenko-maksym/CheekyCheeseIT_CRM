@@ -10,7 +10,6 @@ import {
   ibanPattern,
   managerShareError,
   monthlySalaryError,
-  phoneFieldSchema,
   rnokppPattern,
   seniorRolesError,
   telegramFieldSchema,
@@ -78,10 +77,6 @@ describe('field schemas', () => {
     expect(bad.success).toBe(false)
     expect(bad.error?.issues[0]?.message).toBe('zod.TELEGRAM_FORMAT')
   })
-  it('phoneFieldSchema caps at 30 characters', () => {
-    expect(phoneFieldSchema.safeParse('1'.repeat(30)).success).toBe(true)
-    expect(phoneFieldSchema.safeParse('1'.repeat(31)).success).toBe(false)
-  })
 })
 
 describe('seniorRolesError (shared SENIOR role floor, SENIOR_MIN_ROLES)', () => {
@@ -132,10 +127,10 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
     ],
     [
       'abc',
-      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
-    ['0,001', 'Сума занадто мала — мінімум 0.01'],
-    ['1000.555', 'Не більше 2 знаків після крапки — інакше суму буде округлено'],
+    ['0,001', 'Сума занадто мала. Мінімум 0,01'],
+    ['1000.555', 'Не більше 2 знаків після коми, інакше суму буде округлено'],
   ])('any role: %s is refused with its reason', (raw, message) => {
     expect(monthlySalaryError('JUNIOR', raw)).toBe(message)
     expect(monthlySalaryError('MANAGER', raw)).toBe(message)
@@ -143,6 +138,8 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
 
   it('passes a new JUNIOR / HR with a salary above zero, and any other role without one', () => {
     expect(monthlySalaryError('JUNIOR', '0.01')).toBeUndefined()
+    // The hint says «наприклад 1000,50», and the field does take it (CP-L-3).
+    expect(monthlySalaryError('JUNIOR', '1000,50')).toBeUndefined()
     expect(monthlySalaryError('HR', '1500')).toBeUndefined()
     for (const role of ['SENIOR', 'ACCOUNTANT', 'MANAGER', 'DROP', 'ADMIN']) {
       expect(monthlySalaryError(role, '')).toBeUndefined()

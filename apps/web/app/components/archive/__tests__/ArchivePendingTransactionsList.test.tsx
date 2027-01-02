@@ -84,8 +84,7 @@ describe('ArchivePendingTransactionsList', () => {
     // in one list.
     renderList([salaryTx])
     const row = screen.getByTestId('archive-pending-transaction-row')
-    expect(row).toHaveTextContent('Зарплата')
-    expect(row).toHaveTextContent('липень 2026')
+    expect(row).toHaveTextContent('Зарплата, липень 2026')
     expect(row).not.toHaveTextContent('2026-07')
   })
 
@@ -103,10 +102,12 @@ describe('ArchivePendingTransactionsList', () => {
     expect(row).toHaveTextContent('20.07.2026')
   })
 
-  it('shows "—" for a row with neither salaryMonth nor txDate', () => {
+  it('a row with neither salaryMonth nor txDate names the type alone', () => {
     const bare: ArchivePendingTransaction = { ...salaryTx, salaryMonth: null, txDate: null }
     renderList([bare])
-    expect(screen.getByTestId('archive-pending-transaction-row')).toHaveTextContent('—')
+    expect(screen.getByTestId('archive-pending-transaction-row')).toHaveTextContent(
+      /^Зарплата[\d\s$]/,
+    )
   })
 
   it('formats the amount via formatMoney at the uk locale (comma decimal separator)', () => {

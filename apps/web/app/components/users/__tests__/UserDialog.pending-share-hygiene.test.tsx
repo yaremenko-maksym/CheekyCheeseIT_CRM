@@ -35,7 +35,6 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { loadedProfile } from '@/test/loaded-profile'
 
 // task-i18n-stage3a (Task 1) blast-radius: `UserDialog` renders the shared
 // `TechAutocompleteInput`/`PhoneInput` (`components/ui/`), which now call
@@ -51,6 +50,7 @@ beforeEach(async () => {
 })
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -61,6 +61,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -91,19 +92,20 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 
 // `vi.mock` factories are hoisted above module-scope consts — the spies have
 // to be created inside `vi.hoisted` to exist by the time the factory runs.
-const { toastSuccess, toastError } = vi.hoisted(() => ({
-  toastSuccess: vi.fn(),
+const { toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
-vi.mock('@/hooks/use-user-profile', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/hooks/use-user-profile')>()
-  return {
-    ...actual,
-    useUser: loadedProfile,
-  }
-})
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
+}))
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -112,7 +114,9 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQuery: vi.fn().mockReturnValue({ data: undefined, isLoading: false, error: null }),
     useQueryClient: vi.fn().mockReturnValue({
       invalidateQueries: vi.fn().mockResolvedValue(undefined),
+      isMutating: vi.fn().mockReturnValue(0),
     }),
+    useIsMutating: vi.fn().mockReturnValue(0),
     useMutation: vi
       .fn()
       .mockImplementation(
@@ -140,6 +144,8 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { saveEdit } from './form-actions'
+import { said } from '@/test/feedback'
 
 const seniorUser: UserProfileDto = {
   id: 'senior-1',
@@ -188,7 +194,7 @@ describe('UserDialog — SR-M-5/QA-HIGH-3: an untouched share % never reaches th
     fireEvent.change(displayName, { target: { value: 'Синьйор Перейменований' } })
     fireEvent.blur(displayName)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
     await waitFor(() => expect(mockPatch).toHaveBeenCalled())
 
     const [, body] = mockPatch.mock.calls[0] as [string, Record<string, unknown>]
@@ -208,7 +214,7 @@ describe('UserDialog — SR-M-5/QA-HIGH-3: an untouched share % never reaches th
     fireEvent.change(shareInput, { target: { value: '40' } })
     fireEvent.blur(shareInput)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
     await waitFor(() => expect(mockPatch).toHaveBeenCalled())
 
     const [, body] = mockPatch.mock.calls[0] as [string, Record<string, unknown>]
@@ -246,10 +252,10 @@ describe('UserDialog — COPY-H-6: saving a share change says the change is not 
     fireEvent.change(shareInput, { target: { value: '40' } })
     fireEvent.blur(shareInput)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
+    await saveEdit(user)
+    await waitFor(() => expect(said()).toHaveLength(1))
 
-    const message = String(toastSuccess.mock.calls.at(-1)?.[0])
+    const message = said()[0]
     expect(message).toContain('40%')
     expect(message).toContain('26%')
     // task-648-fix-round-4 (COPY-L-15): this toast is where the fact is
@@ -276,10 +282,8 @@ describe('UserDialog — COPY-H-6: saving a share change says the change is not 
     fireEvent.change(displayName, { target: { value: 'Синьйор Перейменований' } })
     fireEvent.blur(displayName)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
-
-    expect(toastSuccess).toHaveBeenCalledWith('Зміни збережено')
+    await saveEdit(user)
+    await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
   })
 })
 
@@ -394,7 +398,7 @@ describe('UserDialog — edit dialog announces a live proposal', () => {
     render(<UserDialog mode="create" open={true} hrOnly onClose={vi.fn()} />)
     await screen.findByTestId('user-dialog-name')
     expect(
-      screen.getByRole('spinbutton', { name: 'Частка сеньйора у відсотках' }),
+      screen.getByRole('spinbutton', { name: 'Частка сеньйора у відсотках', hidden: true }),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('pending-share-edit-notice-user')).toBeNull()
   })

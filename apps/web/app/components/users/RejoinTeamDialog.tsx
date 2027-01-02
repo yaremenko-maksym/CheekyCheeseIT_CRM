@@ -1,7 +1,8 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
 import { Sparkles, Users } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ApiErrorCode, TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -12,8 +13,11 @@ import {
   translateZodCode,
   translateZodIssue,
 } from '@/lib/axios-utils'
+import { mayStillRun } from '@/lib/user-writes'
+import { isUnknownOutcome } from './user-dialog/useUserDialogMutations'
+import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
+import { isStillSignedInAs, useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
-import { RetryButton } from '@/components/RetryButton'
 import {
   CrmDialogBody,
   CrmDialogContent,
@@ -33,10 +37,13 @@ import {
 } from '@/components/ui/select'
 import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
-import { api } from '@/lib/axios'
-import { cn } from '@/lib/utils'
+import { PendingLabel } from '@/components/users/PendingLabel'
+import { RetryButton } from '@/components/RetryButton'
 import { useLoadError } from '@/hooks/use-load-error'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { api } from '@/lib/axios'
+import { cn } from '@/lib/utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /**
  * While a failed read is tried again its error text is gone, so a second failure is announced again,
@@ -69,12 +76,24 @@ const TEAM_REFUSAL_CODES: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>([
 export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
+  const section = useSectionSave()
+  const { user: me } = useAuth()
+  /** Whoever opened it: the choice in it is theirs, not of an account signed in since. */
+  const openedBy = useRef<string>(undefined)
+  useEffect(() => {
+    openedBy.current = me?.id
+  }, [open])
+  const target = `rejoin-team ${me?.id}`
 
   // `GET /users` is closed to a SENIOR; this read returns the active HR users, id and name only.
   const hrQuery = useQuery({
     queryKey: ['teams', 'hr-options'],
     queryFn: () => api.get<TeamHrOptionDto[]>('/teams/hr-options').then((r) => r.data),
     enabled: open,
+    // 'always': offline it fails with a text. The default would wait without one.
+    // Stryker disable next-line StringLiteral: equivalent, every mode but the default asks offline too
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
   const hrUsers = hrQuery.data ?? []
 
@@ -86,6 +105,10 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     enabled: open,
     // A team may have been restored a moment ago: every opening asks again.
     staleTime: 0,
+    // As above.
+    // Stryker disable next-line StringLiteral: equivalent, every mode but the default asks offline too
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
 
@@ -99,33 +122,44 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     .map((u) => u.id)
     .filter((id) => hrUsers.length === 1 || chosenHrIds.includes(id))
 
-  const rejoin = useMutation({
-    mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
-      api.post('/users/me/rejoin-team', data),
-    onSuccess: (_, { teamMode }) => {
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['team'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void queryClient.invalidateQueries({ queryKey: ['interviews'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(teamMode === 'CREATE_NEW' ? t`Команду створено` : t`Команду оновлено`)
-      handleClose()
-    },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
-      // The refusal may mean that a chosen HR has just been archived.
-      void hrQuery.refetch()
-      // The team was taken or archived since the list was read: choose from the new list. Any other
-      // error (no answer, a limit, a server failure) says nothing about the team: the choice stays.
-      const code = getApiErrorCode(err)
-      if (code && TEAM_REFUSAL_CODES.has(code)) form.setFieldValue('dropTeamId', '')
-      void dropTeamsQuery.refetch()
-    },
-  })
-
-  const mutation = useOneAtATime(rejoin)
+  const mutation = useOneAtATime(
+    useMutation({
+      ...NEVER_PARKED,
+      mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
+        section.save({
+          target,
+          // `me` is whoever the cookie names: another tab may have signed in someone else.
+          mayGo: () => isStillSignedInAs(queryClient, openedBy.current),
+          send: () => api.post('/users/me/rejoin-team', data),
+          saved: data.teamMode === 'CREATE_NEW' ? msg`Команду створено` : msg`Команду оновлено`,
+          refresh: [
+            ['teams'],
+            ['team'],
+            ['projects'],
+            ['interviews'],
+            ['users'],
+            ['users-admin'],
+            ['auth', 'me'],
+          ],
+        }),
+      onSuccess: () => handleClose(),
+      onError: (err: unknown) => {
+        if (isUnknownOutcome(err)) section.sayUnknown()
+        else {
+          toast.error(
+            getApiErrorMessage(
+              err,
+              t`Не вдалося приєднатися до команди. Спробуйте ще раз трохи пізніше.`,
+            ),
+          )
+          // The team was taken or archived since the list was read, and the save has asked for both
+          // lists again: choose from the new one. Any other error says nothing about the team.
+          const code = getApiErrorCode(err)
+          if (code && TEAM_REFUSAL_CODES.has(code)) form.setFieldValue('dropTeamId', '')
+        }
+      },
+    }),
+  )
 
   const form = useForm({
     defaultValues: {
@@ -163,9 +197,16 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
         toast.error(translateZodIssue(result.error.issues[0]))
         return
       }
-      mutation.mutate(payload)
+      if (mayStillRun(target)) section.sayUnknown()
+      else mutation.mutate(payload)
     },
   })
+
+  // The last free team is gone: an option that cannot be picked does not stay picked.
+  const { data: dropTeams } = dropTeamsQuery
+  useEffect(() => {
+    if (dropTeams?.length === 0) form.setFieldValue('teamMode', 'CREATE_NEW')
+  }, [dropTeams, form])
 
   const handleClose = () => {
     form.reset()
@@ -175,7 +216,11 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <CrmDialogContent data-testid="rejoin-team-dialog">
+      <CrmDialogContent
+        data-testid="rejoin-team-dialog"
+        // The cross of the shared dialog is 24 px: a finger gets 44 px around the same place.
+        className="max-lg:[&>[data-testid=dialog-close]]:top-0.5 max-lg:[&>[data-testid=dialog-close]]:right-0.5 max-lg:[&>[data-testid=dialog-close]]:size-11"
+      >
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Створити або обрати команду</Trans>
@@ -218,7 +263,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Trans>Створити свою команду</Trans>
                       </div>
                       <p className="text-muted-foreground mt-0.5">
-                        <Trans>Нова команда — оберіть HR нижче.</Trans>
+                        <Trans>Нова команда: оберіть HR нижче.</Trans>
                       </p>
                     </div>
                   </label>
@@ -245,7 +290,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       </div>
                       <p id="rejoin-drop-teams-status" className="text-muted-foreground mt-0.5">
                         {dropTeamsRead.loading ? (
-                          <Trans context="loading data">Завантаження…</Trans>
+                          <Trans context="loading data">Завантаження</Trans>
                         ) : dropTeamsQuery.isError ? (
                           <span role="alert">
                             <Trans>Не вдалося завантажити команди.</Trans>
@@ -264,17 +309,31 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       </p>
                     </div>
                   </label>
+                  {/* Beside the choice, not in its label: a press here chooses nothing. */}
+                  {dropTeamsRead.canRetry ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <p>
+                        {/* An own team needs an HR. */}
+                        {hrUsers.length > 0 ? (
+                          <Trans>Спробуйте ще раз. Створити свою команду можна й зараз.</Trans>
+                        ) : (
+                          <Trans>Спробуйте ще раз.</Trans>
+                        )}
+                      </p>
+                      <RetryButton
+                        variant="secondary"
+                        className="h-11 lg:pointer-fine:h-9"
+                        aria-busy={dropTeamsQuery.isFetching || undefined}
+                        aria-describedby="rejoin-drop-teams-status"
+                        // With a held list a plain refetch cancels the running read and sends another.
+                        onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
+                        data-testid="rejoin-drop-teams-retry"
+                      >
+                        <Trans>Повторити</Trans>
+                      </RetryButton>
+                    </div>
+                  ) : null}
                 </RadioGroup>
-                {dropTeamsRead.canRetry && (
-                  <RetryButton
-                    className="min-h-11 justify-self-start lg:min-h-9"
-                    aria-describedby="rejoin-drop-teams-status"
-                    // With a held list a plain refetch cancels the running read and sends another.
-                    onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
-                  >
-                    <Trans>Спробувати ще раз</Trans>
-                  </RetryButton>
-                )}
               </Field>
             )}
           </form.Field>
@@ -285,27 +344,24 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                 <form.Field name="dropTeamId">
                   {(field) => (
                     <Field label={t`Команда дропа`} required>
-                      {vacantDropTeams.length === 0 ? (
-                        <p className="text-xs text-muted-foreground italic">
-                          <Trans>Немає доступних команд дропа.</Trans>
-                        </p>
-                      ) : (
-                        <Select
-                          value={field.state.value || ''}
-                          onValueChange={(v) => field.handleChange(v)}
+                      <Select
+                        value={field.state.value || ''}
+                        onValueChange={(v) => field.handleChange(v)}
+                      >
+                        <SelectTrigger
+                          className="h-11 lg:pointer-fine:h-9"
+                          data-testid="rejoin-drop-team-trigger"
                         >
-                          <SelectTrigger data-testid="rejoin-drop-team-trigger">
-                            <SelectValue placeholder={t`— оберіть команду —`} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {vacantDropTeams.map((dropTeam) => (
-                              <SelectItem key={dropTeam.id} value={dropTeam.id}>
-                                {dropTeam.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
+                          <SelectValue placeholder={t`Оберіть команду`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {vacantDropTeams.map((dropTeam) => (
+                            <SelectItem key={dropTeam.id} value={dropTeam.id}>
+                              {dropTeam.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </Field>
                   )}
                 </form.Field>
@@ -324,25 +380,28 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       <>
                         <span id="rejoin-hr-status">
                           {hrRead.loading ? (
-                            <Trans context="loading data">Завантаження…</Trans>
+                            <Trans context="loading data">Завантаження</Trans>
                           ) : hrQuery.isError ? (
                             <span role="alert">
                               <Trans>Не вдалося завантажити список HR.</Trans>
                             </span>
                           ) : (
-                            <Trans>HR ще немає — зверніться до адміністратора</Trans>
+                            <Trans>HR ще немає. Зверніться до адміністратора</Trans>
                           )}
                         </span>{' '}
-                        {hrRead.canRetry && (
+                        {hrRead.canRetry ? (
                           <RetryButton
-                            className="min-h-11 lg:min-h-9"
+                            variant="secondary"
+                            className="h-11 not-italic lg:pointer-fine:h-9"
+                            aria-busy={hrQuery.isFetching || undefined}
                             aria-describedby="rejoin-hr-status"
                             // As above: an empty list can be held too.
                             onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
+                            data-testid="rejoin-hr-retry"
                           >
-                            <Trans>Спробувати ще раз</Trans>
+                            <Trans>Повторити</Trans>
                           </RetryButton>
-                        )}
+                        ) : null}
                       </>
                     }
                   />
@@ -352,15 +411,19 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
           </form.Subscribe>
         </CrmDialogBody>
         <CrmDialogFooter>
-          <Button variant="ghost" onClick={handleClose}>
+          <Button variant="ghost" className="h-11 lg:pointer-fine:h-9" onClick={handleClose}>
             <Trans>Скасувати</Trans>
           </Button>
           <Button
-            onClick={() => void form.handleSubmit()}
-            disabled={mutation.isPending}
+            className="h-11 lg:pointer-fine:h-9"
+            onClick={() => !mutation.isPending && void form.handleSubmit()}
+            aria-disabled={mutation.isPending || undefined}
+            aria-busy={mutation.isPending || undefined}
             data-testid="rejoin-team-submit"
           >
-            {mutation.isPending ? <Trans>Зберігаємо…</Trans> : <Trans>Зберегти</Trans>}
+            <PendingLabel pending={mutation.isPending}>
+              <Trans>Зберегти</Trans>
+            </PendingLabel>
           </Button>
         </CrmDialogFooter>
       </CrmDialogContent>

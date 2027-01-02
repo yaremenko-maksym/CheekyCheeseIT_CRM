@@ -24,4 +24,18 @@ describe('TwoPane', () => {
       expect(pane?.className).toContain('overflow-y-auto')
     }
   })
+
+  it('takes another width of the list from the screen', () => {
+    render(
+      <TwoPane
+        listClassName="w-[360px]"
+        list={<div>Список</div>}
+        detail={null}
+        emptyDetail={null}
+      />,
+    )
+    const list = screen.getByText('Список').parentElement
+    expect(list?.className).toContain('w-[360px]')
+    expect(list?.className).not.toContain('w-[440px]')
+  })
 })

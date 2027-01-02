@@ -64,7 +64,7 @@ describe('a filled resume', () => {
     })
     const first = within(screen.getByTestId('resume-experience-row-0'))
     expect(first.getByText('Lead')).toBeInTheDocument()
-    expect(first.getByText('— Acme')).toBeInTheDocument()
+    expect(first.getByText(', Acme')).toBeInTheDocument()
     expect(first.getByText('2020 — 2024').tagName).toBe('P')
     expect(within(first.getByRole('list')).getAllByRole('listitem')).toHaveLength(1)
     expect(first.getByText('Built X')).toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('a filled resume', () => {
       ],
     })
     const items = within(screen.getByTestId('resume-education-view')).getAllByRole('listitem')
-    expect(items[0]?.textContent).toBe('MSc · KPI2015')
+    expect(items[0]?.textContent).toBe('MSc, KPI2015')
     expect(screen.getByText('2015').tagName).toBe('DIV')
     expect(items[1]?.textContent).toBe('BSc')
     expect(section('education').queryByText('Не заповнено')).toBeNull()
@@ -97,7 +97,7 @@ describe('a filled resume', () => {
       ],
     })
     const items = within(screen.getByTestId('resume-languages-view')).getAllByRole('listitem')
-    expect(items[0]?.textContent).toBe('English — C1')
+    expect(items[0]?.textContent).toBe('English, C1')
     expect(items[1]?.textContent).toBe('Polish')
     expect(section('languages').queryByText('Не заповнено')).toBeNull()
   })

@@ -94,6 +94,9 @@ async function getTxFull(
 }
 
 test.describe('Team senior share override — resolver precedence', () => {
+  // Both tests set the override of the same seed team, so they never run side by side.
+  test.describe.configure({ mode: 'default' })
+
   test('TEAM override surfaces when no project override is set; PROJECT override wins when present', async ({
     page,
   }) => {

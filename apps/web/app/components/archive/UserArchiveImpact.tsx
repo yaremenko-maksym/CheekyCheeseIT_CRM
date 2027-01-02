@@ -15,9 +15,8 @@ const TESTID_BY_ROLE: Record<UserImpact['role'], string> = {
 }
 
 /** Single source of the "what archiving this person changes" copy — rendered by
- *  `components/archive/ArchiveConfirmDialog` (entityType='user'),
- *  `components/users/ArchiveUserConfirmDialog` and
- *  `user-profile/admin-actions/ArchiveUserDialog`. Gender-neutral by construction
+ *  `components/archive/ArchiveConfirmDialog` (entityType='user') and
+ *  `components/users/ArchiveUserConfirmDialog`. Gender-neutral by construction
  *  (the subject is «профіль», COPY-L-32). */
 export function UserArchiveImpact({
   entityName,
@@ -56,9 +55,9 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               many="# проєктів"
               other="# проєкту"
             />
-            {namesSuffix}). Вхід у CRM для цього акаунта буде закрито.
+            {namesSuffix}). Вхід у CRM для цього облікового запису буде закрито.
           </Trans>{' '}
-          <Trans>Відновлення можливе — профіль повернеться, але проєкти відновлювати окремо.</Trans>
+          <Trans>Відновлення можливе: профіль повернеться, але проєкти відновлювати окремо.</Trans>
         </>
       )
     }
@@ -74,7 +73,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
     return (
       <>
         <Trans>
-          <Name>{entityName}</Name> та «<strong>{impact.teamName}</strong>» — пов’язана пара,
+          <Name>{entityName}</Name> та «<strong>{impact.teamName}</strong>»: це пов’язана пара,
           архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її
           проєкти (
           <Plural
@@ -84,12 +83,12 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
             many="# проєктів"
             other="# проєкту"
           />
-          {namesSuffix}). Вхід у CRM для цього акаунта буде закрито.
+          {namesSuffix}). Вхід у CRM для цього облікового запису буде закрито.
         </Trans>{' '}
         {totalAffected > 0 && (
           <>
             <Trans>
-              У команді {impact.hrAccountantsOnTeam ?? 0} HR, на проєктах —{' '}
+              У команді {impact.hrAccountantsOnTeam ?? 0} HR, на проєктах:{' '}
               <Plural
                 value={impact.juniorsAffected ?? 0}
                 one="# джуніор"
@@ -134,7 +133,8 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               other="# команди"
             />
           </strong>{' '}
-          (роль HR). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито.
+          (роль HR). Самі команди залишаться активними. Вхід у CRM для цього облікового запису буде
+          закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>
@@ -155,8 +155,8 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               other="# команди"
             />
           </strong>{' '}
-          (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде
-          закрито.
+          (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього облікового
+          запису буде закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>
@@ -177,7 +177,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               other="# активного проєкту"
             />
           </strong>
-          . Самі проєкти залишаться активними. Вхід у CRM для цього акаунта буде закрито.
+          . Самі проєкти залишаться активними. Вхід у CRM для цього облікового запису буде закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>
@@ -189,9 +189,123 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
     <>
       <Trans>
         В архів піде профіль <Name>{entityName}</Name>. Нічого пов’язаного архівувати не треба. Вхід
-        у CRM для цього акаунта буде закрито.
+        у CRM для цього облікового запису буде закрито.
       </Trans>{' '}
       <Trans>Профіль можна відновити з архіву.</Trans>
     </>
+  )
+}
+
+/** The same consequences in one line, for the phone while the keyboard covers half the screen
+ *  (users.md §2.1 N2). The full text above is what the reader confirms; this only keeps it in mind. */
+export function UserArchiveImpactSummary({
+  entityName,
+  impact,
+}: {
+  entityName: string
+  impact: UserImpact
+}) {
+  const openPayments = impact.pendingTransactions?.length ?? 0
+  return (
+    <p data-testid="archive-impact-summary">
+      {renderSummary(entityName, impact)}
+      {openPayments > 0 ? (
+        <>
+          {' '}
+          <Plural
+            value={openPayments}
+            one="# незакрита транзакція залишиться й підлягатиме виплаті."
+            few="# незакриті транзакції залишаться й підлягатимуть виплаті."
+            many="# незакритих транзакцій залишаться й підлягатимуть виплаті."
+            other="# незакритої транзакції залишаться й підлягатимуть виплаті."
+          />
+        </>
+      ) : null}
+    </p>
+  )
+}
+
+function renderSummary(entityName: string, impact: UserImpact): React.ReactNode {
+  const { role } = impact
+  const projects = impact.projectsCount ?? 0
+  const leadsTeam = role === 'SENIOR' || role === 'DROP'
+  const assignsTeams = role === 'HR' || role === 'MANAGER'
+  const worksOnProjects = role === 'JUNIOR'
+
+  if (leadsTeam) {
+    if (impact.teamName && projects > 0) {
+      // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+      // prettier-ignore
+      return (
+        <Trans>
+          <Name>{entityName}</Name>, команда «{impact.teamName}» і <Plural
+            value={projects}
+            one="# проєкт"
+            few="# проєкти"
+            many="# проєктів"
+            other="# проєкту"
+          /> підуть в архів.
+        </Trans>
+      )
+    }
+    if (impact.teamName) {
+      return (
+        <Trans>
+          <Name>{entityName}</Name> і команда «{impact.teamName}» підуть в архів.
+        </Trans>
+      )
+    }
+    if (projects > 0) {
+      // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+      // prettier-ignore
+      return (
+        <Trans>
+          <Name>{entityName}</Name> і <Plural
+            value={projects}
+            one="# проєкт"
+            few="# проєкти"
+            many="# проєктів"
+            other="# проєкту"
+          /> підуть в архів.
+        </Trans>
+      )
+    }
+  }
+  if (assignsTeams) {
+    // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+    // prettier-ignore
+    return (
+      <Trans>
+        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з <Plural
+          value={impact.teamsCount ?? 0}
+          one="# команди"
+          few="# команд"
+          many="# команд"
+          other="# команди"
+        />
+        .
+      </Trans>
+    )
+  }
+  if (worksOnProjects) {
+    // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+    // prettier-ignore
+    return (
+      <Trans>
+        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з <Plural
+          value={projects}
+          one="# активного проєкту"
+          few="# активних проєктів"
+          many="# активних проєктів"
+          other="# активного проєкту"
+        />
+        .
+      </Trans>
+    )
+  }
+  return (
+    <Trans>
+      Профіль <Name>{entityName}</Name> піде в архів.
+    </Trans>
   )
 }
