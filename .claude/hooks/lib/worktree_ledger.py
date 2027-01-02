@@ -59,10 +59,11 @@
 #     own .git file first. An agent that can do that can also `rm -rf` the tree, which no
 #     ledger guards; the ledger stops a wrong `git worktree remove`, not a hostile shell.
 #   - Windows: the scratch root is recognised in both spellings (backlog 422, ROOT_RE), and
-#     git's C:/x output becomes /c/x, the same string as the harness's native cwd. Not
-#     closed: the two spellings of ONE directory are different strings, so a tree recorded
-#     as /c/Users/.../claude/... is not owned when typed as /tmp/claude/... (fail-safe: that
-#     remove stays refused; type the path as git prints it). Unproven on a Windows host.
+#     git's C:/x output becomes /c/x, the same string as the harness's native cwd. Paths are
+#     COMPARED in that form and converted with native_path before python or git.exe opens
+#     them: to both, /c/x is C:\c\x. Not closed: the two spellings of ONE directory are
+#     different strings, so a tree recorded as /c/Users/.../claude/... is not owned when typed
+#     as /tmp/claude/... (fail-safe: that remove stays refused; type the path as git prints it).
 import glob, json, os, posixpath, re, subprocess, sys, time
 
 LEDGER_NAME = ".cross-agent-worktree-owners"
@@ -168,16 +169,20 @@ class Ctx:
         return ""
 
     def ledger_for(self, root):
-        return self.override or (os.path.join(root, LEDGER_NAME) if root else "")
+        native = native_path(root) if root and not self.override else None
+        return self.override or (os.path.join(native, LEDGER_NAME) if native else "")
 
     def pending_roots(self):
-        """Where snapshots live: my cwd's scratch root, then my session's directory."""
-        roots = [self.own_scratch] if self.own_scratch else []
+        """Where snapshots live: my cwd's scratch root, then my session's directory. Native
+        paths: they are opened, never compared with a ledger line."""
+        own = native_path(self.own_scratch) if self.own_scratch else None
+        roots = [own] if own else []
+        tmp = glob.escape(native_path("/tmp") or "/tmp")
         if self.session_id:
-            for pat in ("/tmp/claude-*/*/", "/private/tmp/claude-*/*/", "/tmp/claude/*/"):
+            for pat in (tmp + "/claude-*/*/", "/private/tmp/claude-*/*/", tmp + "/claude/*/"):
                 for d in sorted(glob.glob(pat + self.session_id)):
-                    d = tmp_norm(to_posix(d))
-                    if os.path.isdir(d) and d not in roots:
+                    d = native_path(tmp_norm(to_posix(d)))
+                    if d and os.path.isdir(d) and d not in roots:
                         roots.append(d)
         return roots
 
@@ -193,7 +198,9 @@ class Ctx:
         if native is None:
             return False
         real = tmp_norm(to_posix(os.path.realpath(native)))
-        return real == tmp_norm(path) or self._owned_as_written(real)
+        # Against `native`, not `path`: /tmp/x and /c/Users/.../Temp/x are one Windows directory,
+        # so the spelling alone made every recorded checkout look like a link to elsewhere.
+        return real == tmp_norm(to_posix(native)) or self._owned_as_written(real)
 
     def _owned_as_written(self, path):
         """True when a ledger line grants THIS caller removal of `path`:
@@ -281,9 +288,12 @@ def add_segments(segments, cwd):
 
 def list_worktrees(gdir):
     """The set of worktree paths git knows, normalised; None when git could not answer."""
+    native = native_path(gdir)
+    if native is None:
+        return None
     try:
         r = subprocess.run(
-            ["git", "-C", gdir, "worktree", "list", "--porcelain"],
+            ["git", "-C", native, "worktree", "list", "--porcelain"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
             # An inherited GIT_DIR would name another repository (#1297 SR-M-1).
             env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -418,6 +428,9 @@ def _links_back(gdir, path):
     <common-dir>/worktrees, and that directory's `gitdir` file names <path>/.git. A repo of
     my own whose metadata lists a sibling's tree fails the first half (the sibling's .git
     points at its own repo). Rewriting a sibling's .git file is a stated gap (header)."""
+    gdir, path = native_path(gdir), native_path(path)
+    if gdir is None or path is None:
+        return False
     try:
         r = subprocess.run(
             ["git", "-C", gdir, "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -529,7 +542,8 @@ def record_after(ctx, tool_use_id, command):
             lines.append((who, ctx.session_id, p))
     for line in lines:
         try:
-            with open(ctx.ledger_for(ctx.scratch_root(line[2])), "a", encoding="utf-8") as fh:
+            with open(ctx.ledger_for(ctx.scratch_root(line[2])), "a", encoding="utf-8",
+                      newline="\n") as fh:
                 fh.write("%s\t%s\t%s\n" % line)
             if line[0] != CONTESTED:
                 recorded.append(line[2])

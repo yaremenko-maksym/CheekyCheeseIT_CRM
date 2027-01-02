@@ -8,8 +8,8 @@
 # A forged payload cannot show that; only a failing and a succeeding add can.
 #
 # Layout (shapes the hooks recognise, all owned by this test, removed on exit):
-#   $BASE/proj/$SID          the session root (ledger + pending snapshots live here)
-#   $BASE/proj/$SID/scratchpad   where checkouts are made
+#   $SLUG/$SID               the session root (ledger + pending snapshots live here)
+#   $SLUG/$SID/scratchpad    where checkouts are made
 #   $REPOBASE/.t3/worktrees/proj/t3-main   the repo; a T3-worktree-shaped cwd, so the
 #                            main thread (no agent_id) is gated as it is in production
 set -u
@@ -22,15 +22,6 @@ POST="$REPO_ROOT/.claude/hooks/post-bash-worktree-ledger.sh"
 echo "== test-post-bash-worktree-ledger.sh =="
 echo
 
-case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*)
-    # Stated gap (lib/worktree_ledger.py): git prints C:/x, the scratch roots are /tmp/x
-    # spellings, so nothing is recorded on Windows and every remove stays refused.
-    echo "SKIP  ledger v2 end-to-end: Windows records nothing by design ($(uname -s))"
-    exit 0
-    ;;
-esac
-
 for f in "$PRE" "$POST"; do
   if ! bash -n "$f" 2>/dev/null; then
     echo "FATAL: syntax error in $f"
@@ -38,16 +29,29 @@ for f in "$PRE" "$POST"; do
   fi
 done
 
-BASE="/tmp/claude-h1-$$"
+SLUG="/tmp/claude-h1-$$/proj"
+CLEAN="${SLUG%/proj}"
+link_dir() { ln -s "$1" "$2"; }
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    # The harness's own layout there, spelled as git output is compared: /c/Users/.../Temp.
+    # cygpath -u would answer /tmp, so the drive is rewritten by hand.
+    WINTMP="$(cygpath -m /tmp)"
+    SLUG="/$(printf '%s' "${WINTMP%%:*}" | tr 'A-Z' 'a-z')${WINTMP#*:}/claude/h1-$$"
+    CLEAN="$SLUG" # its parent is the live directory of every real session
+    # `ln -s` copies in Git Bash; a junction is the link a user without rights can make
+    link_dir() { MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null; }
+    ;;
+esac
 SID="11111111-h1-$$-aaaa"
 OTHER_SID="22222222-h1-$$-bbbb"
-ROOT="$BASE/proj/$SID"
+ROOT="$SLUG/$SID"
 SCR="$ROOT/scratchpad"
 REPOBASE="$(mktemp -d "${TMPDIR:-/tmp}/h1repo.XXXXXX")"
 REPO="$REPOBASE/.t3/worktrees/proj/t3-main"
 LEDGER="$ROOT/.cross-agent-worktree-owners"
-trap 'rm -rf "$BASE" "$REPOBASE"' EXIT
-mkdir -p "$SCR/sibling-live" "$BASE/proj/$OTHER_SID" "$REPO"
+trap 'rm -rf "$CLEAN" "$REPOBASE"' EXIT
+mkdir -p "$SCR/sibling-live" "$SLUG/$OTHER_SID" "$REPO"
 echo keep >"$SCR/sibling-live/file"
 git -C "$REPO" init -q
 git -C "$REPO" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
@@ -64,7 +68,8 @@ fi
 N=0
 # payload <event> <agent_id> <session_id> <cwd> <tool_use_id> <command>
 payload() {
-  python3 -I -B -c '
+  # no MSYS conversion: the paths must reach python as typed
+  MSYS2_ARG_CONV_EXCL='*' python3 -I -B -c '
 import json, sys
 ev, aid, sid, cwd, tid, cmd = sys.argv[1:7]
 d = {"hook_event_name": ev, "tool_name": "Bash", "cwd": cwd, "session_id": sid,
@@ -224,6 +229,31 @@ assert_red "the main thread of the same session cannot remove an UNRECORDED tree
   --contains 'WORKTREE-UNRECORDED' \
   -- judge "" "$SID" "$REPO" "git worktree remove --force $SCR/sibling-live"
 
+# ── what a recorded checkout must not open up ─────────────────────────────────
+echo work >"$SCR/co-var/unsaved"
+assert_red "a sibling's DIRTY checkout is refused, with --force" --contains 'WORKTREE-UNRECORDED' \
+  -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/co-var"
+assert_red "...and without --force" --contains 'WORKTREE-UNRECORDED' \
+  -- judge agent-B "$SID" "$REPO" "git worktree remove $SCR/co-var"
+step agent-A "$SID" "$REPO" "git worktree remove $SCR/co-var"
+assert_green "my own dirty checkout survives a remove without --force (git refuses it)" \
+  -- test -f "$SCR/co-var/unsaved"
+OUTSIDE="$REPOBASE/outside"
+step agent-A "$SID" "$REPO" "git worktree add --detach $OUTSIDE HEAD"
+assert_green "fixture: my tree outside the scratch area exists" -- test -e "$OUTSIDE/.git"
+assert_red "a tree I made OUTSIDE the scratch area is not recorded" -- path_in_ledger "$OUTSIDE"
+assert_red "...and its removal is refused" --contains 'WORKTREE-REMOVE' \
+  -- judge agent-A "$SID" "$REPO" "git worktree remove --force $OUTSIDE"
+OTHER_WT="$REPOBASE/.claude/worktrees/agent-OTHER"
+git -C "$REPO" worktree add -q --detach "$OTHER_WT" HEAD
+printf 'agent-A\t%s\t%s\n' "$SID" "$OUTSIDE" "$SID" "$OTHER_WT" >>"$LEDGER"
+assert_red "a ledger line naming a path outside the scratch area grants nothing" \
+  --contains 'WORKTREE-REMOVE' \
+  -- judge agent-A "$SID" "$REPO" "git worktree remove --force $OUTSIDE"
+assert_red "another agent's worktree is refused, a ledger line for it or not" \
+  --contains 'WORKTREE-REMOVE' \
+  -- judge agent-A "$SID" "$REPO" "git worktree remove --force $OTHER_WT"
+
 # ── 228: the main thread's own checkout ───────────────────────────────────────
 step "" "$SID" "$REPO" "git worktree add --detach $SCR/co-main HEAD"
 assert_green "228: the main thread's own add is recorded as '-' in its session" \
@@ -287,11 +317,11 @@ assert_green "control: B may remove its own recorded sym-B while it is a real tr
   --not-contains '"decision": "block"' \
   -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-B"
 git -C "$REPO" worktree remove --force "$SCR/sym-B"
-ln -s "$SCR/sym-A" "$SCR/sym-B"
+link_dir "$SCR/sym-A" "$SCR/sym-B"
 assert_red "my recorded path replaced by a LINK to a sibling's tree is refused (realpath)" \
   --contains 'WORKTREE-UNRECORDED' \
   -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-B"
-ln -s "$SCR/sym-A" "$SCR/sym-C/link"
+link_dir "$SCR/sym-A" "$SCR/sym-C/link"
 assert_red "a link BELOW my recorded tree pointing at a sibling's tree is refused" \
   --contains 'WORKTREE-UNRECORDED' \
   -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-C/link"
