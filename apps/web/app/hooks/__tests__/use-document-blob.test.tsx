@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDocumentDownloadUrl } from '../use-documents'
 import { useDocumentBlob } from '../use-document-blob'
@@ -40,6 +40,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Before the mocks are reset: the unmount revokes, and the next test must not count it.
+  cleanup()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
@@ -102,6 +104,56 @@ describe('useDocumentBlob — reset on close or without a document', () => {
     rerender(OPEN)
     await waitFor(() => expect(result.current.blobUrl).toBe('blob:1'))
     expect(result.current.hasError).toBe(false)
+  })
+})
+
+describe('useDocumentBlob — another document, whose link is not ready', () => {
+  const NEXT: Props = { docId: 'doc-2', open: true }
+
+  /** doc-1 has a link; the link of doc-2 is loading or has failed. */
+  const withoutNextLink = (isLoadingError: boolean) =>
+    vi.mocked(useDocumentDownloadUrl).mockImplementation(
+      (id) =>
+        ({
+          data: id === 'doc-1' ? { url: 'https://s3.test/doc-1' } : undefined,
+          isLoading: id !== 'doc-1' && !isLoadingError,
+          isLoadingError: id !== 'doc-1' && isLoadingError,
+          isPending: id !== 'doc-1' && !isLoadingError,
+          isPaused: false,
+        }) as ReturnType<typeof useDocumentDownloadUrl>,
+    )
+
+  it.each([
+    ['is loading', false],
+    ['has failed', true],
+  ])('revokes the loaded file at once when the link %s', async (_name, failed) => {
+    withoutNextLink(failed)
+    fetchMock.mockImplementation(async () => okResponse())
+    const { result, rerender } = setup(OPEN)
+    await waitFor(() => expect(result.current.blobUrl).toBe('blob:1'))
+
+    rerender(NEXT)
+    expect(revokeObjectURL.mock.calls).toEqual([['blob:1']])
+    expect(result.current).toMatchObject({ blobUrl: null, isLoading: !failed, hasError: failed })
+
+    // Back to the first document: its revoked file is not shown, it loads again.
+    rerender(OPEN)
+    expect(result.current).toMatchObject({ blobUrl: null, isLoading: true })
+    await waitFor(() => expect(result.current.blobUrl).toBe('blob:2'))
+  })
+
+  it.each([
+    ['is loading', false],
+    ['has failed', true],
+  ])('aborts a load in progress at once when the link %s', (_name, failed) => {
+    withoutNextLink(failed)
+    fetchMock.mockImplementation(() => new Promise(() => undefined))
+    const { result, rerender } = setup(OPEN)
+    expect(signalOfCall(0)?.aborted).toBe(false)
+
+    rerender(NEXT)
+    expect(signalOfCall(0)?.aborted).toBe(true)
+    expect(result.current).toMatchObject({ isLoading: !failed, hasError: failed })
   })
 })
 

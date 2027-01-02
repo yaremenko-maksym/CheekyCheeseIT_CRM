@@ -2,8 +2,10 @@
  * useDocumentBlob: a single fetch presigned URL → Blob → blobURL.
  *
  * Loads a PDF (or any file) ONCE when the dialog opens:
- *   1. Requests a presigned URL through useDocumentDownloadUrl (staleTime 4h).
- *   2. Fetches presigned URL → Blob with window.fetch (CORS, cached by the SW).
+ *   1. Requests a presigned URL through useDocumentDownloadUrl. The link stays fresh until 60s
+ *      before it expires (`presignStaleTime`): it lives 30m for sensitive categories, 24h for others.
+ *   2. Fetches presigned URL → Blob with window.fetch (CORS). The SW does not cache `no-store`
+ *      responses, which sensitive documents are.
  *   3. Creates an ObjectURL and returns it.
  *   4. Revokes it when the dialog closes or the document changes (no memory leaks).
  *
@@ -12,7 +14,7 @@
  * In-flight sharing: blobUrl/isLoading/error are single inside the component, so
  * every consumer (preview + download button) reads the shared state.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDocumentDownloadUrl } from './use-documents'
 import { useRetryWhenOnline } from './use-retry-when-online'
 
@@ -46,7 +48,7 @@ export function useDocumentBlob(
   // The docId whose blob is already loaded, so it is not fetched again.
   const loadedForRef = useRef<string | null>(null)
 
-  // Presigned URL (staleTime 4h: no extra API requests).
+  // Presigned URL: asked for again only when less than 60s of its life is left.
   const urlQuery = useDocumentDownloadUrl(docId ?? undefined, {
     enabled: open && Boolean(docId),
   })
@@ -63,6 +65,7 @@ export function useDocumentBlob(
     () => {
       abortRef.current?.abort()
       revokeCurrent()
+      loadedForRef.current = null
     },
     // Stryker disable next-line ArrayDeclaration: revokeCurrent is stable, so any constant list gives the same callback
     [revokeCurrent],
@@ -121,34 +124,29 @@ export function useDocumentBlob(
       return
     }
     // Already loaded for this docId: do not restart. loadedForRef is set only
-    // after a successful load and cleared in the reset effect together with the
-    // loaded state, so checking blobUrl !== null is redundant, and its absence from
-    // deps saves an extra effect run after the load (code-MED).
+    // after a successful load. The `release` cleanup clears it, while `loaded` is reset
+    // during render. Reading the ref keeps `loaded` out of deps, which saves an extra
+    // effect run after the load (code-MED).
     if (loadedForRef.current === docId) {
       return
     }
     void fetchBlob(presignedUrl, docId)
   }, [open, presignedUrl, docId, fetchBlob, attempt])
 
-  // Closed or no document: reset the state during render, so no frame shows a file whose
-  // ObjectURL the effect below revokes.
-  const hasState = loaded !== null || isLoading || failedId !== null
-  if (hasState && (!open || !docId)) {
+  // Closed, or another document: reset the state during render, so no frame shows a file whose
+  // ObjectURL the cleanup below revokes.
+  const activeId = open ? (docId ?? null) : null
+  const [stateForId, setStateForId] = useState(activeId)
+  if (stateForId !== activeId) {
+    setStateForId(activeId)
     setLoaded(null)
     setIsLoading(false)
     setFailedId(null)
   }
 
-  useEffect(() => {
-    if (!open || !docId) {
-      release()
-      loadedForRef.current = null
-    }
-  }, [open, docId, release])
-
-  // `release` is stable, so this cleanup runs only on unmount.
-  // Stryker disable next-line ArrayDeclaration: any constant dependency list runs the cleanup on unmount only
-  useEffect(() => release, [release])
+  // Runs on close, on a document change and on unmount, without waiting for the next link.
+  // A layout effect: a load of the old document cannot finish between the reset and this abort.
+  useLayoutEffect(() => release, [activeId, release])
 
   return {
     // Until the file of another document has loaded, the previous one is not its file, nor is its error.

@@ -1,15 +1,14 @@
 import { z } from 'zod'
 
 // ---------------------------------------------------------------------------
-// Вид объекта, к которому относится уведомление
+// Kind of object a notification refers to
 // ---------------------------------------------------------------------------
 
 /**
- * Закрытый набор — в отличие от `approvalSubjectTypeSchema`, который намеренно
- * свободная строка. Разница не в стиле, а в том, кто владеет значением: у
- * согласований вид объекта задаёт вызывающий модуль, а здесь по нему строится
- * МАРШРУТ в интерфейсе, то есть значение обязан знать клиент. Неизвестный вид
- * = некуда вести кнопку.
+ * A closed set, unlike `approvalSubjectTypeSchema`, which is a free string on
+ * purpose. The difference is who owns the value: for approvals the calling module
+ * sets the kind of object, while here the interface builds a ROUTE from it, so the
+ * client must know the value. An unknown kind = the button has nowhere to lead.
  */
 export const notificationSubjectTypeSchema = z.enum([
   'PROJECT',
@@ -21,50 +20,47 @@ export const notificationSubjectTypeSchema = z.enum([
 export type NotificationSubjectType = z.infer<typeof notificationSubjectTypeSchema>
 
 // ---------------------------------------------------------------------------
-// Тринадцать типов (десять исходных + три замороженных, task-i18n-stage4-task6)
+// Thirteen types (ten original + three formerly frozen, task-i18n-stage4-task6)
 // ---------------------------------------------------------------------------
 
-/** Информируют (§7.2) — настраиваются свободно. */
+/** They inform (§7.2) and are freely configurable. */
 export const INFORMING_NOTIFICATION_TYPES = [
   'TRANSACTION_ADDED',
   'TRANSACTION_STATUS_CHANGED',
   'TEAM_MEMBER_ADDED',
   'PROJECT_MEMBER_ADDED',
   'TEAM_NEW_MEMBER',
-  // task-i18n-stage4-task6 (Step 3 плана): два из трёх замороженных типов
-  // (рахунки, вакансии) — сюда, а не в `ACTION_REQUIRED_NOTIFICATION_TYPES`.
+  // task-i18n-stage4-task6 (Step 3 of the plan): two of the three frozen types
+  // (invoices, vacancies) belong here, not in `ACTION_REQUIRED_NOTIFICATION_TYPES`.
   //
-  // COPY-M-2 (copy-review круг 1, #714): здесь стояло обоснование «19-знаковый
-  // бюджет попапа», и оно было неверным — измерено пикселями, а не знаками:
-  // `INVOICE_SIGN_REQUIRED` помещается в тот же бюджет попапа, что и заголовки
-  // `ACTION_REQUIRED_NOTIFICATION_TYPES` (см. COPY-M-1, заголовок сокращён до
-  // «Рахунок на підпис»). `INVOICE_SIGN_REQUIRED` семантически «требует
-  // действия» (контрагент обязан подписать), но кнопка письма у
-  // `ACTION_REQUIRED_NOTIFICATION_TYPES` ведёт на `/pending` — экран, где
-  // рахунків нет вовсе (там показываются только согласования). Переносить тип
-  // в эту группу значило бы либо заводить для рахунків отдельный маршрут на
-  // `/pending`, либо давать письму кнопку, ведущую в никуда — обе развилки
-  // архитектурные, не текстовые. Запирать ли канал почты для
-  // `INVOICE_SIGN_REQUIRED` (§3, `isEmailChannelLocked`) — тоже вопрос
-  // владельцу, не copy-review. В ЭТОМ PR почта для всех трёх замороженных
-  // типов исключена целиком (CR-M-1/SR-M-1) — вопрос маршрута/запирания
-  // остаётся открытым до отдельной бизнес-задачи.
+  // COPY-M-2 (copy-review round 1, #714): the reason is not the popup title budget.
+  // Measured in pixels, `INVOICE_SIGN_REQUIRED` fits the same budget as the
+  // `ACTION_REQUIRED_NOTIFICATION_TYPES` titles (see COPY-M-1, the title was
+  // shortened). By meaning `INVOICE_SIGN_REQUIRED` does require an action
+  // (the counterparty must sign), but the email button of
+  // `ACTION_REQUIRED_NOTIFICATION_TYPES` leads to `/pending`, a screen with no invoices
+  // at all (it shows only approvals). Moving the type into that group would mean either
+  // a separate invoice route on `/pending` or an email button that leads nowhere. Both
+  // are architecture choices, not wording. Whether to lock the email channel of
+  // `INVOICE_SIGN_REQUIRED` (§3, `isEmailChannelLocked`) is also a question for the
+  // owner, not for copy-review, and stays open until a separate business task. Until
+  // then none of the three types sends an email (CR-M-1/SR-M-1, see
+  // `NOTIFICATION_TYPES_WITHOUT_EMAIL_TEMPLATE` in the API).
   'VACANCY_APPLICATION',
   'INVOICE_SIGN_REQUIRED',
 ] as const
 
 /**
- * Требуют действия (§7.2) — письмо не отключается.
+ * They require an action (§7.2): the email cannot be switched off.
  *
- * COPY-L-3 (copy-review круг 2, #664): здесь стояло обоснование словесного
- * префикса «Ждёт решения», который сам же copy-review и снял кругом раньше
- * (COPY-H-1) — комментарий велел будущему автору вернуть снятое. Семья
- * узнаётся по общему значку `TypeIcon`, а не по словесному префиксу: предмет
- * стоит первым словом заголовка, а «от вас ждут решения» говорит значок.
+ * COPY-L-3 (copy-review round 2, #664): do not bring back the verbal prefix
+ * "Awaiting a decision", which copy-review removed (COPY-H-1). The shared
+ * `TypeIcon` marks the family: the subject is the first word of the title, and the
+ * icon says that a decision is expected from you.
  *
- * task-i18n-stage4-task6: состав НЕ расширен тремя замороженными типами — см.
- * doc-комментарий на `INFORMING_NOTIFICATION_TYPES` выше (COPY-M-2, #714:
- * маршрут кнопки письма на `/pending`, не бюджет попапа — бюджет позволял бы).
+ * task-i18n-stage4-task6: the three formerly frozen types are NOT in this list, see the
+ * comment in `INFORMING_NOTIFICATION_TYPES` above (COPY-M-2, #714: the reason is the
+ * email button route to `/pending`, not the popup budget, which would allow it).
  */
 export const ACTION_REQUIRED_NOTIFICATION_TYPES = [
   'PROJECT_CONFIRM_REQUIRED',
@@ -73,26 +69,24 @@ export const ACTION_REQUIRED_NOTIFICATION_TYPES = [
 ] as const
 
 /**
- * От читателя ждут ОТВЕТА — не «посмотреть», а решить.
+ * The reader is expected to ANSWER: to decide, not just to look.
  *
- * Отдельный предикат, потому что этим свойством типа пользуются два разных
- * решения, и путать их нельзя: кнопка письма ведёт таким типам на `/pending`
- * (экран, где ответ вообще можно дать), а настройка почты у них заперта (§3).
- * Второе выводится из первого — `isEmailChannelLocked` зовёт эту функцию, а не
- * повторяет список, — но обратное неверно: запрут когда-нибудь канал у
- * информирующего типа, и маршрут кнопки от этого измениться не должен.
+ * A separate predicate, because two different decisions use this property of the type
+ * and must not be confused: the email button of these types leads to `/pending` (the
+ * screen where the answer can be given), and their email setting is locked (§3).
+ * The second follows from the first (`isEmailChannelLocked` calls this function and
+ * does not repeat the list), but not the reverse: if an informing type's channel is
+ * ever locked, the button route must not change because of it.
  */
 export function isActionRequiredNotificationType(type: string): boolean {
   return (ACTION_REQUIRED_NOTIFICATION_TYPES as readonly string[]).includes(type)
 }
 
 /**
- * Админу (§7.2) — без этого об отказе узнают, только зайдя посмотреть.
+ * For the admin (§7.2): without these, a refusal is found only by going to look.
  *
- * task-i18n-stage4-task6: `INVOICE_SIGNED` добавлен сюда — «ADMIN tracking»
- * (комментарий на `notificationTypeSchema`), тот же смысл, что у
- * `APPROVAL_CONFIRMED`/`APPROVAL_REJECTED`: админа информируют о факте,
- * который сделал кто-то другой.
+ * task-i18n-stage4-task6: `INVOICE_SIGNED` is here in the same sense as
+ * `APPROVAL_CONFIRMED` and `APPROVAL_REJECTED`: the admin is told about something another person did.
  */
 export const ADMIN_NOTIFICATION_TYPES = [
   'APPROVAL_CONFIRMED',

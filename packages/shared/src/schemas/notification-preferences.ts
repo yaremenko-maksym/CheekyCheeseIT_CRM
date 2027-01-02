@@ -6,38 +6,38 @@ import {
 } from './notification-registry'
 
 /**
- * Настройки каналов — позиция 7a плана уведомлений
+ * Channel settings: item 7a of the notification plan
  * (`docs/superpowers/specs/2026-09-01-notifications-and-confirmations-design.md`
- * §3 решение 6: «каналы настраивает сам сотрудник»).
+ * §3 decision 6: "employees configure their own channels").
  *
- * Канал ровно один — почта. Колокольчик настройкой не управляется: запись в
- * базе создаётся всегда, и выключать её означало бы терять след события,
- * а не приглушать его. Поэтому в DTO нет `inAppEnabled` — поля, которое
- * никогда не могло бы быть `false`.
+ * There is exactly one channel, email. The bell has no setting: the database row
+ * is always created, and switching it off would lose the record of the event
+ * instead of muting it. That is why the DTO has no `inAppEnabled`, a field that
+ * could never be `false`.
  *
- * **Запрет односторонний.** У трёх типов, требующих действия, письмо
- * отключить нельзя (§3, «Допущения, принятые мной»): «иначе процесс встаёт
- * молча — проект висит в черновике, потому что галочку сняли год назад».
- * Приглушить (не открывать письмо, увести фильтром) читатель по-прежнему
- * волен — это его почтовый клиент, не наша настройка.
+ * **The ban is one-sided.** The email of the three types that require an action
+ * cannot be switched off (§3, "Assumptions I made"): "otherwise the process stops
+ * silently: a project stays a draft because someone cleared a checkbox a year ago".
+ * Readers can still mute it (leave the email unopened, filter it away): that is
+ * their mail client, not our setting.
  *
- * Почему `locked` вычисляется, а не хранится: это свойство ТИПА, а не
- * пользователя. Храни мы его строкой в базе, добавление типа в
- * составе типов, требующих действия, пришлось бы дублировать миграцией, и
- * два источника правды разошлись бы на первом же несовпадении.
+ * Why `locked` is computed and not stored: it is a property of the TYPE, not of
+ * the user. If it were a database row, every new type that requires an action
+ * would also need a migration, and the two sources of truth would diverge at the
+ * first mismatch.
  */
 
 /**
- * Типы, у которых настройка почты существует — ровно `CONFIGURABLE_NOTIFICATION_TYPES`.
+ * The types that have an email setting: exactly `CONFIGURABLE_NOTIFICATION_TYPES`.
  *
- * task-i18n-stage4-task6: три ранее «замороженных» типа (рахунки, вакансии)
- * зарегистрированы в `CONFIGURABLE_NOTIFICATION_TYPES` (см. `notification-registry.ts`)
- * и настраиваются наравне с остальными — до этой задачи у них не было ни
- * шаблона, ни настройки письма вовсе.
+ * task-i18n-stage4-task6: the three formerly "frozen" types (invoices, vacancies)
+ * are registered in `CONFIGURABLE_NOTIFICATION_TYPES` (see `notification-registry.ts`)
+ * and are configured like the others. Before that task they had no email setting
+ * at all.
  *
- * Сообщение своё, а не дефолтное от Zod: дефолт перечисляет допустимые
- * значения по-английски («Invalid option: expected one of …»), и это первое,
- * что человек увидит, если 7b пошлёт устаревший тип из старого бандла.
+ * The message is our own and not Zod's default: the default lists the allowed
+ * values ("Invalid option: expected one of …"), and that is the first thing a
+ * person would see if 7b sent an outdated type from an old bundle.
  */
 export const configurableNotificationTypeSchema = z.enum(CONFIGURABLE_NOTIFICATION_TYPES, {
   message: 'zod.NOTIFICATION_TYPE_UNKNOWN',
@@ -45,10 +45,11 @@ export const configurableNotificationTypeSchema = z.enum(CONFIGURABLE_NOTIFICATI
 export type ConfigurableNotificationType = z.infer<typeof configurableNotificationTypeSchema>
 
 /**
- * Письмо этого типа выключить нельзя. Выводится из состава
- * `isActionRequiredNotificationType` — одного источника правды на весь реестр
- * (см. заголовок файла). Запертость выводится из «ждут ответа», а не наоборот:
- * маршрут кнопки письма читает то же свойство и не должен поехать за настройкой.
+ * The email of this type cannot be switched off. Derived from
+ * `isActionRequiredNotificationType`, the single source of truth for the whole
+ * registry (see the file header). The lock follows from "waiting for an answer", not
+ * the other way round: the route of the email button reads the same property and must
+ * not move when the setting does.
  */
 export function isEmailChannelLocked(type: NewNotificationType): boolean {
   return isActionRequiredNotificationType(type)
@@ -60,19 +61,19 @@ const preferenceItem = z.object({
 })
 
 /**
- * Тело `PUT /api/notifications/preferences`.
+ * Body of `PUT /api/notifications/preferences`.
  *
- * Разбор — последний рубеж перед базой и ПЕРВЫЙ, который видит клиент: обе
- * стороны читают один и тот же запрет, поэтому 7b не сможет нарисовать
- * переключатель, который сервер потом отвергнет.
+ * Parsing is the last barrier before the database and the FIRST one the client
+ * sees: both sides read the same ban, so 7b cannot draw a switch that the server
+ * would then reject.
  */
 export const updateNotificationPreferencesSchema = z.object({
   items: z
     .array(preferenceItem)
-    // Пустая пачка или пачка сверх десяти типов — это сломанный/устаревший
-    // клиент, но отвечает на неё всё равно человек, приславший запрос через
-    // 7b, а не разработчик, читающий лог (COPY-L-6, copy-review PR #673
-    // круг 2) — отсюда коды, а не диагностический английский.
+    // An empty batch, or one with more items than there are types, means a broken or
+    // outdated client. The person who sent the request through 7b still sees the
+    // answer, not a developer reading a log (COPY-L-6, copy-review PR #673 round 2),
+    // hence codes and not diagnostic English.
     .min(1, 'zod.AT_LEAST_ONE_PREFERENCE')
     .max(CONFIGURABLE_NOTIFICATION_TYPES.length, 'zod.TOO_MANY_PREFERENCES')
     // task-i18n-stage4-task5: coded keys, resolved through `ZOD_ERROR_MESSAGES`
@@ -89,15 +90,14 @@ export const updateNotificationPreferencesSchema = z.object({
 export type UpdateNotificationPreferencesInput = z.infer<typeof updateNotificationPreferencesSchema>
 
 const preferenceView = preferenceItem.extend({
-  /** Вычислен сервером (`isEmailChannelLocked`) — клиент рисует переключатель неактивным. */
+  /** Computed by the server (`isEmailChannelLocked`): the client draws the switch disabled. */
   locked: z.boolean(),
 })
 
 /**
- * Ответ `GET /api/notifications/preferences` — ВСЕ десять типов, а не только
- * те, у кого есть строка в базе. Отсутствие строки означает «по умолчанию»,
- * и заставлять клиента знать умолчание значило бы завести второе место, где
- * оно записано.
+ * Response of `GET /api/notifications/preferences`: ALL configurable types, not only
+ * those with a row in the database. A missing row means "default", and making the
+ * client know the default would create a second place where it is written down.
  */
 export const notificationPreferencesResponseSchema = z.object({
   items: z

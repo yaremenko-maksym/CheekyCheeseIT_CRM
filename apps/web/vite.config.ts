@@ -387,7 +387,7 @@ export default defineConfig({
         // The new SW activates without waiting for tabs to close
         skipWaiting: true,
 
-        // An addition to the generated sw.js: a one-to-one activate handler that deletes
+        // An addition to the generated sw.js: a verbatim copy of the activate handler that deletes
         // the `api-cache`/`media-cache` LEFT on devices + the related
         // `workbox-expiration` IndexedDB records (the rules for these caches were
         // removed/narrowed below, but already installed SWs may have accumulated them:
