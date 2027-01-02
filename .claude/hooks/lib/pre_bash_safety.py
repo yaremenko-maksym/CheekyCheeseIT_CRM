@@ -6,7 +6,9 @@ def refuse(reason):
         "Blocked by the safety hook: %s. Run it by hand if you are sure.\n\n"
         "The hook looks at the COMMAND, not at a substring: quoting a dangerous phrase "
         "(echo, git commit -m, gh pr create --body, a heredoc into a file) is free — "
-        "what is blocked is executing it." % reason
+        "what is blocked is executing it. A file body written by a heredoc is read as code "
+        "when the same command also runs a shell or a program the hook does not know: write "
+        "the file in a call of its own." % reason
     )
     sys.stdout.write(json.dumps({"decision": "block", "reason": msg}) + "\n")
     sys.stdout.flush()

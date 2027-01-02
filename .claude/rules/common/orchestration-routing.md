@@ -83,8 +83,9 @@ An error here is the **dispatcher's**, not the agent's.
   `isolation="worktree"`, or an explicit `cwd=` for native `Agent` when a specific existing directory is needed
   (the parameters are mutually exclusive).
 - **Rule 2, read-only agents.** `code-reviewer`, `security-reviewer`, `copy-reviewer`, `Explore`, `Plan` and the
-  `codebase-audit` fan-out need no worktree; the gate passes them silently. One that shares your checkout can still
-  write into it, and no hook sees that. Its brief says: read with `gh pr diff` / `git show`, create nothing in the
+  `codebase-audit` fan-out need no worktree; the gate passes them silently. `pre:bash:cross-agent-blast`
+  refuses a native reviewer, `Explore` or `Plan` that writes into your checkout by shell (`READONLY-WRITE`). No hook
+  sees a `delegate_task` or non-Claude reviewer, or a program that writes files itself. The brief says: read with `gh pr diff` / `git show`, create nothing in the
   shared tree, run only in a checkout of your own. Run `git rev-parse HEAD; git status --porcelain` in the shared
   checkout before the dispatch and again after the report. A difference you did not make: save the diff, report it,
   and distrust that review. Undo it only when it is surely the reviewer's; it can be live work of the owner or
@@ -92,6 +93,9 @@ An error here is the **dispatcher's**, not the agent's.
 - **Rule 3, no shared path in the prompt.** Never set the working directory as an absolute path like
   `/tmp/rev<PR>`: every reviewer of that PR would share it.
 - **Rule 10, one agent per shared Playwright MCP browser.** Serialise the visual agents that use it.
+- **MCP inside a subagent.** A hung MCP call is silence, and the watchdog ends the agent
+  (`stream-watchdog.md`). Name the substitute in the brief (`gh` for GitHub, `Grep` for code search, `pnpm exec
+eslint` for lint) and give the work that needs long MCP calls to an agent that pushes first.
 - **`delegate_task` bypasses the dispatch hook.** Check its children by the `Worktree:` report line and by
   `git status --porcelain` on the parent checkout after each agent. `pre:edit-write:zone-of-write` refuses their
   edits to `apps/**` / `packages/**` in main.

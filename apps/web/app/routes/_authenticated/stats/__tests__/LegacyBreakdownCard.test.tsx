@@ -56,13 +56,13 @@ describe('LegacyBreakdownCard (en)', () => {
     expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent(
       'Earlier period (to 30 Nov)',
     )
-    expect(card).toHaveTextContent('Owner — in hand')
-    expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('$105,502.22')
-    expect(card).toHaveTextContent('You — in hand')
-    expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('$100,809.70')
+    expect(card).toHaveTextContent('In hand, owner')
+    expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('105,502.22 USD')
+    expect(card).toHaveTextContent('In hand, you')
+    expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('100,809.70 USD')
     expect(card).toHaveTextContent('Earlier balance (half the difference)')
-    expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('$2,346.26')
-    expect(card).toHaveTextContent('CheekyCheeseIT owes you $2,346.26')
+    expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('2,346.26 USD')
+    expect(card).toHaveTextContent('CheekyCheeseIT owes you 2,346.26 USD')
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
       'Includes 3 entries booked on or after 1 December',
     )
@@ -96,10 +96,10 @@ describe('LegacyBreakdownCard (en)', () => {
   it('a negative legacy is destructive and reads as the manager owing', () => {
     renderCard(account({ legacy: -120.5, balance: -100 }))
     const figure = screen.getByTestId('manager-legacy-figure')
-    expect(figure).toHaveTextContent(/[−-]\$120\.50/)
+    expect(figure).toHaveTextContent(/[−-]120\.50 USD/)
     expect(figure).toHaveClass('text-destructive')
     expect(screen.getByTestId('manager-legacy-breakdown')).toHaveTextContent(
-      'You owe CheekyCheeseIT $120.50',
+      'You owe CheekyCheeseIT 120.50 USD',
     )
   })
 
@@ -124,8 +124,8 @@ describe('LegacyBreakdownCard (uk)', () => {
     renderCard(account({ legacyBreakdown: { ...BREAKDOWN, lateRowCount: 3 } }))
     const card = screen.getByTestId('manager-legacy-breakdown')
     expect(card).toHaveTextContent('Попередній період (по 30.11)')
-    expect(card).toHaveTextContent('Власник — на руках')
-    expect(card).toHaveTextContent('Ви — на руках')
+    expect(card).toHaveTextContent('На руках у власника')
+    expect(card).toHaveTextContent('На руках у вас')
     expect(card).toHaveTextContent('Попередній баланс (половина різниці)')
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
       'Враховано 3 записи, внесені з 1 грудня',
