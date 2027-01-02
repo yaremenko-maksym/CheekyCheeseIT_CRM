@@ -35,6 +35,11 @@ import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { ProjectAccessService } from './project-access.service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// The locked caller is the subject of lock-session-actor.spec.ts and projects.locked-actor.realdb.
+vi.mock(
+  '../common/lock-session-actor',
+  () => import('../common/__test-helpers__/lock-session-actor-stub'),
+)
 
 const SENIOR_ID = 'senior-1'
 const DROP_ID = 'drop-1'

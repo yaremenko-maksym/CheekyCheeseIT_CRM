@@ -1,5 +1,6 @@
 /**
- * Project create, archive, restore and member writes decide on the caller's locked `users` row. REAL DB.
+ * Project create, edit, archive, restore, member and senior share writes decide on the caller's locked
+ * `users` row. REAL DB.
  *
  * A raw session changes a row and keeps its transaction open, the service call starts, and the spec
  * waits until Postgres reports the call queued behind that session (or the call is over). Then the
@@ -43,7 +44,9 @@ import { TosService } from '../tos/tos.service'
 import { AuditLogService } from '../users/audit-log.service'
 import { UsersAccessService } from '../users/users-access.service'
 import { UsersService } from '../users/users.service'
+import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
+import { writeProjectUpdate } from './project-update-data.util'
 import { ProjectsService } from './projects.service'
 
 const APP = 'crm-projects-locked-actor'
@@ -67,7 +70,9 @@ const USER_IDS = [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(uid), OTHER_MANAGER_ID]
 const LIVE_ID = pid(1)
 const FREE_ID = pid(2)
 const OLD_ID = pid(3)
-const PROJECT_IDS = [LIVE_ID, FREE_ID, OLD_ID]
+/** Live, with a senior share that waits for the senior. */
+const PENDING_ID = pid(4)
+const PROJECT_IDS = [LIVE_ID, FREE_ID, OLD_ID, PENDING_ID]
 const UNKNOWN_ID = pid(9)
 const TEAM_ID = tid(1)
 const OLD_TEAM_ID = tid(2)
@@ -214,7 +219,11 @@ async function seed(): Promise<void> {
     { teamId: TEAM_ID, userId: HR_ID },
     { teamId: OLD_TEAM_ID, userId: OLD_SENIOR_ID },
   ])
-  const project = (id: string, seniorId: string, more: { archivedAt?: Date } = {}) => ({
+  const project = (
+    id: string,
+    seniorId: string,
+    more: Partial<typeof projects.$inferInsert> = {},
+  ) => ({
     id,
     name: `Locked actor project ${id.slice(-1)}`,
     companyName: COMPANY,
@@ -232,7 +241,14 @@ async function seed(): Promise<void> {
       project(LIVE_ID, SENIOR_ID),
       project(FREE_ID, SENIOR_ID),
       project(OLD_ID, OLD_SENIOR_ID, { archivedAt }),
+      project(PENDING_ID, SENIOR_ID, { pendingSeniorSharePercentOverride: 40 }),
     ])
+  await svc.db.insert(approvals).values({
+    subjectType: PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
+    subjectId: PENDING_ID,
+    approverUserId: SENIOR_ID,
+    proposedByUserId: ADMIN_ID,
+  })
   await svc.db.insert(projectMembers).values({ projectId: LIVE_ID, userId: MEMBER_ID })
 }
 
@@ -243,6 +259,9 @@ const activeMembers = async (projectId: string): Promise<string[]> =>
       .from(projectMembers)
       .where(and(eq(projectMembers.projectId, projectId), isNull(projectMembers.leftAt)))
   ).map((m) => m.userId)
+
+const projectRow = async (id: string) =>
+  (await svc.db.select().from(projects).where(eq(projects.id, id)))[0]!
 
 const isArchived = async (table: 'projects' | 'teams' | 'users', id: string): Promise<boolean> =>
   (await raw.query(`SELECT archived_at IS NOT NULL AS yes FROM ${table} WHERE id = $1`, [id]))
@@ -295,8 +314,45 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       run: (user: SessionUser) => service.removeMember(LIVE_ID, MEMBER_ID, user),
       done: async () => !(await activeMembers(LIVE_ID)).includes(MEMBER_ID),
     },
+    update: {
+      run: (user: SessionUser) => service.update(LIVE_ID, { companyName: 'Edited' }, user),
+      done: async () => (await projectRow(LIVE_ID)).companyName === 'Edited',
+    },
+    // The second transaction of `update`: raced through `update`, the first one refuses the caller.
+    writeUpdate: {
+      run: async (user: SessionUser) =>
+        writeProjectUpdate(
+          svc.db,
+          await projectRow(FREE_ID),
+          { companyName: 'Edited' },
+          undefined,
+          user,
+          async () => undefined,
+        ),
+      done: async () => (await projectRow(FREE_ID)).companyName === 'Edited',
+    },
+    // Its own transaction, after the one of the edit: raced here without the edit before it.
+    proposeShare: {
+      run: (user: SessionUser) =>
+        service['shareChange'].proposeSeniorShareChange(
+          FREE_ID,
+          SENIOR_ID,
+          30,
+          user,
+          COMPANY,
+          undefined,
+        ),
+      done: async () => (await projectRow(FREE_ID)).pendingSeniorSharePercentOverride !== null,
+    },
+    cancelShare: {
+      run: (user: SessionUser) => service.cancelSeniorShareChange(PENDING_ID, user),
+      done: async () => (await projectRow(PENDING_ID)).pendingSeniorSharePercentOverride === null,
+    },
   }
   type Write = keyof typeof writes
+  /** What a role that may not do the write is told. */
+  const roleRefusal = (name: Write): string =>
+    name === 'cancelShare' ? 'SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY' : 'ForbiddenException'
 
   async function expectNothingWritten(): Promise<void> {
     for (const [name, write] of Object.entries(writes)) {
@@ -318,7 +374,7 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
     const write = writes[name]
 
     it.each([
-      ['demoted', ADMIN, ADMIN_ID, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['demoted', ADMIN, ADMIN_ID, `role = 'JUNIOR'`, roleRefusal(name)],
       ['archived', ADMIN, ADMIN_ID, `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
       [
         'moved to another allowed role',
@@ -327,7 +383,7 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
         `role = 'MANAGER'`,
         'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
       ],
-      ['impersonated, demoted', AS_MANAGER, MANAGER_ID, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['impersonated, demoted', AS_MANAGER, MANAGER_ID, `role = 'JUNIOR'`, roleRefusal(name)],
       [
         'impersonated, archived',
         AS_MANAGER,
@@ -387,18 +443,27 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       }
     })
 
-    it('a session role that may not do it waits for no locked row', async () => {
-      const { first } = await runAgainst(
-        `SELECT 1 FROM projects p, users u WHERE p.id = ANY($1) AND u.id = ANY($2) FOR UPDATE`,
-        [PROJECT_IDS, USER_IDS],
-        () => write.run(as(MEMBER_ID, 'JUNIOR')),
-      )
-      expect(first).toBe('ForbiddenException')
-      await expectNothingWritten()
-    })
+    // `update` refuses such a role before it calls these two.
+    it.skipIf(name === 'proposeShare' || name === 'writeUpdate')(
+      'a session role that may not do it waits for no locked row',
+      async () => {
+        const { first } = await runAgainst(
+          `SELECT 1 FROM projects p, users u WHERE p.id = ANY($1) AND u.id = ANY($2) FOR UPDATE`,
+          [PROJECT_IDS, USER_IDS],
+          () => write.run(as(MEMBER_ID, 'JUNIOR')),
+        )
+        expect(first).toBe(roleRefusal(name))
+        await expectNothingWritten()
+      },
+    )
   })
 
-  describe.each(['create', 'addMember', 'removeMember'] as const)('%s by an HR', (name) => {
+  describe.each([
+    ['create', 'PROJECT_NOT_IN_YOUR_TEAMS'],
+    ['addMember', 'PROJECT_NOT_IN_YOUR_TEAMS'],
+    ['removeMember', 'PROJECT_NOT_IN_YOUR_TEAMS'],
+    ['update', 'ForbiddenException'],
+  ] as const)('%s by an HR', (name, outOfScope) => {
     it.each([
       ['demoted', `role = 'JUNIOR'`, 'ForbiddenException'],
       ['archived', `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
@@ -416,7 +481,7 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
         [HR_ID, TEAM_ID],
         () => writes[name].run(HR),
       )
-      expect(answer).toBe('PROJECT_NOT_IN_YOUR_TEAMS')
+      expect(answer).toBe(outOfScope)
       await expectNothingWritten()
     })
 
@@ -465,6 +530,7 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
   it.each([
     ['archive', LIVE_ID],
     ['unarchive', OLD_ID],
+    ['cancelShare', PENDING_ID],
   ] as const)(
     '%s by a MANAGER of another project waits for no row but his own',
     async (name, id) => {
@@ -478,11 +544,19 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
     },
   )
 
-  describe.each(['archive', 'unarchive'] as const)('%s by a caller changed before it', (name) => {
+  describe.each([
+    ['archive', (id: string, user: SessionUser) => service.archive(id, user)],
+    ['unarchive', (id: string, user: SessionUser) => service.unarchive(id, user)],
+    [
+      'update',
+      (id: string, user: SessionUser) => service.update(id, { companyName: 'Edited' }, user),
+    ],
+    ['cancelShare', (id: string, user: SessionUser) => service.cancelSeniorShareChange(id, user)],
+  ] as const)('%s by a caller changed before it', (name, run) => {
     it.each([
-      ['a demoted ADMIN', ADMIN, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['a demoted ADMIN', ADMIN, `role = 'JUNIOR'`, roleRefusal(name)],
       ['an archived ADMIN', ADMIN, `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
-      ['a demoted MANAGER', MANAGER, `role = 'JUNIOR'`, 'ForbiddenException'],
+      ['a demoted MANAGER', MANAGER, `role = 'JUNIOR'`, roleRefusal(name)],
       [
         'an archived MANAGER of another project',
         OTHER_MANAGER,
@@ -491,10 +565,23 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       ],
     ])('%s: one answer for a known and an unknown project', async (_l, user, change, refused) => {
       await raw.query(`UPDATE users SET ${change} WHERE id = $1`, [user.id])
-      const answers = [LIVE_ID, OLD_ID, UNKNOWN_ID].map((id) => answerOf(service[name](id, user)))
-      expect(await Promise.all(answers)).toEqual([refused, refused, refused])
+      const ids = [LIVE_ID, OLD_ID, PENDING_ID, UNKNOWN_ID]
+      const answers = await Promise.all(ids.map((id) => answerOf(run(id, user))))
+      expect(answers).toEqual(ids.map(() => refused))
       await expectNothingWritten()
     })
+  })
+
+  it.each([
+    ['another role', `role = 'JUNIOR'`],
+    ['archived', `archived_at = now()`],
+  ])('the new manager of an edit is %s meanwhile: refused, nothing written', async (_l, change) => {
+    const { first, answer } = await changeUser(change, OTHER_MANAGER_ID, () =>
+      service.update(LIVE_ID, { managerId: OTHER_MANAGER_ID }, ADMIN),
+    )
+    expect({ first, answer }).toEqual({ first: 'queued', answer: 'MANAGER_ASSIGN_NOT_A_MANAGER' })
+    expect((await projectRow(LIVE_ID)).managerId).toBe(MANAGER_ID)
+    await expectNothingWritten()
   })
 
   // An ADMIN gives a team or a project to another MANAGER whatever else its people are on

@@ -96,6 +96,10 @@ type Client = {
   afterCommitOnce: (() => Promise<unknown>) | undefined
 }
 
+/** The transaction that `update()` runs before its write: it returns the locked `users` rows. */
+const isCallerCheck = (result: unknown) =>
+  Array.isArray(result) && result.some((row) => row && 'role' in row)
+
 function makeClient(applicationName: string): Client {
   const pool = new Pool({
     connectionString: process.env['DATABASE_URL'],
@@ -112,17 +116,22 @@ function makeClient(applicationName: string): Client {
   }
   const original = db.transaction.bind(db)
   db.transaction = (async (run: Parameters<typeof original>[0], config) => {
-    const beforeRetry = client.deadlockOnce
-    client.deadlockOnce = undefined
+    let beforeRetry: Client['deadlockOnce']
+    let callerCheck = false
     try {
       const committed = await original(async (tx) => {
         const result = await run(tx)
+        callerCheck = isCallerCheck(result)
+        if (callerCheck) return result
+        beforeRetry = client.deadlockOnce
+        client.deadlockOnce = undefined
         if (beforeRetry) {
           throw Object.assign(new Error('deadlock detected'), { code: PG_DEADLOCK_DETECTED })
         }
         await client.park?.()
         return result
       }, config)
+      if (callerCheck) return committed
       const next = client.afterCommitOnce
       client.afterCommitOnce = undefined
       await next?.()

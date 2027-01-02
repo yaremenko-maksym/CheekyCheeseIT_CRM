@@ -1,10 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { asc, eq, inArray } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects, teams, type User } from '../database/schema'
@@ -30,6 +31,9 @@ import {
 
 /** The proposed share is already the active one: rolls the proposal back; the caller sees no error. */
 class ShareAlreadyActive extends Error {}
+
+/** Who may propose a project share and withdraw the proposal. */
+const SHARE_PROPOSER_ROLES: readonly Role[] = ['ADMIN', 'MANAGER']
 
 /** Who may be asked for a project share, and may answer: read under the lock on the `users` row. */
 function assertMayBeProjectSenior(person: Pick<User, 'role' | 'archivedAt'> | undefined): void {
@@ -165,15 +169,15 @@ export class ProjectShareChangeService {
    * second breaks the unique index. It runs again and replaces the first, as it would one after the
    * other.
    *
-   * The approver's row comes first and is held until COMMIT: a role change or an archive of the person
-   * either finds this proposal and cancels it, or refuses it here. The project row does the same for
-   * an archive of the project.
+   * The rows of the caller and of the approver come first and are held until COMMIT: a role change or
+   * an archive of the approver either finds this proposal and cancels it, or refuses it here. The
+   * project row does the same for an archive of the project.
    */
   async proposeSeniorShareChange(
     projectId: string,
     approverUserId: string,
     proposedValue: number | null,
-    actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
+    actor: SessionUser,
     // The company name for the notification: `update()` already has it.
     projectName: string | null,
     // The cut the company owes with this override. `undefined`: the team overrides failed to load.
@@ -181,8 +185,13 @@ export class ProjectShareChangeService {
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        const [approver] = await lockUserRowsFirst(tx, [[approverUserId, 'share']])
-        assertMayBeProjectSenior(approver)
+        const locked = await lockSessionActor(
+          tx,
+          actor,
+          [[approverUserId, 'share']],
+          SHARE_PROPOSER_ROLES,
+        )
+        assertMayBeProjectSenior(locked.find((user) => user.id === approverUserId))
         const [approval] = await this.approvals
           .proposeInTx(tx, {
             subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
@@ -383,8 +392,12 @@ export class ProjectShareChangeService {
    * `PROJECT_ALREADY_ARCHIVED` (owner Q1, as on his other project writes); any other 403. On his
    * project where he is the senior: 403 `MANAGER_OWN_SENIOR_SHARE_FORBIDDEN` (owner OQ-4).
    */
-  private async assertManagerMayCancel(id: string, currentUser: SessionUser): Promise<void> {
-    const [row] = await this.db.db
+  private async assertManagerMayCancel(
+    tx: DrizzleTx,
+    id: string,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    const [row] = await tx
       .select({
         managerId: projects.managerId,
         archivedAt: projects.archivedAt,
@@ -420,19 +433,14 @@ export class ProjectShareChangeService {
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
     // Manager-role design §4.3 / §5: a MANAGER proposes a senior-share change on his own live
     // project (`update()`), so he may withdraw it there too.
-    if (currentUser.role === 'MANAGER') {
-      await this.assertManagerMayCancel(id, currentUser)
-    } else if (currentUser.role !== 'ADMIN') {
-      // task-648-fix-round-1 (COPY-H-1): user-facing text is Russian
-      // (russian-language.md) — see `UsersService.cancelSeniorShareChange`'s
-      // identical comment.
-      throw apiError('SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY', HttpStatus.FORBIDDEN)
-    }
+    const refusal = () => apiError('SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY', HttpStatus.FORBIDDEN)
+    if (!SHARE_PROPOSER_ROLES.includes(currentUser.role)) throw refusal()
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        // PR #1623 fix round 3: the audit actor's users row first (global lock order), then the
-        // order below.
-        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
+        // The caller's users row first (global lock order), before any answer about the project,
+        // then the order below.
+        await lockSessionActor(tx, currentUser, [], SHARE_PROPOSER_ROLES, refusal)
+        if (currentUser.role === 'MANAGER') await this.assertManagerMayCancel(tx, id, currentUser)
         // task-648-fix-round-3 (SR-M-8 / CR-H-4): `approvals` FIRST, then the
         // project row — the exact shape `approveSeniorShareChange` above uses,
         // and the order propose/approve/reject on this service have always

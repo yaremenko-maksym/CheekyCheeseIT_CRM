@@ -11,13 +11,15 @@ import { lockUserRowsFirst } from './lock-order'
  * holds until the commit. The checks made before the lock used his session role, so the locked one
  * must be the same: archived, or a role outside `allowed`, is a 403, another allowed role a 409.
  * After this call the role of `actor` is the locked one. An actor who is also one of the `others` is
- * locked once, in the stronger of the two. Returns the locked rows.
+ * locked once, in the stronger of the two. Returns the locked rows. `refusal` is the 403 of a role
+ * outside `allowed`, for a write that has its own code for it.
  */
 export async function lockSessionActor(
   tx: DrizzleTx,
   actor: SessionUser,
   others: Parameters<typeof lockUserRowsFirst>[1],
   allowed: readonly Role[],
+  refusal: () => Error = () => new ForbiddenException(),
 ): ReturnType<typeof lockUserRowsFirst> {
   const locked = await lockUserRowsFirst(tx, [
     [actor.id, 'share'],
@@ -25,7 +27,7 @@ export async function lockSessionActor(
     ...others,
   ])
   const { role } = asLockedUser(actor, locked)
-  if (!allowed.includes(role)) throw new ForbiddenException()
+  if (!allowed.includes(role)) throw refusal()
   if (role !== actor.role) {
     throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
   }

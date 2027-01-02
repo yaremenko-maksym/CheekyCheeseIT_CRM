@@ -4,7 +4,9 @@ import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/share
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject } from '../common/hr-access.service'
-import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
+import { lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
+import { isAssignableManager } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import type { DatabaseService } from '../database/database.service'
@@ -12,7 +14,7 @@ import { withDeadlockRetry } from '../database/pg-errors'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
-import { isManagersProject } from './project-access.service'
+import { PROJECT_WRITE_ROLES, isManagersProject } from './project-access.service'
 import { bindLogoDocument } from './project-logo.util'
 import { pickDropDefault, resolveOverrideEffective } from './project-share.util'
 
@@ -210,12 +212,10 @@ async function resetDropShareAtDefault(
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
  * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a
  * lock, so writing it back could restore a drop a concurrent write had just changed.
- * Every edit runs under the project row lock, taken after the `users` rows of a new drop (ascending
- * id, CR-H-1 of #1712). Under it the project must still be in the scope of a MANAGER or an HR
+ * Every edit runs under the project row lock, taken after one pass over the `users` rows of the
+ * caller, a new drop and a new manager. Under it the project must still be in the scope of a MANAGER or an HR
  * (`assertStillInScope`, SR-H-2 of #1719), and what depends on the old row comes from the locked one.
  * When a drop change finds a DRAFT, `onDraftDropChange` gets the locked row, after the write.
- * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the
- * project. No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
  * A new logo takes its `documents` row last, after the project, as a creation does.
  * Returns the locked row as it was and the patch as written.
  */
@@ -224,22 +224,29 @@ export async function writeProjectUpdate(
   project: ProjectRow,
   patch: ProjectPatch,
   resolvedDropId: string | null | undefined,
-  actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
+  actor: SessionUser,
   onDraftDropChange: (tx: DrizzleTx, before: ProjectRow) => Promise<void>,
 ): Promise<{ before: ProjectRow; written: ProjectPatch }> {
   const { dropId, ...rest } = patch
   const updateData = dropId === project.dropId ? rest : patch
   const changesDrop = resolvedDropId !== undefined && resolvedDropId !== project.dropId
+  const newDropId = changesDrop ? resolvedDropId : null
+  const { managerId } = patch
   return withDeadlockRetry(() =>
     db.transaction(async (tx) => {
-      if (changesDrop && resolvedDropId) {
-        // The new approval row names both: the person who proposes and the drop who is asked.
-        const proposerId = actor.impersonatorId ?? actor.id
-        for (const userId of [proposerId, resolvedDropId].sort()) {
-          if (userId === resolvedDropId) await lockActiveDrop(tx, resolvedDropId, actor)
-          else await lockUserRowFirst(tx, userId)
-        }
+      const locked = await lockSessionActor(
+        tx,
+        actor,
+        [
+          ...(newDropId ? [[newDropId, 'update'] as const] : []),
+          ...(managerId ? [[managerId, 'share'] as const] : []),
+        ],
+        PROJECT_WRITE_ROLES,
+      )
+      if (managerId && !isAssignableManager(locked.find((user) => user.id === managerId))) {
+        throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
       }
+      await lockActiveDrop(tx, newDropId, actor)
       const before = await lockProjectDecision(tx, project.id)
       if (!before) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
       await assertStillInScope(tx, before, actor)
