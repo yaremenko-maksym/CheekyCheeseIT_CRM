@@ -193,6 +193,29 @@ describe('ResumeAiService', () => {
     expect(result.code).toBe('QUOTA_EXCEEDED')
   })
 
+  it.each([
+    [
+      400,
+      '{"errors":[{"code":5006,"message":"SECRET-CV-TEXT"},{"code":"SECRET"},{"code":7003}]}',
+      '5006, 7003',
+    ],
+    [500, '{"success":false}', ''],
+    [502, '<html>SECRET-CV-TEXT</html>', ''],
+  ])('a %i answer is logged by its numeric codes, never its text', async (status, body, codes) => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    fetchSpy.mockResolvedValue({
+      ok: false,
+      status,
+      text: () => Promise.resolve(body),
+    } as unknown as Response)
+
+    await makeService().extractStructure('a'.repeat(200))
+
+    expect(error).toHaveBeenCalledWith(`Workers AI responded ${status}: error codes [${codes}]`)
+    expect(JSON.stringify(error.mock.calls)).not.toContain('SECRET')
+    error.mockRestore()
+  })
+
   describe('daily call budget', () => {
     it('blocks call N+1 with QUOTA_EXCEEDED and the next UTC midnight, without a fetch', async () => {
       fetchSpy.mockResolvedValue(aiResponse(VALID_JSON))

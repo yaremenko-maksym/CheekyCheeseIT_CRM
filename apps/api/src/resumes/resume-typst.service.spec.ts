@@ -13,6 +13,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Logger } from '@nestjs/common'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_RESUME_LAYOUT,
@@ -1034,6 +1035,26 @@ describe('removeScratchDir', () => {
     expect(warn).not.toHaveBeenCalled()
     await expect(stat(dir)).rejects.toMatchObject({ code: 'ENOENT' })
   })
+
+  it('warns with the error name only when the removal fails, never the path', async () => {
+    // A null byte makes `rm` reject on any host and user, and its message quotes the path.
+    const warn = vi.fn()
+    await removeScratchDir('/scratch/crm-resume-SECRET\0', { warn })
+
+    expect(warn.mock.calls).toEqual([['Failed to remove a resume scratch directory: TypeError']])
+  })
+})
+
+it('an unexpected render failure is logged and carried by its name, never its message', async () => {
+  const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+  const failing = new ResumeTypstService(
+    () => Promise.reject(new RangeError('SECRET-CV-TEXT')),
+    SCRATCH_ROOT,
+  )
+
+  await expect(failing.render(input())).rejects.toMatchObject({ detail: 'RangeError' })
+  expect(error.mock.calls).toEqual([['Resume render failed: RangeError']])
+  error.mockRestore()
 })
 
 describe('renderPng (Task 14, the vision check copy)', () => {

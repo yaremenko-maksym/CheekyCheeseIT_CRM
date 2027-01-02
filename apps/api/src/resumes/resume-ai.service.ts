@@ -350,10 +350,9 @@ export class ResumeAiService {
     }
 
     if (!res.ok || body?.success === false) {
-      const detail = body?.errors?.[0]?.message
-      this.logger.error(
-        `Workers AI responded ${res.status}: ${typeof detail === 'string' ? detail : 'no detail'}`,
-      )
+      // Numeric codes only: the provider's message may quote the request, which is the text of a CV.
+      const codes = body?.errors?.map((e) => e.code).filter((c) => typeof c === 'number') ?? []
+      this.logger.error(`Workers AI responded ${res.status}: error codes [${codes.join(', ')}]`)
       return {
         ok: false,
         code: 'MODEL_ERROR',

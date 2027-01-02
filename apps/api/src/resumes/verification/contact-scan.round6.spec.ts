@@ -22,9 +22,12 @@ import {
   scanContacts,
   type ContactContext,
 } from './contact-scan'
-import { escapeRegExp } from './name-transliteration'
 
 const IVAN: ContactContext = { fullName: 'Ivan Petrenko', emails: [], telegram: 'ivan_dev' }
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+}
 
 /*
  * Main's matcher, copied from main @ 267885ded so the test shares no code with the redaction it
