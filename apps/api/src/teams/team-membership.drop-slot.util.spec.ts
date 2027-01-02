@@ -12,18 +12,15 @@ import {
   render,
   team,
 } from '../test/__test-helpers__/team-membership-deps'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { lockTiesOf } from '../users/archive-scope-lock.util'
-import { lockTeamActor } from './team-access.util'
 import { addTeamMember } from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
-// The first lock is proven in team-access.util.spec, the ties' in users/archive-scope-lock.util.spec.
-vi.mock('./team-access.util', async (original) => ({
-  ...(await original<typeof import('./team-access.util')>()),
-  lockTeamActor: vi.fn(),
-}))
+// The first lock is proven in lock-session-actor.spec, the ties' in users/archive-scope-lock.util.spec.
+vi.mock('../common/lock-session-actor')
 vi.mock('../users/archive-scope-lock.util', async (original) => ({
   ...(await original<typeof import('../users/archive-scope-lock.util')>()),
   lockTiesOf: vi.fn(),
@@ -111,10 +108,10 @@ describe('addTeamMember', () => {
     async (_l, role, actor, target, others) => {
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
       const refused = new Error('refused under the lock')
-      vi.mocked(lockTeamActor).mockReset().mockRejectedValueOnce(refused)
+      vi.mocked(lockSessionActor).mockReset().mockRejectedValueOnce(refused)
       const m = makeDeps({ team: target, user: { role } })
       await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toBe(refused)
-      expect(vi.mocked(lockTeamActor).mock.calls).toEqual([
+      expect(vi.mocked(lockSessionActor).mock.calls).toEqual([
         [m.tx, actor, others, ['ADMIN', 'HR', 'MANAGER']],
       ])
       expect(m.txSelects).toEqual([])

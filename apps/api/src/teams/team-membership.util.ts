@@ -4,6 +4,7 @@ import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { asLockedUser } from '../common/as-locked-user'
 import { lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -11,7 +12,7 @@ import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockTiesOf } from '../users/archive-scope-lock.util'
-import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam, lockTeamActor } from './team-access.util'
+import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
 import {
   addTeamMembers,
@@ -191,7 +192,7 @@ export async function addTeamMember(
         : 'share'
   /** Returns the active members as the transaction sees them under the team lock. */
   const guardAdd = async (tx: DrizzleTx): Promise<TeamWithMembers['members']> => {
-    await lockTeamActor(
+    await lockSessionActor(
       tx,
       currentUser,
       [

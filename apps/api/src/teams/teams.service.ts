@@ -4,6 +4,7 @@ import type { ArchiveImpact, SessionUser, TeamHrOptionDto, TeamRejoinOptionDto }
 import { apiError } from '../common/api-error'
 import { asLockedUser } from '../common/as-locked-user'
 import { lockUserRowsFirst } from '../common/lock-order'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { DatabaseService } from '../database/database.service'
 import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
@@ -13,7 +14,7 @@ import { UsersService } from '../users/users.service'
 import { lockTiesOf } from '../users/archive-scope-lock.util'
 import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
 import { TeamAuditLogService } from './team-audit-log.service'
-import { assertAccess, isHrOfTeam, isManagersTeam, lockTeamActor } from './team-access.util'
+import { assertAccess, isHrOfTeam, isManagersTeam } from './team-access.util'
 import { isAssignableManager, resolveManagerAssignment } from '../common/manager-assign'
 import {
   archiveTeam,
@@ -639,7 +640,7 @@ export class TeamsService {
       // is repeated on the locked rows: two rotations of one team serialise on the team row, so
       // neither deadlocks (40P01) nor leaves two active seniors (SR-L-1). A change of the senior or
       // the team during the wait answers as it would have before it.
-      const locked = await lockTeamActor(
+      const locked = await lockSessionActor(
         tx,
         currentUser,
         [[newSeniorId, 'update']],
