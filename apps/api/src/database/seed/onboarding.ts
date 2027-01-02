@@ -4,6 +4,7 @@ import { JUNIOR_CONTRACT } from '../seed-templates/contract-junior'
 import { HR_CONTRACT } from '../seed-templates/contract-hr'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import { LEGACY_COMPANY_DETAILS } from '../../contracts/company-details.store'
+import { renderContractTemplate } from '../../contracts/contract-rendering'
 import { ContractPdfService } from '../../contracts/contract-pdf.service'
 import { PdfGenerationService } from '../../common/pdf/pdf-generation.service'
 import { CONTRACT_BODY, TOS_BODY } from './contract-bodies'
@@ -33,6 +34,7 @@ import {
 } from './ids'
 import { d } from './shared'
 import type { SeedCtx } from './shared'
+import { SEED_USERS } from './users.data'
 
 export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   // ---- 7. Onboarding: ToS + contract templates + signed contracts ----
@@ -60,6 +62,8 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     HR: HR_CONTRACT.customVariables,
     MANAGER: MANAGER_CONTRACT.customVariables,
   }
+  const customValuesFor = (role: string) =>
+    Object.fromEntries((CONTRACT_CUSTOM_VARIABLES[role] ?? []).map((v) => [v.key, v.defaultValue]))
 
   for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const) {
     const tmplRows = await db
@@ -273,7 +277,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     const tmplId = templateMap[u.role]
     if (!tmplId) continue
     const requisiteValue = u.payRequisite || 'не вказано'
-    const snapshot = (CONTRACT_BODY[u.role] ?? '')
+    const filled = (CONTRACT_BODY[u.role] ?? '')
       .replace(/\{\{employeeName\}\}/g, u.legalName)
       .replace(/\{\{onboardingDate\}\}/g, u.signedAt.toISOString().slice(0, 10))
       .replace(/\{\{preferredMethod\}\}/g, u.method)
@@ -281,6 +285,14 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
       // Legacy fallback: templates that still contain old placeholders
       .replace(/\{\{walletUsdt\}\}/g, u.method === 'USDT ERC-20' ? u.payRequisite : '')
       .replace(/\{\{bankUahFop\}\}/g, u.method === 'Bank UAH FOP' ? u.payRequisite : '')
+    // a signed snapshot is final text: the PDF prints it without filling any token
+    const { body: snapshot } = renderContractTemplate(
+      filled,
+      SEED_USERS.find((user) => user.id === u.userId) as schema.User,
+      LEGACY_COMPANY_DETAILS,
+      u.signedAt,
+      customValuesFor(u.role),
+    )
 
     const [sc] = await db
       .insert(schema.signedContracts)
@@ -364,6 +376,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
       userId: u.userId,
       sourceTemplateId: tmplId,
       bodyMarkdown: snapshot,
+      customValues: customValuesFor(u.role),
       status: 'SIGNED',
       signedContractId: scId,
       createdByUserId: MAKSYM_ID,

@@ -23,6 +23,7 @@
  *  - verifyInvoice: returns only public fields
  *  - verifyInvoice: 404 when invoice missing
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { Logger } from '@nestjs/common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'

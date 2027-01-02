@@ -6,6 +6,7 @@
  * pinned in one place. The expected sets are literals copied from the pre-PR decorators with
  * ACCOUNTANT struck out — not derived from the code under test.
  */
+import './test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it } from 'vitest'
 import { HttpException, type ExecutionContext } from '@nestjs/common'
 import { GUARDS_METADATA } from '@nestjs/common/constants'

@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { expect, it, vi } from 'vitest'

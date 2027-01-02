@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import { DOCUMENT_MAX_BYTES, type SessionUser } from '@crm/shared'
 import { DocumentsController } from './documents.controller'

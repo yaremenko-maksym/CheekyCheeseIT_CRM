@@ -7,6 +7,7 @@
  * lines, and the Drizzle predicates (rendered to SQL params through PgDialect, so a narrowed
  * `inArray` list or a wrong id is observable without a live Postgres).
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'

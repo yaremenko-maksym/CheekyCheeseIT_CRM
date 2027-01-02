@@ -185,8 +185,7 @@ export async function readContractVariables(
       // Empty when the source profile field is not filled.
       value = isEmpty
         ? ''
-        : // Stryker disable next-line StringLiteral: the map holds every user key, so the fallback never runs
-          (resolvedMap[key as keyof typeof resolvedMap] ?? '')
+        : resolvedMap[key as Exclude<keyof typeof resolvedMap, 'companyContactEmail'>]
     } else if (source === 'company') {
       const resolved = resolvedMap[key as keyof typeof resolvedMap] ?? ''
       isEmpty = !resolved.trim()

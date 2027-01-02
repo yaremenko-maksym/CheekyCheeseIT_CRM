@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it } from 'vitest'
 import { invoiceSchema } from '@crm/shared'
 import { shortHash } from '../common/pdf/pdf.utils'

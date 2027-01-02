@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COMPANY_DETAIL_KEYS } from '@crm/shared'
+import type { ContractCompanyDetails } from '../../contracts/company-details.store'
+import { renderContractSnapshot } from '../../contracts/contract-rendering'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import * as schema from '../schema'
-import { DMYTRO_ID, HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID } from './ids'
+import { DMYTRO_ID, HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID, SOFIA_ID } from './ids'
 import { seedOnboarding } from './onboarding'
 import { d, type SeedDb } from './shared'
+import { SEED_USERS } from './users.data'
 
 // The real PDF renderer is irrelevant to which rows are written; a fixed buffer stands in.
 vi.mock('../../contracts/contract-pdf.service', () => ({
@@ -69,16 +73,17 @@ describe('seedOnboarding — the job-queue E2E users', () => {
     async (userId, role, name, num, requisites, method) => {
       const { db, inserts } = recordInserts()
       await seedOnboarding({ db })
-      const templateId = inserts.find(
+      const template = inserts.find(
         (i) => i.table === schema.contractTemplates && i.values['targetRole'] === role,
-      )!.id
+      )!
       const tosVersionId = inserts.find((i) => i.table === schema.tosVersions)!.id
       const signed = inserts.filter(
         (i) => i.table === schema.signedContracts && i.values['userId'] === userId,
       )
       expect(signed.map((i) => i.values)).toEqual([
         expect.objectContaining({
-          templateId,
+          templateId: template.id,
+          bodyMarkdownSnapshot: expect.stringContaining(requisites) as unknown,
           signedTypedName: name,
           signedAt: d(2025, 11, 15),
           contractNumber: `CHK-${num}-2025`,
@@ -93,6 +98,10 @@ describe('seedOnboarding — the job-queue E2E users', () => {
         (i) => i.table === schema.employeeContracts && i.values['userId'] === userId,
       )
       expect(contract!.values['bodyMarkdown']).toContain(requisites)
+      const customVariables = template.values['customVariables'] as { key: string }[]
+      expect(Object.keys(contract!.values['customValues'] as object)).toEqual(
+        customVariables.map((v) => v.key),
+      )
       const tos = inserts.filter(
         (i) => i.table === schema.tosAcceptances && i.values['userId'] === userId,
       )
@@ -108,6 +117,40 @@ it('the contract Dmytro has not signed yet says in Ukrainian that he gave no req
     (i) => i.table === schema.employeeContracts && i.values['userId'] === DMYTRO_ID,
   )
   expect(contract!.values['bodyMarkdown']).toContain('- Реквізити: не вказано\n')
+})
+
+it('a seeded JUNIOR contract has no empty fields, so the junior can sign it', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const { bodyMarkdown, customValues } = inserts.find(
+    (i) => i.table === schema.employeeContracts && i.values['userId'] === SOFIA_ID,
+  )!.values as Pick<schema.EmployeeContract, 'bodyMarkdown' | 'customValues'>
+  const sofia = SEED_USERS.find((u) => u.id === SOFIA_ID) as schema.User
+  const company = Object.fromEntries(
+    COMPANY_DETAIL_KEYS.map((key) => [key, key]),
+  ) as ContractCompanyDetails
+
+  const rendered = renderContractSnapshot(
+    bodyMarkdown,
+    sofia,
+    company,
+    d(2025, 6, 5),
+    customValues ?? {},
+  )
+
+  expect(rendered.unfilledKeys).toEqual([])
+  expect(rendered.complete).toBe(true)
+  expect(rendered.snapshot).toContain('суд за місцезнаходженням Виконавця')
+})
+
+it('no seeded signed contract keeps a raw {{token}} in its text', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const snapshots = inserts
+    .filter((i) => i.table === schema.signedContracts)
+    .map((i) => i.values['bodyMarkdownSnapshot'] as string)
+  expect(snapshots.length).toBeGreaterThan(0)
+  expect(snapshots.flatMap((s) => s.match(/\{\{\w+\}\}/g) ?? [])).toEqual([])
 })
 
 // Company-account removal S2 (D10): the seed MANAGER (the former second ADMIN) needs no employee
