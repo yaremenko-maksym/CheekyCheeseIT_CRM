@@ -1,6 +1,6 @@
 /**
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the cash actions the API now allows him —
- * pay a SALARY and settle a company IOU on his own snapshot. His rows arrive masked (no parties),
+ * pay a SALARY and settle an IOU on his own snapshot. His rows arrive masked (no parties),
  * so the row gates on type + status only; the server refuses a row outside his snapshot with a
  * localized 403. Confirm payout follows the `canConfirmPayout` answer the server puts on the row.
  */

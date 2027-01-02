@@ -251,7 +251,7 @@ export async function getIncomeComplianceOverview(
   // step-5 reduction below), plus the compliance role it is reported under.
   // ADMIN never gets an obligation type: `bookAdminObligations` explicitly
   // skips an ADMIN owner (admin income is always direct, never proxied through
-  // a company IOU). Roles absent from the map (JUNIOR, ...) are non-receivers.
+  // an IOU). Roles absent from the map (JUNIOR, ...) are non-receivers.
   const receiverConfigByRole = new Map<
     string,
     { complianceRole: IncomeComplianceRole; incomeTypes: readonly string[] }

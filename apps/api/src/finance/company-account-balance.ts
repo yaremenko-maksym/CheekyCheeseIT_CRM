@@ -383,8 +383,8 @@ async function sumLedgerTerms(db: Db): Promise<number> {
         eq(nonDeletedTransactions.currency, 'USDT'),
       ),
     ),
-    // task-drop-payout-company-account: company-funded senior IOU settlement
-    // (settleByAdmin on a COMPANY debt) debits the company account.
+    // Pre-S2 senior IOU settlements with COMPANY_ACCOUNT funding debit the company account.
+    // No settle writes that funding now.
     sumAmount(
       db,
       and(
@@ -394,9 +394,8 @@ async function sumLedgerTerms(db: Db): Promise<number> {
         eq(nonDeletedTransactions.currency, 'USDT'),
       ),
     ),
-    // task-drop-share-override-and-receiver (C7): company-funded DROP IOU
-    // settlement (settleByAdmin on a DROP_PENDING_PAYOUT with COMPANY_ACCOUNT
-    // funding) debits the company account, exactly like the senior term above.
+    // Pre-S2 DROP IOU settlements (DROP_PENDING_PAYOUT with COMPANY_ACCOUNT funding)
+    // debit the company account, like the senior term above.
     // Existing drop-payout-cascade PAYOUT_DROP rows carry fundingSource=null →
     // NOT matched here (they never touched the pool). ADMIN_PERSONAL drop
     // settlements (senderId=admin, fundingSource=null) are caught by

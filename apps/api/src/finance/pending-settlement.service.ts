@@ -162,7 +162,7 @@ export class PendingSettlementService {
       throw apiError('FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     const conjuncts: Array<ReturnType<typeof eq>> = [eq(pendingObligations.status, 'PENDING')]
-    // Include both new COMPANY-debt rows and legacy DROP-debt rows so the
+    // Include ADMIN-debt, historical COMPANY-debt and legacy DROP-debt rows so the
     // senior view continues to show pre-refactor obligations.
     if (actor.role === 'SENIOR') {
       conjuncts.push(eq(pendingObligations.creditorUserId, actor.id))

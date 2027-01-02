@@ -204,7 +204,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const { user } = useAuth()
     const isAdmin = role === 'ADMIN'
     const isSenior = role === 'SENIOR'
-    // Manager-role plan PR 7b: a MANAGER pays a salary and settles a company IOU of his own
+    // Manager-role plan PR 7b: a MANAGER pays a salary and settles an IOU of his own
     // snapshot. His rows are masked, so the server decides scope (localized 403 otherwise).
     const isCashWriter = isAdmin || role === 'MANAGER'
     // task-soft-delete-and-money-audit. This row can only ever be a deleted

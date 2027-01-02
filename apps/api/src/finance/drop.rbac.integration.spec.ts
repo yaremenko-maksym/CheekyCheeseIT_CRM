@@ -471,7 +471,7 @@ describe.skipIf(!hasDatabaseUrl())(
             createdBy: DROP_B.id,
             txDate: resolveTransactionDate(null),
           }),
-          // task-drop-sees-own-obligations: Drop B's booked-but-unpaid company IOU
+          // task-drop-sees-own-obligations: Drop B's booked-but-unpaid IOU
           // (admin-USDT declare path). This is the "victim" figure that must NEVER
           // leak into Drop A's summary/incomes (§AC5).
           withPeriodMonth({
@@ -554,7 +554,7 @@ describe.skipIf(!hasDatabaseUrl())(
             txDate: resolveTransactionDate(null),
           }),
           // task-drop-sees-own-obligations: the core bug this spec pins. A booked
-          // company IOU (admin-USDT declare / drop-payout cascade) the OLD
+          // IOU (admin-USDT declare / drop-payout cascade) the OLD
           // getDropSelfSummary/getDropSelfIncomes never surfaced — 800.48-style
           // real-incident amount split across a still-PENDING and an already-SETTLED
           // obligation, so both branches of `computeDropAggregate` get real data.
@@ -677,7 +677,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // task-drop-sees-own-obligations — the core bug (AC1/AC2/AC4/AC5). Drop A had
-    // a booked-but-unpaid company IOU (DROP_PENDING_PAYOUT, $300.48) that the OLD
+    // a booked-but-unpaid IOU (DROP_PENDING_PAYOUT, $300.48) that the OLD
     // getDropSelfSummary never surfaced at all.
     it('SUMMARY: Drop A sees their own pendingObligationAmount, exact to the cent (§AC1/§AC4)', async () => {
       const res = await app.inject({

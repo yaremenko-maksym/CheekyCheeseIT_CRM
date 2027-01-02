@@ -494,7 +494,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await payoutAdminCount(requestId)).toBe(0)
 
       // task-drop-share-pending-parity (2026-07-27): the DROP's distribution
-      // slice is booked as a PENDING_PAYMENT DROP_PENDING_PAYOUT COMPANY debt
+      // slice is booked as a PENDING_PAYMENT DROP_PENDING_PAYOUT ADMIN debt
       // (income * dropSharePercent/100 = 1000 * 5% = 50), NOT an instant PAID
       // PAYOUT_DROP — it requires an ADMIN settle-with-receipt (see
       // drop-payout-company-account.integration.spec.ts for the settle flow).
