@@ -59,6 +59,8 @@ export {
   rejectProjectViaAPI,
   createDropProjectViaAPI,
   createSeniorProjectViaAPI,
+  releaseCompanyName,
+  SEEDED_COMPANY,
 } from './fixtures/api-helpers/project'
 
 export {

@@ -34,6 +34,7 @@ import {
   rejectProjectViaAPI,
   approveProjectViaAPI,
   findUserByEmailViaApi,
+  releaseCompanyName,
 } from './fixtures'
 import { settled } from '../fixtures/settled'
 
@@ -44,6 +45,7 @@ function uniqueSuffix(): string {
 }
 
 async function deleteProjectViaAPI(page: import('@playwright/test').Page, projectId: string) {
+  await releaseCompanyName(page, projectId)
   await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
 }
 

@@ -14,6 +14,7 @@ import {
   REAL_API_BASE,
   loginViaApi,
   findUserByEmailViaApi,
+  releaseCompanyName,
 } from '../fixtures'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 
@@ -85,20 +86,24 @@ test.describe('QA-M-40: one hire makes one project (real stack)', () => {
     const company = `Hire Once ${Date.now()}`
     const { seniorId, interview } = await interviewForHr(page, company)
 
-    const sheet = await openSheet(page, seniorId, company)
-    await pickHired(page, sheet)
-    const dialog = page.getByTestId('create-project-from-hired-dialog')
-    await expect(dialog).toBeVisible()
-    await dialog.getByTestId('amount-currency-amount-input').fill('1500')
-    await dialog.getByRole('button', { name: assertInCatalog(uk, 'Створити проєкт') }).click()
-    await expect(dialog).not.toBeVisible()
+    try {
+      const sheet = await openSheet(page, seniorId, company)
+      await pickHired(page, sheet)
+      const dialog = page.getByTestId('create-project-from-hired-dialog')
+      await expect(dialog).toBeVisible()
+      await dialog.getByTestId('amount-currency-amount-input').fill('1500')
+      await dialog.getByRole('button', { name: assertInCatalog(uk, 'Створити проєкт') }).click()
+      await expect(dialog).not.toBeVisible()
 
-    const hired = await interviewNow(page, seniorId, interview.id)
-    expect(hired?.stage).toBe('HIRED')
-    const projects = await projectsOf(page, company)
-    expect(projects).toHaveLength(1)
-    expect(projects[0]?.rate).toBe(1500)
-    expect(hired?.createdProjectId).toBe(projects[0]?.id)
+      const hired = await interviewNow(page, seniorId, interview.id)
+      expect(hired?.stage).toBe('HIRED')
+      const projects = await projectsOf(page, company)
+      expect(projects).toHaveLength(1)
+      expect(projects[0]?.rate).toBe(1500)
+      expect(hired?.createdProjectId).toBe(projects[0]?.id)
+    } finally {
+      for (const p of await projectsOf(page, company)) await releaseCompanyName(page, p.id)
+    }
   })
 
   test('Cancel in the hire dialog moves nothing and creates nothing', async ({ page }) => {

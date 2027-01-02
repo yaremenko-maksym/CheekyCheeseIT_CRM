@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_EMAILS, VALID_USDT_WALLET } from './common'
-import { findUserByEmailViaApi } from './auth'
+import { findUserByEmailViaApi, loginViaApi } from './auth'
 
 /**
  * Create a DROP user + drop-team via POST /api/users/drops.
@@ -200,9 +200,16 @@ export async function getDropProjectsViaAPI(
 
 /**
  * Cleanup helper — archive the drop (cascade-archives the team + projects)
- * to leave the DB clean between tests. Idempotent: silently ignores
- * 4xx errors when the drop is already archived or missing.
+ * to leave the DB clean between tests. A drop that is already archived or
+ * missing is fine; any other refusal throws. Leaves the page as ADMIN.
  */
 export async function cleanupDropViaAPI(page: Page, dropId: string): Promise<void> {
-  await page.request.delete(`${REAL_API_BASE}/api/users/drops/${dropId}`).catch(() => undefined)
+  // A test that ends as anyone else would be refused, and the drop and its team would stay.
+  await loginViaApi(page, SEED_EMAILS.admin)
+  const res = await page.request.delete(`${REAL_API_BASE}/api/users/drops/${dropId}`)
+  if (res.ok() || res.status() === 404) return
+  const body = await res.text()
+  if (!body.includes('DROP_ARCHIVED')) {
+    throw new Error(`cleanupDropViaAPI: HTTP ${res.status()} — ${body}`)
+  }
 }
