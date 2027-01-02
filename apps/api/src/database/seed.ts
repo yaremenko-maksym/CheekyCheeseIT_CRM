@@ -71,7 +71,7 @@ async function main() {
   // ---- 5. Interviews (~12) ----
   await seedInterviews(ctx)
 
-  // ---- 6. Finance — transactions, exchange_rate (+ audit log, company account) ----
+  // ---- 6. Finance — transactions (+ audit log, company account) ----
   await seedFinance({ ...ctx, projects })
 
   // ---- 7. Onboarding: ToS + contract templates + signed contracts ----

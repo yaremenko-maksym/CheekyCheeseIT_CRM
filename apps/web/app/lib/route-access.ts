@@ -1,15 +1,15 @@
 import type { SessionUser } from '@crm/shared'
 
 /**
- * route-access — single source of truth для role-based видимости CRM-роутов.
+ * route-access: single source of truth for role-based visibility of CRM routes.
  *
- * Используется и боковой навигацией (NAV_ITEMS строит свои `roles` отсюда),
- * и declarative route-guard'ом в CrmLayout (`isRouteAllowed`). Карта одна —
- * не дублируется между компонентом меню и guard'ом (task §4).
+ * Used both by the side navigation (NAV_ITEMS builds its `roles` from here) and by
+ * the declarative route guard in CrmLayout (`isRouteAllowed`). There is one map,
+ * not duplicated between the menu component and the guard (task §4).
  *
- * Защита по роли здесь — defense-in-depth ПОВЕРХ backend RBAC: фронт-guard
- * редиректит, чтобы JUNIOR по прямому URL не открывал чужие страницы; backend
- * по-прежнему обязан возвращать 403/404 на data-вызовах (НЕ ослаблять).
+ * The role check here is defense-in-depth ON TOP OF backend RBAC: the frontend
+ * guard redirects so that a JUNIOR cannot open other roles' pages by direct URL;
+ * the backend must still return 403/404 on data calls (do NOT weaken it).
  */
 
 export type Role = SessionUser['role']
@@ -21,11 +21,12 @@ export type Role = SessionUser['role']
 const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
 
 /**
- * Роли, видящие nav-пункт «Дашборд» (ведёт на корень `/`).
+ * Roles that see the dashboard nav item (it leads to the root `/`).
  *
- * Это НЕ запись route-access: сам `/` — fail-open (доступен всем, см. ROUTE_ACCESS),
- * а вот пункт меню скрыт для JUNIOR (у них свой хаб «Мой проект»). Набор повторяет
- * роли удалённого роута `/dashboard`. Источник истины для NAV_ITEMS «Дашборд».
+ * This is NOT a route-access entry: `/` itself is fail-open (open to everyone, see
+ * ROUTE_ACCESS), while the menu item is hidden from JUNIOR (they have their own
+ * project hub). The set repeats the roles of the removed `/dashboard` route. Source
+ * of truth for the NAV_ITEMS dashboard item.
  */
 export const DASHBOARD_NAV_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'HR', 'DROP']
 
@@ -50,18 +51,18 @@ export function canManageProjects(role: Role | undefined): boolean {
 }
 
 /**
- * Карта: префикс CRM-роута → роли, которым доступен этот раздел.
+ * Map: CRM route prefix → roles that may open the section.
  *
- * Порядок важен: `resolveRouteAccess` берёт САМЫЙ ДЛИННЫЙ совпавший префикс
- * (longest-prefix match), чтобы под-роут мог сузить/переопределить родителя
- * при необходимости. Под-роуты (`/projects/$id`, `/team/$id`)
- * наследуют доступ родителя через prefix-match — отдельно перечислять не нужно.
+ * Entry order does not matter: `resolveRouteAccess` takes the LONGEST matching prefix
+ * (longest-prefix match), so a sub-route can narrow or override its parent when
+ * needed. Sub-routes (`/projects/$id`, `/team/$id`) inherit the parent's access
+ * through the prefix match and need no entry of their own.
  *
- * Источник истины ролей синхронизирован с боковой навигацией: NAV_ITEMS
- * импортирует `navRolesFor()` отсюда (см. nav-sidebar.tsx).
+ * The roles stay in sync with the side navigation: NAV_ITEMS imports
+ * `navRolesFor()` from here (see nav-sidebar.tsx).
  */
 export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[] }> = [
-  // JUNIOR hub + легенда — только JUNIOR.
+  // JUNIOR hub + legend: JUNIOR only.
   { prefix: '/project', roles: ['JUNIOR'] },
   { prefix: '/legend', roles: ['JUNIOR'] },
 
@@ -69,70 +70,70 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
   // makes no API call. MANAGER (manager-role plan PR 3) is granted it per the RBAC audit.
   { prefix: '/routing', roles: ['DROP', 'MANAGER'] },
 
-  // Дашборд консолидирован на корень `/` (index.tsx): он рендерит роль-зависимый
-  // контент (DROP → платёжный хаб, HR → рекрутинг-хаб, ADMIN/
-  // SENIOR → дженерик). `/` НЕ заводится записью в карте намеренно: корень — это
-  // fail-open служебный путь (как /login), доступен ВСЕМ аутентифицированным
-  // ролям включая DROP (AC5). JUNIOR на `/` редиректится index.tsx → /project.
-  // Видимость nav-пункта «Дашборд» задаётся отдельной константой DASHBOARD_NAV_ROLES
-  // (роли != route-access: nav скрыт для JUNIOR, но сам / для JUNIOR не 403).
-  // Отдельного роута `/dashboard` больше нет — запись удалена.
+  // The dashboard is consolidated on the root `/` (index.tsx), which renders
+  // role-dependent content (DROP → payment hub, HR → recruiting hub, ADMIN/SENIOR →
+  // generic). `/` has NO entry in the map on purpose: the root is a fail-open service
+  // path (like /login), open to ALL authenticated roles including DROP (AC5).
+  // index.tsx redirects a JUNIOR on `/` → /project.
+  // The visibility of the dashboard nav item is set by DASHBOARD_NAV_ROLES (its roles
+  // != route access: the item is hidden from JUNIOR, but `/` itself is no 403 for them).
+  // The separate `/dashboard` route no longer exists, so its entry is removed.
 
-  // Пользователи — только ADMIN.
+  // Users: ADMIN only.
   { prefix: '/users', roles: ['ADMIN'] },
   // Stats — ADMIN (whole company); MANAGER sees only the manager's own partner account (manager-role plan PR 9).
   { prefix: '/stats', roles: ['ADMIN', 'MANAGER'] },
 
-  // Команда — ADMIN/SENIOR/HR/DROP (DROP видит свою команду).
+  // Team: no JUNIOR (a DROP sees their own team).
   { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP', 'MANAGER'] },
 
-  // Проекты (список + деталь $projectId) — без JUNIOR/DROP.
+  // Projects (list + $projectId detail): no JUNIOR/DROP.
   { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
 
-  // Собеседования — ADMIN/SENIOR/HR.
+  // Interviews: no JUNIOR/DROP.
   { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
   // The unmatched-recordings inbox is ADMIN only (its page guard and the recorder API).
   { prefix: '/interviews/unmatched', roles: ['ADMIN'] },
 
-  // Финансы — все роли. (Счёт компании теперь карточка на этой странице для
-  // ADMIN, отдельного роута нет — Phase 8 v2.)
+  // Finance: all roles. (The company account is now a card on this page for
+  // ADMIN, with no separate route: Phase 8 v2.)
   { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
 
-  // Документы — все роли включая DROP (DROP видит свою страницу документов, не профиль-таб).
+  // Documents: all roles including DROP (a DROP sees their own documents page, not a profile tab).
   { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
 
-  // Вакансии (task-crm-vacancies-ui) — публичный канал найма новых SENIOR'ов,
-  // управляют ADMIN/HR (backend RolesGuard уже гейтит /api/vacancies так же).
+  // Vacancies (task-crm-vacancies-ui): the public hiring channel for new SENIORs,
+  // managed by ADMIN/HR/MANAGER (the backend RolesGuard also gates /api/vacancies).
   { prefix: '/vacancies', roles: ['ADMIN', 'HR', 'MANAGER'] },
 
   // r5 Task 7.2 — external vacancy queue: HR works it, ADMIN supervises
   // (backend `/api/job-queue` RolesGuard gates the same two roles).
   { prefix: '/job-queue', roles: ['ADMIN', 'HR', 'MANAGER'] },
 
-  // Профиль (свой + чужой $userId) — все роли (RBAC видимости решается на backend).
+  // Profile (own + another $userId): all roles (the backend decides what RBAC shows).
   { prefix: '/profile', roles: ALL_ROLES },
 
   // /payments: removed — no route file exists under routes/_authenticated/payments/**
   // (dead entry; was used for payment initiation which was merged into /finance).
   // Keeping it would silently allow any future /payments/* route for all roles.
 
-  // Админ-шаблоны (контракты / ToS) — только ADMIN.
+  // Admin templates (contracts / ToS): ADMIN only.
   { prefix: '/admin', roles: ['ADMIN'] },
 
-  // Онбординг — доступен всем аутентифицированным (гейт по статусу отдельно).
+  // Onboarding: open to every authenticated role (the status gate is separate).
   { prefix: '/onboarding', roles: ALL_ROLES },
 
-  // «Ждут решения» (task-pending-screen, позиция 7c) — доступен всем ролям:
-  // у каждой есть хотя бы контракт на подпись (JUNIOR/HR), проект
-  // или доля (SENIOR/DROP), либо раздел «Ждут решения других» (ADMIN).
+  // Pending decisions (task-pending-screen, item 7c): open to all roles. Each has at
+  // least a contract to sign (JUNIOR/HR), a project or a share (SENIOR/DROP), or the
+  // section of decisions others owe (ADMIN).
   { prefix: '/pending', roles: ALL_ROLES },
 ]
 
 /**
- * Дом роли — куда редиректим, если роль попала на запрещённый роут.
- * JUNIOR → хаб «Мой проект»; ADMIN / SENIOR / HR / DROP → корень `/`, который рендерит
- * роль-зависимый дашборд (консолидация роутинга). MANAGER → `/profile` (manager-role plan PR 2:
- * no dashboard of his own yet). `Record<Role, …>` so a new role fails typecheck until it is placed.
+ * The home of a role: where to redirect when a role lands on a forbidden route.
+ * JUNIOR → the project hub; ADMIN / SENIOR / HR / DROP → the root `/`, which renders
+ * the role-dependent dashboard (routing consolidation). MANAGER → `/profile` (manager-role plan PR 2:
+ * no dashboard of their own yet). `Record<Role, …>` so a new role fails typecheck until it is placed.
  */
 const ROLE_HOME: Record<Role, string> = {
   ADMIN: '/',
@@ -149,13 +150,13 @@ export function resolveRoleHome(role: Role): string {
 }
 
 /**
- * Найти роли, которым доступен путь, по longest-prefix match.
- * Возвращает `null`, если путь не покрыт картой (тогда guard его не трогает —
- * fail-open для незакартированных служебных путей; новые разделы добавлять сюда).
+ * Finds the roles that may open a path, by longest-prefix match.
+ * Returns `null` when the map does not cover the path; `isRouteAllowed` then denies it
+ * unless it is an open service path. Add new sections here.
  *
- * Экспортируется для coverage-инварианта (route-access.spec.ts): тест проверяет,
- * что каждый файл-роут под routes/_authenticated/** имеет запись в ROUTE_ACCESS, иначе
- * забытая запись = тихий fail-open (LOW-7). `null` в тесте = красный, а не зелёный.
+ * Exported for the coverage invariant (route-access.spec.ts): the test checks that
+ * every route file under routes/_authenticated/** has an entry in ROUTE_ACCESS, so a
+ * forgotten entry is a red test (LOW-7).
  */
 export function resolveRouteAccess(pathname: string): readonly Role[] | null {
   let best: { prefix: string; roles: readonly Role[] } | null = null
@@ -180,7 +181,7 @@ export function resolveRouteAccess(pathname: string): readonly Role[] | null {
 const OPEN_SERVICE_PATHS = new Set(['/', '/login'])
 
 /**
- * Разрешён ли роль доступ к данному CRM-пути.
+ * Whether the role may open the given CRM path.
  *
  * Security: fail-closed for unmapped paths.
  * - Explicitly exempted service paths (/ root index, /login) → `true` (fail-open).
@@ -196,9 +197,9 @@ export function isRouteAllowed(pathname: string, role: Role): boolean {
 }
 
 /**
- * Роли для конкретного nav-роута — источник для NAV_ITEMS.roles.
- * Бросает, если роут не найден в карте (защита от рассинхрона: новый nav-пункт
- * без записи в ROUTE_ACCESS обвалит сборку через тест, а не молча покажет пункт).
+ * Roles for one nav route: the source for NAV_ITEMS.roles.
+ * Throws when the route is not in the map (guards against drift: a new nav item
+ * without a ROUTE_ACCESS entry fails a test instead of silently showing the item).
  */
 export function navRolesFor(navTo: string): readonly Role[] {
   const entry = ROUTE_ACCESS.find((e) => e.prefix === navTo)

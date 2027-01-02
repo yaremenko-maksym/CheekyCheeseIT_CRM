@@ -4,6 +4,7 @@
  * These handlers carry no `@Roles`; the handler body itself refuses some signed-in
  * callers. Each case pins that refusal and that no service is called.
  */
+import './test/__test-helpers__/stub-heavy-packages'
 import { ForbiddenException } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import type { JwtService } from '@nestjs/jwt'

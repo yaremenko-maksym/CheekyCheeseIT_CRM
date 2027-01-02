@@ -12,7 +12,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { EMPTY_RESUME_CONTENT, type SessionUser } from '@crm/shared'
+import { EMPTY_RESUME_CONTENT, RESUME_LIMITS, type SessionUser } from '@crm/shared'
 import * as schema from '../database/schema'
 import { seniorResumes, users } from '../database/schema'
 import { DatabaseService } from '../database/database.service'
@@ -126,19 +126,23 @@ describe.skipIf(!hasDatabaseUrl())('ResumeOrphanSweepCron — real DB (backlog 4
     }
   })
 
-  /** Upload a source and let the detached extraction (and any render it queues) land. */
+  /** Upload a source and wait until the detached extraction has made its last write, `READY`. */
   async function upload(text: string): Promise<string> {
     await service.uploadSource(ADMIN, SENIOR_ID, {
-      buffer: buildDocx([text]),
+      // Padded: a shorter text ends the run as NO_TEXT, before the model and the last write.
+      buffer: buildDocx([text.padEnd(RESUME_LIMITS.minExtractableChars, '.')]),
       mimetype: 'application/octet-stream',
       originalname: 'cv.docx',
     })
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    const [row] = await dbSvc.db
-      .select({ key: seniorResumes.sourceS3Key })
-      .from(seniorResumes)
-      .where(eq(seniorResumes.userId, SENIOR_ID))
-    return row!.key!
+    const read = async () => {
+      const [row] = await dbSvc.db
+        .select({ key: seniorResumes.sourceS3Key, status: seniorResumes.status })
+        .from(seniorResumes)
+        .where(eq(seniorResumes.userId, SENIOR_ID))
+      return row!
+    }
+    await expect.poll(async () => (await read()).status, { timeout: 5_000 }).toBe('READY')
+    return (await read()).key!
   }
 
   it('Verify: the source a failed superseded-source delete left is swept; referenced keys stay', async () => {

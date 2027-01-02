@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import type { CompanyDetails, SessionUser } from '@crm/shared'
 import { LEGACY_COMPANY_DETAILS } from './company-details.store'

@@ -104,7 +104,7 @@ const ZERO_COUNTS = {
  * a full checkout, but the reports it reads are DOWNLOADED artifacts). Used
  * ONLY to name which leg(s) produced no evidence at all when the sweep did
  * not complete — see `unverifiedPackages` below. If a fifth package is ever
- * added to `PACKAGES` in mutation-gate.mjs, add it here too.
+ * added to `PACKAGES` in lib/mutation-plan.mjs, add it here too.
  */
 const EXPECTED_REPORTS = new Map([
   ['-crm-shared.report.json', '@crm/shared'],

@@ -25,7 +25,8 @@ paths:
 A rule without observability is not a rule, so each rule of `agent-isolation.md` has an answer:
 
 - 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute
-  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in the rule.
+  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in
+  `orchestration-routing.md` §"Dispatch isolation".
 - 2 — the same hook passes read-only types silently (smoke-test case).
 - 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another
   tree has checked out), `SHARED-CWD-CHECKOUT` (an agent moving the HEAD of a tree it shares, such as its
@@ -42,7 +43,8 @@ A rule without observability is not a rule, so each rule of `agent-isolation.md`
   tool's default and the rule cannot move it.
 - 10 — no hook: the orchestrator serialises visual agents.
 
-What the harness does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
+The harness itself refuses only `git -C <foreign path>` and `cd <foreign> && git ...`, for isolated agents. What it
+does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
 worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
 rationale file.)
 
@@ -81,8 +83,10 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   repo's `worktrees/`, and that directory must name it back. If another worktree command's snapshot was open
   when the tree appeared, and that command named a target with the same last path component or had an add
   with no literal target, the path gets a CONTESTED line (`!`) instead. A snapshot that names only other
-  paths does not contest it, so an orphaned snapshot (its post hook never ran) cannot freeze the session. A CONTESTED line grants nobody, and no
-  second owner is ever recorded for a path. The post hook never refuses.
+  paths does not contest it, even when it is orphaned (its post hook never ran). An orphaned snapshot of an add with
+  no literal target does: for an hour (`PENDING_MAX_AGE`) it contests every new checkout of the session. It appears when
+  another hook refuses the command, also when the add was only text in a heredoc that a shell reads, or in any
+  heredoc when the same command also runs a shell (`bash x.sh`). A CONTESTED line grants nobody, and no second owner is ever recorded for a path. The post hook never refuses.
 - **Granting.** A line matches the path itself or anything below it. An agent gets a match through its own
   agent_id. The main thread (no agent_id) gets a match through a v2 line with its own session_id. A different
   session never matches. These lines are always ignored: a line for the scratch root, a line for `<root>/scratchpad`,

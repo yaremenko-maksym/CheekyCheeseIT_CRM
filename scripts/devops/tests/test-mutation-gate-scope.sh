@@ -19,9 +19,9 @@ echo
 # A throwaway repository holding a copy of the gate: main moved on after the branch
 # started, and the branch then merged main. HEAD is that merge commit.
 REPO="$WS/repo"
-mkdir -p "$REPO/scripts/devops/lib"
+mkdir -p "$REPO/scripts/devops"
 cp "$GUARD" "$REPO/scripts/devops/"
-cp "$GUARD_DIR/lib/mutation-classify.mjs" "$GUARD_DIR/lib/ensure-node.sh" "$REPO/scripts/devops/lib/"
+cp -R "$GUARD_DIR/lib" "$REPO/scripts/devops/lib"
 cp "$GUARD_DIR/../../.nvmrc" "$GUARD_DIR/../../package.json" "$REPO/"
 g() { git -C "$REPO" -c user.name=guard -c user.email=guard@example.invalid "$@"; }
 g init -q -b main

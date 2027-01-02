@@ -20,6 +20,7 @@
  * real service's contract, while production code silently purged every row
  * regardless of R2 outcome. See the dedicated `s3.delete()` NOT used, below.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
