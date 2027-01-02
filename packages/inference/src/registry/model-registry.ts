@@ -17,8 +17,9 @@ function passesGuardrails(model: OpenRouterModel, g: ExtractionModelGuardrails):
   )
 }
 
+/** Rounded to 12 significant digits: float noise (0.1 + 0.4 from per-token prices) must not break a tie. */
 function totalPrice(model: OpenRouterModel): number {
-  return model.promptPriceUsdPerMTok + model.completionPriceUsdPerMTok
+  return Number((model.promptPriceUsdPerMTok + model.completionPriceUsdPerMTok).toPrecision(12))
 }
 
 function compareCheapestThenId(a: OpenRouterModel, b: OpenRouterModel): number {

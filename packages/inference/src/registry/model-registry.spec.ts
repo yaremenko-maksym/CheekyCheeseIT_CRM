@@ -71,6 +71,45 @@ describe('selectModel (guardrailed)', () => {
     ]
     expect(selectModel(c, guard)?.id).toBe('a/m')
   })
+  it('breaks the tie by id when the same total is split differently between prompt and completion', () => {
+    // 0.1 + 0.4 is 0.5, but the catalogue's prices per token give 0.49999999999999994 for it.
+    const model = (id: string, prompt: number, completion: number): OpenRouterModel => ({
+      id,
+      promptPriceUsdPerMTok: prompt * 1_000_000,
+      completionPriceUsdPerMTok: completion * 1_000_000,
+      contextTokens: 32000,
+    })
+    const c = [model('z/split', 1e-7, 4e-7), model('a/output-only', 0, 5e-7)]
+    expect(selectModel(c, guard)?.id).toBe('a/output-only')
+  })
+  it('orders totals that really differ by price, however small the difference', () => {
+    const c: OpenRouterModel[] = [
+      {
+        id: 'a/m',
+        promptPriceUsdPerMTok: 0,
+        completionPriceUsdPerMTok: 2e-6,
+        contextTokens: 32000,
+      },
+      {
+        id: 'z/m',
+        promptPriceUsdPerMTok: 0,
+        completionPriceUsdPerMTok: 1e-6,
+        contextTokens: 32000,
+      },
+    ]
+    expect(selectModel(c, guard)?.id).toBe('z/m')
+  })
+  it('the price ceiling limits the prompt price only', () => {
+    const c: OpenRouterModel[] = [
+      {
+        id: 'a/dear-output',
+        promptPriceUsdPerMTok: 1,
+        completionPriceUsdPerMTok: 5,
+        contextTokens: 32000,
+      },
+    ]
+    expect(selectModel(c, guard)?.id).toBe('a/dear-output')
+  })
   it('accepts boundary values (price == max, context == min)', () => {
     const c: OpenRouterModel[] = [
       {

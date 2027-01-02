@@ -501,6 +501,30 @@ describe('openRouterCheck', () => {
         })
         expect(asked).toHaveLength(4)
       })
+
+      it('a 403 body over the size cap is cut off, not read whole: a refused key', async () => {
+        const chunk = new Uint8Array(1024 * 1024)
+        let chunks = 0
+        let cancelled = false
+        const body = new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            chunks += 1
+            if (chunks > 20) controller.close()
+            else controller.enqueue(chunk)
+          },
+          cancel: () => {
+            cancelled = true
+          },
+        })
+        const { result } = await attempt(() => ({
+          status: 403,
+          body,
+          text: () => new Response(body).text(),
+        }))
+        expect(result).toMatchObject({ outcome: 'failed', failure: 'rejected' })
+        expect(cancelled).toBe(true)
+        expect(chunks).toBeLessThan(6)
+      })
     })
 
     it('a network error on every model is provider_error, with one step line per model', async () => {

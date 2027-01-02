@@ -568,7 +568,7 @@ describe('ModelStructurer — budget', () => {
     expect(budget.snapshot()).toEqual(CLEAN)
   })
 
-  it('no leak when nothing is sent: 50 NOT_CONFIGURED runs fit a budget of 1', async () => {
+  it('no leak when nothing is billed (no key, or a refused one): 50 NOT_CONFIGURED runs fit a budget of 1', async () => {
     const { structurer, calls, budget } = setup(() => ({ ok: false, code: 'NOT_CONFIGURED' }), 1)
     for (let i = 0; i < 50; i += 1) await structurer.structure(request([rec(String(i))]))
     expect(calls).toHaveLength(50)

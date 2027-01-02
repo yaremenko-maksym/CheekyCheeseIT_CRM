@@ -111,6 +111,21 @@ describe('createLocalExtractionAdapter', () => {
     expect(nf.requests).toHaveLength(1)
   })
 
+  it('maps a 401 to NOT_CONFIGURED after one request', async () => {
+    const { impl, requests } = fakeFetch([{ status: 401, body: '' }])
+    const adapter = createLocalExtractionAdapter({
+      baseUrl: 'http://localhost:1/v1',
+      model: 'm',
+      apiKey: 'k',
+      fetchImpl: impl,
+    })
+    expect(await adapter.extract({ input: 'hi', schema })).toEqual({
+      ok: false,
+      code: 'NOT_CONFIGURED',
+    })
+    expect(requests).toHaveLength(1)
+  })
+
   it('returns INVALID_OUTPUT after the corrective retry fails validation', async () => {
     const { impl, requests } = fakeFetch([okReply('{"wrong":1}')])
     const adapter = createLocalExtractionAdapter({

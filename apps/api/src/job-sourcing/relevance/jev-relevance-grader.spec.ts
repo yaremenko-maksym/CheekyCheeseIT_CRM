@@ -167,6 +167,14 @@ describe('fitsFromJev', () => {
     })
   })
 
+  it('NOT_CONFIGURED from Jev -> the key was refused, told apart from no key', () => {
+    expect(fitsFromJev({ ok: false, code: 'NOT_CONFIGURED' }, 1)).toEqual({
+      kind: 'unavailable',
+      reason: 'NOT_CONFIGURED',
+      keyRefused: true,
+    })
+  })
+
   it('!ok -> unavailable with the code', () => {
     expect(fitsFromJev({ ok: false, code: 'RATE_LIMITED' }, 1)).toEqual({
       kind: 'unavailable',

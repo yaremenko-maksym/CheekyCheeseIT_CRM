@@ -6,6 +6,7 @@ export {
   DEFAULT_TIMEOUT_MS,
   DEFAULT_MAX_BYTES,
   boundedRequest,
+  readBounded,
   type FetchLike,
   type BoundedResult,
   type BoundedRequestOptions,

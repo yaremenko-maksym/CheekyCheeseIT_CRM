@@ -326,7 +326,12 @@ describe('runRoleAiLoop', () => {
     expect(l.lines.filter((x) => x.level === 'warn')).toEqual([
       {
         level: 'warn',
-        line: { event: 'role_ai_jev_unconfigured', provider: 'jev', outcome: 'DEFERRED' },
+        line: {
+          event: 'role_ai_jev_unconfigured',
+          provider: 'jev',
+          keyRefused: false,
+          outcome: 'DEFERRED',
+        },
       },
     ])
     expect(l.lines).toContainEqual({
@@ -341,6 +346,36 @@ describe('runRoleAiLoop', () => {
         deferred: 2,
       },
     })
+  })
+
+  it('a refused Jev key -> the same stop with no writes, and the warn says so', async () => {
+    const s = fakeStore([candidate(1), candidate(2)])
+    const c = fakeClient(() => ({
+      kind: 'unavailable',
+      reason: 'NOT_CONFIGURED',
+      keyRefused: true,
+    }))
+    const l = fakeLog()
+    await expect(run(s, c, l)).resolves.toEqual({
+      classified: 0,
+      unclear: 0,
+      failed: 0,
+      stoppedBy: 'NOT_CONFIGURED',
+    })
+    expect(c.calls).toHaveLength(1)
+    expect(s.applied).toHaveLength(0)
+    expect(s.failures).toHaveLength(0)
+    expect(l.lines.filter((x) => x.level === 'warn')).toEqual([
+      {
+        level: 'warn',
+        line: {
+          event: 'role_ai_jev_unconfigured',
+          provider: 'jev',
+          keyRefused: true,
+          outcome: 'DEFERRED',
+        },
+      },
+    ])
   })
 
   it('no Jev classifier at all -> no call, no writes, the same single unconfigured warn (AC3)', async () => {

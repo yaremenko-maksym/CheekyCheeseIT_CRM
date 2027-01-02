@@ -1,8 +1,10 @@
 import {
+  DEFAULT_MAX_BYTES,
   DEFAULT_TIMEOUT_MS,
   InferenceClient,
   fetchOpenRouterCatalog,
   isOpenRouterModerationRefusal,
+  readBounded,
   selectModel,
   type FetchLike,
   type InferenceErrorCode,
@@ -254,7 +256,6 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
           fetchImpl: async (url, init) => {
             // The client may ask a model twice: a call with no answer must not keep the first one's status.
             seen.status = 0
-            seen.moderated = false
             if (init?.body?.includes(SCHEMA_RETRY_HINT) === true) seen.schemaHint = true
             const response = await send(
               url,
@@ -262,9 +263,16 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
             )
             seen.status = response.status
             if (response.status !== 403) return response
-            const text = await response.text()
+            // The body can be read once: the client gets the text read here.
+            const read = await readBounded(response, DEFAULT_MAX_BYTES, init?.signal)
+            const text = read.kind === 'text' ? read.text : ''
             seen.moderated = isOpenRouterModerationRefusal(text)
-            return { status: response.status, body: null, text: async () => text }
+            return {
+              status: response.status,
+              ...(response.headers !== undefined && { headers: response.headers }),
+              body: null,
+              text: async () => text,
+            }
           },
         })
         const res = await client.extraction.extract({

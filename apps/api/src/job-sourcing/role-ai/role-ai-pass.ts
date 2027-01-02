@@ -94,7 +94,7 @@ export type RoleAiPassResult = {
 
 export type RoleAiDecision =
   | { kind: 'terminal'; terminal: RoleAiTerminal }
-  | { kind: 'not-configured' }
+  | { kind: 'not-configured'; keyRefused: boolean }
   | { kind: 'failed'; stop: boolean; reply: Unavailable }
 
 /** Codes a next vacancy may answer differently: the pass continues past them. */
@@ -112,7 +112,8 @@ function roleAiTerminal(reply: Extract<RoleAiReply, { kind: 'ok' }>): RoleAiTerm
 
 export function decideRoleAi(reply: RoleAiReply): RoleAiDecision {
   if (reply.kind === 'ok') return { kind: 'terminal', terminal: roleAiTerminal(reply) }
-  if (reply.reason === 'NOT_CONFIGURED') return { kind: 'not-configured' }
+  if (reply.reason === 'NOT_CONFIGURED')
+    return { kind: 'not-configured', keyRefused: reply.keyRefused === true }
   // Any other code is the provider's state (error, timeout, rate limit): the circuit opens.
   return { kind: 'failed', stop: !PER_ITEM_FAILURES.has(reply.reason), reply }
 }
@@ -252,6 +253,7 @@ export async function runRoleAiLoop(p: {
       p.log.warn({
         event: 'role_ai_jev_unconfigured',
         provider: JEV_ROLE_PROVIDER,
+        keyRefused: d.keyRefused,
         outcome: 'DEFERRED',
       })
     } catch (err: unknown) {

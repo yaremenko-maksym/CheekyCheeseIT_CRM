@@ -128,9 +128,19 @@ describe('fetchOpenRouterCatalog hardening', () => {
     ['blank', ' '],
     ['non-numeric', 'abc'],
     ['negative', '-1'],
+    ['infinite', 'Infinity'],
+    ['a negative number', -1],
   ])('drops an entry whose completion price is %s', async (_, completion) => {
     const odd = { ...good, id: 'o/odd', pricing: { prompt: '0', completion } }
     expect(await ids([odd, good])).toEqual(['g/ok'])
+  })
+  it('reads a completion price sent as a number like one sent as a string', async () => {
+    const r = await fetchOpenRouterCatalog({
+      fetchImpl: fakeFetch(200, {
+        data: [{ ...good, pricing: { prompt: '0', completion: 0.0000005 } }],
+      }),
+    })
+    expect(r.ok ? r.models.map((m) => m.completionPriceUsdPerMTok) : r).toEqual([0.5])
   })
   it('keeps a legitimately free model (0)', async () => {
     expect(
