@@ -21,6 +21,49 @@ import {
 } from './partner-account'
 import { readUncountedProfitRows } from './profit-layer-sql'
 
+/** A day read stores the days it fetched. Two at once would fetch the same days from NBU twice, so
+ * each one waits for the one before it. */
+function oneDayReadAtATime({ nbu, live }: HoldingRates): HoldingRates {
+  let previous: Promise<unknown> = Promise.resolve()
+  return {
+    live,
+    nbu: {
+      getRatesForDays: (days, liveRate) => {
+        const read = previous.then(() => nbu.getRatesForDays(days, liveRate))
+        previous = read
+        return read
+      },
+    },
+  }
+}
+
+/** One partner takes one pool connection at a time, a former owner two. Four leave part of the pool
+ * (10, shared by the whole API) to other requests. */
+const PARTNERS_AT_ONCE = 4
+
+/** Reads at most `max` items at a time and answers in their order. A failed read starts no more. */
+async function mapAtMost<T, R>(
+  max: number,
+  items: readonly T[],
+  read: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const answers: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      try {
+        answers[i] = await read(items[i]!)
+      } catch (error) {
+        next = items.length
+        throw error
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: max }, worker))
+  return answers
+}
+
 /**
  * Manager-role plan PR 9a (AC 3): partner accounts. RBAC lives here, not only in `@Roles`
  * (RolesGuard is a no-op without it): ADMIN reads every account, a MANAGER only his own, every
@@ -43,34 +86,36 @@ export class PartnerAccountsService {
     if (viewer.role !== 'ADMIN') {
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     }
-    const rates = await this.rates()
+    const rates = oneDayReadAtATime(await this.rates())
     const db = this.db.db
-    const managers = await db
-      .select(PARTNER_ACCOUNT_TARGET_COLUMNS)
-      .from(users)
-      .where(eq(users.role, 'MANAGER'))
-      .orderBy(asc(users.displayName), asc(users.id))
+    const [managers, ownerRows] = await Promise.all([
+      db
+        .select(PARTNER_ACCOUNT_TARGET_COLUMNS)
+        .from(users)
+        .where(eq(users.role, 'MANAGER'))
+        .orderBy(asc(users.displayName), asc(users.id)),
+      db
+        .select({ id: users.id, displayName: users.displayName })
+        .from(users)
+        .where(and(eq(users.role, 'ADMIN'), isNull(users.adminUntil)))
+        .orderBy(asc(users.displayName), asc(users.id)),
+    ])
     const deps = partnerAccountDeps(db, rates)
-    const accounts: PartnerAccountDto[] = []
-    for (const m of managers) {
-      accounts.push(await buildPartnerAccount(m, deps, { includeLateRows: true }))
-    }
-    const ownerRows = await db
-      .select({ id: users.id, displayName: users.displayName })
-      .from(users)
-      .where(and(eq(users.role, 'ADMIN'), isNull(users.adminUntil)))
-      .orderBy(asc(users.displayName), asc(users.id))
-    const owners = []
-    for (const o of ownerRows) {
-      const holding = await computeInHand(db, o.id, rates)
-      owners.push({
-        userId: o.id,
-        displayName: o.displayName,
-        holdingAfterCutoff: holding.usd,
-        stale: holding.stale,
-      })
-    }
-    const uncountedRows = await readUncountedProfitRows(db)
+    const accounts = await mapAtMost(PARTNERS_AT_ONCE, managers, (m) =>
+      buildPartnerAccount(m, deps, { includeLateRows: true }),
+    )
+    const [owners, uncountedRows] = await Promise.all([
+      mapAtMost(PARTNERS_AT_ONCE, ownerRows, async (o) => {
+        const holding = await computeInHand(db, o.id, rates)
+        return {
+          userId: o.id,
+          displayName: o.displayName,
+          holdingAfterCutoff: holding.usd,
+          stale: holding.stale,
+        }
+      }),
+      readUncountedProfitRows(db),
+    ])
     return partnerAccountsListSchema.parse({ accounts, owners, uncountedRows })
   }
 

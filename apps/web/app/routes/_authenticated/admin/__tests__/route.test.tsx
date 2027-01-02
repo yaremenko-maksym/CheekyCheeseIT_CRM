@@ -28,11 +28,15 @@ let routerLocationPathname = '/admin/contracts'
 vi.mock('@tanstack/react-router', async () => {
   const actual =
     await vi.importActual<typeof import('@tanstack/react-router')>('@tanstack/react-router')
+  const { useContext } = await import('react')
+  const { StateFrameContext } = await import('@/components/state-block')
   return {
     ...actual,
     useNavigate: () => navigateMock,
     useRouterState: () => ({ pathname: routerLocationPathname }),
-    Outlet: () => <div data-testid="mock-admin-outlet" />,
+    Outlet: () => (
+      <div data-testid="mock-admin-outlet" data-frame={useContext(StateFrameContext)} />
+    ),
   }
 })
 
@@ -137,6 +141,12 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
       'href',
       '/admin/company',
     )
+  })
+
+  it('a state below it brings no inset of its own: the page has one', () => {
+    useAuthMock.mockReturnValue({ user: ADMIN_USER, isLoading: false })
+    render(<AdminTemplatesRoot />)
+    expect(screen.getByTestId('mock-admin-outlet')).toHaveAttribute('data-frame', 'page')
   })
 
   it('renders the Outlet for child routes', () => {

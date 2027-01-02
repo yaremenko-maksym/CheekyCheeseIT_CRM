@@ -1,26 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
-import { AnimatePresence, m } from 'motion/react'
-import { CheckCircle2, ChevronDown, TrendingUp } from 'lucide-react'
-import { useState } from 'react'
-import { Trans, Plural } from '@lingui/react/macro'
+import { ChevronDown, CloudAlert } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 
-import type { IncomeComplianceOverviewDto, IncomeComplianceReceiverDto } from '@crm/shared'
+import type {
+  IncomeComplianceOverviewDto,
+  IncomeComplianceProjectDto,
+  IncomeComplianceReceiverDto,
+} from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
+import { formatPercent } from '@/components/stats/format-percent'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { financeApi } from '../../finance/api'
+import { KpiGroup, StatsHeading, type Kpi } from './KpiGroup'
+import { hasFailed, NoteLine, RefreshFailed, RetryButton } from './StatsStates'
 
 // ── Income compliance «Контроль приходов» (task-income-compliance) ────────────
 //
 // ADMIN see this on /stats: a company-wide list of income
-// receivers (seniors + admin-as-senior + drops with active projects) with an
-// «X/N приходов за месяц» progress bar and an expand drawer of the projects
+// receivers (seniors + admin-as-senior + drops with active projects), how many
+// of their projects have a counted income («N з M») and an expandable list of the projects
 // WITHOUT a counted (VALIDATED|PAID) income. Laggards (least coverage) on top.
 // Fed by GET /api/finance/income-compliance — an RBAC-gated aggregate, so this
 // section never renders for a non-privileged viewer (the whole /stats route
@@ -42,15 +48,19 @@ const ROLE_LABEL_MESSAGES = {
   DROP: msg`Дроп`, // en: Drop
 } satisfies Record<IncomeComplianceReceiverDto['role'], MessageDescriptor>
 
+// ICU strings, not `<Plural>`: a KPI's third line is a plain string.
+const RECEIVERS: MessageDescriptor = msg`{count, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}`
+const PROJECTS: MessageDescriptor = msg`{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}`
+
 export function receiverInitials(name: string): string {
   const parts = name.split(/\s/).filter(Boolean)
-  if (parts.length === 0) return '—'
+  if (parts.length === 0) return '?'
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
   return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
 }
 
 // Status accent per receiver coverage: complete (green) / has-pending (amber) /
-// lagging-no-pending (red). Drives the left accent bar, dot and badge.
+// lagging-no-pending (red). Drives the status pill.
 //
 // task-compliance-overview-pending-types: `accruedCount` (a company-booked
 // obligation still awaiting the COMPANY's payout) is grouped with
@@ -104,411 +114,471 @@ export function receiverStatus(r: IncomeComplianceReceiverDto): 'complete' | 'pe
   return 'lagging'
 }
 
-export function ComplianceKpi({
-  label,
-  value,
-  sub,
-  color,
-}: {
-  label: React.ReactNode
-  value: string
-  sub: React.ReactNode
-  color: 'default' | 'green' | 'red' | 'amber'
-}) {
-  const valueColor: Record<string, string> = {
-    default: 'text-foreground',
-    green: 'text-green-500',
-    red: 'text-red-500',
-    amber: 'text-amber-500',
-  }
+// The tone itself is tested through `data-tone`; its colours are not.
+// Stryker disable next-line ObjectLiteral: layout and colour only, no test can tell these classes from none.
+const PILL_TONES = {
+  // Stryker disable next-line StringLiteral: a colour of the pill, no test can tell it from none; the tone is tested through data-tone.
+  ok: 'border-green-500/40 bg-green-500/10 text-green-400',
+  // Stryker disable next-line StringLiteral: a colour of the pill, no test can tell it from none; the tone is tested through data-tone.
+  neutral: 'border-border bg-muted text-foreground',
+  // Stryker disable next-line StringLiteral: a colour of the pill, no test can tell it from none; the tone is tested through data-tone.
+  warn: 'border-amber-500/40 bg-amber-500/10 text-amber-400',
+  // Stryker disable next-line StringLiteral: a colour of the pill, no test can tell it from none; the tone is tested through data-tone.
+  err: 'border-red-500/40 bg-red-500/10 text-red-400',
+}
+
+function Pill({ tone, children }: { tone: keyof typeof PILL_TONES; children: ReactNode }) {
   return (
-    <Card>
-      <CardContent className="pt-4 pb-4">
-        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
-        <p className={cn('text-2xl font-bold tabular-nums mt-1', valueColor[color])}>{value}</p>
-        <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>
-      </CardContent>
-    </Card>
+    <span
+      data-slot="status-pill"
+      data-tone={tone}
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+        'inline-block rounded-md border px-1.5 py-0.5 text-xs leading-4 font-medium',
+        PILL_TONES[tone],
+      )}
+    >
+      {children}
+    </span>
   )
 }
 
-export function ComplianceReceiverRow({ receiver }: { receiver: IncomeComplianceReceiverDto }) {
-  const [open, setOpen] = useState(false)
+/**
+ * The wording follows `receiverStatus`: "in progress" words appear only when pending + accrued
+ * cover the whole gap, so a lagging row can never carry a reassuring pill. `accruedCount` (booked,
+ * awaiting the company's payout) has its own wording: nobody is validating anything there.
+ */
+function ReceiverPill({ receiver }: { receiver: IncomeComplianceReceiverDto }) {
+  const { expected, submitted, pendingCount, accruedCount } = receiver
   const status = receiverStatus(receiver)
-  const pct =
-    receiver.expected > 0 ? Math.round((receiver.submitted / receiver.expected) * 100) : 100
-  const hasMissing = receiver.missingProjects.length > 0
-
-  const accent: Record<typeof status, string> = {
-    complete: 'border-l-green-500',
-    pending: 'border-l-amber-500',
-    lagging: 'border-l-red-500',
+  if (status === 'complete')
+    return (
+      <Pill tone="ok">
+        <Trans>Усе отримано</Trans>
+      </Pill>
+    )
+  if (status === 'lagging') {
+    const missing = expected - submitted
+    return (
+      <Pill tone="err">
+        {submitted === 0 ? <Trans>Немає доходів</Trans> : <Trans>Бракує {missing}</Trans>}
+      </Pill>
+    )
   }
-  const dot: Record<typeof status, string> = {
-    complete: 'bg-green-500',
-    pending: 'bg-amber-500',
-    lagging: 'bg-red-500',
-  }
-  const bar: Record<typeof status, string> = {
-    complete: 'bg-green-500',
-    pending: 'bg-amber-500',
-    lagging: 'bg-red-500',
-  }
-  // code-review (round 2, HIGH): the badge used to be computed INDEPENDENTLY
-  // of `status` — `receiver.pendingCount > 0` alone (ignoring whether it
-  // actually covers the whole gap) picked the amber "На валидации" wording
-  // even when `receiverStatus()` had already decided `lagging` (red), e.g.
-  // expected=3, submitted=0, pendingCount=1: pendingCount covers only 1 of 3
-  // missing projects, so status is 'lagging', but the OLD badge code still
-  // showed the reassuring amber text — a red-bordered row claiming, in its
-  // own badge, that everything is in progress. That pattern predates this
-  // task (existed for `pendingCount` alone on `main`); this task's
-  // `accruedCount` doubled the surface by adding a symmetric, equally
-  // ungated branch, so it is fixed here. Gating every non-green/red case
-  // through `status === 'pending'` makes the contradiction structurally
-  // impossible: the amber sub-wording (mixed / accrued-only / pending-only)
-  // only ever renders when `receiverStatus()` has ALREADY confirmed
-  // pendingCount+accruedCount fully cover the gap — which is exactly the
-  // condition `receiverStatus()` requires to return 'pending' in the first
-  // place. `accruedCount` (booked, awaiting the company's payout) still gets
-  // its OWN wording within that branch — reusing «На валидации» would be a
-  // wrong claim (nobody is validating anything; there is nothing
-  // to check, the company just hasn't paid out yet).
-  const badge: { text: React.ReactNode; cls: string } =
-    status === 'complete'
-      ? { text: <Trans>Усе отримано</Trans>, cls: 'bg-green-500/10 text-green-500' }
-      : status === 'pending'
-        ? receiver.pendingCount > 0 && receiver.accruedCount > 0
-          ? {
-              text: (
-                <Plural
-                  value={receiver.pendingCount + receiver.accruedCount}
-                  one="# у процесі"
-                  few="# у процесі"
-                  many="# у процесі"
-                  other="# у процесі"
-                />
-              ),
-              cls: 'bg-amber-500/10 text-amber-500',
-            }
-          : receiver.accruedCount > 0
-            ? {
-                text:
-                  receiver.accruedCount === 1 ? (
-                    <Trans>Нараховано</Trans>
-                  ) : (
-                    <Plural
-                      value={receiver.accruedCount}
-                      one="# нараховано"
-                      few="# нараховано"
-                      many="# нараховано"
-                      other="# нараховано"
-                    />
-                  ),
-                cls: 'bg-amber-500/10 text-amber-500',
-              }
-            : {
-                text:
-                  receiver.pendingCount === 1 ? (
-                    <Trans>На валідації</Trans>
-                  ) : (
-                    <Plural
-                      value={receiver.pendingCount}
-                      one="# на валідації"
-                      few="# на валідації"
-                      many="# на валідації"
-                      other="# на валідації"
-                    />
-                  ),
-                cls: 'bg-amber-500/10 text-amber-500',
-              }
-        : {
-            text:
-              receiver.submitted === 0 ? (
-                <Trans>Немає доходів</Trans>
-              ) : (
-                <Plural
-                  value={receiver.expected - receiver.submitted}
-                  one="# без доходу"
-                  few="# без доходу"
-                  many="# без доходу"
-                  other="# без доходу"
-                />
-              ),
-            cls: 'bg-red-500/10 text-red-500',
-          }
-
-  return (
-    <div
-      className={cn('rounded-lg border border-l-2 bg-card overflow-hidden', accent[status])}
-      data-testid={`compliance-row-${receiver.userId}`}
-    >
-      <button
-        type="button"
-        onClick={() => hasMissing && setOpen((o) => !o)}
-        className={cn(
-          'w-full flex items-center gap-3 px-3 py-2.5 text-left',
-          hasMissing ? 'cursor-pointer hover:bg-muted/30' : 'cursor-default',
-        )}
-        aria-expanded={hasMissing ? open : undefined}
-        data-testid={`compliance-toggle-${receiver.userId}`}
-      >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold">
-          {receiverInitials(receiver.displayName)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className={cn('h-2 w-2 rounded-full shrink-0', dot[status])} />
-            <span className="font-medium truncate" title={receiver.displayName}>
-              {receiver.displayName}
-            </span>
-          </div>
-          <span className="text-xs text-muted-foreground">
-            {i18n._(ROLE_LABEL_MESSAGES[receiver.role])} ·{' '}
-            <Plural
-              value={receiver.expected}
-              one="# активний проєкт"
-              few="# активні проєкти"
-              many="# активних проєктів"
-              other="# активного проєкту"
-            />
-          </span>
-        </div>
-
-        {/* Progress bar */}
-        <div className="hidden sm:block w-32 shrink-0">
-          <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-            <div
-              className={cn('h-full rounded-full transition-all', bar[status])}
-              style={{ width: `${Math.max(2, pct)}%` }}
-            />
-          </div>
-        </div>
-
-        <span className={cn('rounded px-2 py-0.5 text-[11px] font-medium shrink-0', badge.cls)}>
-          {badge.text}
-        </span>
-        <span className="tabular-nums text-sm font-semibold w-10 text-right shrink-0">
-          {receiver.submitted}/{receiver.expected}
-        </span>
-        {hasMissing ? (
-          <ChevronDown
-            className={cn(
-              'h-4 w-4 text-muted-foreground shrink-0 transition-transform',
-              open && 'rotate-180',
-            )}
-          />
+  if (pendingCount > 0 && accruedCount > 0)
+    return (
+      <Pill tone="warn">
+        <Plural
+          value={pendingCount + accruedCount}
+          one="# у процесі"
+          few="# у процесі"
+          many="# у процесі"
+          other="# у процесі"
+        />
+      </Pill>
+    )
+  if (accruedCount > 0)
+    return (
+      <Pill tone="neutral">
+        {accruedCount === 1 ? (
+          <Trans>Нараховано</Trans>
         ) : (
-          <CheckCircle2 className="h-4 w-4 text-green-500/70 shrink-0" />
+          <Plural
+            value={accruedCount}
+            one="# нараховано"
+            few="# нараховано"
+            many="# нараховано"
+            other="# нараховано"
+          />
         )}
-      </button>
+      </Pill>
+    )
+  return (
+    <Pill tone="warn">
+      {pendingCount === 1 ? (
+        <Trans>На валідації</Trans>
+      ) : (
+        <Plural
+          value={pendingCount}
+          one="# на валідації"
+          few="# на валідації"
+          many="# на валідації"
+          other="# на валідації"
+        />
+      )}
+    </Pill>
+  )
+}
 
-      <AnimatePresence>
-        {open && hasMissing && (
-          <m.div
-            key="detail"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-            className="overflow-hidden"
-          >
-            <div
-              className="border-t border-border/60 px-3 py-2.5"
-              data-testid={`compliance-detail-${receiver.userId}`}
-            >
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
-                <Trans>Проєкти без зарахованого доходу</Trans>
-              </p>
-              <ul className="space-y-1.5">
-                {receiver.missingProjects.map((p) => (
-                  <li key={p.projectId} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span
-                        data-testid={`compliance-project-dot-${p.projectId}`}
-                        className={cn(
-                          'h-1.5 w-1.5 rounded-full shrink-0',
-                          p.accrued || p.pendingValidation ? 'bg-amber-500' : 'bg-red-500',
-                        )}
-                      />
-                      <span className="truncate font-medium">{p.name}</span>
-                    </span>
-                    <span className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-muted-foreground truncate max-w-32">
-                        {p.companyName}
-                      </span>
-                      <span
-                        data-testid={`compliance-project-status-${p.projectId}`}
-                        className={cn(
-                          'text-xs font-medium',
-                          p.accrued || p.pendingValidation ? 'text-amber-500' : 'text-red-500',
-                        )}
-                      >
-                        {/* task-compliance-overview-pending-types: `accrued` gets
-                            its own wording — it is a company-booked obligation
-                            awaiting PAYOUT, not a self-declared income awaiting
-                            VALIDATION («На валідації» would misattribute the
-                            wait to the wrong party. */}
-                        {p.accrued ? (
-                          <Trans>Нараховано · очікує розрахунку</Trans>
-                        ) : p.pendingValidation ? (
-                          <Trans>На валідації</Trans>
-                        ) : (
-                          <Trans>Немає доходу</Trans>
-                        )}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+function ProjectPill({ project }: { project: IncomeComplianceProjectDto }) {
+  // task-compliance-overview-pending-types: `accrued` gets its own wording — it is a
+  // company-booked obligation awaiting PAYOUT, not a self-declared income awaiting VALIDATION.
+  if (project.accrued)
+    return (
+      <Pill tone="neutral">
+        <Trans>Нараховано, очікує розрахунку</Trans>
+      </Pill>
+    )
+  if (project.pendingValidation)
+    return (
+      <Pill tone="warn">
+        <Trans>На валідації</Trans>
+      </Pill>
+    )
+  return (
+    <Pill tone="err">
+      <Trans>Немає доходу</Trans>
+    </Pill>
+  )
+}
+
+function ProjectName({ project }: { project: IncomeComplianceProjectDto }) {
+  return (
+    <>
+      <span className="block text-foreground">{project.name}</span>
+      <span className="block text-[13px] text-muted-foreground">{project.companyName}</span>
+    </>
+  )
+}
+
+function Initials({ name, className }: { name: string; className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+        'flex shrink-0 items-center justify-center rounded-full bg-yellow-subtle font-semibold text-avatar-text',
+        className,
+      )}
+    >
+      {receiverInitials(name)}
+    </span>
+  )
+}
+
+interface ReceiverListProps {
+  receivers: IncomeComplianceReceiverDto[]
+  openIds: readonly string[]
+  onToggle: (userId: string) => void
+}
+
+/** Opens the projects without a counted income; a receiver without them has no control. */
+function ToggleButton({
+  receiver,
+  open,
+  onToggle,
+  className,
+}: {
+  receiver: IncomeComplianceReceiverDto
+  open: boolean
+  onToggle: (userId: string) => void
+  className: string
+}) {
+  const { t } = useLingui()
+  if (receiver.missingProjects.length === 0) return null
+  const name = receiver.displayName
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={open ? t`Сховати проєкти: ${name}` : t`Показати проєкти: ${name}`}
+      onClick={() => onToggle(receiver.userId)}
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+        'flex items-center justify-center rounded-md text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        className,
+      )}
+      data-testid={`compliance-toggle-${receiver.userId}`}
+    >
+      <ChevronDown
+        className="size-4 transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
+        aria-hidden="true"
+      />
+    </button>
+  )
+}
+
+/**
+ * Phone and tablet: one grid in every row, so the pills and the toggles line up. On the phone the pill
+ * stands under the name, and the initials wait for 375 px: the name needs that room.
+ */
+function ReceiverRows({ receivers, openIds, onToggle }: ReceiverListProps) {
+  return (
+    <ul className="divide-y divide-border" data-testid="compliance-list">
+      {receivers.map((r) => {
+        const open = openIds.includes(r.userId)
+        return (
+          <li key={r.userId} data-testid={`compliance-row-${r.userId}`}>
+            <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_44px] items-center gap-x-2 py-2.5 pr-1 pl-4 min-[375px]:grid-cols-[36px_minmax(0,1fr)_44px] sm:grid-cols-[36px_minmax(0,1fr)_112px_44px]">
+              <Initials
+                name={r.displayName}
+                className="row-span-2 hidden size-9 text-sm min-[375px]:flex sm:row-span-1"
+              />
+              <div className="min-w-0">
+                <p className="text-[15px] leading-[22px] font-medium break-words">
+                  {r.displayName}
+                </p>
+                <p className="text-[13px] leading-[18px] text-muted-foreground">
+                  {i18n._(ROLE_LABEL_MESSAGES[r.role])}
+                </p>
+              </div>
+              <div className="row-start-2 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-[375px]:col-start-2 sm:col-start-3 sm:row-start-1 sm:mt-0 sm:flex-col sm:items-end sm:text-right">
+                <ReceiverPill receiver={r} />
+                <span className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+                  <Trans>
+                    {r.submitted} з {r.expected}
+                  </Trans>
+                </span>
+              </div>
+              <ToggleButton
+                receiver={r}
+                open={open}
+                onToggle={onToggle}
+                className="row-span-2 row-start-1 -col-end-1 size-11 sm:row-span-1"
+              />
             </div>
-          </m.div>
-        )}
-      </AnimatePresence>
-    </div>
+            {open && (
+              <div
+                className="border-t border-border bg-muted/40 px-4 py-3 text-sm min-[375px]:pl-15"
+                data-testid={`compliance-detail-${r.userId}`}
+              >
+                <p className="mb-2 text-[13px] text-muted-foreground">
+                  <Trans>Проєкти без зарахованого доходу</Trans>
+                </p>
+                <ul className="space-y-2">
+                  {r.missingProjects.map((p) => (
+                    <li key={p.projectId} className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 break-words">
+                        <ProjectName project={p} />
+                      </span>
+                      <span
+                        className="max-w-[60%] shrink-0 text-right"
+                        data-testid={`compliance-project-status-${p.projectId}`}
+                      >
+                        <ProjectPill project={p} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Desktop: one `<tbody>` per receiver, so an open row and its projects are one group. */
+function ReceiverTable({ receivers, openIds, onToggle }: ReceiverListProps) {
+  return (
+    <table className="w-full table-fixed text-left text-sm" data-testid="compliance-list">
+      <caption className="sr-only">
+        <Trans>Контроль доходів</Trans>
+      </caption>
+      <thead className="text-xs text-muted-foreground">
+        <tr>
+          <th scope="col" className="px-3 py-2 font-medium">
+            <Trans>Отримувач</Trans>
+          </th>
+          <th scope="col" className="px-3 py-2 w-36 font-medium">
+            <Trans>Роль</Trans>
+          </th>
+          <th scope="col" className="px-3 py-2 w-28 font-medium">
+            <Trans>Проєкти</Trans>
+          </th>
+          <th scope="col" className="px-3 py-2 w-56 font-medium">
+            <Trans>Статус</Trans>
+          </th>
+          <td className="px-3 py-2 w-16" />
+        </tr>
+      </thead>
+      {receivers.map((r) => {
+        const open = openIds.includes(r.userId)
+        return (
+          <tbody
+            key={r.userId}
+            className="border-t border-border"
+            data-testid={`compliance-row-${r.userId}`}
+          >
+            <tr>
+              <th scope="row" className="px-3 py-2 font-normal">
+                <span className="flex items-center gap-2.5">
+                  <Initials name={r.displayName} className="size-6 text-[11px]" />
+                  <span className="min-w-0 break-words">{r.displayName}</span>
+                </span>
+              </th>
+              <td className="px-3 py-2 text-muted-foreground">
+                {i18n._(ROLE_LABEL_MESSAGES[r.role])}
+              </td>
+              <td className="px-3 py-2 text-muted-foreground tabular-nums">
+                <Trans>
+                  {r.submitted} з {r.expected}
+                </Trans>
+              </td>
+              <td className="px-3 py-2">
+                <ReceiverPill receiver={r} />
+              </td>
+              <td className="px-3 py-1">
+                <ToggleButton
+                  receiver={r}
+                  open={open}
+                  onToggle={onToggle}
+                  className="size-8 pointer-coarse:size-11"
+                />
+              </td>
+            </tr>
+            {open && (
+              <>
+                <tr className="bg-muted/40" data-testid={`compliance-detail-${r.userId}`}>
+                  <td
+                    colSpan={5}
+                    className="px-3 pt-3 pb-1 pl-11.5 text-[13px] text-muted-foreground"
+                  >
+                    <Trans>Проєкти без зарахованого доходу</Trans>
+                  </td>
+                </tr>
+                {r.missingProjects.map((p) => (
+                  <tr key={p.projectId} className="bg-muted/40">
+                    <td colSpan={3} className="px-3 py-2 pl-11.5 align-top">
+                      <ProjectName project={p} />
+                    </td>
+                    <td
+                      colSpan={2}
+                      className="px-3 py-2 align-top"
+                      data-testid={`compliance-project-status-${p.projectId}`}
+                    >
+                      <ProjectPill project={p} />
+                    </td>
+                  </tr>
+                ))}
+              </>
+            )}
+          </tbody>
+        )
+      })}
+    </table>
   )
 }
 
 export function IncomeComplianceSection() {
-  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+  const locale = useLocale()
+  const query = useQuery({
     queryKey: ['income-compliance'],
     queryFn: () => financeApi.getIncomeCompliance(),
     // Financial aggregate — avoid refetching on every window focus.
     staleTime: 60_000,
   })
+  const { data } = query
+  const monthLabel = data && formatMonthLabel(data.month, locale)
+
+  let body
+  if (hasFailed(query))
+    body = (
+      <Card
+        className="flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+        role="alert"
+        data-testid="income-compliance-error"
+      >
+        <p className="flex items-start gap-3 text-sm">
+          <CloudAlert className="mt-0.5 size-4 shrink-0 text-red-400" aria-hidden="true" />
+          <Trans>Не вдалося завантажити контроль доходів.</Trans>
+        </p>
+        <RetryButton
+          onRetry={() => void query.refetch()}
+          busy={query.isFetching}
+          testId="income-compliance-retry"
+        />
+      </Card>
+    )
+  else if (data && data.receivers.length === 0)
+    body = (
+      <Card className="p-4 text-[13px] text-muted-foreground" data-testid="compliance-empty">
+        {/* No full stop: the uk month already ends with one («2026 р.»). */}
+        <Trans>Немає активних проєктів-отримувачів доходу за {monthLabel}</Trans>
+      </Card>
+    )
+  else body = <ComplianceBody data={data} />
 
   return (
-    <section className="space-y-4" data-testid="income-compliance-section">
-      <div className="flex items-center gap-2">
-        <TrendingUp className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-          <Trans>Контроль доходів</Trans>
-        </h2>
-      </div>
-
-      {isLoading ? (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-20 rounded-xl" />
-            ))}
-          </div>
-          <Skeleton className="h-40 w-full rounded-xl" />
-        </div>
-      ) : isError ? (
-        <div
-          className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-          data-testid="income-compliance-error"
-        >
-          <span>
-            <Trans>Не вдалося завантажити дані контролю доходів.</Trans>
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void refetch()}
-            disabled={isRefetching}
-            className="h-11 w-full shrink-0 sm:h-8 sm:w-auto"
-            data-testid="income-compliance-retry"
-          >
-            <Trans>Повторити</Trans>
-          </Button>
-        </div>
-      ) : data ? (
-        <IncomeComplianceBody data={data} />
-      ) : null}
+    <section className="space-y-3" data-testid="income-compliance-section">
+      <StatsHeading trailing={monthLabel}>
+        <Trans>Контроль доходів</Trans>
+      </StatsHeading>
+      <NoteLine
+        warning={
+          query.isRefetchError && (
+            <RefreshFailed
+              onRetry={() => void query.refetch()}
+              busy={query.isFetching}
+              testId="income-compliance-stale"
+            />
+          )
+        }
+      >
+        <Trans>
+          Рахуємо проєкти, за якими цього місяця є підтверджений або оплачений дохід. Дохід у заявці
+          на виплату теж враховано.
+        </Trans>
+      </NoteLine>
+      {body}
     </section>
   )
 }
 
-function IncomeComplianceBody({ data }: { data: IncomeComplianceOverviewDto }) {
+/** A counter with its unit; without a number both are placeholders. */
+const count = (label: string, n: number | undefined, unit: MessageDescriptor): Kpi => ({
+  label,
+  value: n === undefined ? undefined : String(n),
+  sub: n === undefined ? null : i18n._(unit.id, { count: n }),
+})
+
+/** The figures and the receivers; without data the same blocks with placeholders. */
+function ComplianceBody({ data }: { data: IncomeComplianceOverviewDto | undefined }) {
+  const { t } = useLingui()
+  const device = useDeviceClass()
+  // Above the two layouts, so an open row stays open when the window crosses a breakpoint.
+  // Stryker disable next-line ArrayDeclaration: an id that belongs to no receiver opens nothing.
+  const [openIds, setOpenIds] = useState<readonly string[]>([])
+  const toggle = (userId: string) =>
+    setOpenIds((ids) =>
+      ids.includes(userId) ? ids.filter((id) => id !== userId) : [...ids, userId],
+    )
+
   const locale = useLocale()
-  const { totals, receivers, month } = data
-  const coverage =
-    totals.expectedProjects > 0
-      ? Math.round((totals.submittedProjects / totals.expectedProjects) * 100)
-      : 100
-  const monthLabel = formatMonthLabel(month, locale)
+  const totals = data?.totals
+  const counted = totals?.submittedProjects ?? 0
+  const expected = totals?.expectedProjects ?? 0
+  const coverage = expected > 0 ? Math.round((counted / expected) * 100) : 100
+  const Receivers = device === 'desktop' ? ReceiverTable : ReceiverRows
 
   return (
-    <div className="space-y-4">
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <ComplianceKpi
-          label={<Trans>Усього доходів</Trans>}
-          value={`${totals.submittedProjects} / ${totals.expectedProjects}`}
-          sub={
-            <Trans>
-              покриття {coverage}% · {monthLabel}
-            </Trans>
-          }
-          color="default"
-        />
-        <ComplianceKpi
-          label={<Trans>Закриті повністю</Trans>}
-          value={String(totals.completeReceivers)}
-          sub={
-            <Plural
-              value={totals.completeReceivers}
-              one="отримувач"
-              few="отримувачі"
-              many="отримувачів"
-              other="отримувача"
-            />
-          }
-          color="green"
-        />
-        <ComplianceKpi
-          label={<Trans>Відстають</Trans>}
-          value={String(totals.laggingReceivers)}
-          sub={
-            <Plural
-              value={totals.laggingReceivers}
-              one="отримувач"
-              few="отримувачі"
-              many="отримувачів"
-              other="отримувача"
-            />
-          }
-          color="red"
-        />
-        <ComplianceKpi
-          label={<Trans>На валідації</Trans>}
-          value={String(totals.pendingProjects)}
-          sub={
-            <Plural
-              value={totals.pendingProjects}
-              one="дохід"
-              few="доходи"
-              many="доходів"
-              other="доходу"
-            />
-          }
-          color="amber"
-        />
-      </div>
-
-      {/* Receiver list — laggards first (already sorted by the API) */}
-      {receivers.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            <Trans>Немає активних проєктів-отримувачів доходу за {monthLabel}.</Trans>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-2 max-h-96 overflow-y-auto pr-1" data-testid="compliance-list">
-          {receivers.map((r) => (
-            <ComplianceReceiverRow key={r.userId} receiver={r} />
-          ))}
-        </div>
-      )}
-
-      <p className="text-[11px] text-muted-foreground/60">
-        <Trans>
-          Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць. Згодом:
-          ручні винятки (пауза / відпустка) і автоматичні нагадування.
-        </Trans>
-      </p>
-    </div>
+    <>
+      <KpiGroup
+        testId="compliance-kpis"
+        counts
+        items={[
+          {
+            label: t`Проєкти з доходом`,
+            value: totals && t`${counted} з ${expected}`,
+            sub: totals ? t`покриття ${formatPercent(coverage, locale)}` : null,
+          },
+          count(t`Закриті повністю`, totals?.completeReceivers, RECEIVERS),
+          count(t`Відстають`, totals?.laggingReceivers, RECEIVERS),
+          count(t`На валідації`, totals?.pendingProjects, PROJECTS),
+        ]}
+      />
+      <Card className="overflow-hidden">
+        {data ? (
+          <Receivers receivers={data.receivers} openIds={openIds} onToggle={toggle} />
+        ) : (
+          <div className="space-y-3 p-4" aria-hidden="true" data-testid="compliance-skeleton">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} data-slot="value-skeleton" className="h-9 w-full" />
+            ))}
+          </div>
+        )}
+      </Card>
+    </>
   )
 }

@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import 'reflect-metadata'
 import { Logger } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

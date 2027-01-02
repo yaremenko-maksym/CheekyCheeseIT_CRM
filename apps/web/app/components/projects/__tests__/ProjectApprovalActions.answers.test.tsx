@@ -1,5 +1,5 @@
 /**
- * The decision card of Home (`wide`): one press is one request, a pending button keeps its label and
+ * The two answers in the lists: one press is one request, a pending button keeps its label and
  * focus, and an answer that never came is reported as neither success nor failure.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

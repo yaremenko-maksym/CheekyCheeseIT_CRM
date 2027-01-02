@@ -79,12 +79,12 @@ CORPUS="$SELF_DIR/lib/command-corpus.txt"
 # the reader thinks it does, which is the third time that has come up in this PR.
 if [ "${GUARD_TEST_HOOKS_TOUCHED:-1}" = "0" ]; then
   CORPUS_LINES="$(awk 'NF && $0 !~ /^[[:space:]]*#/' "$CORPUS" | wc -l | tr -d ' ')"
-  echo "== test-hook-command-corpus.sh: SWEEP ПРОПУЩЕН =="
-  echo "   причина:      GUARD_TEST_HOOKS_TOUCHED=0 — .claude/hooks/** и корпус"
-  echo "                 в этом PR не менялись, значит ни один вердикт не мог измениться"
-  echo "   НЕ проверено: $CORPUS_LINES строк корпуса через три хука в двух базисах"
-  echo "                 и метрика «деградированный режим строже рабочего»"
-  echo "   прогнать:     GUARD_TEST_HOOKS_TOUCHED=1 scripts/devops/tests/test-hook-command-corpus.sh"
+  echo "== test-hook-command-corpus.sh: SWEEP SKIPPED =="
+  echo "   reason:       GUARD_TEST_HOOKS_TOUCHED=0 — .claude/hooks/** and the corpus"
+  echo "                 did not change in this PR, so no verdict could have changed"
+  echo "   NOT checked:  $CORPUS_LINES corpus lines through three hooks in two bases,"
+  echo "                 and the 'degraded mode is stricter than the working one' metric"
+  echo "   to run it:    GUARD_TEST_HOOKS_TOUCHED=1 scripts/devops/tests/test-hook-command-corpus.sh"
   echo
   exit 0
 fi
@@ -150,14 +150,14 @@ while IFS=$'\t' read -r expect hooks cmd <&3; do
         # answer 0 (fast-exit before it) or 1 (analyzer dead, fallback matched
         # nothing), and both mean the same thing. The decision contract is what
         # says whether it REFUSED — so that, and only that, is asserted.
-        assert_contract "[$key] грубое правило тоже не возражало: $cmd" \
+        assert_contract "[$key] the coarse rule did not object either: $cmd" \
           --not-contains '"decision"' \
           -- hook_at "$(broken_hook "$key")" "$cmd"
         ;;
       narrowed)
-        assert_green "[$key] ALLOW (заявленное сужение): $cmd" \
+        assert_green "[$key] ALLOW (declared narrowing): $cmd" \
           -- hook_at "$hook" "$cmd"
-        assert_red "[$key] грубое правило это ЗАПРЕЩАЛО — сужение реально: $cmd" \
+        assert_red "[$key] the coarse rule REFUSED this, so the narrowing is real: $cmd" \
           --contains "DEGRADED MODE" \
           -- hook_at "$(broken_hook "$key")" "$cmd"
         ;;
@@ -232,15 +232,15 @@ done 3<"$CORPUS"
 
 metric_verdict() {
   [ "$METRIC_UNDECLARED" -eq 0 ] && return 0
-  echo "деградированный режим строже рабочего на формах, которые никто не заявлял:"
+  echo "degraded mode is stricter than working mode on forms nobody declared:"
   printf '%s' "$METRIC_LIST"
-  echo "Каждая — либо регресс, либо сужение: пометь строку как \`narrowed\` для этого хука."
+  echo "Each one is either a regression or a narrowing: mark the line as \`narrowed\` for this hook."
   return 1
 }
 
 echo
-echo "-- метрика: деградированный строже рабочего в $METRIC_STRICTER из $METRIC_PAIRS пар"
-assert_green "метрика: все $METRIC_STRICTER строгих пар заявлены как narrowed" \
+echo "-- metric: degraded is stricter than working in $METRIC_STRICTER of $METRIC_PAIRS pairs"
+assert_green "metric: all $METRIC_STRICTER stricter pairs are declared narrowed" \
   -- metric_verdict
 
 guard_test_summary "test-hook-command-corpus.sh"

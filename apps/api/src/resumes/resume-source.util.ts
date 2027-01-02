@@ -16,7 +16,7 @@
 import { createInflateRaw } from 'node:zlib'
 import { RESUME_DOCX_MIME, RESUME_PDF_MIME, RESUME_LIMITS, encodeResumeMessage } from '@crm/shared'
 import { ResumeSourceRefusal } from './resume-source-refusal'
-import { detectMimeFromBuffer } from '../documents/compression.service'
+import { detectMimeFromBuffer } from '../documents/detect-mime.util'
 
 export { ResumeSourceRefusal }
 export {

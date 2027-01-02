@@ -7,7 +7,6 @@ import {
   type SeniorSelectableRole,
   type SkillOverlap,
   type TechnicalRole,
-  mergeSkills,
 } from '@crm/shared'
 import { type SQL, sql } from 'drizzle-orm'
 import { type SeniorProjectRow, deriveProjectExclusions, manualExclusionDto } from '../filtering'
@@ -25,6 +24,9 @@ import type { SeniorTechProfile } from '../funnel/tech-match'
 import type { ObservedDate } from '../normalize/date-policy'
 import type { SqlExecutor } from '../scheduling/host-state'
 import type { OpportunityRoles, RoleStatus } from '../store/opportunity-roles'
+import { resumeSkills, strings } from './resume-skills'
+
+export { resumeSkills }
 
 /**
  * The recompute worker's database side (r5 Task 4.6 S4a): what `evaluate` needs, read from the
@@ -103,22 +105,6 @@ export interface LoadedOpportunity {
    * as `PENDING`, so it fails closed; the recompute worker backfills before it loads.
    */
   readonly roles: OpportunityRoles
-}
-
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
-
-/**
- * A senior's canonical resume skills: `content.skills` plus every `facts.experience[].technologies`,
- * canonicalised, deduplicated and sorted. Parsed defensively (a non-array is empty); an empty
- * result is `null`, "no resume", so it never reads as "0 of n".
- */
-export function resumeSkills(skills: unknown, experience: unknown): string[] | null {
-  const technologies = Array.isArray(experience)
-    ? experience.map((e) => strings((e as Row | null)?.['technologies']))
-    : []
-  // `mergeSkills` canonicalises and deduplicates (synonym spellings collapse to one name).
-  const merged = mergeSkills(strings(skills), technologies).sort()
-  return merged.length === 0 ? null : merged
 }
 
 /**

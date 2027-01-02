@@ -68,9 +68,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     jsonValid(r, pendingResponseSchema, { mine: [], proposedByMe: [] }),
   )
 
-  // task-drop-company-debt-and-invoices. Senior IOUs are owed by the
-  // company — DROP no longer has any debts. Replaced
-  // `/pending-settlements/drop` with `/pending-settlements/admin`.
+  // Senior IOUs are owed by ADMIN, so DROP has no debts. The senior and
+  // admin obligation lists are mocked empty.
   await page.route(new RegExp(`${API_RE}/pending-settlements/senior(\\?.*)?$`), (r) =>
     jsonValid(r, pendingSettlementListResponseSchema, []),
   )

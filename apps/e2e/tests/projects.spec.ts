@@ -2407,7 +2407,10 @@ test.describe('Decisions that move up', () => {
             await page.goto(url)
             const submit = await openRefusal(page)
             const { x } = await pointAtRest(submit)
-            const place = await approvalBehind(page, page.locator('body'), { x, y: 160 })
+            // The form of Home stands in the middle of the page and is higher than the sheet.
+            const top = (await page.getByRole('dialog').boundingBox())!.y
+            const y = Math.min(160, top - 24)
+            const place = await approvalBehind(page, page.locator('body'), { x, y })
             const { heard, after, due } = await tapAgainAfterClose(submit, gap, place)
             const what = `${gap} ms after the close (really ${Math.round(after)})`
             expect.soft(heard, what).toBe(due)
@@ -2418,7 +2421,8 @@ test.describe('Decisions that move up', () => {
   })
 
   for (const width of [320, 375]) {
-    for (const place of ['/', '/pending', '/projects?status=PENDING']) {
+    // Not Home: an answered card keeps its place there, and the next one is free until it moves.
+    for (const place of ['/pending', '/projects?status=PENDING']) {
       test(`${width}px, ${place}: the next decision takes no press while it moves up`, async ({
         asSenior: page,
       }) => {

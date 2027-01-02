@@ -4,6 +4,7 @@ import {
   openCrmAppSession,
   type CrmAppSession,
 } from '../../database/__test-helpers__/crm-app-session'
+import { waitUntilBlockedBy } from '../../finance/__test-helpers__/real-locks'
 import { observation } from '../../test/record-store-fixtures'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import { ageRun, ageSource } from '../../test/run-aging'
@@ -377,7 +378,7 @@ describe.skipIf(!hasDatabaseUrl())('ownership in flight against Postgres (T7)', 
         },
         { timeoutMs: H },
       ).then(() => 'saved', cutCode)
-      await new Promise((r) => setTimeout(r, 100))
+      await waitUntilBlockedBy(w.admin, blocker)
       // the heartbeat, on its own connection, queues behind the page write's run-row lock
       const beat = await w.heartbeat(h)
       const elapsed = Date.now() - started
@@ -401,15 +402,13 @@ describe.skipIf(!hasDatabaseUrl())('ownership in flight against Postgres (T7)', 
     fixture.answer = () => 'HANG' // the host never answers
     let aged = false
     behave = async (ctx) => {
+      const hung = ctx.fetchText({ url: `https://${HOST}/hangs` }).catch(() => undefined)
       // RUN_MAX_AGE passes while the request hangs: the run's started_at is aged by it (DB clock).
-      setTimeout(() => {
-        void runIdOfAttempt(ctx.run.attemptId)
-          .then((runId) => ageRun(w.admin, runId, SPEC_LEDGER_OPTIONS.runMaxAgeMs, 'started_at'))
-          .then(() => {
-            aged = true
-          })
-      }, 200)
-      await ctx.fetchText({ url: `https://${HOST}/hangs` }).catch(() => undefined)
+      await expect.poll(() => fixture.requests.length, { timeout: 5_000 }).toBe(1)
+      const runId = await runIdOfAttempt(ctx.run.attemptId)
+      await ageRun(w.admin, runId, SPEC_LEDGER_OPTIONS.runMaxAgeMs, 'started_at')
+      aged = true
+      await hung
       return emptyBatch()
     }
     // The run's own deadline is far away: only RUN_MAX_AGE can end this run.

@@ -9,6 +9,7 @@
  * - AC 3: the deleted document read-all branches (SCAN / RECEIPT / INVOICE) and the RESUME/SCAN
  *   upload refusal — an ACCOUNTANT session sees only its own AVATAR / INVOICE rows and cannot upload.
  */
+import './test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import { HttpException } from '@nestjs/common'
 import { getTableName, type SQL } from 'drizzle-orm'

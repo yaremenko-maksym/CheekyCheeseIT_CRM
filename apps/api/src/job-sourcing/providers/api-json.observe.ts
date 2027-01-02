@@ -144,7 +144,10 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
     }
   }
 
-  const observations: SourceObservation[] = []
+  // A collision empties every earlier slot of its key (`null`) instead of shifting the array; the
+  // slots are filtered once at the end of the page. The map holds all the slots of each identity key.
+  const observations: (SourceObservation | null)[] = []
+  const slotsByKey = new Map<string, number[]>()
   let storeRefused = 0
   let turnStart = performance.now()
   // Backlog 298 (only with `spec.entryQuarantine`): per-entry quarantines by cause, the identity
@@ -292,15 +295,14 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
       if (canonical !== '') {
         const seen = nativeIdByIdentityKey.get(identityKey)
         if (seen !== undefined && seen !== canonical && quarantine !== undefined) {
-          // Backlog 298: the colliding ENTRIES are quarantined, not the page. The earlier entry on
-          // this key leaves the page's observations too (when it is on this page); later entries on
-          // the key are quarantined by `poisonedKeys` above.
+          // Backlog 298: the colliding ENTRIES are quarantined, not the page. Every earlier
+          // entry on this key leaves the page's observations too (when it is on this page); later
+          // entries on the key are quarantined by `poisonedKeys` above.
           collisionMessage ??= new AdapterIdentityCollisionError(identityKey, seen, canonical)
             .message
           poisonedKeys.add(identityKey)
-          const earlier = observations.findIndex((o) => o.identity.identityKey === identityKey)
-          if (earlier !== -1) {
-            observations.splice(earlier, 1)
+          for (const slot of slotsByKey.get(identityKey) ?? []) {
+            observations[slot] = null
             counts.normalized -= 1
             counts.quarantined += 1
             entryCauses.set(
@@ -334,6 +336,9 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
     // collector owns it; a provider that silently dropped a repeat would make its own `raw` count
     // unaccountable and hide a real re-listing from the collector.
     counts.normalized += 1
+    const slots = slotsByKey.get(identityKey)
+    if (slots === undefined) slotsByKey.set(identityKey, [observations.length])
+    else slots.push(observations.length)
     observations.push(result.observation)
   }
 
@@ -373,5 +378,12 @@ export async function observePage<TConfig extends SourceConfigFields, TEnvelope,
     }
   }
 
-  return { ok: true, observations, nextCursor, counts, storeRefused, entryCauses }
+  return {
+    ok: true,
+    observations: observations.filter((o) => o !== null),
+    nextCursor,
+    counts,
+    storeRefused,
+    entryCauses,
+  }
 }

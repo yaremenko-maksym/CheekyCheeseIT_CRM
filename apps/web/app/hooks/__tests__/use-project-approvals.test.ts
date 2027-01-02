@@ -100,21 +100,15 @@ describe('isAlreadyRespondedError', () => {
   })
 
   it('SR-M-4 (PR #646 fix-round 1): false for a 404 — used to be true, but a 404 can mean the caller was NEVER an invited approver (real auth failure), not just "already responded"; only 409 is unambiguous', () => {
-    expect(
-      isAlreadyRespondedError({ isAxiosError: true, response: { status: 404 } }),
-    ).toBe(false)
+    expect(isAlreadyRespondedError({ isAxiosError: true, response: { status: 404 } })).toBe(false)
   })
 
   it('false for a 500 — a real error, must stay surfaced', () => {
-    expect(
-      isAlreadyRespondedError({ isAxiosError: true, response: { status: 500 } }),
-    ).toBe(false)
+    expect(isAlreadyRespondedError({ isAxiosError: true, response: { status: 500 } })).toBe(false)
   })
 
   it('false for a network error with no response at all', () => {
-    expect(isAlreadyRespondedError({ isAxiosError: true, message: 'Network Error' })).toBe(
-      false,
-    )
+    expect(isAlreadyRespondedError({ isAxiosError: true, message: 'Network Error' })).toBe(false)
   })
 
   it('false for a non-axios value (defensive)', () => {
@@ -165,7 +159,13 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
 
   it('an "already responded" 409 on approve STILL invalidates BOTH keys — the list was stale, not the mutation broken', async () => {
     mockPost.mockRejectedValue(
-      Object.assign(new Error('Conflict'), { isAxiosError: true, response: { status: 409, data: { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'conflict' } } }),
+      Object.assign(new Error('Conflict'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'conflict' },
+        },
+      }),
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
@@ -180,7 +180,13 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
 
   it('an "already responded" 409 on REJECT ALSO invalidates BOTH keys (the same onSettled logic, exercised on its own hook)', async () => {
     mockPost.mockRejectedValue(
-      Object.assign(new Error('Conflict'), { isAxiosError: true, response: { status: 409, data: { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'conflict' } } }),
+      Object.assign(new Error('Conflict'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'conflict' },
+        },
+      }),
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
@@ -237,7 +243,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
 })
 
 describe('PROJECTS_DEFAULT_QUERY_KEY', () => {
-  it('is a prefix of the /projects list page\'s own default query key, so one invalidation reaches both', () => {
+  it("is a prefix of the /projects list page's own default query key, so one invalidation reaches both", () => {
     // The literal key the list page uses for its default (non-archived)
     // fetch — kept identical on purpose (see the module doc). A drift here
     // would silently break cross-surface cache sharing without any test

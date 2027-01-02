@@ -13,6 +13,7 @@
  *  6. task-file-storage-hardening §4: vacancy-applications/ prefix is scanned
  *     too, and resumeS3Key values from vacancy_applications protect their keys
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import { DocumentsReconciliationService } from './documents-reconciliation.service'

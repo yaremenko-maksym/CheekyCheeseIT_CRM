@@ -57,6 +57,10 @@ function assertOnline(): void {
   if (!navigator.onLine) throw new OfflineDecisionError()
 }
 
+const UNANSWERED: MessageDescriptor = msg`Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.`
+
+const NOTHING_SENT: MessageDescriptor = msg`Немає з’єднання. Нічого не надіслано.`
+
 /**
  * COPY-H-1 (PR #646 fix-round 2). The backend's own 404 message
  * ("Согласование не найдено или уже погашено" — `ApprovalsService.
@@ -75,10 +79,6 @@ function assertOnline(): void {
  * `project-approval-caption.ts` — since this function is called from
  * mutation `onError` callbacks, not from render.
  */
-const UNANSWERED: MessageDescriptor = msg`Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.`
-
-const NOTHING_SENT: MessageDescriptor = msg`Немає з’єднання. Нічого не надіслано.`
-
 const CONFIRMATION_UNAVAILABLE: MessageDescriptor = msg`Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку.`
 
 export function projectDecisionErrorMessage(err: unknown): string {

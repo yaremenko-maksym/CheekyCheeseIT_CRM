@@ -120,7 +120,9 @@ export function findUnguardedPackages(root, globs = readWorkspaceGlobs(root)) {
 // ── Reporting ───────────────────────────────────────────────────────────────
 
 function report(offenders, { scope }) {
-  console.error(`\n[31m✖ ${offenders.length} package(s) can skip the gates[39m (${scope})\n`)
+  console.error(
+    `\n\x1b[31m✖ ${offenders.length} package(s) can skip the gates\x1b[39m (${scope})\n`,
+  )
   for (const { name, dir, missing } of offenders) {
     console.error(`  ${name}  (${dir})`)
     for (const script of missing) {
@@ -206,7 +208,7 @@ function main() {
   try {
     selfCheck()
   } catch (err) {
-    console.error(`\n[31m✖ check-package-gates self-check failed[39m\n`)
+    console.error(`\n\x1b[31m✖ check-package-gates self-check failed\x1b[39m\n`)
     console.error(err instanceof Error ? err.message : String(err))
     console.error('')
     process.exit(2)

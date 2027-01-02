@@ -555,9 +555,14 @@ function InvoicePdfPreview({
   const [iframeBlocked, setIframeBlocked] = useState(false)
   const iframeLoadedRef = useRef(false)
 
-  useEffect(() => {
-    // Reset on URL change so reopening with a different invoice retries.
+  // Reset on URL change so reopening with a different invoice retries.
+  const [blockedForUrl, setBlockedForUrl] = useState(data?.url)
+  if (blockedForUrl !== data?.url) {
+    setBlockedForUrl(data?.url)
     setIframeBlocked(false)
+  }
+
+  useEffect(() => {
     iframeLoadedRef.current = false
     if (!data?.url) return
     const timer = setTimeout(() => {
@@ -806,7 +811,7 @@ function SignButton({
               type="checkbox"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+              className="mt-0.5 h-4 w-4 rounded border-input-border accent-primary"
               data-testid="invoice-sign-agree-checkbox"
             />
             <span>

@@ -163,6 +163,6 @@ describe('buildAmountLabel', () => {
         ['UAH', 1],
       ]),
     )
-    expect(label).toBe('3+ валюти — точна сума у вікні')
+    expect(label).toBe('Понад 3 валюти, точна сума у вікні')
   })
 })

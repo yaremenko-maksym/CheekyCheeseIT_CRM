@@ -487,6 +487,10 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'testid:pending-base-share-reject-reason':
     'Free-text reason typed by the affected SENIOR when declining a proposed change to their own base share percent.',
 
+  // ---- routes/_authenticated/routing/components/HomeDecisionActions.tsx ----
+  'testid:project-approval-reject-reason':
+    'Free-text rejection reason for declining a project draft from the decision card of Home.',
+
   // ---- components/pending/DecisionActions.tsx ----
   'app/components/pending/DecisionActions.tsx#1':
     'Free-text rejection reason, one shared form for declining a project draft and a pending share change; the caller passes the testid, so the scanner sees no literal one.',

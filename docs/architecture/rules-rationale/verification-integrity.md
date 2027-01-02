@@ -552,3 +552,45 @@ the defect itself, one level up.
 **256 — a control that cannot fail proves nothing.** Host-key pinning was added to every deploy step and the deploy went green, but a successful step cannot distinguish "the pinned value matched" from "the action silently ignored an input it does not declare." The method that settled it paired a negative control (a deliberately wrong value, which must fail) with a positive control (the correct value on the same target, which must succeed), then asserted the positive artifact landed and the negative one did not cross. Without the positive half, a failure caused by a typo'd path, missing secret or wrong user looks exactly like a pin catching a mismatch. Controls whose success path looks identical to their absent path therefore ship with the pair, or the PR states why the pair is impossible.
 
 **301 — publish the observed object, not a retyped one.** An agent published a forty-character sha from a twelve-character comparison; the invented tail did not exist in the repository, so the checkable assertion of the `Pushed:` line was unreachable. In two further instances the same restatement happened to a sha passed to a merge and to a manifest count ("three" when five existed). In each case a real observation was restated at a width it did not cover; the cure is substitution rather than care: publish the full sha the command printed (`git ls-remote origin <b> | cut -f1`) so `git cat-file -t <published sha>` resolves, and for a count publish the command that produced it so re-running reproduces the number.
+
+## Moved from the rule 2027-01-02
+
+Removed verbatim when the always-on rule was shortened. Every requirement stays in the rule in compact form.
+
+- **(A) silence read as a negative answer:** the failure went to a channel nobody read, and the consumer reported the absence as a finding.
+- **(B) exit 0 without the artifact:** the status said success; the thing that was supposed to exist does not.
+
+**An exit code is a claim. An artifact is a fact.** For every operation whose success you are about
+to rely on, there is a thing that exists afterwards, and checking it costs one command.
+
+State the artifact, not the outcome: a sentence a reader can check in one command beats one they must believe (`Pushed: <branch> @ <sha>` is this device).
+
+Four forms. In all four the failure went somewhere nobody read, and silence became a positive finding.
+
+1. **`producer 2>/dev/null | counter`.** The producer's error went to the discarded channel; the
+   counter counted an empty input and printed `0`. **`0` means both "nothing matched" and "nothing
+   was read", and the two are not distinguishable at the consumer.**
+2. **`grep -c` inside an `&&` chain.** `grep` exits non-zero when it matches nothing — **`-c` does
+   not change that**, so `grep -c` prints `0` _and_ fails. Inside an `&&` chain that terminates it:
+   everything after silently does not run, and the absence of output reads as "nothing to report".
+   (`wc -l` exits 0 on empty input; its hazard is the `0` itself, form 1.)
+3. **A terminating condition that is also true before the thing starts.** "Nothing is pending" is
+   true of a job whose steps have not been created yet. A wait that ends on an absence will end
+   immediately, and report the empty state as a result.
+4. **A window onto the output (`| tail -N`, `| head -N`).** The last six lines of a merge report show some of
+   the conflicts, and read as the whole answer.
+
+**The correct forms, each one cheap:**
+
+- During a verification, **do not discard stderr at all.** It is the channel that would have told
+  you. If the noise is genuinely unwanted, read the producer's output into a variable, confirm it is
+  non-empty, and count afterwards.
+- Put a counter **last**, or use its _output_ rather than its _status_ (`n=$(… | grep -c X || true)`).
+  A counter is a measurement, never a link in a chain of preconditions.
+- For "has it finished", **assert that it started** before you accept that it is not running.
+  Existence before absence, always.
+- Output used as **evidence** is captured whole to a file, then filtered by a predicate that cannot
+  drop a case: the count first (`grep -c '^CONFLICT' out.txt`), then the full list. Never `tail` /
+  `head` a `git merge` / `rebase` / `cherry-pick` / `push` or a test summary you will act on.
+
+A claim without its assertion is indistinguishable from a claim never checked.

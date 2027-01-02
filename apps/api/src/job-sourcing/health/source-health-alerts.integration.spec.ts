@@ -11,6 +11,7 @@ import { jobSourceHealthEvents } from '../../database/schema'
 import { NotificationsService } from '../../notifications/notifications.service'
 import { makeTelemetryErrorsStub } from '../../telemetry/__test-helpers__/telemetry-errors-stub'
 import { LedgerFixtures } from '../../test/ledger-fixtures'
+import { untilBlocked } from '../../test/record-store-fixtures'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import { JobSourceHealthService } from './job-source-health.service'
 import type { StateRef } from './health-alert-policy'
@@ -401,8 +402,13 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     // Pass B wrote the SAME transition from the same stale previous state; its alert must wait for
     // A's lock, then find A's event as its predecessor.
     const b = fire(sourceId, name, '2026-03-11T10:00:01Z', 'HEALTHY', 'FAILING')
-    await new Promise((r) => setTimeout(r, 300))
-    release()
+    try {
+      await untilBlocked(admin)
+    } finally {
+      // A's transaction ends only after this, so a failed wait must not skip it.
+      release()
+      await Promise.allSettled([a, b])
+    }
     await Promise.all([a, b])
 
     const rows = await alertsFor(name)

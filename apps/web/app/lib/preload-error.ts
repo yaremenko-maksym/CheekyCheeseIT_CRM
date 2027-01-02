@@ -10,6 +10,11 @@ import {
 const CHUNK_LOAD_FAILURE =
   /^(Unhandled rejection: )?(Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS)/
 
+/** A page chunk that did not load (offline, or a deploy removed it). */
+export function isChunkLoadFailure(error: unknown): boolean {
+  return error instanceof Error && CHUNK_LOAD_FAILURE.test(error.message)
+}
+
 const RELOAD_PENDING_MS = 10_000
 let reloadPendingUntil = 0
 
