@@ -61,7 +61,7 @@ commit on main, the original branch SHA is orphaned). Reconciliation by merged P
 → These 8 files need to be **archived** (`.claude/tasks/archive/` — there are already 123 records there, archiving
 is the norm; these just slipped through). This is the first and cheapest piece of doc-debt. See Part 6.
 
-**Role status (from memory `project-drop-accountant-2026-06-14` + merged PRs #234–245):**
+**Role status (from merged PRs #234–245):**
 
 | Role       | Status                                                                                   |
 | ---------- | ---------------------------------------------------------------------------------------- |
@@ -92,7 +92,7 @@ or only a lesson-in-the-prompt? Verified by fact (`.github/workflows/`, `.claude
 | FM-4 | integration concurrency flake on shared CI-postgres                                | `fileParallelism:false` for integration (#216) + a `globalSetup` guard blocks the local `crm_db` (#233)                             | **CLOSED** ✅ (enforced)                                       |
 | FM-5 | **mocked-E2E misses global guards → real PII/finance leaks**                       | security-reviewer mandatory + Manual QA — **only agent discipline**                                                                 | **NOT enforced — the most expensive unclosed risk** ⚠          |
 | FM-6 | "completed" ≠ done (agent cut off mid-flight)                                      | `pre-bash-coder-push-gate.sh` (ac_verified gate) ✅ partially; RULES §4.2 checklist — discipline                                    | **PARTIAL**                                                    |
-| FM-7 | stacked-PR rebase after squash (closes, does not retarget the stack)               | a recipe in memory — **only a lesson**                                                                                              | **NOT enforced** (rare)                                        |
+| FM-7 | stacked-PR rebase after squash (closes, does not retarget the stack)               | the recipe in `.claude/skills/resolving-merge-conflicts/SKILL.md`, no rule                                                          | **NOT enforced** (rare)                                        |
 
 ### Headline conclusion of Part 2
 

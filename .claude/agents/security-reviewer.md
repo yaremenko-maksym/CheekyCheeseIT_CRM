@@ -260,16 +260,15 @@ For fresh CVEs — WebSearch:
 WebSearch "<package-name> CVE 2026" — the latest vulnerabilities
 ```
 
-### Step 5: USDT ERC-20 company account (off-chain verification)
+### Step 5: USDT ERC-20 payouts (off-chain verification)
 
-Phase 8 is the **company account**, not on-chain code: smart contracts were cancelled 2026-06-17 (`project-state.md` §1.1). The backend only verifies a transaction the sender links to. On a PR touching that path:
+Payouts are off-chain: there are no smart contracts and no shared company account (`project-state.md` §1.1). The backend only verifies a transaction the sender links to. On a PR touching that path:
 
 - [ ] **Decimals trap:** USDT ERC-20 = 6 decimals (NOT 18 like ETH). Amounts in integer base units (×10^6), never float math on the raw value
 - [ ] **Address validation:** user-supplied wallets are validated by the shared Zod schemas (`zod.USDT_ADDRESS_FORMAT` in `packages/shared/src/schemas/`); a new wallet input reuses them. Compare addresses lowercased
-- [ ] **Credit gate** (`EtherscanService`): credit only when the recipient is the company wallet, the token contract is USDT, the tx succeeded on chain (a reverted tx never credits) and confirmations reach the threshold. The **sender is observed, not enforced** (owner decision: staff pay from exchange hot wallets) — a missing sender check is not a finding
+- [ ] **Credit gate** (`EtherscanService`): credit only when the recipient is the personal wallet of the single ADMIN (`resolveSoleAdmin`), the token contract is USDT, the tx succeeded on chain (a reverted tx never credits) and confirmations reach the threshold. The **sender is observed, not enforced** (owner decision: staff pay from exchange hot wallets) — a missing sender check is not a finding
 - [ ] **Keyless path:** without an Etherscan API key the verifier must not auto-confirm outside dev/test (fail-closed by default)
 - [ ] **One hash credits once:** `consumeTxHash` runs inside the insert transaction, the hash is lowercased, and the unique indexes on consumed tx hashes and company deposits back it — a plain pre-check read is a race
-- [ ] **Withdrawal (dividends) is ADMIN-only** in the service body, with a backend 403 test
 
 ### Step 6: Give the review
 

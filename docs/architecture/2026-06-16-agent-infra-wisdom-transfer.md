@@ -19,7 +19,7 @@ Three reference files became the basis for the transfer:
 | Leak file                                   | What it serves as a reference for us                                                                  |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `coordinator/coordinatorMode.ts`            | Anthropic's multi-agent coordinator system prompt -> our `pm.md`                                      |
-| `services/autoDream/consolidationPrompt.ts` | The memory consolidation prompt -> our MEMORY.md / lessons system                                     |
+| `services/autoDream/consolidationPrompt.ts` | The memory consolidation prompt -> our `.claude/agents/memory/<agent>/lessons.md`                     |
 | `skills/bundled/skillify.ts`                | The canonical SKILL.md schema (frontmatter + per-step annotations) -> our `.claude/skills/*/SKILL.md` |
 
 ---
@@ -78,7 +78,7 @@ only the frontmatter. If a truly linear workflow skill appears later — it will
 
 ## Audit — recurring failure modes + countermeasures
 
-An audit of our recurring classes of incidents by memory pointers. For each: **symptom ->
+An audit of our recurring classes of incidents. For each: **symptom ->
 root cause -> existing countermeasure -> proposed improvement**.
 
 ### FM-1. Over-parallelism -> 529-burst / CPU-starvation
@@ -88,7 +88,7 @@ root cause -> existing countermeasure -> proposed improvement**.
   (`phone-input.test.tsx` 6s->88-309s, `compression.service.spec.ts` 60000ms) — NOT code, resource.
 - **Root cause:** the simultaneous startup burst of the first API calls exceeds the rate limit of the
   machine+API combination; each Coder boots its own vite+api stack + runs full Vitest.
-- **Existing countermeasure:** memory notes (read-side), but not recorded in the rules.
+- **Existing countermeasure:** none recorded in the rules.
 - **Improvement:** an explicit **concurrency ceiling ≈3-4** recorded in `pm.md` (Coordinator section) +
   `light-track.md` (new item "Parallel dispatch"): dispatch in waves of 2-3, stagger, restart
   the 529-killed ones (they did 0 work), before push — sweep zombie dev-ports
@@ -117,7 +117,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
   (b) a **dev/prod build difference**: the spec clicked a dev-only testid, tree-shaken out of the prod build
   (`import.meta.env.DEV===false`) -> a click on a missing element; (c) integration concurrency
   (see FM-4).
-- **Existing countermeasure:** the zero-flaky policy (memory), known flakes fixed #163/#216; pre-push
+- **Existing countermeasure:** the zero-flaky policy, known flakes fixed #163/#216; pre-push
   runs tests locally.
 - **Improvement:** a rule in the `playwright-patterns` SKILL (now with `when_to_use` auto-invocation) — fix,
   not mask: verify the fix ~10× locally; a CI-only fail => suspect a dev/prod build
@@ -147,7 +147,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
   front-only gating (`enabled: isAdmin` = UX, not security) is masked by a self-fulfilling mock; reviewers
   look at controller-level authz, not global-guard interaction.
 - **Existing countermeasure:** security-reviewer is mandatory for auth/finance/RBAC; mandatory Manual QA on
-  the live stack; memory notes.
+  the live stack.
 - **Improvement:** strengthen as an invariant (already in `skills-invocation.md` security trigger + `pm.md` Legal
   heuristic): for finance/RBAC/auth paths the security review MUST require a **real backend guard test**
   (a caller without permissions -> 403), NOT a mocked-frontend E2E. "An E2E mocks the endpoint" on a security path =
@@ -173,7 +173,7 @@ status` after the first edit". Tightening the hook for the worktree case — a s
   CLOSED when #198 merged); a branch rebased onto main BEFORE the sibling merged drags its stale files -> red CI.
 - **Root cause:** GitHub does not retarget a PR on deletion of the base branch; `git rebase origin/main`
   on the stack replays the squashed-away base commits -> conflict.
-- **Existing countermeasure:** a memory recipe.
+- **Existing countermeasure:** the recipe in `.claude/skills/resolving-merge-conflicts/SKILL.md`.
 - **Improvement:** an invariant in the ADR (a candidate for a git-policy follow-up): recovery of a stacked branch —
   `git rebase --onto origin/main <old-base-SHA> <branch>` (replay only its own commits), push with
   `--force-with-lease`, `gh pr create --base main`. Before merging a reconciled stack — rebase

@@ -23,15 +23,13 @@ Single source of truth for the **factual state of the project**: phases, migrati
 - [x] **PHASE 3**: Projects (Projects, project_members)
 - [x] **PHASE 4**: Interviews (Interviews Kanban, dnd-kit)
 - [x] **PHASE 5**: Finance (transactions, NBU rates, PDF, etherscan; the finance model refactored → payout_requests + pending_obligations)
-- [x] **PHASE 6**: Documents (S3-compatible: dev RustFS / prod Cloudflare R2 — MinIO removed 2026-09-24, #709; the `documents` table, PDF inline preview, search/sort, receipt lifecycle)
+- [x] **PHASE 6**: Documents (S3-compatible: dev RustFS / prod Cloudflare R2; the `documents` table, PDF inline preview, search/sort, receipt lifecycle)
 - [x] **PHASE 7**: Profiles (`/profile`, `/profile/$userId`, telegram+phone, **photo S3** via `avatarDocumentId`) + Legend **per-project** (#150 + #164: `legends` with projectId UNIQUE + `legend_entries` journal; RBAC: the related ADMIN/HR/JUNIOR see/edit it, the subject is excluded)
 - [x] **Contracts + Onboarding** (outside the original 9-phase plan): `contract_templates`, `employee_contracts`, `signed_contracts`, ToS (`tos_versions`/`tos_acceptances`), a template variables system, a two-column UA|EN PDF, `/onboarding`
 - [x] **DROP role**: payment-routing (`dropSharePercent`, `payout_requests`, `pending_obligations`)
-- [x] **PHASE 8**: payouts verified by a link to a USDT transfer (Etherscan, idempotent by `txHash`) ✅ closed. **NOT on-chain** (smart contracts cancelled by the owner 2026-06-17). PR #249–#265 (+ #277 throttle). The shared company account and the ADMIN dividends built here were removed in 2026-12 (#1677, #1689). Details — §1.1
+- [x] **PHASE 8**: payouts verified by a link to a USDT transfer (Etherscan, idempotent by `txHash`) ✅ closed. **NOT on-chain** (smart contracts cancelled by the owner 2026-06-17). There is no shared company account and there are no ADMIN dividends. Details — §1.1
 - [ ] **PHASE 9**: Dashboard — partly stale (per-role dashboards are already at the root `/` #223); redefine = a generic ADMIN/SENIOR dashboard (#231 MED-defer) + cross-role analytics. See ADR 2026-06-17 Part 3(c)
 - [x] **VACANCY SOURCING** ✅ on production: the store (closed 2026-10-21), collection from the job sources, the HR queue and the admin sources page. Details — §1.2 and §1.3
-- [ ] **PHASE 9**: Dashboard — see the line above this block; unchanged by the vacancy epic.
-- **Vacancy rollout:** Phases 7 and 8 shipped and the sources collect on production (§1.3). The schema drift found on 2026-11-14 (backlog 434) was closed in code by #1333 and #1338. No record shows that the production re-check in `docs/runbooks/vacancy-sourcing.md` §13.1 was run. The **Claude Design** migration status stays unverified.
 
 ### 1.2. VACANCY SOURCING — the store and the queue (r5)
 
@@ -49,35 +47,20 @@ in `packages/shared/src/schemas/job-sourcing.ts` with its own api-errors module.
 expiry the rows are **deleted**; free-text reasons are prevented at input rather than redacted after.
 The legal memo recording the erasure analysis is `docs/legal/2026-10-17-job-queue-actions-erasure.md`.
 
-**Limits and history of the store:**
+**Limits of the store:**
 
 - **Collection runs on production** (§1.3).
 - **Erasing free text from the audit log is a database operation.** `crm_retention_redact_action_reason`
   replaces a reason and appends the `REASON_REDACTED` evidence row with the id of the person who asked for it.
   `deploy.yml` applies its DDL. No API endpoint calls it. Legal memo §8 item 3.
 - **`job_queue_actions.created_at` is set by the database**: the trigger `trg_job_queue_actions_created_at_now`
-  overwrites whatever the writer sends, so the two-year purge can trust the column (backlog 263, closed).
-- **Task 1.1 was never executed as its own increment**; its contents arrived with Task 1.2 and were
-  reconciled after the fact (19 findings, 6 fixed in #1063, 13 routed to the tasks that produce or
-  consume the shapes). One shared corpus, `external-url-corpus.ts`, now tests the three external-URL guards
-  (#1729, backlog 261, closed).
+  overwrites whatever the writer sends, so the two-year purge can trust the column.
+- One shared corpus, `external-url-corpus.ts`, tests the three external-URL guards.
 
-**Phase 7 — the queue UI, all merged.**
+E2E of the queue UI: `apps/e2e/tests/job-queue.spec.ts`.
 
-| Task                     | Where                                     |
-| ------------------------ | ----------------------------------------- |
-| 7.2 list                 | #1272                                     |
-| 7.2b infinite scroll     | #1276                                     |
-| 7.2c chips               | #1283                                     |
-| 7.2d senior filter       | #1282                                     |
-| 7.3 card                 | #1302                                     |
-| 7.3b card API fields     | #1313, #1337 (backlog 396, closed)        |
-| 7.4 actions + i18n       | #1306                                     |
-| 7.5 ADMIN sources page   | #1442                                     |
-| 7.6 E2E, 320 px included | #1324, `apps/e2e/tests/job-queue.spec.ts` |
-
-**Owner constraint still binding:** external GET requests to job sites, for measurement or scraping,
-need the owner's explicit go-ahead in chat first. None have been made (superseded 2026-11-19: owner go-ahead for connect-all, see §1.3).
+**Owner constraint:** external GET requests to job sites, for measurement or scraping, need the owner's
+explicit go-ahead in chat first. The owner gave it on 2026-11-19 for connect-all (§1.3).
 
 ### 1.3. JOB SOURCES — connect-all phase closed (state on prod 2026-11-21)
 
@@ -108,7 +91,7 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **Vacancy age limit (owner decisions 2026-11-25 and 2026-12-27):** 60 days from the publication date (else
   first seen); 30 days when only sources that can never show a closure still list the vacancy.
   For a record that several sources share, its owner decides which limit applies.
-- **Owner decisions 2026-11-21 (all merged):**
+- **Owner decisions 2026-11-21:**
   - HTML sources run **4 times a day** (sources-15, #1449).
   - SmartRecruiters host budget **10 requests a minute** (sources-15, #1449).
   - A **structured salary field** (min / max / currency / period), filled from structured sources only, no
@@ -118,12 +101,12 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   - Hardening of the sitemap core (robots.txt checked in code, no redirects, 410 on a detail page, one
     request report per fetch, a linear Next Level Jobs apply-button scan): sources-16, #1450.
 
-### 1.1. PHASE 8 — payouts by transfer link ✅ (smart contracts cancelled 2026-06-17; company account removed 2026-12)
+### 1.1. PHASE 8 — payouts by transfer link ✅ (no smart contracts, no company account)
 
 > The full roadmap + safety-gates + open questions — ADR `docs/architecture/2026-06-17-planning-audit-roadmap.md` (Part 3b, Part 5).
 
 - **NOT on-chain.** No Solidity / Hardhat / mainnet deploy / external audit / multisig. Risk M (not H).
-- **No shared company account.** The UI went in #1677 and the writes in #1689. SENIORs and DROPs send the company's
+- **No shared company account.** SENIORs and DROPs send the company's
   share to the personal wallet of the single ADMIN (`resolveSoleAdmin`). Old `COMPANY_DEPOSIT`,
   `DIVIDEND_TO_ADMIN` and `DIVIDEND_TAX` rows stay readable and nothing writes new ones.
 - **Payout confirmation:** the payer sends a **link to the transaction** and the backend verifies it through
@@ -387,20 +370,3 @@ The default is visible to every harness through `.github/pull_request_template.m
 the committed root `AGENTS.md` (turbo appends its managed block to it; that block stays committed).
 
 Master dispatches Coder/Reviewer/AutoTest/DevOps **locally** via `Agent(isolation="worktree")`. Any mentions of "PM runs `gh workflow run coder.yml`" in old docs — are stale.
-
----
-
-## 12. Where this info used to live
-
-This information was previously scattered across:
-
-- `CLAUDE.md` (root) — phases, migrations, business rules, design system, RBAC sidebar
-- `CLAUDE-coder.md` — the monorepo structure, status, migrations, gotchas, business logic
-- `CLAUDE-pm.md` — the phase status
-- `CLAUDE-reviewer.md` — version pins, DB tables, shared schemas
-- `CLAUDE-ba.md` — the business model, key constraints, the phase status
-- `CLAUDE-devops.md` — versions, secrets, the pipeline
-- `CLAUDE-autotest.md` — seed users
-
-All these stub files are **removed** (CLAUDE-ba — Phase 6 2026-06-03; the other 6 — wisdom-transfer
-cleanup 2026-06-16). The information is now updated here and here only — the stubs are not needed.

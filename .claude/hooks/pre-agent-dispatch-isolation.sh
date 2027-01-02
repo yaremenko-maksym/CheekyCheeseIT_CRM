@@ -21,26 +21,23 @@
 # ---------------------------------------------------------------------------
 # FEASIBILITY (backlog 36 / AC4) — established by fact, not by assumption:
 #
-#  (a) PreToolUse hooks are dispatched generically by tool name. In the Claude
-#      Code source, services/tools/toolExecution.ts calls runPreToolUseHooks()
-#      for every tool, which calls executePreToolHooks(tool.name, ...) with
-#      matchQuery = tool.name and tool_input = the tool's parsed input. There
-#      is no per-tool allow-list, so the Agent tool is included.
-#  (b) The tool is named `Agent`, with alias `Task` kept expressly for hooks
-#      ("Legacy wire name for backward compat (permission rules, hooks,
-#      resumed sessions)" — tools/AgentTool/constants.ts). matchesPattern()
-#      normalises legacy names, so the matcher "Agent|Task" covers both.
-#  (c) `isolation` and `cwd` are real optional fields of the Agent tool input
-#      schema (tools/AgentTool/AgentTool.tsx), alongside `subagent_type` — so
-#      they arrive inside tool_input and are readable here.
+#  (a) PreToolUse hooks match by tool name and read the tool's parameters in
+#      tool_input. The official hooks reference documents the Agent input
+#      (https://code.claude.com/docs/en/hooks).
+#  (b) The tool is named `Agent`, with `Task` as an alias since 2.1.63
+#      (https://code.claude.com/docs/en/sub-agents), so the matcher
+#      "Agent|Task" covers both.
+#  (c) `isolation` is an optional field next to `subagent_type` in the Agent
+#      tool schema that the harness shows to an agent. The hooks reference
+#      does not list it, and that schema has no `cwd` field.
 #  (d) Project hooks DO fire for subagent tool calls in this runtime — verified
 #      2026-08-17 by tripping pre:bash:safety from inside a subagent.
 #
 #  NOT verified end-to-end: a subagent cannot itself dispatch an Agent, so the
 #  author of this hook could not fire a real Agent tool call and watch this
-#  hook block it. (a)-(c) come from a leaked source snapshot that is OLDER than
-#  the running app (a live worktree-guard string present in this runtime is
-#  absent from that snapshot). Therefore this hook is belt, and the
+#  hook block it. (a)-(c) come from the official documentation and the visible
+#  tool schema, which do not show that the hook receives `isolation`.
+#  Therefore this hook is belt, and the
 #  report-observable requirement in agent-isolation.md is suspenders — per
 #  AC5, which asks for exactly that pairing rather than a bet on one of them.
 # ---------------------------------------------------------------------------
