@@ -35,7 +35,6 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 // Shared junior-facing fixtures
 // ---------------------------------------------------------------------------
 
-// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
 const P0 = PROJECTS[0]!
 const JUNIOR_PROJECT_ID = 'a0000000-0000-4000-8000-000000000099'
 const LEGEND_ID = 'b0000000-0000-4000-8000-000000000001'

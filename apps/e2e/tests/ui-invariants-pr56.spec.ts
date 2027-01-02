@@ -18,7 +18,7 @@
  *   E4: InvoiceDetailDialog — card-per-signature list (NOT a 5-column
  *       table), no «Хэш» column anywhere on the main view.
  */
-import { test, expect, USERS, PROJECTS, mockAuthAs, API_RE } from './fixtures'
+import { test, expect, USERS, PROJECTS, API_RE } from './fixtures'
 
 const PROJECT_ID = PROJECTS[0]!.id
 const PROJECT_NAME = PROJECTS[0]!.name

@@ -22,8 +22,6 @@
 import { test, expect, USERS, TEAMS, DROP_TEAM_VACANT, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
-const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
-
 /**
  * Override the global `/teams` mock to include a vacant drop-team — the
  * UserDialog filters on `type==='DROP' && no active senior` to populate
