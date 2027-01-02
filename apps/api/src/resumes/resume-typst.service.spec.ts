@@ -1036,12 +1036,14 @@ describe('removeScratchDir', () => {
     await expect(stat(dir)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('warns with the error name only when the removal fails, never the path', async () => {
+  it('warns with the error name and code when the removal fails, never the path', async () => {
     // A null byte makes `rm` reject on any host and user, and its message quotes the path.
     const warn = vi.fn()
     await removeScratchDir('/scratch/crm-resume-SECRET\0', { warn })
 
-    expect(warn.mock.calls).toEqual([['Failed to remove a resume scratch directory: TypeError']])
+    expect(warn.mock.calls).toEqual([
+      ['Failed to remove a resume scratch directory: TypeError (ERR_INVALID_ARG_VALUE)'],
+    ])
   })
 })
 

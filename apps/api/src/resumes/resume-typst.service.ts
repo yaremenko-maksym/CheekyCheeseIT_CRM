@@ -434,7 +434,11 @@ export class ResumeTypstService {
  */
 export async function removeScratchDir(dir: string, logger: Pick<Logger, 'warn'>): Promise<void> {
   await rm(dir, { recursive: true, force: true }).catch((err: unknown) => {
-    logger.warn(`Failed to remove a resume scratch directory: ${safeErrorReason(err)}`)
+    // The errno says why. Only its exact shape is logged, so no path or message can pass as a code.
+    const { code } = err as NodeJS.ErrnoException
+    const errno =
+      typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,24}$/.test(code) ? code : 'no errno'
+    logger.warn(`Failed to remove a resume scratch directory: ${safeErrorReason(err)} (${errno})`)
   })
 }
 

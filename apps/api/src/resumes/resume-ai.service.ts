@@ -138,7 +138,17 @@ interface WorkersAiResponse {
     choices?: Array<{ message?: { content?: unknown } }>
     usage?: { total_tokens?: unknown }
   }
-  errors?: Array<{ code?: unknown; message?: unknown }>
+  errors?: unknown
+}
+
+/** The error entries of a provider answer. The body is untrusted: `errors` may be any JSON. */
+function workersAiErrors(
+  body: WorkersAiResponse | null,
+): Array<{ code?: unknown; message?: unknown }> {
+  const errors = body?.errors
+  if (Array.isArray(errors)) return errors.filter((e) => e instanceof Object)
+  // Stryker disable next-line ArrayDeclaration: a string entry has no code or message, so no caller can see it
+  return []
 }
 
 @Injectable()
@@ -351,7 +361,9 @@ export class ResumeAiService {
 
     if (!res.ok || body?.success === false) {
       // Numeric codes only: the provider's message may quote the request, which is the text of a CV.
-      const codes = body?.errors?.map((e) => e.code).filter((c) => typeof c === 'number') ?? []
+      const codes = workersAiErrors(body)
+        .map((e) => e.code)
+        .filter((c) => typeof c === 'number')
       this.logger.error(`Workers AI responded ${res.status}: error codes [${codes.join(', ')}]`)
       return {
         ok: false,
@@ -385,8 +397,7 @@ export class ResumeAiService {
    */
   private isQuotaExhausted(status: number, body: WorkersAiResponse | null): boolean {
     if (status === 429) return true
-    const errors = body?.errors ?? []
-    return errors.some(
+    return workersAiErrors(body).some(
       (e) =>
         e.code === 3040 ||
         (typeof e.message === 'string' && /daily (neuron )?(quota|limit)/i.test(e.message)),

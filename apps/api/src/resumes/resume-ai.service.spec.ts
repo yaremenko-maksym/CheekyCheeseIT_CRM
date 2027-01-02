@@ -201,6 +201,10 @@ describe('ResumeAiService', () => {
     ],
     [500, '{"success":false}', ''],
     [502, '<html>SECRET-CV-TEXT</html>', ''],
+    [400, '{"errors":"SECRET-CV-TEXT"}', ''],
+    [500, '{"errors":"SECRET-CV-TEXT"}', ''],
+    [400, '{"errors":[null]}', ''],
+    [500, '{"errors":[null,"SECRET-CV-TEXT",{"code":7003}]}', '7003'],
   ])('a %i answer is logged by its numeric codes, never its text', async (status, body, codes) => {
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     fetchSpy.mockResolvedValue({
@@ -209,8 +213,10 @@ describe('ResumeAiService', () => {
       text: () => Promise.resolve(body),
     } as unknown as Response)
 
-    await makeService().extractStructure('a'.repeat(200))
+    const result = await makeService().extractStructure('a'.repeat(200))
 
+    expect(result).toMatchObject({ ok: false, code: 'MODEL_ERROR' })
+    expect(JSON.stringify(result)).not.toContain('SECRET')
     expect(error).toHaveBeenCalledWith(`Workers AI responded ${status}: error codes [${codes}]`)
     expect(JSON.stringify(error.mock.calls)).not.toContain('SECRET')
     error.mockRestore()
