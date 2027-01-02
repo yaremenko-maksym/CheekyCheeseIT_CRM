@@ -10,7 +10,6 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import { Throttle } from '@nestjs/throttler'
 import {
   createJobSourceNoteSchema,
   excludedJobSourceListSchema,
@@ -21,6 +20,7 @@ import {
   type SessionUser,
   setJobSourceEnabledSchema,
 } from '@crm/shared'
+import { RelaxableThrottle } from '../../config/throttle-decorators'
 import { CurrentUser } from '../../auth/current-user.decorator'
 import { Roles } from '../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../common/guards/roles.guard'
@@ -75,7 +75,7 @@ export class JobSourceAdminController {
    */
   @Post('sources/:id/notes')
   @Roles('ADMIN')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   @HttpCode(204)
   async addNote(
     @Param('id', ParseUUIDPipe) id: string,
@@ -92,7 +92,7 @@ export class JobSourceAdminController {
    */
   @Post('sources/:id/reset-failures')
   @Roles('ADMIN')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   @HttpCode(204)
   async resetFailures(
     @Param('id', ParseUUIDPipe) id: string,
@@ -121,7 +121,7 @@ export class JobSourceSwitchController {
 
   @Patch('sources/:id')
   @Roles('ADMIN')
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @RelaxableThrottle(30)
   async setEnabled(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,

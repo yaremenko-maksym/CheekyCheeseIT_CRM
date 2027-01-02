@@ -14,7 +14,6 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
-import { Throttle } from '@nestjs/throttler'
 import {
   createJobExclusionSchema,
   jobCollectionRunSchema,
@@ -27,6 +26,7 @@ import {
   type SessionUser,
   updateJobSuggestionStatusSchema,
 } from '@crm/shared'
+import { RelaxableThrottle } from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { apiError } from '../common/api-error'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -166,7 +166,7 @@ export class JobSourcingController {
    */
   @Post('collect')
   @Roles('ADMIN')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RelaxableThrottle(10)
   async collect(@CurrentUser() user: SessionUser) {
     const run = await this.service.collectAllAsActor(user)
 

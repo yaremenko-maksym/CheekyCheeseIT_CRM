@@ -281,8 +281,8 @@ describe('look writes on VERIFIED start a model run: throttled like the other ru
     '%s is throttled at 10 per minute',
     (name) => {
       const handler = SeniorResumesController.prototype[name]
-      expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBe(10)
-      expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60_000)
+      expect((Reflect.getMetadata('THROTTLER:LIMITdefault', handler) as () => number)()).toBe(10)
+      expect((Reflect.getMetadata('THROTTLER:TTLdefault', handler) as () => number)()).toBe(60_000)
     },
   )
 })

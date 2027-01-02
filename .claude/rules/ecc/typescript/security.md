@@ -37,11 +37,12 @@ The telemetry store keeps the message of a 5xx. `telemetry-exception.filter.ts` 
 error, and `sanitizeText` removes only what has a known shape: tokens, passwords, cookies, e-mail addresses. A name,
 an amount or an object key in another error's message is stored, so never put such a value into a message you throw.
 
-## Write throttles
+## Endpoint throttles
 
-Put a new write throttle on `RelaxableThrottle` or one of its wrappers in
+Put every per-endpoint throttle, for reads and writes, on `RelaxableThrottle` or one of its wrappers in
 `apps/api/src/config/throttle-decorators.ts`. CI sets `THROTTLE_RELAXED=true` for E2E, and an inline
-`@Throttle({ ... })` ignores it, so the suite fails with HTTP 429. Production always applies the strict limit.
+`@Throttle({ ... })` ignores it, so a suite that calls the endpoint often gets HTTP 429. Production always
+applies the strict limit. `throttle-decorators.spec.ts` fails when a controller uses `@Throttle` directly.
 
 ## Agent Support
 

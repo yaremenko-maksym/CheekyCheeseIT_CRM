@@ -1,6 +1,6 @@
 # Prod VPS disk hygiene
 
-**For:** the owner / DevOps, when the VPS (`ssh crm-vps`) runs out of space.
+**For:** the owner / DevOps, when the VPS (`ssh <prod-host>`) runs out of space.
 **Source:** 2026-10-04 incident — 696 Docker images took up ~60 GB, the disk reached 93%; a manual cleanup freed ~50.9 GB.
 2026-12-25 incident — a week of deploys left 291 images and a full disk; Postgres could not write and was down for
 about two hours. Removing the unused images older than 48 hours by hand left 31 GB free.

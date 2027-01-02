@@ -54,7 +54,7 @@ So:
 
 - **An `api` recreated outside the deploy script** (by hand, or by a rollback to a revision older than this change) is not attached. Attach it by hand: `docker network connect crm-extraction-entry crm-api-1`.
 - **The extraction project's own `down`** exits 0 while `api` is attached, but leaves `crm-extraction-entry` behind. Disconnect first (see Undo).
-- **A deploy does not update the worker.** Its image tag is the pin. When `api` and the worker run different images, the worker refuses a request whose table version differs. Move the pin and recreate the worker. The role-AI pass needs a worker image that has the `/classify-roles` route (PR #1382), so after the deploy that first writes `JOB_ROLE_AI_ENABLED=true`, move the pin and recreate the worker before the pass can classify anything. Do it in the same window as that deploy: until then every call answers 404, each failure counts toward the per-vacancy cap (`ROLE_AI_MAX_ATTEMPTS`, 10), and a vacancy that reaches the cap stays `PENDING` for that classifier version. Each 404 also spends one call of the day's `JOB_ROLE_AI_DAILY_BUDGET` (default 72) and is not refunded, so a few hours of a worker without the route use up the UTC day: after the pin moves, classification resumes at 00:00 UTC, not at once. Evidence of the mismatch: `ROLE_AI_FAILED` log events with status 404 from `api`.
+- **A deploy does not update the worker.** Its image tag is the pin. When `api` and the worker run different images, the worker refuses a request whose table version differs. Move the pin and recreate the worker. The role-AI pass does not use the worker: it asks Jev only (`docs/runbooks/vacancy-sourcing.md`, "Role AI pass").
 - **Env-file separation is not machine-checked.** The worker never reads `.env.production`, and `api` never reads `.env.extraction-worker`. `docker compose config` inlines env files, so the resolved config cannot show this. Review compose diffs for it.
 
 **Guard:** `scripts/devops/check-extraction-worker-compose.mjs` (run by `scripts/devops/tests/run-guard-tests.sh`). It fails if:
@@ -193,7 +193,7 @@ sed -n 's/^EXTRACTION_ROUTER_CONFIG=//p' .env.extraction-worker | python3 -m jso
 The deploy does not copy it. From a checkout at the merged commit, on your machine:
 
 ```bash
-scp docker-compose.extraction.yml crm-vps:/opt/crm/
+scp docker-compose.extraction.yml <prod-host>:/opt/crm/
 ```
 
 Then, on the server, write the pin (no secret in this file):

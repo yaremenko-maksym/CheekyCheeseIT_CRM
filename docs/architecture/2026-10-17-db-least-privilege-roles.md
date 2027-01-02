@@ -1129,9 +1129,9 @@ to validate. Confidence **HIGH** throughout: the ignore-on-error behaviour, the 
 on:
 
 ```bash
-ssh crm-vps "docker exec crm-postgres-1 psql -U crm_user -d crm_db -tAc \"SELECT rolname, rolsuper FROM pg_roles WHERE rolname = current_user\""
+ssh <prod-host> "docker exec crm-postgres-1 psql -U crm_user -d crm_db -tAc \"SELECT rolname, rolsuper FROM pg_roles WHERE rolname = current_user\""
 # extended (same, read-only):
-ssh crm-vps "docker exec crm-postgres-1 psql -U crm_user -d crm_db -tAc \"SELECT rolname, rolsuper, rolcreaterole, rolcanlogin FROM pg_roles WHERE rolname = current_user; SHOW log_statement; SHOW log_min_error_statement;\""
+ssh <prod-host> "docker exec crm-postgres-1 psql -U crm_user -d crm_db -tAc \"SELECT rolname, rolsuper, rolcreaterole, rolcanlogin FROM pg_roles WHERE rolname = current_user; SHOW log_statement; SHOW log_min_error_statement;\""
 ```
 
 **Answered 2026-10-18:** `crm_user` is `super=true login=true createrole=true`, the only
@@ -1154,7 +1154,7 @@ crm_user;`. One without the other fails. (c) `crm_user` is automatically made a 
 **Step 6 — verification commands** (read-only; the deploy runs the first two itself after PR B):
 
 ```bash
-ssh crm-vps "docker exec crm-postgres-1 psql -U crm_user -d crm_db -tAc \"SELECT usename, count(*) FROM pg_stat_activity WHERE datname = 'crm_db' AND backend_type = 'client backend' GROUP BY 1\""
+ssh <prod-host> "docker exec crm-postgres-1 psql -U crm_user -d crm_db -tAc \"SELECT usename, count(*) FROM pg_stat_activity WHERE datname = 'crm_db' AND backend_type = 'client backend' GROUP BY 1\""
 #  expect: crm_app with the pool's sessions; crm_user only for this check itself
 ```
 

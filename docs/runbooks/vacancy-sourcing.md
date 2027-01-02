@@ -264,10 +264,11 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   `JOB_QUEUE_POLICY_UNAVAILABLE`. A stale generation answers `JOB_QUEUE_REFRESH_REQUIRED`: the client reloads.
 - **Match reconciliation / backfill of evaluation columns:** flag `JOB_MATCH_RECONCILIATION_ENABLED`, pages of 200,
   at most 500 pages, stop after 3 failed periods.
-- **Role AI pass:** flag `JOB_ROLE_AI_ENABLED`; classifies `PENDING` vacancies through the extraction worker's
-  `/classify-roles` route, at most `JOB_ROLE_AI_DAILY_BUDGET` calls a day (default 72). A vacancy that fails
-  `ROLE_AI_MAX_ATTEMPTS` (10) times is not retried for that classifier version, so a worker without the route must not
-  stay in place for days: see `docs/runbooks/extraction-worker.md`.
+- **Role AI pass:** flag `JOB_ROLE_AI_ENABLED`; every 10 minutes sends at most `ROLE_AI_PASS_LIMIT` (20) `PENDING`
+  vacancies to Jev. No hosted model and no extraction worker takes part. Without `JEV_API_KEY`, or while Jev is down,
+  the pass writes nothing and the rows stay `PENDING`. A vacancy that fails is retried with a growing delay, from
+  15 minutes to 24 hours. After `ROLE_AI_MAX_ATTEMPTS` (10) failures it stays `PENDING` until the classifier version
+  changes. `JOB_ROLE_AI_DAILY_BUDGET` is retired and has no effect.
 - **Relevance pass (queue relevance, Jev only):** flag `JOB_RELEVANCE_AI_ENABLED`, default off; the deploy sets it
   when the GitHub secret `JEV_API_KEY` is set. Server-time cron `5-59/10 * * * *` (5 minutes after each role-AI
   tick), at most 20 opportunities per pass; a tick while a pass still runs is skipped. It writes a Jev fit grade per
@@ -459,11 +460,12 @@ log.
 
 ## 13. Post-deploy checks (Task 8.3, read-only)
 
-Production access is the owner's (`ssh crm-vps`); an agent runs these only with the owner's explicit permission in the
-chat. Every query runs in a read-only session, and the first line proves where it connected:
+An agent that has production access runs these itself, under the owner's standing permission for read-only queries
+(`docs/runbooks/human-only.md` §10). Results stay out of the repo, PRs and public logs. Every query runs in a
+read-only session, and the first line proves where it connected:
 
 ```bash
-ssh crm-vps 'docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on" crm-postgres-1 \
+ssh <prod-host> 'docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on" crm-postgres-1 \
   psql -U crm_user -d crm_db -At -F "|" -v ON_ERROR_STOP=1' < checks.sql
 ```
 

@@ -1,4 +1,6 @@
 import 'reflect-metadata'
+import { globSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   GLOBAL_LIMIT_DEFAULT,
@@ -82,5 +84,17 @@ describe('RelaxableThrottle', () => {
       expect(limit()).toBe(GLOBAL_LIMIT_DEFAULT)
       expect(ttl()).toBe(GLOBAL_TTL_DEFAULT_MS)
     })
+  })
+})
+
+describe('controllers', () => {
+  it('never use a raw @Throttle, which ignores THROTTLE_RELAXED', () => {
+    const controllers = globSync('**/*.controller.ts', { cwd: resolve(__dirname, '..') })
+    expect(controllers.length).toBeGreaterThan(0)
+
+    const raw = controllers.filter((file) =>
+      /^\s*@Throttle\(/m.test(readFileSync(resolve(__dirname, '..', file), 'utf8')),
+    )
+    expect(raw).toEqual([])
   })
 })

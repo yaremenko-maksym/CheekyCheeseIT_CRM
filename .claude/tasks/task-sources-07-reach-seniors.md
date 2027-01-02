@@ -23,11 +23,11 @@ writer to `job_queue_actions`).
 
 ## Prod access (read-only, aggregates only)
 ```
-ssh crm-vps 'docker exec -e PGOPTIONS="-c default_transaction_read_only=on" crm-postgres-1 psql -U crm_user -d crm_db -c "SELECT current_database(); <your SELECT>"'
+ssh <prod-host> 'docker exec -e PGOPTIONS="-c default_transaction_read_only=on" crm-postgres-1 psql -U crm_user -d crm_db -c "SELECT current_database(); <your SELECT>"'
 ```
 First statement in every session: `SELECT current_database()`. Counts / group-bys only, no names,
 emails, titles or URLs in the report. `.env.production`: grep key NAMES only
-(`ssh crm-vps 'grep -o "^[A-Z_]*" /opt/crm/.env.production'`), never values.
+(`ssh <prod-host> 'grep -o "^[A-Z_]*" /opt/crm/.env.production'`), never values.
 
 ## Acceptance criteria
 1. Trace in code where a stored reporting observation is supposed to become something an HR user

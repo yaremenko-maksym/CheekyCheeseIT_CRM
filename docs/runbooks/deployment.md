@@ -713,7 +713,7 @@ rather than trust the numbers, they shift whenever a file is added above):
 on production on 2026-10-26 (deploy run 40319307008) and then de-wired: it is in `KNOWN_NOT_WIRED`, the deploy
 does not copy it, and the rollback preflight does not require it. Its backup table
 `_tx_date_kyiv_backfill_backup_20261025` stays (privilege class E) and is never dropped. Manual health query,
-read-only, run by the owner through `ssh crm-vps`:
+read-only, through `ssh <prod-host>` (`human-only.md` §10):
 
 ```sql
 SELECT count(*) FROM transactions WHERE tx_date IS NULL;   -- must be 0
@@ -730,7 +730,7 @@ with the NULL-row count if any row still has `tx_date IS NULL`, failing the depl
 the query above before that first deploy. The file also sets `lock_timeout = '10s'`: if the still-serving old API
 holds a lock on `transactions` longer than that, the step fails with `lock_not_available` (55P03) instead of
 queueing every read and write behind the ALTER. That failure is harmless — nothing was changed, the deploy stops
-before the swap and the old API keeps serving — so simply retry the deploy. Schema rollback, if ever needed (owner, through `ssh crm-vps`):
+before the swap and the old API keeps serving — so simply retry the deploy. Schema rollback, if ever needed (owner, through `ssh <prod-host>`):
 `ALTER TABLE public.transactions ALTER COLUMN tx_date DROP NOT NULL;` — then de-wire the file, or the next deploy
 re-adds the constraint. Rolling back only the API image needs no schema rollback: every image since #1158 writes a
 non-null `tx_date`.
@@ -845,9 +845,9 @@ It opens `BEGIN TRANSACTION READ ONLY` and ends with `ROLLBACK`. From a checkout
 
 ```bash
 # 1. Confirm the database first.
-ssh crm-vps 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production exec -T postgres psql -U crm_user -d crm_db -c "SELECT current_database();"'
+ssh <prod-host> 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production exec -T postgres psql -U crm_user -d crm_db -c "SELECT current_database();"'
 # 2. Run the listing (the file goes over stdin; nothing is copied to the VPS).
-ssh crm-vps 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production exec -T postgres psql -U crm_user -d crm_db -v ON_ERROR_STOP=1' \
+ssh <prod-host> 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production exec -T postgres psql -U crm_user -d crm_db -v ON_ERROR_STOP=1' \
   < apps/api/drizzle/manual-private/2026-12-06_retained_iou_listing.sql
 ```
 
@@ -1647,7 +1647,7 @@ which is the deliberate trade (a loud stop over a silently missing source).
 
 1. Take each manifest id from the message and find its `type` and `config` in the delta file
    (one JSON line per id, `"manifest_id":"<id>"`).
-2. Find the colliding row (read-only; production commands are the owner's, through `ssh crm-vps`):
+2. Find the colliding row (read-only, through `ssh <prod-host>`; `human-only.md` §10):
 
    ```sql
    SELECT id, type, config, enabled, manifest_id, readiness, created_at
@@ -1717,8 +1717,8 @@ Backlog 434 moved ten job-sourcing files from `manual-staged/` into `manual/` (�
 62a–62b). Four of them had been applied in production by hand (submissions per senior, evaluation
 verdict, role family, manual team), so their first deploy is a re-apply over objects that already
 exist. Every file fails loudly before the container swap if production is not in the state it
-expects. Run these read-only checks right before the first deploy that carries them (production
-commands are the owner's, through `ssh crm-vps`; SELECT only):
+expects. Run these read-only checks right before the first deploy that carries them (through
+`ssh <prod-host>`, SELECT only; `human-only.md` §10):
 
 1. ATS namespace audit for `2026-11-02_job_sources_inventory_uniqueness.sql`. **Must return 0 rows**;
    any row makes that file's index or CHECK fail and stops the deploy.

@@ -1,11 +1,11 @@
 import { Controller, Get, Header, HttpStatus, Query, Res } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'
-import { Throttle } from '@nestjs/throttler'
 import {
   CONTRACT_TEXT_HASH_HEADER,
   contractPreviewQuerySchema,
   type SessionUser,
 } from '@crm/shared'
+import { RelaxableThrottle } from '../config/throttle-decorators'
 import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { DatabaseService } from '../database/database.service'
@@ -62,7 +62,7 @@ export class OnboardingContractController {
    */
   @Get('contract/pdf')
   @Header('Cache-Control', 'no-store, private')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RelaxableThrottle(20)
   async getOwnPdf(
     @CurrentUser() user: SessionUser,
     @Res() reply: FastifyReply,

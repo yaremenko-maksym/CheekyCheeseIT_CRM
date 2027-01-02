@@ -28,8 +28,8 @@ Owner requirement: Djinni MUST store postings on prod. New PR from `origin/main`
    `etag null`, `lastModified` set), and the live response INCLUDING its real headers. External GETs to djinni.co
    and weworkremotely.com are owner-approved for diagnosis; a 403/429/challenge ends it (no UA change, proxy or
    headless; record it). Run nothing inside the prod containers except the psql SELECT below; the prod
-   image tag and env names (not values) may be read with `ssh crm-vps 'docker inspect ...'`. Prod DB: SELECT only, aggregates only, via
-   `ssh crm-vps 'docker exec crm-postgres-1 psql -U crm_user -d crm_db -c "..."'`; run
+   image tag and env names (not values) may be read with `ssh <prod-host> 'docker inspect ...'`. Prod DB: SELECT only, aggregates only, via
+   `ssh <prod-host> 'docker exec crm-postgres-1 psql -U crm_user -d crm_db -c "..."'`; run
    `SELECT current_database()` first.
 2. Fix the root cause once in the shared code. Regression test that FAILS on main's behaviour (red-check it on
    main's code) and passes after, for both a Djinni-shaped and a WWR-shaped feed.
