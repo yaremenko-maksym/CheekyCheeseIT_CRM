@@ -71,8 +71,8 @@ describe.skipIf(!hasDatabaseUrl())('finance read indexes file', () => {
       CREATE TABLE payout_requests (id uuid PRIMARY KEY, senior_id uuid);
       CREATE TABLE transactions (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(), type transaction_type, sender_id uuid,
-        receiver_id uuid, recipient_id uuid, payout_request_id uuid, salary_month varchar(7),
-        created_by uuid, created_at timestamptz, deleted_at timestamptz, idempotency_key uuid);
+        receiver_id uuid, recipient_id uuid, payout_request_id uuid, project_id uuid,
+        manager_id uuid, salary_month varchar(7), created_by uuid, created_at timestamptz, deleted_at timestamptz, idempotency_key uuid);
       CREATE VIEW non_deleted_transactions AS
         SELECT * FROM transactions WHERE deleted_at IS NULL;
       CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -93,6 +93,28 @@ describe.skipIf(!hasDatabaseUrl())('finance read indexes file', () => {
     await applyIndexes()
     expect(warnings).toEqual([])
     expect(await viewDefinition()).toBe(before)
+  })
+
+  it('builds the project and manager indexes over their non-null rows only, and a replay keeps them', async () => {
+    const indexes = async () =>
+      (
+        await pool.query<{ oid: number; def: string }>(
+          `SELECT c.oid, split_part(pg_get_indexdef(c.oid), ' USING ', 2) AS def
+             FROM pg_class c
+            WHERE c.oid IN (to_regclass('idx_transactions_project_id'),
+                            to_regclass('idx_transactions_manager_id'))
+            ORDER BY c.relname`,
+        )
+      ).rows
+    await applyIndexes()
+    const built = await indexes()
+    expect(built.map(({ def }) => def)).toEqual([
+      'btree (manager_id) WHERE (manager_id IS NOT NULL)',
+      'btree (project_id) WHERE (project_id IS NOT NULL)',
+    ])
+    await applyIndexes()
+    expect(warnings).toEqual([])
+    expect(await indexes()).toEqual(built)
   })
 
   it('enables a disabled salary trigger again', async () => {
@@ -150,6 +172,8 @@ describe.skipIf(!hasDatabaseUrl())('finance read indexes file', () => {
         WHERE type = 'EXPENSE' AND idempotency_key IS NOT NULL;
       CREATE INDEX idx_transactions_sender_id ON transactions (receiver_id);
       CREATE INDEX idx_transactions_receiver_id ON transactions (receiver_id);
+      CREATE INDEX idx_transactions_project_id ON transactions (project_id);
+      CREATE INDEX idx_transactions_manager_id ON transactions (manager_id);
       INSERT INTO transactions (type, idempotency_key)
         SELECT 'MANAGER_PAYOUT', '00000000-0000-4000-8000-000000000001' FROM generate_series(1, 2);
     `)
@@ -163,8 +187,9 @@ describe.skipIf(!hasDatabaseUrl())('finance read indexes file', () => {
     await applyIndexes()
     expect(warnings).toEqual([
       'index is not valid or has another definition, rebuild it by hand: ' +
-        'idx_transactions_sender_id, uq_transactions_dividend_idempotency_key, ' +
-        'uq_transactions_expense_idempotency_key, uq_transactions_manager_payout_idempotency_key',
+        'idx_transactions_manager_id, idx_transactions_project_id, idx_transactions_sender_id, ' +
+        'uq_transactions_dividend_idempotency_key, uq_transactions_expense_idempotency_key, ' +
+        'uq_transactions_manager_payout_idempotency_key',
     ])
   })
 

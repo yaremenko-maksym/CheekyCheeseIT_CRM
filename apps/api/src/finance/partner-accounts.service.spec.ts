@@ -33,6 +33,7 @@ const LIVE = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
 const ID_M1 = '00000000-0000-4000-8000-0000000000a1'
 const ID_M2 = '00000000-0000-4000-8000-0000000000a2'
 const ID_OWNER = '00000000-0000-4000-8000-0000000000b1'
+const ID_OWNER_2 = '00000000-0000-4000-8000-0000000000b2'
 const UNCOUNTED = {
   transactionId: '00000000-0000-4000-8000-0000000000c1',
   type: 'DROP_INCOME',
@@ -156,7 +157,7 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
       .mockResolvedValueOnce(account(ID_M2, { lateLegacyRows: [] }))
     m.computeInHand.mockResolvedValueOnce({ usd: -42.5, stale: true })
     m.readUncountedProfitRows.mockResolvedValueOnce([UNCOUNTED])
-    const { svc, db, nbu, wheres, selections } = build([
+    const { svc, db, wheres, selections } = build([
       managers,
       [{ id: ID_OWNER, displayName: 'Owner' }],
     ])
@@ -169,12 +170,16 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
       uncountedRows: [UNCOUNTED],
     })
     expect(m.readUncountedProfitRows).toHaveBeenCalledWith(db)
-    expect(m.partnerAccountDeps).toHaveBeenCalledWith(db, { nbu, live: LIVE })
+    expect(m.partnerAccountDeps.mock.calls).toEqual([
+      [db, { live: LIVE, nbu: { getRatesForDays: expect.any(Function) } }],
+    ])
     expect(m.buildPartnerAccount.mock.calls).toEqual([
       [managers[0], 'DEPS', { includeLateRows: true }],
       [managers[1], 'DEPS', { includeLateRows: true }],
     ])
-    expect(m.computeInHand).toHaveBeenCalledWith(db, ID_OWNER, { nbu, live: LIVE })
+    // The owner figures go through the same one-at-a-time day reads as the accounts.
+    expect(m.computeInHand.mock.calls).toEqual([[db, ID_OWNER, expect.anything()]])
+    expect(m.computeInHand.mock.calls[0]![2]).toBe(m.partnerAccountDeps.mock.calls[0]![1])
 
     const managersWhere = compileWhere(wheres[0])
     expect(managersWhere.params).toEqual(['MANAGER'])
@@ -182,6 +187,60 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     expect(ownersWhere.params).toEqual(['ADMIN'])
     expect(ownersWhere.sql).toContain('"admin_until" is null')
     expect(selections[1]).toEqual({ id: users.id, displayName: users.displayName })
+  })
+
+  it('reads the partners at the same time and keeps their order, whoever answers first', async () => {
+    const finish = new Map<string, () => void>()
+    const held = (id: string, value: unknown) =>
+      new Promise((resolve) => finish.set(id, () => resolve(value)))
+    m.buildPartnerAccount.mockImplementation((t: { id: string }) => held(t.id, account(t.id)))
+    m.computeInHand.mockImplementation((_db: unknown, id: string) =>
+      held(id, { usd: id === ID_OWNER ? 1 : 2, stale: false }),
+    )
+    const { svc } = build([
+      [{ id: ID_M1 }, { id: ID_M2 }],
+      [
+        { id: ID_OWNER, displayName: 'A' },
+        { id: ID_OWNER_2, displayName: 'B' },
+      ],
+    ])
+    const answer = svc.list(viewer('ADMIN', ID_OWNER))
+    await vi.waitFor(() => expect([...finish.keys()]).toEqual([ID_M1, ID_M2, ID_OWNER, ID_OWNER_2]))
+    expect(m.readUncountedProfitRows).toHaveBeenCalledTimes(1)
+
+    for (const done of [...finish.values()].reverse()) {
+      done()
+      await new Promise(setImmediate)
+    }
+    const { accounts, owners } = await answer
+    expect(accounts.map((a) => a.userId)).toEqual([ID_M1, ID_M2])
+    expect(owners.map((o) => [o.userId, o.holdingAfterCutoff])).toEqual([
+      [ID_OWNER, 1],
+      [ID_OWNER_2, 2],
+    ])
+  })
+
+  it('reads NBU days one partner at a time, so a later one finds the days an earlier one stored', async () => {
+    const log: string[] = []
+    const { svc, nbu } = build([[{ id: ID_M1 }, { id: ID_M2 }]])
+    const getRatesForDays = vi.fn(async ([day]: string[], _live: unknown) => {
+      log.push(`start ${day}`)
+      await new Promise(setImmediate)
+      log.push(`end ${day}`)
+      return new Map([[day, LIVE]])
+    })
+    Object.assign(nbu, { getRatesForDays })
+    m.buildPartnerAccount.mockImplementation(async ({ id }: { id: string }) => {
+      const { nbu: days, live } = m.partnerAccountDeps.mock.calls[0]![1]
+      expect(await days.getRatesForDays([id], live)).toEqual(new Map([[id, LIVE]]))
+      return account(id)
+    })
+    await svc.list(viewer('ADMIN', ID_OWNER))
+    expect(log).toEqual([`start ${ID_M1}`, `end ${ID_M1}`, `start ${ID_M2}`, `end ${ID_M2}`])
+    expect(getRatesForDays.mock.calls).toEqual([
+      [[ID_M1], LIVE],
+      [[ID_M2], LIVE],
+    ])
   })
 
   // SO-1: one ambiguous legacy owner degrades that account only; the list still answers.
