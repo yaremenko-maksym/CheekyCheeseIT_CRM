@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { HttpException } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import type { SessionUser } from '@crm/shared'

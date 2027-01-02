@@ -218,13 +218,13 @@ describe('swallow-and-log cron handlers record a database error’s SQLSTATE and
   })
 })
 
-describe('ResumeExtractionCronService keeps its message-only shape for non-database errors', () => {
+describe('ResumeExtractionCronService logs only the name of a non-database error', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
   it.each([
-    [new Error('disk on fire'), 'Resume extraction sweep failed: disk on fire'],
+    [new Error('disk on fire'), 'Resume extraction sweep failed: Error'],
     ['not an Error', 'Resume extraction sweep failed: unknown error'],
   ])('%s', async (thrown, expected) => {
     const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)

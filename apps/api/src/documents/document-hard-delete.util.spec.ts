@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it, vi } from 'vitest'
 import { HttpException } from '@nestjs/common'
 import type { Logger } from '@nestjs/common'

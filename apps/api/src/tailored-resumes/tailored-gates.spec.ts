@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT, type ResumeContent } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import type { ContactContext } from '../resumes/verification/contact-scan'

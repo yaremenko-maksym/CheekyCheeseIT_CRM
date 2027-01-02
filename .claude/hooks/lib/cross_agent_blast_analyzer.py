@@ -101,9 +101,9 @@ else:
 # between siblings, demonstrated by a reviewer with rc 0 on a security
 # reviewer checkout.
 #
-# Note also that the canonical name from the rule, "$SCRATCH/checkout", is a
+# Note also that the rule's example at the time, "$SCRATCH/checkout", was a
 # SHARED name in a shared directory: two agents of one session that both follow
-# the example literally collide (the PR #493 class).
+# it literally collide (the PR #493 class). The rule now uses mktemp.
 #
 # own_scratch therefore means only "inside the shared scratchpad", never "mine".
 # It bounds where a record can be honoured; it never grants anything by itself.

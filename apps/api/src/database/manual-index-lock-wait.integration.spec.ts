@@ -149,8 +149,11 @@ const FILES: ManualFile[] = [
       'idx_payout_requests_senior_id',
       'idx_transactions_payout_request_id',
       'idx_transactions_recipient_id',
+      'idx_transactions_project_id',
+      'idx_transactions_manager_id',
     ],
-    setup: `ALTER TABLE transactions ADD COLUMN recipient_id uuid, ADD COLUMN payout_request_id uuid;
+    setup: `ALTER TABLE transactions ADD COLUMN recipient_id uuid, ADD COLUMN payout_request_id uuid,
+        ADD COLUMN project_id uuid, ADD COLUMN manager_id uuid;
       CREATE TABLE payout_requests (senior_id uuid)`,
   },
 ]

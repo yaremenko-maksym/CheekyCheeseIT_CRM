@@ -6,6 +6,7 @@
  * The row really persisting on a live database is proven by
  * `impersonation-denial.integration.spec.ts`.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { HttpException, HttpStatus, Logger } from '@nestjs/common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { auditActionSchema, type SessionUser } from '@crm/shared'

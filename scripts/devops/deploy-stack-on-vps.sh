@@ -3230,9 +3230,9 @@ docker compose \
 echo "==> finance create idempotency indexes applied successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql
-# Read indexes on payout_requests.senior_id and transactions.payout_request_id / recipient_id (backlog
-# 369), and what the older replays skip: a disabled salary trigger, a hand-edited view, an index with
-# another definition (backlog 562). Runs after every file that adds a column to `transactions`, and
+# Read indexes on payout_requests.senior_id and transactions.payout_request_id / recipient_id /
+# project_id / manager_id, and what the older replays skip: a disabled salary trigger, a hand-edited
+# view, an index with another definition (backlog 369, 562). Runs after every file that adds a column to `transactions`, and
 # before the grants, because it can replace a view. No API depends on it. One transaction, ten lock
 # attempts of 2s: a blocked build fails the deploy here, with the old API still serving; re-run it.
 FINANCE_READ_INDEXES_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql"

@@ -91,44 +91,44 @@ interface PwaRuntimeCachingRule {
 
 export const pwaRuntimeCaching: PwaRuntimeCachingRule[] = [
   {
-    // S3-медиа (изображения + PDF): CacheFirst + нормализация ключа.
-    // S3-объекты иммутабельны — presigned URL меняется при каждом запросе,
-    // но контент по одному и тому же origin+pathname всегда одинаков.
-    // Кешируем по origin+pathname, игнорируя presigned query-параметры (X-Amz-*, Expires…).
+    // S3 media (images + PDF): CacheFirst + key normalisation.
+    // S3 objects are immutable: the presigned URL changes on every request, but
+    // the content behind one origin+pathname is always the same.
+    // Cache by origin+pathname, ignoring presigned query params (X-Amz-*, Expires…).
     //
     // PDF fetch (documents-pdf-preview task):
-    //   Добавлен матч для кросс-origin GET-запросов с .pdf в pathname ИЛИ
-    //   любого кросс-origin-запроса без /api/ в pathname (presigned S3 blob fetch).
-    //   Контракты/инвойсы (same-origin /api/*) не матчатся — они больше не
-    //   проходят ни через один runtimeCaching-rule (см. api-cache выше в шапке
-    //   файла — /api/* никогда не кешируется, у него нет "куда убегать").
+    //   Also matches cross-origin GET requests with .pdf in the pathname, or with
+    //   an X-Amz-Signature query param (presigned S3 blob fetch).
+    //   Contracts and invoices (same-origin /api/*) do not match: they no longer
+    //   pass through any runtimeCaching rule (see api-cache in the file header:
+    //   /api/* is never cached, so it has nowhere to leak to).
     //
-    // Prod NOTE: AWS S3 bucket CORS должен разрешать GET с web-origin
+    // Prod NOTE: the AWS S3 bucket CORS must allow GET from the web origin
     //   (AllowedOrigins: https://yourdomain.com, AllowedMethods: GET).
-    //   В dev локальный S3-стенд уже сконфигурирован (OPTIONS → Access-Control-Allow-Origin).
+    //   In dev the local S3 stand is already configured (OPTIONS → Access-Control-Allow-Origin).
     urlPattern: ({ url, request }: { url: URL; request: Request }) => {
-      // Кросс-origin (не наш frontend)
+      // Cross-origin only (not our frontend)
       if (url.origin === self.location.origin) return false
-      // Исключаем /api/ пути (same-origin proxy — не попадут сюда, но на всякий)
+      // Exclude /api/ paths (the same-origin proxy never gets here, but just in case)
       if (url.pathname.startsWith('/api/')) return false
-      // Изображения (по destination)
+      // Images (by destination)
       if (request.destination === 'image') return true
-      // PDF fetch — по расширению или Content-Type (presigned S3 blob)
+      // PDF fetch, by extension (presigned S3 blob)
       if (url.pathname.toLowerCase().endsWith('.pdf')) return true
-      // security MED-3 (task-scan-cache-leak): кросс-origin GET без
-      // destination может быть presigned S3/R2 blob-fetch (use-document-blob.ts
-      // — S3 keys без расширения у PDF, если загружен без него, дают
-      // destination==='' у fetch(mode:'cors')). Раньше условие матчило ЛЮБОЙ
-      // такой GET, полагаясь на то, что API живёт на том же origin (тогда
-      // проверка pathname выше уже его отсеяла) — приватность держалась на
-      // ТОПОЛОГИИ деплоя, а не на содержимом запроса. При вынесении API на
-      // отдельный поддомен (api.domain.com) обычный JSON GET той же формы
-      // (destination==='') поймал бы это правило и лёг бы в 30-дневный кеш.
-      // Теперь условие сужено до присутствия AWS SigV4 presigned-параметра
-      // (X-Amz-Signature) — его ВСЕГДА ставит getSignedUrl() из
-      // @aws-sdk/s3-request-presigner (apps/api/src/documents/s3.service.ts)
-      // и НИКОГДА не будет у обычного JSON API-ответа. Проверка привязана к
-      // протоколу хранилища, а не к тому, где живёт API.
+      // security MED-3 (task-scan-cache-leak): a cross-origin GET without a
+      // destination may be a presigned S3/R2 blob fetch (use-document-blob.ts:
+      // a PDF whose S3 key has no extension gives destination==='' under
+      // fetch(mode:'cors')). The condition used to match ANY such GET and relied
+      // on the API living on the same origin (the pathname check above would
+      // then have filtered it out), so privacy rested on the deploy TOPOLOGY, not
+      // on the content of the request. With the API moved to its own subdomain
+      // (api.domain.com), a plain JSON GET of the same shape (destination==='')
+      // would have matched this rule and landed in the 30-day cache.
+      // The condition is now narrowed to the presence of the AWS SigV4 presigned
+      // param (X-Amz-Signature): getSignedUrl() from @aws-sdk/s3-request-presigner
+      // (apps/api/src/documents/s3.service.ts) ALWAYS sets it, and a plain JSON
+      // API response NEVER has it. The check is tied to the storage protocol,
+      // not to where the API lives.
       if (
         request.method === 'GET' &&
         request.destination === '' &&
@@ -144,16 +144,16 @@ export const pwaRuntimeCaching: PwaRuntimeCachingRule[] = [
         {
           cacheKeyWillBeUsed: async ({ request }: { request: Request }) => {
             const u = new URL(request.url)
-            // Срезаем presigned query-параметры S3 (X-Amz-*, Expires, …)
+            // Strip the presigned S3 query params (X-Amz-*, Expires, …)
             return u.origin + u.pathname
           },
-          // security: privacy-инвариант держится на КОДЕ (три независимых слоя,
-          // не один): (1) urlPattern выше теперь требует X-Amz-Signature для
-          // catch-all ветки (MED-3) — не топология деплоя; (2) crossOrigin на
-          // <img> (document-image.tsx, HIGH-1) делает ответ читаемым, чтобы
-          // ЭТА проверка вообще могла увидеть заголовок; (3) сама проверка —
-          // уважаем Cache-Control: no-store → не кешируем приватные документы,
-          // даже если первые два слоя почему-то не отсеяли запрос.
+          // security: the privacy invariant rests on CODE (three independent layers,
+          // not one): (1) urlPattern above now requires X-Amz-Signature for the
+          // catch-all branch (MED-3), not the deploy topology; (2) crossOrigin on
+          // <img> (document-image.tsx, HIGH-1) makes the response readable, so that
+          // THIS check can see the header at all; (3) the check itself: honour
+          // Cache-Control: no-store → never cache private documents, even if the
+          // first two layers somehow let the request through.
           cacheWillUpdate: async ({ response }: { response: Response }) => {
             const cc = response.headers.get('cache-control') ?? ''
             return cc.includes('no-store') ? null : response

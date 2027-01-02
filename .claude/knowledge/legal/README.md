@@ -40,7 +40,7 @@ A new topic file must contain:
 4. **Body** — the substance plus how it applies to our business (CRM Cheeky Cheese IT, UA outsourcing)
 5. **Related** — links to related files in `.claude/knowledge/legal/` or `docs/business/`
 
-Example (illustrative; the figures and the related file are placeholders):
+Example (illustrative; the figures are placeholders):
 
 ```markdown
 # FOP group 3 — income limit
@@ -60,7 +60,7 @@ Checked monthly in the Finance dashboard.
 
 ## Related
 
-- `.claude/knowledge/legal/ua-fop/fop-currency-ops.md` — currency operations within the limit
+- `.claude/knowledge/legal/cross-cutting/citation-rules.md` — how to cite a source
 - `docs/business/modules/finance.md` — the finance flow
 ```
 

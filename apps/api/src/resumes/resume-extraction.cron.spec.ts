@@ -141,12 +141,22 @@ describe('ResumeExtractionCronService', () => {
     await expect(cron.handleStuckExtractions()).resolves.toBeUndefined()
     expect(sweepStuckExtractions).toHaveBeenCalledTimes(1)
     expect(sweepStuckRenders).toHaveBeenCalledTimes(1)
-    expect(errors.mock.calls.map((c) => c[0])).toEqual([
-      'Resume verification sweep failed: lock timeout',
-    ])
+    expect(errors.mock.calls.map((c) => c[0])).toEqual(['Resume verification sweep failed: Error'])
     expect(warns).not.toHaveBeenCalled()
     errors.mockRestore()
     warns.mockRestore()
+  })
+
+  it('logs the name of a storage error, never its message with the object key', async () => {
+    const errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {})
+    const fail = () => Promise.reject(new TypeError('GetObject failed for senior-resumes/u/cv.pdf'))
+    const { cron } = buildCron({ sweep: fail, stalled: fail })
+    await cron.handleStuckExtractions()
+    expect(errors.mock.calls).toEqual([
+      ['Resume extraction sweep failed: TypeError'],
+      ['Resume verification sweep failed: TypeError'],
+    ])
+    errors.mockRestore()
   })
 
   it('logs the stalled count only when a run was swept', async () => {

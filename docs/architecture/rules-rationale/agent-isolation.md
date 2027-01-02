@@ -125,7 +125,8 @@ Two things are worth carrying forward from that mistake:
    nobody has checked.
 2. **The canonical example in the rule was itself a collision.** `"$SCRATCH/checkout"` is a _shared_
    name in a _shared_ directory: two agents of one session that both follow the example literally
-   land on the same path. The rule now asks for a name of the agent's own.
+   land on the same path. The rule now uses `mktemp -d …/<agent-dir>/checkout.XXXXXX`: the agent
+   directory separates siblings, the random suffix separates runs.
 
 #### What the guard actually checks now
 
@@ -134,18 +135,21 @@ differs per agent is **`agent_id`**, which the harness fills from the subagent t
 leaves empty on the main thread (`createBaseHookInput` in `utils/hooks.ts` of the Claude Code
 source: "Hooks use agent_id presence to distinguish subagent calls from main-thread calls").
 
-So ownership is not read off the path at all — it is **recorded**: when this hook watches an agent run
-`git worktree add` with a **literal** target inside the scratchpad, it appends one
-`<agent_id>\t<path>` line to a ledger there. At remove time only paths recorded against the calling
+So ownership is not read off the path at all — it is **recorded** in a ledger when a hook sees an agent
+create a tree inside the scratchpad. At remove time only paths recorded against the calling
 `agent_id` are permitted; everything else in the scratchpad gets `WORKTREE-UNRECORDED`. The key comes
 from the harness, not from the command, and the line is written by the hook, not by the caller —
 which is what makes this a check rather than a claim.
 
-#### What may be recorded, and why each condition is load-bearing
+#### What the first recorder required, and why each condition was load-bearing
 
-The `add` branch decides ownership, so it is the part worth being strict in. A target is recorded only
-when it is **literal**, **absolute**, strictly **below** the scratchpad root by at least one
-component, and **does not already exist**. The first draft required only "literal, somewhere under
+This section describes the first recorder, which ran in PreToolUse. Since 2026-12-15 the PostToolUse
+hook `post:bash:worktree-ledger` records instead, after git ran; its conditions are in `hook-gates.md`
+§"The worktree-ownership ledger".
+
+The `add` branch decides ownership, so it is the part worth being strict in. A target was recorded only
+when it was **literal**, **absolute**, strictly **below** the scratchpad root by at least one
+component, and **did not already exist**. The first draft required only "literal, somewhere under
 the scratchpad", and each of the other three conditions comes from a defect found in review:
 
 | Condition      | What it stops                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -154,21 +158,21 @@ the scratchpad", and each of the other three conditions comes from a defect foun
 | below the root | `is_owned` matches prefixes, so a single line for the scratch **root** makes every sibling checkout "mine" — CR-M-1 re-opened by the fix for CR-M-1.                                                                                                                                                                                                                                                                                                                                                                                 |
 | does not exist | **The load-bearing one.** A PreToolUse hook records before git runs, so `git worktree add <a live sibling checkout>` fails in git and still left a line claiming it, and the next `remove` was permitted: PR #544 between siblings in two commands. A tree that already exists is not a tree this command creates.                                                                                                                                                                                                                   |
 
-The residual, stated because it cannot be closed from PreToolUse: if the add fails for an unrelated
-reason (a bad sha), the line survives for a path that was never created, so a sibling that later picks
-the **same literal path** could have it removed by this agent. It needs both agents to choose one
-name, which is why rule 4 now asks for a name of your own instead of `checkout`. Closing it properly
-needs a PostToolUse companion that records only after git reports success.
+The residual could not be closed from PreToolUse: if the add failed for an unrelated reason (a bad sha),
+the line survived for a path that was never created, so a sibling that later picked the **same literal
+path** could have it removed by this agent. The PostToolUse recorder closed it: a failed add records
+nothing. The `mktemp` name in rule 4 also keeps two agents from choosing one path.
 
-Four further limits, each deliberate and each pinned by a case:
+Four further limits. Two hold as written; the PostToolUse recorder changed the other two:
 
-- a **non-literal** add (`"$SCRATCH/co"`) records nothing, so its own maker cannot remove it later.
-  The remedy is the one `WORKTREE-OPAQUE` already asks for, applied one step earlier: expand once,
-  then use the literal for both the add and the remove;
+- a **non-literal** add (`"$SCRATCH/co"`) recorded nothing. It is recorded now, but rule 4 still asks for
+  a literal path: the remove needs one anyway (`WORKTREE-OPAQUE`), and an open snapshot of a
+  non-literal add contests every other new checkout of the session, while a literal one contests only
+  a path with the same last component;
 - a **re-dispatched** agent is a new `agent_id` and cannot remove its previous instance's checkout —
   rule 6 working as intended, since it cannot know that tree is abandoned;
-- **no `agent_id`** (main thread, or a runtime that omits the field) records nothing and permits
-  nothing, i.e. the behaviour from before the widening;
+- **no `agent_id`** recorded nothing and permitted nothing. Now the main thread is recorded under its
+  `session_id` and may remove what its own session recorded;
 - the ledger write is wrapped and its failure ignored: a hook that died over bookkeeping would refuse
   the command it was only observing.
 
@@ -315,9 +319,9 @@ are closed by `pre:bash:cross-agent-blast`.
 
 ---
 
-A **literal** path, and a name of your own (`co-pr1024`, not `checkout`): the scratchpad is shared,
-so `checkout` is a name your siblings use too, and only a literal path can be recorded as yours
-(rule 6). Not in another agent's working directory and not in a shared checkout. The hook does not block
+A **literal** path, and a name of your own (`<agent-dir>/checkout.<suffix>` from `mktemp -d`, not a bare
+`checkout`): the scratchpad is shared, so `checkout` is a name your siblings use too, and only a literal
+path can be removed later (rule 6). Not in another agent's working directory and not in a shared checkout. The hook does not block
 reading a foreign tree, but it is still a bad idea: the tree of a live agent changes under you, and
 you will not see it.
 
@@ -325,21 +329,19 @@ you will not see it.
 
 **The session scratchpad is SHARED with the other agents of your session** — one flat directory
 holding every sibling's checkout. So a scratch path proves nothing about whose it is, and the hook
-answers "mine" from a record instead: it writes `<agent_id> <path>` when it sees you create a
-worktree at a path that is **literal, absolute, below the scratchpad root, and not already there**,
-and permits removing only what is recorded against you (`WORKTREE-UNRECORDED` otherwise). The last
-condition is why an `add` aimed at a tree that already exists records nothing: a hook runs before
-git, so a path git is about to refuse is not a path you created. Practical consequence — expand the
-variable once and use the literal for both steps:
+answers "mine" from a record instead: `post:bash:worktree-ledger` writes one when git really created a
+new tree **below the scratch root**, and the remove is permitted only for what is recorded against you
+(`WORKTREE-UNRECORDED` otherwise). An `add` aimed at a tree that already exists creates nothing, so it
+records nothing. Practical consequence — use the path `mktemp` printed as the literal for both steps:
 
 ```bash
-echo "$SCRATCH"                                          # once, to get the literal
-git worktree add --detach /abs/scratch/co-pr1024 <sha>   # recorded as yours
-git worktree remove --force /abs/scratch/co-pr1024       # permitted
+mkdir -p /abs/scratch/<agent-dir> && mktemp -d /abs/scratch/<agent-dir>/checkout.XXXXXX
+git worktree add --detach /abs/scratch/<agent-dir>/checkout.<suffix> <sha>   # recorded as yours
+git worktree remove --force /abs/scratch/<agent-dir>/checkout.<suffix>       # permitted
 ```
 
-A sibling's checkout, a path created through an unexpanded variable, and a re-dispatched instance of
-yourself all stay refused — none of them is a tree you can know is free.
+A sibling's checkout, a contested one (`hook-gates.md`), and a re-dispatched instance of yourself all
+stay refused — none of them is a tree you can know is free.
 
 **Your own — remove it by an explicit path, not a variable.** The hook cannot expand `"$w"` and so
 cannot say whose directory it is; an opaque path gets the refusal `WORKTREE-OPAQUE`. Cleanup in a
@@ -383,3 +385,12 @@ Why that is the cure: **an agent's working directory is reset to its session's d
 calls** (a property of the harness, not a bug). So a `cd` at the start of work is **not retained**,
 and an agent that was not issued its own directory returns to the shared one on every next call. The
 reset is harmless by itself — it is harmful exactly when the session directory is shared.
+
+## Moved from the rule 2027-01-02
+
+The always-on rule was shortened. Rule numbers did not change. Detail that left it now lives here:
+
+- rules 1–3 and 10, the dispatcher's half → `orchestration-routing.md` §"Dispatch isolation"
+- rules 9 and 10, screenshots and the shared browser → skill `playwright-patterns` §6
+- rule 5, finding and ending a process by PID on Windows → skill `dev-flow-resilience` §C4
+- which hook predicate watches which rule, and what the harness itself refuses → `hook-gates.md`

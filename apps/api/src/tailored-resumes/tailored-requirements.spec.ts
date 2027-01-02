@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { EMPTY_RESUME_CONTENT, type ResumeContent } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import { MAX_POSTING_CHARS } from '../extraction-worker/link-contract'

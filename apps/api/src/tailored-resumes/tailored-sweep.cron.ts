@@ -18,7 +18,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { DatabaseService } from '../database/database.service'
-import { describeDbError } from '../database/pg-errors'
+import { safeErrorReason } from '../database/pg-errors'
 import { tailoredResumes } from '../database/schema'
 import { S3Service } from '../documents/s3.service'
 import { MAX_ORPHAN_DELETES_PER_RUN } from '../resumes/resume-orphan-sweep.cron'
@@ -91,8 +91,8 @@ export class TailoredSweepCron {
           ),
         )
     } catch (err: unknown) {
-      this.logger.warn(`Tailored run sweep stopped: reason="${reason(err)}"`)
-      this.alert('Tailored run sweep stopped', { reason: reason(err) })
+      this.logger.warn(`Tailored run sweep stopped: reason="${safeErrorReason(err)}"`)
+      this.alert('Tailored run sweep stopped', { reason: safeErrorReason(err) })
       return ended
     }
     for (const row of rows) {
@@ -107,8 +107,10 @@ export class TailoredSweepCron {
         if (isRenderStalled(row, now) && (await this.failRender(row.id, row.pdfRenderId)))
           ended.renders += 1
       } catch (err: unknown) {
-        this.logger.warn(`Tailored run sweep skipped row=${row.id} reason="${reason(err)}"`)
-        this.alert('Tailored run sweep skipped a row', { reason: reason(err) })
+        this.logger.warn(
+          `Tailored run sweep skipped row=${row.id} reason="${safeErrorReason(err)}"`,
+        )
+        this.alert('Tailored run sweep skipped a row', { reason: safeErrorReason(err) })
       }
     }
     return ended
@@ -188,13 +190,15 @@ export class TailoredSweepCron {
             }
           } catch (err: unknown) {
             r.failed += 1
-            this.logger.warn(`Tailored orphan not deleted: key=${key} reason="${reason(err)}"`)
+            this.logger.warn(
+              `Tailored orphan not deleted: key=${key} reason="${safeErrorReason(err)}"`,
+            )
           }
         }
       } while (token)
     } catch (err: unknown) {
-      this.logger.warn(`Tailored orphan sweep stopped: reason="${reason(err)}"`)
-      this.alert('Tailored orphan sweep stopped', { reason: reason(err) })
+      this.logger.warn(`Tailored orphan sweep stopped: reason="${safeErrorReason(err)}"`)
+      this.alert('Tailored orphan sweep stopped', { reason: safeErrorReason(err) })
       this.summary(r)
       return r
     }
@@ -217,7 +221,7 @@ export class TailoredSweepCron {
     void this.telemetry
       .recordError({ source: 'API', message, route: '/api/tailored-resumes', meta })
       .catch((err: unknown) => {
-        this.logger.error(`Telemetry rejected a sweep failure: ${reason(err)}`)
+        this.logger.error(`Telemetry rejected a sweep failure: ${safeErrorReason(err)}`)
       })
   }
 
@@ -228,9 +232,4 @@ export class TailoredSweepCron {
       `Tailored orphan sweep: deleted=${r.deleted} failed=${r.failed} referenced=${r.referenced} young=${r.young} gone=${r.gone} complete=${r.complete}`,
     )
   }
-}
-
-function reason(err: unknown): string {
-  // SR-L-1: the class only; a storage or driver message can carry an object key or PII
-  return describeDbError(err) ?? (err instanceof Error ? err.name : 'unknown error')
 }

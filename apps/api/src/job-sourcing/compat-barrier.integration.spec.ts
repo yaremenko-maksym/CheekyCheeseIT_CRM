@@ -722,17 +722,12 @@ describe.skipIf(!hasDatabaseUrl()).each(BRIDGE_FLAG_VALUES)(
         expect(new Set(fingerprints).size).toBe(fingerprints.length)
       })
 
-      it('flag ON: the roster + exclusions are read ONCE per drain pass (O(S), not O(P×S))', async () => {
-        const spy = vi.spyOn(
-          service as unknown as { buildExclusionSet: (id: string) => Promise<unknown> },
-          'buildExclusionSet',
-        )
+      it('flag ON: the roster + exclusions are read ONCE per drain pass, for all seniors together', async () => {
+        const spy = vi.spyOn(service, 'buildExclusionSets')
         const result = await service.collectSource(source)
         expect(result.created).toBeGreaterThan(1) // P > 1 postings in the golden feed
-        // O(S), not O(P×S): each eligible senior's exclusion set is read AT MOST ONCE per pass, no
-        // matter how many postings are drained. The call count equals the distinct senior count.
-        const seniorArgs = spy.mock.calls.map((c) => c[0])
-        expect(seniorArgs.length).toBe(new Set(seniorArgs).size)
+        // One call for the whole roster, however many postings are drained.
+        expect(spy).toHaveBeenCalledTimes(1)
         spy.mockRestore()
       })
 

@@ -49,12 +49,11 @@ const base = {
 }
 
 describe('notification types — registry', () => {
-  // task-i18n-stage4-task6: 13 = 10 исходных + 3 замороженных типа (инвойсы,
-  // вакансии), зарегистрированных в `NEW_NOTIFICATION_TYPES`. Порядок — по
-  // группам (`INFORMING_NOTIFICATION_TYPES`, `ACTION_REQUIRED_NOTIFICATION_
-  // TYPES`, `ADMIN_NOTIFICATION_TYPES`), «три старых» больше НЕ дублируются
-  // литералом в `notifications.ts` — иначе `z.enum` несёт повторяющиеся
-  // значения.
+  // task-i18n-stage4-task6: 13 = 10 original types + 3 frozen ones (invoices,
+  // vacancies) registered in `NEW_NOTIFICATION_TYPES`. The order is by group
+  // (`INFORMING_NOTIFICATION_TYPES`, `ACTION_REQUIRED_NOTIFICATION_TYPES`,
+  // `ADMIN_NOTIFICATION_TYPES`). The three old types must NOT be repeated as a
+  // literal in `notifications.ts`, or `z.enum` carries duplicate values.
   it('the enum carries exactly these types, group by group', () => {
     expect(notificationTypeSchema.options).toEqual([
       'TRANSACTION_ADDED',
