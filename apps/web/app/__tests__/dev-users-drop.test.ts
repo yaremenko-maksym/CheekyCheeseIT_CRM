@@ -52,18 +52,19 @@ describe('DEV_USERS — structural contract (security audit Fix#2 + Fix#3)', () 
     expect(drop?.email).toMatch(/\.drop@cheekycheese\.dev$/)
   })
 
-  it('admin entries use real admin account emails from seed.ts', () => {
+  it('ADMIN and MANAGER entries use the seeded account emails and roles', () => {
+    // Labels must match the role in seed users.data.ts (kostya is a MANAGER there).
     const admins = DEV_USERS.filter((u) => u.label.includes('ADMIN'))
-    expect(admins).toHaveLength(2)
-    // Must be exactly the two seeded admin emails
-    const adminEmails = admins.map((u) => u.email)
-    expect(adminEmails).toContain('yaremenkomaksym99@gmail.com')
-    expect(adminEmails).toContain('kostya@cheekycheeseit.com')
+    expect(admins.map((u) => u.email)).toEqual(['yaremenkomaksym99@gmail.com'])
+    const managers = DEV_USERS.filter((u) => u.label.includes('MANAGER'))
+    expect(managers.map((u) => u.email)).toEqual(['kostya@cheekycheeseit.com'])
   })
 
-  it('dev users (non-admin) use @cheekycheese.dev domain', () => {
-    const nonAdmins = DEV_USERS.filter((u) => !u.label.includes('ADMIN'))
-    nonAdmins.forEach((u) => {
+  it('dev users (non-admin, non-manager) use @cheekycheese.dev domain', () => {
+    const devUsers = DEV_USERS.filter(
+      (u) => !u.label.includes('ADMIN') && !u.label.includes('MANAGER'),
+    )
+    devUsers.forEach((u) => {
       expect(u.email).toMatch(/@cheekycheese\.dev$/)
     })
   })

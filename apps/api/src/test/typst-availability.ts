@@ -12,9 +12,10 @@
  * skips its render cases on such a platform calls it only behind `REAL_SANDBOX`.
  *
  * Production has it (PR #503 pins 0.15.1 at /usr/local/bin/typst in the API
- * image). A developer machine gets it with one `brew install typst`. CI needs
- * one step in the quality job — named in the failure message so the fix is not
- * a research project.
+ * image). A developer machine gets the pinned build from
+ * `scripts/devops/install-typst-from-dockerfile.sh <dir>`, then puts `<dir>` on
+ * PATH or sets TYPST_BIN. CI needs one step in the quality job — named in the
+ * failure message so the fix is not a research project.
  */
 import { execFileSync } from 'node:child_process'
 import { typstBinary } from '../resumes/resume-typst.service'
@@ -51,7 +52,8 @@ export function assertTypstAvailable(): void {
       `Reason: ${availability.reason}`,
       '',
       'This is a MISSING TOOL, not a broken test — and it is reported rather than skipped on purpose.',
-      '  • locally:  brew install typst   (or set TYPST_BIN to an existing binary)',
+      '  • locally:  scripts/devops/install-typst-from-dockerfile.sh "$HOME/.cache/crm-typst-bin"',
+      '              then add that directory to PATH, or set TYPST_BIN=<dir>/typst',
       '  • in CI:    add a step to the quality job installing the same 0.15.1 the',
       '              image pins (see apps/api/Dockerfile, stage "typst")',
       '  • in prod:  already present at /usr/local/bin/typst via PR #503',

@@ -188,7 +188,7 @@ function GoogleIcon() {
 // marking all code paths through DevLoginSection as dead code.
 export const DEV_USERS = [
   { email: 'yaremenkomaksym99@gmail.com', label: 'Admin 1 — ADMIN (Maksym)' },
-  { email: 'kostya@cheekycheeseit.com', label: 'Admin 2 — ADMIN (Kostya)' },
+  { email: 'kostya@cheekycheeseit.com', label: 'Manager 1 — MANAGER (Kostya)' },
   { email: 'oleksiy.kovalenko@cheekycheese.dev', label: 'Senior 1 — SENIOR (Oleksiy)' },
   { email: 'dmytro.marchenko@cheekycheese.dev', label: 'Senior 2 — SENIOR (Dmytro)' },
   { email: 'sofia.bondarenko@cheekycheese.dev', label: 'Junior 1 — JUNIOR (Sofia)' },

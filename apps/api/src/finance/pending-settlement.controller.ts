@@ -24,21 +24,13 @@
  * task-receipts-backend (review round 1, MED-1): the legacy 2-segment
  * `POST /api/pending-settlements/:id/settle-company` (obligation-id) route was
  * REMOVED. It ignored its request body entirely (`@Body() _body: unknown`),
- * so it settled a COMPANY debt with NO funding selection and NO mandatory
- * receipt — a privileged (ADMIN-only) bypass of the mandatory-
- * receipt invariant this feature introduces everywhere else. Verified dead
- * from the product surface: `apps/web` has ZERO callers of this route (only
- * the 3-segment by-source-transaction variant below is wired to the finance
- * page). The underlying `PendingSettlementService.settleByAdmin` method is
- * UNCHANGED and still used internally by `settleByAdminSourceTransaction`
- * plus every existing unit/integration spec (all of which call the service
- * method directly, never this HTTP route — grep confirmed apps/api has no
- * supertest-style HTTP-level spec for it). KNOWN FOLLOW-UP: apps/e2e/tests/
- * pending-settlement.spec.ts (`ADMIN settles COMPANY debt …` test) and
- * apps/e2e/tests/rbac-matrix-smoke.spec.ts (the `:id/settle-company` RBAC
- * block) call this route directly via raw HTTP and will 404 until AutoTest
- * removes/updates them in the next commit on this branch (frontend/e2e are
- * already sequenced as follow-up commits per the task's own plan).
+ * so it settled an admin obligation with NO funding selection and NO mandatory
+ * receipt — a privileged (ADMIN-only) bypass of the mandatory-receipt
+ * invariant this feature introduces everywhere else. The 3-segment
+ * by-source-transaction route below is the only settle route. No caller in
+ * apps/web or apps/e2e still uses the removed route. The underlying
+ * `PendingSettlementService.settleByAdmin` method is unchanged and still used
+ * by `settleByAdminSourceTransaction`.
  */
 import {
   Body,
