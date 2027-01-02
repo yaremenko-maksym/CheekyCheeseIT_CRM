@@ -710,9 +710,9 @@ and the full report stays in the `mutation-report-<package>` artifact.
 
 ## Web chunks (`MUTATION_CHUNK`)
 
-The PR gate runs `@crm/web` as 13 matrix legs, `MUTATION_CHUNK=1/13` to `13/13`. Each leg mutates its own part of
+The PR gate runs `@crm/web` as 15 matrix legs, `MUTATION_CHUNK=1/15` to `15/15`. Each leg mutates its own part of
 the changed files, with its own initial run and its own budget. `chunkFiles` in `mutation-gate.mjs` makes the
-split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk.
+split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk, except a heavy file (below).
 
 The rule: files outside `components/` and `routes/` first, then by path, cut into one part per leg, of about equal
 changed lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
@@ -769,11 +769,17 @@ the first one), initial run included, by Stryker's own forecast and with static 
 an estimate, not a measurement: a static mutant was taken as one outside every function body, which finds 79 of the 106 in
 chunk 1/4, and the other 27 were assumed to be spread like these 79. Each chunk that has files costs its own
 setup, build and initial run. Chunks are cheap only when they are empty, on a PR with fewer changed web files than
-chunks: 13 files of equal size already fill all 13. The split goes by changed lines, not by mutants, so chunks with
+chunks: as many files of equal size as there are chunks already fill them all. The split goes by changed lines, not by mutants, so chunks with
 equal lines can still differ in time.
 
 **The budget of a web chunk is 4 hours now, the figures above are from 3.** On 2027-01-02 chunk 1/13 of #1859 used up 3 hours twice, at 704 and at 713 of 715 mutants, 0 survived; the same 715 had taken 2 h 16 min before.
 The initial run took 24:30 and 25:55 against 18:23 then, so the runner was slower; 63 static mutants are about 48% of the test time. The other 12 chunks took at most 1 h 56 min.
+
+**Heavy files have chunks of their own.** More time did not help either: on 2027-01-02 chunk 1/13 of #1859 used up 4 hours at 708 of 715 mutants. The report of a run that did finish shows the cause: one file, `app/hooks/use-quiet-start.ts`, had 283 of the 715 mutants and about 71% of the test executions of the chunk.
+Every dialog uses that file, so some of its mutants run 3,000 to 6,800 tests each before one fails, and one makes the test runner crash and start three times.
+`lib/mutation-heavy-files.mjs` lists such files. When one is in the diff, the other files are split as before over the chunks that are left, and the heavy file is taken out of its chunk and cut into pieces, one in each of the last chunks. With this file that is 13 chunks and 2 pieces.
+The pieces hold exactly the changed lines of the file. Stryker takes a mutant only when it lies inside one range, so a file may be cut only before a top-level function: a cut inside a function would lose the mutants that span it.
+Estimated on the slowest runner seen, initial run included: 95 minutes for the rest of the old first chunk, 130 and 90 for the two pieces. To find the next heavy file, sum `testsCompleted` per file in the `mutation-report` artifact of a slow chunk.
 
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
 full initial run, and that chunk can still hit the initial-run limit (45 minutes, counted inside the budget). No split helps: one such file alone

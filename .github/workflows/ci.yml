@@ -1903,19 +1903,21 @@ jobs:
           # Web runs in chunks of the changed files, each with its own initial run and
           # its own budget (runbook, "Web chunks"). The k/N values must stay complete:
           # test-mutation-gate-chunks.sh fails when one is missing.
-          - { name: '@crm/web', slug: 'web-1', chunk: '1/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-2', chunk: '2/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-3', chunk: '3/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-4', chunk: '4/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-5', chunk: '5/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-6', chunk: '6/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-7', chunk: '7/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-8', chunk: '8/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-9', chunk: '9/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-10', chunk: '10/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-11', chunk: '11/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-12', chunk: '12/13', budget: 14400, timeout: 255 }
-          - { name: '@crm/web', slug: 'web-13', chunk: '13/13', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-1', chunk: '1/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-2', chunk: '2/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-3', chunk: '3/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-4', chunk: '4/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-5', chunk: '5/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-6', chunk: '6/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-7', chunk: '7/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-8', chunk: '8/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-9', chunk: '9/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-10', chunk: '10/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-11', chunk: '11/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-12', chunk: '12/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-13', chunk: '13/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-14', chunk: '14/15', budget: 14400, timeout: 255 }
+          - { name: '@crm/web', slug: 'web-15', chunk: '15/15', budget: 14400, timeout: 255 }
     env:
       S3_ENDPOINT: http://localhost:9000
       S3_FORCE_PATH_STYLE: 'true'
