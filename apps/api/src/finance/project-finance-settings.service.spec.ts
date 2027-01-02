@@ -33,6 +33,7 @@ function makeDb(opts: {
   const txFindFirst = vi.fn(async () => opts.existing)
   const setCalls: Array<{ table: string; values: unknown }> = []
   const insertCalls: Array<{ table: string; values: unknown }> = []
+  const auditRows: unknown[] = []
   // One row, or one row per attempt (the last one repeats).
   const attempts = Array.isArray(opts.project) ? opts.project : [opts.project]
   const lockedProject = () => {
@@ -65,7 +66,8 @@ function makeDb(opts: {
     }),
     insert: (table: never) => ({
       values: async (values: unknown) => {
-        insertCalls.push({ table: getTableName(table), values })
+        if (getTableName(table) === 'project_audit_log') auditRows.push(values)
+        else insertCalls.push({ table: getTableName(table), values })
         steps.push(`insert ${getTableName(table)}`)
       },
     }),
@@ -81,6 +83,7 @@ function makeDb(opts: {
     db,
     setCalls,
     insertCalls,
+    auditRows,
     transaction,
     readBackFindFirst,
     txFindFirst,
@@ -232,6 +235,39 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
   })
 })
 
+describe('the audit row of a saved share', () => {
+  const saveOn30 = async (share: number | null | undefined, impersonatorId?: string) => {
+    const { db, auditRows } = makeDb({
+      project: { seniorSharePercentOverride: 30 },
+      existing: { projectId: 'p1' },
+    })
+    await new ProjectFinanceSettingsService(db as never).upsertProjectFinanceSettings(
+      'p1',
+      { seniorSharePercentOverride: share },
+      { ...user('ADMIN'), impersonatorId },
+    )
+    return auditRows
+  }
+
+  it.each([
+    ['another share', 20, undefined, 'ADMIN-1'],
+    ['a cleared share', null, undefined, 'ADMIN-1'],
+    ['an impersonated session', 20, 'operator', 'operator'],
+  ])('%s: the stored and the new value, and the real operator', async (_, after, by, actorId) => {
+    const changes = { seniorSharePercentOverride: { before: 30, after } }
+    expect(await saveOn30(after, by)).toEqual([
+      { actorId, targetId: 'p1', action: 'project_edited', changes },
+    ])
+  })
+
+  it.each([
+    ['the stored share', 30],
+    ['no share', undefined],
+  ])('%s in the form: no row', async (_, share) => {
+    expect(await saveOn30(share)).toEqual([])
+  })
+})
+
 describe('ProjectFinanceSettingsService lookups are scoped by a where clause', () => {
   it('the read-back and the in-transaction existing-row lookup each pass a where', async () => {
     const { db, readBackFindFirst, txFindFirst } = makeDb({
@@ -259,7 +295,12 @@ describe('upsertProjectFinanceSettings against another write of the project', ()
       const { db, steps } = makeDb({ project: { status: 'ACTIVE' }, existing })
       const svc = new ProjectFinanceSettingsService(db as never)
       await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 5 }, user('ADMIN'))
-      expect(steps).toEqual([...LOCKS_ONLY, `${write} project_finance_settings`, 'update projects'])
+      expect(steps).toEqual([
+        ...LOCKS_ONLY,
+        `${write} project_finance_settings`,
+        'update projects',
+        'insert project_audit_log',
+      ])
     }
   })
 
