@@ -235,7 +235,7 @@ export class JobSourcingService {
    * cannot go stale — see filtering.ts).
    */
   async buildExclusionSet(seniorId: string): Promise<JobExclusionDto[]> {
-    return (await this.buildExclusionSets([seniorId])).get(seniorId) ?? []
+    return (await this.buildExclusionSets([seniorId])).get(seniorId)!
   }
 
   /** The same set for many seniors, in two queries. Every requested id is a key of the result. */

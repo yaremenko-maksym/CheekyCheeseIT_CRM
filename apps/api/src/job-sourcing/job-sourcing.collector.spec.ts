@@ -1,5 +1,6 @@
 import type { Logger } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
+import type { JobExclusionDto } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { JobSourceCollector, budgetStateOf } from './job-sourcing.collector'
 import type { JobRunLedger } from './ownership/job-run-ledger'
@@ -47,5 +48,32 @@ describe('pauseAfterRefusal', () => {
       collector.pauseAfterRefusal({ id: 's1', type: 'DOU_RSS', config: {} }, 'refused'),
     ).resolves.toBeUndefined()
     expect(pauseLegacyAccess).not.toHaveBeenCalled()
+  })
+})
+
+describe('the bridge roster', () => {
+  it('pairs every eligible senior with the exclusions read for all of them in one call', async () => {
+    const [a, b] = [[{ value: 'a' }], []] as unknown as JobExclusionDto[][]
+    const buildExclusionSets = vi.fn(
+      async () =>
+        new Map([
+          ['s1', a!],
+          ['s2', b!],
+        ]),
+    )
+    const collector = new JobSourceCollector(
+      {} as unknown as DatabaseService,
+      {} as unknown as JobSourceRegistry,
+      undefined,
+      true,
+      {} as unknown as Logger,
+      buildExclusionSets,
+    )
+    vi.spyOn(collector, 'findEligibleSeniorIds').mockResolvedValue(['s1', 's2'])
+    await expect(collector['buildRoster']()).resolves.toEqual([
+      { seniorId: 's1', exclusions: a },
+      { seniorId: 's2', exclusions: b },
+    ])
+    expect(buildExclusionSets.mock.calls).toEqual([[['s1', 's2']]])
   })
 })
