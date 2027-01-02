@@ -118,7 +118,7 @@ Content (concrete, mirrors spec §4.7 + §4.8):
   - Tier 3 (trivial cosmetic: text, one spacing/color token) → ui-ux-designer conformance check vs synced design system (no browser round-trip).
 - **Tier is set by PM/orchestrator** at task creation via `## Design tier:` in the task file.
 - **Artifact contract:** `docs/design/<slug>.md` (coder-ready spec) + `docs/design/assets/<slug>/` (design.html + screenshots). This is the only interface the headless coder sees.
-- **Enforcement:** PM-dispatch gate (no UI coder without artifact/conformance), code-reviewer BLOCK if an `apps/web` PR lacks the design artifact + fidelity audit. `merge-approved` stays PM/owner-only (link [[feedback_reviewer_self_merge_incident]]).
+- **Enforcement:** PM-dispatch gate (no UI coder without artifact/conformance), code-reviewer BLOCK if an `apps/web` PR lacks the design artifact + fidelity audit. `merge-approved` stays PM/owner-only (link `.claude/agents/contracts.md`).
 - **Fallback (degraded):** if Claude Design unavailable/over-limit → ui-ux-designer Mode A textual spec; PR body notes `design-gate: degraded`.
 - **Related rules:** link `zone-of-write.md`, `light-track.md`, `skills-invocation.md`.
 

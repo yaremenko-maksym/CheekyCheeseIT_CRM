@@ -3,7 +3,7 @@
 **Date:** 2026-06-22
 **Status:** Approved (brainstorm) → pending implementation plan
 **Author:** Master session (PM orchestrator)
-**Related:** [[ui-ux-designer.md]], `.claude/rules/common/light-track.md`, `.claude/rules/common/zone-of-write.md`, [[feedback_reviewer_self_merge_incident]]
+**Related:** `.claude/agents/ui-ux-designer.md`, `.claude/rules/common/light-track.md`, `.claude/rules/common/zone-of-write.md`, `.claude/agents/contracts.md`
 
 > **UPDATE 2026-06-22 (post-upgrade):** the CLI was updated 2.1.143 → **2.1.185**, which **ships native**
 > `/design-login`, `/design-sync`, `/design` (verified in the binary: design-sync ×262, /design ×67,
@@ -140,7 +140,7 @@ The handoff to the coder — via a committed artifact-reference that the headles
   a conformance note (Tier 3). A snippet in `.claude/agents/pm-snippets.md`.
 - **Reviewer check:** on a PR touching `apps/web/**` / `apps/landing/**`, code-reviewer checks
   for the presence of the design artifact and the fidelity audit; otherwise `Verdict: BLOCK`.
-- **merge-approved** — unchanged: set ONLY by PM/owner (see [[feedback_reviewer_self_merge_incident]]).
+- **merge-approved** — unchanged: set ONLY by PM/owner (`.claude/agents/contracts.md`); a reviewer never sets it.
 
 ## 5. Control flow by tier (brief)
 

@@ -450,7 +450,7 @@ update workflow .github/workflows/ci.yml without workflows permission`. Two PRs 
       stubbed responses, which physically cannot check this: the fixture hard-codes the junior's name
       in `members`, i.e. exactly the response the server refuses to give.
       A server unit test for `mapProject` is needed.
-      The fourth recurrence of the pattern [[feedback_mocked_e2e_guards]].
+      The fourth recurrence of the same pattern: an E2E with mocked responses does not prove a backend guard.
       Related: 20 other E2E failures, each confirmed by running the same spec from `origin/main`.
 
     **Closed (2026-12-24).** project-map.util.spec.ts checks that a SENIOR sees JUNIOR members redacted and an ADMIN sees them unredacted.

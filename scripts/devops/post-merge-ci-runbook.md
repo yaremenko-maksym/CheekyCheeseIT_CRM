@@ -205,8 +205,7 @@ timeout reads `cancelled` and lands in `inconclusive` (a warning, no issue).
 
 **About `inconclusive`.** In a run that was not cancelled, this means an
 infrastructure failure: a job did not start, a runner died, a docker pull timed
-out on `Initialize containers` (precedent:
-[[project_stale_main_and_ci_infra_failures]]). Then main is **not validated**
+out on `Initialize containers` before any test ran. Then main is **not validated**
 and no issue opens, so the step prints a `::warning` with the rerun command:
 silence here would read as "all good".
 

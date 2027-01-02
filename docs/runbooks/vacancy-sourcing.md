@@ -11,15 +11,13 @@ items 8–11.
 
 ## 0. What is live, in one paragraph
 
-Only the **legacy DOU path** is meant to run in production: one `DOU_RSS` source, collected daily at 05:00 Kyiv by
-`JobSourcingCronService.collectLegacyDou` into the legacy `job_postings` / `job_suggestions` tables. Every other source
-type is registered as data only (`createProductionRegistry` registers `LegacyDouAdapter` alone), every activation flag
-defaults to `false`, and the new store (`job_source_records`, `job_opportunities`, queue tables) is empty. The
-`/job-queue` UI is mounted for ADMIN and HR and shows the new store, so it is empty in production. **Nothing in this
-file is switched on by reading it.** Activation is Task 8.2 and needs the owner (A3).
+The external sources collect in production into the new store (`job_source_records`, `job_opportunities`), and the
+`/job-queue` UI shows it. Which sources are connected, which are not and why is in `.claude/agents/project-state.md`
+§1.3, the only place that tracks it. A new source is seeded disabled and an ADMIN enables it (§11.4). DOU keeps its own
+legacy path, but its site refuses the production server, so it pauses itself.
 
-Production state measured 2026-11-14 (read-only, §13): see §13.3. That run found **schema drift that breaks the DOU
-path and the ADMIN source list** (§13.3, decision brief item 1).
+**The checklists and measurements dated 2026-11-14 (§11, §13.3) describe the state before the rollout.** They are a
+record, so do not read "nothing enabled" or "all disabled" there as current.
 
 ## 1. Components and ownership
 
@@ -122,6 +120,9 @@ after MP-05.**
   refusal) is **never** probed: for it, ADMIN reset failures stays the only recovery. Disabled, non-`ACTIVE`,
   cost-blocked and host-paused sources are not probed either. ADMIN reset failures still clears any capped source at
   once.
+- **No fallback parser, by decision** (owner, 2026-12-04). A second parser (JSON-LD or a model) and automatic field
+  mapping wait until at least 3 real `PARSE_DRIFT` runs occur in 30 days. In the breaks measured before the decision the
+  URL had moved, and neither would have helped.
 - **By decision, a LEGACY refusal writes NO `job_source_health_events` row and raises no health alert.** The detector
   pass and the alert path select reporting types only (`REPORTING_TYPES` excludes `DOU_RSS` and every `*_HTML` type),
   so a hand-written event row would be a state no classifier pass can produce or refresh. A legacy refusal is
@@ -201,13 +202,17 @@ action. Split recovery exists only inside the resolver (`revokedPairs`); reopen 
 
 ## 6. Source policy, attribution and credentials
 
-- **Catalog:** 31 `job_source_type` values; production holds 36 `job_sources` rows (1 DOU, 35 manifest rows, all
-  disabled). Dispositions: `DOU_RSS` legacy; 23 reporting types; 7 `*_HTML` types `BLOCKED` until Task 5.6.
+- **Catalog:** 31 `job_source_type` values; the disposition of each is its entry in `MANIFEST_DEFINITIONS`, and
+  `DOU_RSS` is the only legacy one.
 - **Blocked by status constant** (`*_SOURCE_STATUS`): Jooble, JSearch, Reed, TheirStack (key required);
   Working Nomads (terms unclear). The Muse was removed (vendor removed its public API, 2026-11-23). Owner-accepted risk (2026-10-24): Jobgether, HN Hiring, Remotive,
   SmartRecruiters (`providers/owner-decisions.ts`).
 - **SmartRecruiters host budget** (owner, 2026-11-21): `api.smartrecruiters.com` 10 requests a minute and 120 an
   hour; one run reads up to 9 postings (1 list + 9 details). Every other BOARD host stays at 2 a minute.
+- **Access limits for a new source** (owner, 2026-11-24). Terms that forbid scraping do not stop a source by themselves:
+  the owner accepts that risk, except where the terms set a fine (cvkeskus.ee stays out for that reason). Never connect
+  a source that needs a login or a payment, answers with a bot wall, 403 or 429, or disallows the path in robots.txt.
+  A source that needs a free key waits until the owner registers for it; seed it disabled.
 - **Attribution** (`Attribution`): `LINK_BACK_REQUIRED` (RemoteOK, Remotive, Arbeitnow), `CREDIT_REQUIRED`
   (Himalayas, Jobicy), else `NONE_RECORDED`; `checkAttribution` checks fixtures. Whether the UI renders the
   attribution is **not verified** — check before a `LINK_BACK_REQUIRED` source is enabled.
@@ -218,7 +223,6 @@ action. Split recovery exists only inside the resolver (`revokedPairs`); reopen 
   workflow once through `workflow_dispatch`, never in a loop. `scripts/devops/check-job-source-credentials.sh` stays
   only as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`).
   The worker's `GEMINI_API_KEY` and `GROQ_API_KEY` have **no** check.
-- **Dice:** `DICE_HTML` is blocked like every HTML type; its denied route stays off — no adapter will be written for it.
 - **HTML listings use conditional GET** (U6b, same as JSON): a fresh one-page listing stores the validators of its
   first request; the next run sends `If-None-Match` / `If-Modified-Since`, and a `304` ends it `SUCCEEDED` with nothing
   new. A paged or resumed listing stores nothing; detail requests are never conditional.
@@ -305,8 +309,8 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
 
 ## 9. Flags and environment (activation switches)
 
-All boolean flags are read from `apps/api/src/config/env.ts`, default `false`. Three are **written by `deploy.yml` on
-every deploy**: `JOB_MATCH_RECONCILIATION_ENABLED` (always), `JOB_ROLE_AI_ENABLED` (only when the extraction worker
+All boolean flags are read from `apps/api/src/config/env.ts`, default `false`. Four are **written by `deploy.yml` on
+every deploy**: `JOB_MATCH_RECONCILIATION_ENABLED` and `JOB_AVAILABILITY_RECONCILE_ENABLED` (always), `JOB_ROLE_AI_ENABLED` (only when the extraction worker
 secret is set) and `JOB_RELEVANCE_AI_ENABLED` (only when `JEV_API_KEY` is set). The deploy rewrites
 `/opt/crm/.env.production` from scratch, so a hand edit of any of these keys holds only
 until the next deploy. To stop one now, turn the flag off and recreate; to keep it off, also remove its write from
@@ -330,7 +334,7 @@ and the deploy script re-attaches `api` right after. A hand recreate of `api` al
 | ------------------------------------ | ----------------------------------------- | ------------------------------------------------------- |
 | `JOB_QUEUE_BRIDGE_ENABLED`           | DOU bridge into the new store             | flag off + recreate                                     |
 | `JOB_MATCH_RECONCILIATION_ENABLED`   | match recompute and reconciliation writes | flag off + recreate; then remove the `deploy.yml` write |
-| `JOB_AVAILABILITY_RECONCILE_ENABLED` | availability consumer                     | flag off + recreate                                     |
+| `JOB_AVAILABILITY_RECONCILE_ENABLED` | availability consumer                     | flag off + recreate; then remove the `deploy.yml` write |
 | `JOB_ROLE_AI_ENABLED`                | bounded AI role-classification pass       | flag off + recreate; then remove the `deploy.yml` write |
 | `JOB_RELEVANCE_AI_ENABLED`           | bounded Jev relevance pass (§7)           | flag off + recreate; then remove the `deploy.yml` write |
 | `JOB_DETAIL_GONE_CLOSURE_ENABLED`    | Greenhouse detail-gone closure            | flag off + recreate                                     |
@@ -364,7 +368,7 @@ isolation errors, parse-validity collapse beyond `SCHEMA_DRIFT`, a rising 403/42
 code constant, not a versioned policy with an owner and a version. There is deliberately no "20 % daily errors" gate.
 Each missing alert blocks only the activation wave that needs it (§11).
 
-## 11. Phased activation checklist (Task 8.2 — prepared, nothing enabled)
+## 11. Phased activation checklist (Task 8.2, written before the rollout)
 
 **Who:** the owner decides each step (A3); DevOps executes the env and deploy parts; an ADMIN flips the source switch.
 **Rule:** the full portfolio is preserved; a small first wave is risk control, not scope reduction. "The queue filled
@@ -406,7 +410,7 @@ provider's marketing page is not an entitlement.
 | 3    | credentialed quota APIs, only after meters reconcile                                                 | 24 h; enough requests for sparse sources | meters reconciled                |
 | 4    | permitted HTML, one source at a time (needs MP-01 and an engine decision)                            | 3 nights each                            | same                             |
 
-Health does not require non-empty results. Dice's denied route stays off in every wave.
+Health does not require non-empty results.
 
 ### 11.3 Steps inside a wave
 
