@@ -236,6 +236,7 @@
       "glob": "apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx"
     },
     { "zone": "transactions-wallets", "glob": "apps/web/app/routes/invoice.v.$transactionId.tsx" },
+    { "zone": "transactions-wallets", "glob": "apps/web/app/routes/contract.v.$id.tsx" },
     {
       "zone": "transactions-wallets",
       "glob": "apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx"
