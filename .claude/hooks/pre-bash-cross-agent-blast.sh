@@ -375,8 +375,11 @@ How to do the same thing safely:
     remove its subagents' checkouts, you cannot remove others'. The owner removes the rest:
     scripts/devops/sweep-orphan-worktrees.sh (docs/runbooks/human-only.md).
   • foreign tree — do not mutate it at all. Need a redness check? Make
-    YOUR OWN checkout of the commit you need (path from YOUR identifier):
-        git worktree add --detach /abs/scratchpad/<your agent dir>/co-pr<N> <sha>
+    YOUR OWN checkout of the commit you need (path from YOUR identifier),
+    with the path mktemp printed pasted as a literal:
+        mkdir -p /abs/scratchpad/<your agent dir>
+        mktemp -d /abs/scratchpad/<your agent dir>/checkout.XXXXXX
+        git worktree add --detach /abs/scratchpad/<your agent dir>/checkout.<suffix> <sha>
     and mutate there. See .claude/skills/code-review-discipline/SKILL.md §6.
   • shared checkout — make every edit only inside your own worktree, with relative
     paths. An absolute path into the shared checkout = MAIN contamination.

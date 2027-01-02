@@ -59,6 +59,9 @@ import { storeObservations } from './bridge/dou-store'
  */
 const CHARGE_BUDGET_MAX_ATTEMPTS = 3
 
+/** Suggestion rows per INSERT: every row binds parameters, and Postgres takes at most 65,535. */
+const SUGGESTION_INSERT_CHUNK = 1000
+
 /**
  * What `collectSource` needs from a source row: identity, provider config and
  * the budget columns. Structural rather than `JobSource` itself so a test can
@@ -97,7 +100,9 @@ export class JobSourceCollector {
     private readonly ledger: JobRunLedger | undefined,
     private readonly queueBridgeEnabled: boolean,
     private readonly logger: Logger,
-    private readonly buildExclusionSet: (seniorId: string) => Promise<JobExclusionDto[]>,
+    private readonly buildExclusionSets: (
+      seniorIds: readonly string[],
+    ) => Promise<Map<string, JobExclusionDto[]>>,
   ) {}
 
   /** Seniors who can be offered anything: active, non-archived, in a team. */
@@ -169,17 +174,18 @@ export class JobSourceCollector {
    */
   private async createSuggestions(postings: JobPosting[]): Promise<number> {
     if (postings.length === 0) return 0
-    const seniorIds = await this.findEligibleSeniorIds()
+    const exclusionSets = await this.buildExclusionSets(await this.findEligibleSeniorIds())
+    const offers = [...exclusionSets].flatMap(([seniorId, exclusions]) =>
+      postings
+        .filter((p) => findMatchingExclusion(p, exclusions) === null)
+        .map((p) => ({ postingId: p.id, seniorId })),
+    )
 
     let inserted = 0
-    for (const seniorId of seniorIds) {
-      const exclusions = await this.buildExclusionSet(seniorId)
-      const allowed = postings.filter((p) => findMatchingExclusion(p, exclusions) === null)
-      if (allowed.length === 0) continue
-
+    for (let i = 0; i < offers.length; i += SUGGESTION_INSERT_CHUNK) {
       const rows = await this.db.db
         .insert(jobSuggestions)
-        .values(allowed.map((posting) => ({ postingId: posting.id, seniorId })))
+        .values(offers.slice(i, i + SUGGESTION_INSERT_CHUNK))
         .onConflictDoNothing()
         .returning({ id: jobSuggestions.id })
       inserted += rows.length
@@ -482,12 +488,8 @@ export class JobSourceCollector {
 
   /** The eligible seniors and each one's exclusion set, read ONCE per drain pass (AC6). */
   private async buildRoster(): Promise<RosterSenior[]> {
-    const seniorIds = await this.findEligibleSeniorIds()
-    const roster: RosterSenior[] = []
-    for (const seniorId of seniorIds) {
-      roster.push({ seniorId, exclusions: await this.buildExclusionSet(seniorId) })
-    }
-    return roster
+    const exclusionSets = await this.buildExclusionSets(await this.findEligibleSeniorIds())
+    return [...exclusionSets].map(([seniorId, exclusions]) => ({ seniorId, exclusions }))
   }
 
   private async collectLegacy(source: BudgetedSource): Promise<JobCollectionResultDto> {

@@ -177,9 +177,9 @@ describe('SeniorResumesService.deleteResume — tailored activity (C3)', () => {
       expect(err).toBeInstanceOf(HttpException)
       expect(err.getStatus()).toBe(503)
       expect(err.getResponse()).toMatchObject({ code: 'RESUME_DELETE_STORAGE_FAILED' })
-      // Backlog 490: the storage detail goes to the log, never into the answer.
+      // Backlog 490: the storage detail never goes into the answer; the log has the error's name only.
       expect(JSON.stringify(err.getResponse())).not.toContain('R2')
-      expect(logged).toEqual([expect.stringMatching(/^Resume r-1: .*R2 unavailable$/)])
+      expect(logged).toEqual(['Resume r-1: storage erase failed, row kept: Error'])
       expect(log).not.toContain('tx:delete')
       expect(s3.delete).not.toHaveBeenCalled()
 
@@ -190,15 +190,18 @@ describe('SeniorResumesService.deleteResume — tailored activity (C3)', () => {
     },
   )
 
-  it('a storage failure that is not an Error is logged without its value', async () => {
+  it.each([
+    ['an Error', new TypeError('DeleteObject failed for src'), 'TypeError'],
+    ['a value that is not an Error', 'raw detail', 'unknown error'],
+  ])('a storage failure with %s is logged without its text', async (_, thrown, reason) => {
     const { svc, s3 } = build(false, IDLE_LOCKED)
-    s3.deleteOrThrow.mockRejectedValueOnce('raw detail')
+    s3.deleteOrThrow.mockRejectedValueOnce(thrown)
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     const err = (await refusal(svc.deleteResume(hr, OWNER_ID))) as HttpException
     const logged = error.mock.calls.map((c) => String(c[0]))
     error.mockRestore()
     expect(err.getResponse()).toMatchObject({ code: 'RESUME_DELETE_STORAGE_FAILED' })
-    expect(logged).toEqual(['Resume r-1: storage erase failed, row kept: unknown'])
+    expect(logged).toEqual([`Resume r-1: storage erase failed, row kept: ${reason}`])
   })
 
   it('a delete that fails in the transaction deletes no object at all', async () => {

@@ -176,13 +176,13 @@ describe('the writes of a run touch the row only while the run holds it', () => 
       'an unreadable file',
       new ResumeFileUnreadableError('{"code":"RESUME_SOURCE_CORRUPT"}'),
       failed('UNREADABLE_FILE', 'RESUME_SOURCE_CORRUPT'),
-      '{"code":"RESUME_SOURCE_CORRUPT"}',
+      'ResumeFileUnreadableError',
     ],
     [
       'a thrown value without a message',
       'private text',
       failed('MODEL_ERROR', 'RESUME_SOURCE_LOAD_FAILED'),
-      'unknown',
+      'unknown error',
     ],
   ])('%s', async (_, thrown, write, reason) => {
     const { runs, statements, ai, logger } = build()
@@ -248,8 +248,8 @@ describe('the writes of a run touch the row only while the run holds it', () => 
 
 describe('a detached extraction', () => {
   it.each([
-    ['an Error with its message', new Error('no database'), 'no database'],
-    ['any other value as unknown', 'private text', 'unknown'],
+    ['an Error by its name only', new Error('no database'), 'Error'],
+    ['any other value as unknown', 'private text', 'unknown error'],
   ])('logs %s when it crashes', async (_, thrown, reason) => {
     const { runs, ai, logger } = build()
     ai.extractStructure.mockRejectedValueOnce(thrown)

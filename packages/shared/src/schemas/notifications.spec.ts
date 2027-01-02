@@ -13,8 +13,8 @@ const datetime = '2026-05-26T14:30:00.000Z'
 const validNotification = {
   id: uuid,
   type: 'INVOICE_SIGN_REQUIRED' as const,
-  title: 'Инвойс ожидает вашей подписи',
-  body: 'Контрагент CheekyCheese IT подписал инвойс по проекту Acme Corp.',
+  title: 'Рахунок очікує вашого підпису',
+  body: 'Контрагент CheekyCheese IT підписав рахунок за проєктом Acme Corp.',
   link: '/crm/finance/invoices/123e4567-e89b-12d3-a456-426614174000',
   readAt: null,
   createdAt: datetime,

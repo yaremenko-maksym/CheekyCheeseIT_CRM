@@ -144,7 +144,6 @@ describe.skipIf(!hasDatabaseUrl())('ledger additions for the collection window (
         types: ['REMOTIVE_API'],
         windowMs: 10_000,
         intervalMs: 10,
-        onlyIds: [],
       },
     )
     expect(summary).toMatchObject({ ended: 'DRAINED', iterations: 1, claimed: 0 })

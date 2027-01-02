@@ -131,18 +131,22 @@ export interface StatusConstant {
   readonly reason: string
 }
 
-export type BlockerCode =
-  | 'NO_ADAPTER'
-  | 'PERMISSION_PROHIBITED'
-  | 'PERMISSION_UNCLEAR'
-  | 'KEY_REQUIRED'
-  | 'NO_CAPTURE'
-  | 'NO_API_CAPTURE'
-  | 'STATUS_CONSTANT_BLOCKED'
-  | 'AUTH_DEADLINE_PASSED'
-  | 'POLICY_EXPIRED'
+/** Also what the seed delta recognises as its own block: a code removed here keeps its rows blocked. */
+export const BLOCKER_CODES = [
+  'NO_ADAPTER',
+  'PERMISSION_PROHIBITED',
+  'PERMISSION_UNCLEAR',
+  'KEY_REQUIRED',
+  'NO_CAPTURE',
+  'NO_API_CAPTURE',
+  'STATUS_CONSTANT_BLOCKED',
+  'AUTH_DEADLINE_PASSED',
+  'POLICY_EXPIRED',
   /** An ENTRY blocker (U8a): a board line with no committed capture yet, so no first supervised smoke. */
-  | 'NO_BOARD_EVIDENCE'
+  'NO_BOARD_EVIDENCE',
+] as const
+
+export type BlockerCode = (typeof BLOCKER_CODES)[number]
 
 export interface Blocker {
   readonly code: BlockerCode

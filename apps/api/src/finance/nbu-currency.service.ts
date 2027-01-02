@@ -14,11 +14,7 @@ export interface ExchangeRateResult {
    *  Optional for backward-compat with existing mocks; NbuCurrencyService always
    *  populates it. All stale paths are logged via Logger.error/warn in the service.
    *
-   *  TODO (deferred with financial conversion): once UAH→USDT conversion is
-   *  wired into transactions.service, consumers MUST check `stale === true` and
-   *  surface a warning to operators before applying the rate to payout amounts.
-   *  Current callers (transactions.service ~:1958 etc.) do not block on stale —
-   *  acceptable pre-conversion since rates only affect display, not ledger entries. */
+   *  Whether a rate may price money is decided by `rateDate` below, not by this flag. */
   stale?: boolean
   /**
    * task-drop-payout-currency (owner addendum, 2026-08): the date the

@@ -1,6 +1,6 @@
 # Rule: Access to the live `crm_db` database — reading allowed, writing forbidden
 
-**Status:** Always-on
+**Status:** On-demand (not auto-loaded: listed in `claudeMdExcludes`, `.claude/settings.json`). Read it before any database or dev-server command.
 **Applies to:** All agents (Coder, AutoTest, DevOps, code-reviewer, security-reviewer, manual-qa, Master)
 
 > Rationale: `docs/architecture/rules-rationale/live-db-access.md`

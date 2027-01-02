@@ -16,7 +16,7 @@ describe('sweepStalledVerifications: a row that fails', () => {
   it.each([
     ['a database error by its SQLSTATE', databaseFailure, 'db_state=42501'],
     ['another error by its class', new TypeError('SECRET-1'), '(TypeError)'],
-    ['a thrown value that is no error', 'SECRET-1', '(unknown)'],
+    ['a thrown value that is no error', 'SECRET-1', '(unknown error)'],
   ])('logs %s, never its text, and goes on', async (_what, failure, expected) => {
     const rows = ['r-1', 'r-2'].map((id) => ({ id, runId: `run-${id}`, status: 'CHECKING' }))
     const db = {

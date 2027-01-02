@@ -8,6 +8,7 @@
  * type / status filters, the `voided_at IS NULL` scoping), not just "a query
  * was made". Expected SQL fragments are hand-written literals.
  */
+import '../test/__test-helpers__/stub-heavy-packages'
 import { describe, expect, it } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
