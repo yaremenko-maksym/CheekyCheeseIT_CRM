@@ -1,13 +1,13 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { teams } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { lockTiesOf } from '../users/archive-scope-lock.util'
-import { lockTeamActor } from './team-access.util'
 import { TEAM_RESPONSE_COLUMNS, type TeamResponse } from './team-mapping.util'
 import { addTeamMembers, lockJoiningUsers } from './team-members-write.util'
 import { assertUserRole, type TeamsDb } from './team-membership-read.util'
@@ -59,7 +59,7 @@ export async function createTeam(
     // that names one of the people takes only its foreign key's KEY SHARE, which waits for no other.
     const lockOf = (id: string) =>
       managerId ? 'update' : id === seniorId ? 'no key update' : 'share'
-    await lockTeamActor(
+    await lockSessionActor(
       tx,
       currentUser,
       people.map((id) => [id, lockOf(id)] as const),

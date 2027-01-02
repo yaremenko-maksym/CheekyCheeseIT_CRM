@@ -16,7 +16,7 @@ import { lockUserRowsFirst } from './lock-order'
 export async function lockSessionActor(
   tx: DrizzleTx,
   actor: SessionUser,
-  others: ReadonlyArray<readonly [userId: string, strength: 'share' | 'no key update' | 'update']>,
+  others: Parameters<typeof lockUserRowsFirst>[1],
   allowed: readonly Role[],
 ): ReturnType<typeof lockUserRowsFirst> {
   const locked = await lockUserRowsFirst(tx, [
