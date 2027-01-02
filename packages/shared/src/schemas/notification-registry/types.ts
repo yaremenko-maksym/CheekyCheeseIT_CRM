@@ -32,7 +32,7 @@ export const INFORMING_NOTIFICATION_TYPES = [
   'PROJECT_MEMBER_ADDED',
   'TEAM_NEW_MEMBER',
   // task-i18n-stage4-task6 (Step 3 плана): два из трёх замороженных типов
-  // (инвойсы, вакансии) — сюда, а не в `ACTION_REQUIRED_NOTIFICATION_TYPES`.
+  // (рахунки, вакансии) — сюда, а не в `ACTION_REQUIRED_NOTIFICATION_TYPES`.
   //
   // COPY-M-2 (copy-review круг 1, #714): здесь стояло обоснование «19-знаковый
   // бюджет попапа», и оно было неверным — измерено пикселями, а не знаками:

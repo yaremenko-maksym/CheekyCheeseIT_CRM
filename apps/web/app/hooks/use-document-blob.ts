@@ -59,6 +59,15 @@ export function useDocumentBlob(
     revokeRef.current = null
   }, [])
 
+  const release = useCallback(
+    () => {
+      abortRef.current?.abort()
+      revokeCurrent()
+    },
+    // Stryker disable next-line ArrayDeclaration: revokeCurrent is stable, so any constant list gives the same callback
+    [revokeCurrent],
+  )
+
   const fetchBlob = useCallback(
     async (url: string, id: string) => {
       // Abort the previous in-flight fetch
@@ -121,31 +130,25 @@ export function useDocumentBlob(
     void fetchBlob(presignedUrl, docId)
   }, [open, presignedUrl, docId, fetchBlob, attempt])
 
-  // Reset on a document change or on close
+  // Closed or no document: reset the state during render, so no frame shows a file whose
+  // ObjectURL the effect below revokes.
+  const hasState = loaded !== null || isLoading || failedId !== null
+  if (hasState && (!open || !docId)) {
+    setLoaded(null)
+    setIsLoading(false)
+    setFailedId(null)
+  }
+
   useEffect(() => {
     if (!open || !docId) {
-      abortRef.current?.abort()
-      revokeCurrent()
-      setLoaded(null)
-      setIsLoading(false)
-      setFailedId(null)
+      release()
       loadedForRef.current = null
     }
-  }, [open, docId, revokeCurrent])
+  }, [open, docId, release])
 
-  // Cleanup on unmount. abortRef/revokeRef are stable between renders; they are
-  // aliased to local consts and listed in deps to satisfy
-  // react-hooks/exhaustive-deps WITHOUT recreating the effect on every render:
-  // teardown must run exactly once, on unmount (code-MED: readability).
-  const abortRefStable = abortRef
-  const revokeRefStable = revokeRef
-  useEffect(() => {
-    return () => {
-      abortRefStable.current?.abort()
-      revokeRefStable.current?.()
-      revokeRefStable.current = null
-    }
-  }, [abortRefStable, revokeRefStable])
+  // `release` is stable, so this cleanup runs only on unmount.
+  // Stryker disable next-line ArrayDeclaration: any constant dependency list runs the cleanup on unmount only
+  useEffect(() => release, [release])
 
   return {
     // Until the file of another document has loaded, the previous one is not its file, nor is its error.

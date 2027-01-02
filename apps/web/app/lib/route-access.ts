@@ -103,7 +103,7 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
   { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
 
   // Vacancies (task-crm-vacancies-ui): the public hiring channel for new SENIORs,
-  // managed by ADMIN/HR/MANAGER.
+  // managed by ADMIN/HR/MANAGER (the backend RolesGuard also gates /api/vacancies).
   { prefix: '/vacancies', roles: ['ADMIN', 'HR', 'MANAGER'] },
 
   // r5 Task 7.2 — external vacancy queue: HR works it, ADMIN supervises
