@@ -710,16 +710,16 @@ and the full report stays in the `mutation-report-<package>` artifact.
 
 ## Web chunks (`MUTATION_CHUNK`)
 
-The PR gate runs `@crm/web` as 4 matrix legs, `MUTATION_CHUNK=1/4` to `4/4`. Each leg mutates its own part of
+The PR gate runs `@crm/web` as 13 matrix legs, `MUTATION_CHUNK=1/13` to `13/13`. Each leg mutates its own part of
 the changed files, with its own initial run and its own budget. `chunkFiles` in `mutation-gate.mjs` makes the
 split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk.
 
-The rule: files outside `components/` and `routes/` first, then by path, cut into 4 parts of about equal changed
-lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
+The rule: files outside `components/` and `routes/` first, then by path, cut into one part per leg, of about equal
+changed lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
 The most widely imported files (`app/lib/axios-utils.ts`, `app/lib/utils.ts`) are outside those two directories,
 so they share a chunk and the other chunks stay light.
 
-Measured in CI on a PR of real size (wave 2, PR #1857, head `390770722`, base `a18ac8d25`: 129 files, 7605 mutants).
+Measured in CI with 4 chunks on a PR of real size (wave 2, PR #1857, head `390770722`, base `a18ac8d25`: 129 files, 7605 mutants).
 "Initial run" is tests and minutes:seconds; "total" is the whole Stryker run, initial run included:
 
 | chunk | files | mutants | initial run        |  total | killed | survived | no coverage | ignored | errors |
@@ -729,12 +729,51 @@ Measured in CI on a PR of real size (wave 2, PR #1857, head `390770722`, base `a
 | 3/4   |    25 |    2359 | 2327 tests, 6:26   | 137:35 |   2257 |       19 |           0 |      83 |      0 |
 | 4/4   |    11 |    1649 | 729 tests, 2:24    |  38:24 |   1500 |       84 |           1 |      64 |      0 |
 
-- **30 minutes for the initial run is needed, and was enough:** chunk 1 took 23:24, so the limit of 20 would have stopped it.
+- **The initial run needs more than the default limit of 20 minutes:** chunk 1 took 23:24 here, and 29:04 on a larger PR
+  (below). The limit of the web chunks is 45 minutes.
 - **Chunk 3 has the smallest margin to the budget:** 137:35 of 180 minutes. The slowest chunk is not the one with the
   most tests in its initial run; it is the one with the most mutants.
 
+**Why 13.** Two more runs with 4 chunks. CI run 52008319128, 2026-12-26: 161 files, 10431 mutants:
+
+| chunk | files | mutants | initial run        | result                                             |
+| ----- | ----: | ------: | ------------------ | -------------------------------------------------- |
+| 1/4   |    55 |    2108 | 12556 tests, 17:28 | finished, 155:55                                   |
+| 2/4   |    23 |    2709 | 4617 tests, 9:44   | budget exhausted at 2506 of 2586 tested, no report |
+| 3/4   |    40 |    2244 | 4236 tests, 9:20   | finished, 164:27                                   |
+| 4/4   |    43 |    3370 | 6121 tests, 11:27  | budget exhausted at 3250 of 3277 tested, no report |
+
+CI run 53142144874, 2027-01-01 (PR #1859: 173 files, 11096 mutants):
+
+| chunk | files | mutants | initial run        | result                                             |
+| ----- | ----: | ------: | ------------------ | -------------------------------------------------- |
+| 1/4   |    57 |    2402 | 13726 tests, 29:04 | budget exhausted at 1169 of 2140 tested, no report |
+| 2/4   |    25 |    2797 | 5509 tests, 16:17  | budget exhausted at 2282 of 2672 tested, no report |
+| 3/4   |    42 |    2305 | 5120 tests, 15:56  | budget exhausted at 1891 of 2133 tested, no report |
+| 4/4   |    49 |    3592 | 7041 tests, 12:29  | budget exhausted at 3398 of 3458 tested, no report |
+
+A chunk over the 180-minute budget lists no survivors at all. More chunks divide the mutants of the first chunk, but not
+its initial run: the widely imported files all stay in it. Nor do all mutants cost the same: Stryker's log of chunk 1/4
+says that its 106 static mutants (5%) take 48% of the test time. Estimated time of the slowest chunk of that PR (always
+the first one), initial run included, by Stryker's own forecast and with static mutants counted apart:
+
+| chunks | mutants in chunk 1 | static mutants found in it | estimated minutes |
+| -----: | -----------------: | -------------------------: | ----------------: |
+|      8 |               1252 |                         49 |               224 |
+|     10 |               1000 |                         38 |               181 |
+|     12 |                799 |                         35 |               162 |
+|     13 |                781 |                         34 |               159 |
+|     14 |                754 |                         34 |               157 |
+
+13 is the smallest number that keeps every chunk at 160 minutes or less, to leave a reserve to the budget of 180. It stays
+an estimate, not a measurement: a static mutant was taken as one outside every function body, which finds 79 of the 106 in
+chunk 1/4, and the other 27 were assumed to be spread like these 79. Each chunk that has files costs its own
+setup, build and initial run. Chunks are cheap only when they are empty, on a PR with fewer changed web files than
+chunks: 13 files of equal size already fill all 13. The split goes by changed lines, not by mutants, so chunks with
+equal lines can still differ in time.
+
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
-full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
+full initial run, and that chunk can still hit the initial-run limit (45 minutes, counted inside the budget). No split helps: one such file alone
 reached 87-97% of the whole run in four large PRs (#1856, #1857, #1859, #1871; static import graph). The limit of the web chunks is the
 `web_dry_run_minutes` line in the matrix of the `mutation` job; set it to 20 to go back to the limit of the other
 packages.

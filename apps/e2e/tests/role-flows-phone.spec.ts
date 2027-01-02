@@ -292,6 +292,10 @@ test.describe('the main write of the role on an iPhone', () => {
     )
     await openRolePage(page, 'DROP', '/')
 
+    // On a phone the action of the row is in its menu.
+    const menu = page.getByTestId(`drop-in-progress-row-${income.id}`).locator('button')
+    await expect(menu).toHaveCount(1)
+    await menu.tap()
     await page.getByTestId(`drop-in-progress-payout-${income.id}`).tap()
     const modal = page.getByTestId('company-share-payout-modal')
     await modal.getByTestId('company-share-create-payout').tap()
@@ -302,6 +306,6 @@ test.describe('the main write of the role on an iPhone', () => {
     // The modal stays open and closing it refreshes the page anyway, so look at the page behind it:
     // the same income is still listed and can no longer be requested.
     await expect(page.getByTestId(`drop-in-progress-status-${income.id}`)).toBeVisible()
-    await expect(page.getByTestId(`drop-in-progress-payout-${income.id}`)).toHaveCount(0)
+    await expect(menu).toHaveCount(0)
   })
 })

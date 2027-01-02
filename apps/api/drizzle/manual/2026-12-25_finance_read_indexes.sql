@@ -1,5 +1,5 @@
 -- =============================================================================
--- Finance: three read indexes, and what a replay of the older files does not
+-- Finance: five read indexes, and what a replay of the older files does not
 -- repair (backlog 369, 562, 368)
 -- =============================================================================
 --
@@ -15,6 +15,7 @@
 --   1. Indexes on payout_requests.senior_id, transactions.payout_request_id and
 --      transactions.recipient_id. A balance reads one user's rows by sender, receiver or recipient:
 --      Postgres uses the two older party indexes for that only when the third column has one too.
+--      Partial indexes on transactions.project_id and transactions.manager_id (IS NOT NULL only).
 --      Names equal the Drizzle schema. Not CONCURRENTLY: see 2026-12-09_transactions_party_indexes.sql.
 --   2. A disabled salary_creation_intent trigger is enabled again, and a hand-edited view
 --      non_deleted_transactions is put back. Both give a WARNING: somebody changed them by hand.
@@ -29,6 +30,8 @@
 --   DROP INDEX IF EXISTS idx_payout_requests_senior_id;
 --   DROP INDEX IF EXISTS idx_transactions_payout_request_id;
 --   DROP INDEX IF EXISTS idx_transactions_recipient_id;
+--   DROP INDEX IF EXISTS idx_transactions_project_id;
+--   DROP INDEX IF EXISTS idx_transactions_manager_id;
 -- =============================================================================
 
 SET LOCAL lock_timeout = '2s';
@@ -49,9 +52,15 @@ BEGIN
         CREATE INDEX IF NOT EXISTS idx_payout_requests_senior_id ON payout_requests (senior_id);
       END IF;
       IF to_regclass(v_schema || 'idx_transactions_payout_request_id') IS NULL
-         OR to_regclass(v_schema || 'idx_transactions_recipient_id') IS NULL THEN
+         OR to_regclass(v_schema || 'idx_transactions_recipient_id') IS NULL
+         OR to_regclass(v_schema || 'idx_transactions_project_id') IS NULL
+         OR to_regclass(v_schema || 'idx_transactions_manager_id') IS NULL THEN
         CREATE INDEX IF NOT EXISTS idx_transactions_payout_request_id ON transactions (payout_request_id);
         CREATE INDEX IF NOT EXISTS idx_transactions_recipient_id ON transactions (recipient_id);
+        CREATE INDEX IF NOT EXISTS idx_transactions_project_id ON transactions (project_id)
+          WHERE project_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_transactions_manager_id ON transactions (manager_id)
+          WHERE manager_id IS NOT NULL;
       END IF;
 
       IF EXISTS (SELECT 1 FROM pg_trigger
@@ -119,6 +128,8 @@ BEGIN
         ('idx_transactions_receiver_id', 'transactions', false, 'btree (receiver_id)'),
         ('idx_transactions_recipient_id', 'transactions', false, 'btree (recipient_id)'),
         ('idx_transactions_payout_request_id', 'transactions', false, 'btree (payout_request_id)'),
+        ('idx_transactions_project_id', 'transactions', false, 'btree (project_id) WHERE (project_id IS NOT NULL)'),
+        ('idx_transactions_manager_id', 'transactions', false, 'btree (manager_id) WHERE (manager_id IS NOT NULL)'),
         ('idx_payout_requests_senior_id', 'payout_requests', false, 'btree (senior_id)')
     ) AS wanted
     JOIN pg_index i ON i.indexrelid = to_regclass(v_schema || wanted.name)

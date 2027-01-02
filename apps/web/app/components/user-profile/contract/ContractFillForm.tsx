@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CheckCircle2, Loader2, User, Building2, Zap, Sliders } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
@@ -160,9 +160,11 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
   const [customInputs, setCustomInputs] = useState<Record<string, string>>(savedCustomValues)
 
   // Sync from server when query refreshes (after save/revert).
-  useEffect(() => {
+  const [syncedValues, setSyncedValues] = useState(savedCustomValues)
+  if (syncedValues !== savedCustomValues) {
+    setSyncedValues(savedCustomValues)
     setCustomInputs(savedCustomValues)
-  }, [savedCustomValues])
+  }
 
   const data: ContractVariablesResponse | undefined = variablesQuery.data
 
@@ -180,7 +182,8 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
   // Resolve effective value for a custom variable: local input > saved > defaultValue > ''.
   const resolveCustomValue = useCallback(
     (key: string): string => {
-      const local = customInputs[key]
+      // A template may name a variable `constructor`: read own keys only, not Object.prototype.
+      const local = Object.hasOwn(customInputs, key) ? customInputs[key] : undefined
       if (local !== undefined) return local
       const def = data?.customVariables.find((cv) => cv.key === key)
       return def?.defaultValue ?? ''

@@ -86,7 +86,7 @@ function lateRow(i: number, over: Record<string, unknown> = {}) {
 }
 
 describe('PartnerBalanceFigure (§3.4)', () => {
-  it('renders an unknown value as the muted Unknown label with an icon, never $0.00', () => {
+  it('renders an unknown value as the muted Unknown label with an icon, never 0.00 USD', () => {
     const { container } = render(<PartnerBalanceFigure value={null} testId="fig" />)
     const fig = screen.getByTestId('fig')
     expect(fig).toHaveTextContent(/^Unknown$/)
@@ -102,7 +102,7 @@ describe('PartnerBalanceFigure (§3.4)', () => {
   it('strong + negative is semibold and destructive', () => {
     render(<PartnerBalanceFigure value={-12.5} emphasis="strong" testId="fig" />)
     const fig = screen.getByTestId('fig')
-    expect(fig).toHaveTextContent('−$12.50')
+    expect(fig).toHaveTextContent('−12.50 USD')
     expect(fig).toHaveClass('font-semibold', 'text-destructive', 'tabular-nums')
     expect(fig).not.toHaveClass('text-foreground')
   })
@@ -123,7 +123,7 @@ describe('PartnerBalanceFigure (§3.4)', () => {
 
   it('approximate prefixes ≈', () => {
     render(<PartnerBalanceFigure value={10} approximate testId="fig" />)
-    expect(screen.getByTestId('fig')).toHaveTextContent(/^≈ \$10\.00$/)
+    expect(screen.getByTestId('fig')).toHaveTextContent(/^≈ 10\.00 USD$/)
   })
 })
 
@@ -197,14 +197,14 @@ describe('OwnerHoldings (§3.3)', () => {
     )
     const block = screen.getByTestId('stats-owner-holdings')
     expect(within(block).getByRole('heading')).toHaveTextContent(
-      'Owner — in hand since December 2026',
+      'In hand with the owner since December 2026',
     )
     expect(block).toHaveTextContent('Not a partner account: money the owner holds')
     const max = screen.getByTestId(`owner-holding-${ID}`)
-    expect(max).toHaveTextContent('Max$1,500.00')
+    expect(max).toHaveTextContent('Max1,500.00 USD')
     expect(within(max).queryByText('Approximate rate')).toBeNull()
     const ira = screen.getByTestId(`owner-holding-${OTHER}`)
-    expect(ira).toHaveTextContent('≈ −$20.00')
+    expect(ira).toHaveTextContent('≈ −20.00 USD')
     expect(screen.getByTestId(`partner-account-stale-${OTHER}`)).toBeInTheDocument()
   })
 })
@@ -259,8 +259,8 @@ describe('LateLegacyRows (§4.4)', () => {
     expect(headers).toEqual(['Date', 'Person', 'Type', 'Amount', 'Impact, USD'])
     let body = within(block).getAllByRole('row').slice(1)
     expect(body).toHaveLength(5)
-    expect(body[0]).toHaveTextContent('$6.00')
-    expect(body[4]).toHaveTextContent('$2.00')
+    expect(body[0]).toHaveTextContent('6.00 USD')
+    expect(body[4]).toHaveTextContent('2.00 USD')
     expect(body[0]).toHaveTextContent('Kostya')
     expect(body[0]).toHaveTextContent('Project income')
     expect(within(body[0]!).getAllByRole('cell')[0]).toHaveTextContent(/^06\/12\/26$/)
@@ -270,7 +270,7 @@ describe('LateLegacyRows (§4.4)', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     body = within(block).getAllByRole('row').slice(1)
     expect(body).toHaveLength(6)
-    expect(body[5]).toHaveTextContent('$1.00')
+    expect(body[5]).toHaveTextContent('1.00 USD')
     fireEvent.click(toggle)
     expect(within(block).getAllByRole('row').slice(1)).toHaveLength(5)
   })
@@ -313,7 +313,7 @@ describe('LateLegacyRows (§4.4)', () => {
     ).toBeInTheDocument()
   })
 
-  it('the stacked list: an unknown person is «—» and an unknown type stays raw', () => {
+  it('the stacked list: an unknown person is named as such and an unknown type stays raw', () => {
     setDevice('mobile')
     render(
       <LateLegacyRows
@@ -323,9 +323,10 @@ describe('LateLegacyRows (§4.4)', () => {
     )
     const block = screen.getByTestId('partner-account-late-rows-list')
     const item = within(block).getByRole('listitem')
-    expect(item).toHaveTextContent('· —')
+    expect(item).toHaveTextContent('01/12/26, Unknown person')
+    expect(screen.getByTestId('partner-account-late-rows').textContent).not.toMatch(/[·—]/)
     expect(item).toHaveTextContent('SOMETHING_NEW')
-    expect(item).toHaveTextContent('$1.00')
+    expect(item).toHaveTextContent('1.00 USD')
   })
 })
 
@@ -334,8 +335,8 @@ describe('DirectionSentence (§4.2 item 1)', () => {
     ['ADMIN', 120, 'You owe the manager'],
     ['ADMIN', -5, 'The manager owes you'],
     // Owner 2026-12-12: the MANAGER sentence names CheekyCheeseIT and the amount.
-    ['MANAGER', 120, 'CheekyCheeseIT owes you $120.00'],
-    ['MANAGER', -5, 'You owe CheekyCheeseIT $5.00'],
+    ['MANAGER', 120, 'CheekyCheeseIT owes you 120.00 USD'],
+    ['MANAGER', -5, 'You owe CheekyCheeseIT 5.00 USD'],
     ['ADMIN', -0.004, 'Settled'],
     ['MANAGER', -0.004, 'Settled'],
   ] as const)('%s viewer, balance %s → %s', (viewer, balance, text) => {
@@ -346,8 +347,8 @@ describe('DirectionSentence (§4.2 item 1)', () => {
   it.each([
     ['ADMIN', 0, 'Розраховано'],
     ['MANAGER', 0, 'Розраховано'],
-    ['MANAGER', -5, 'Ви винні CheekyCheeseIT $5,00'],
-    ['MANAGER', 120, 'CheekyCheeseIT винна вам $120,00'],
+    ['MANAGER', -5, 'Ви винні CheekyCheeseIT 5,00 USD'],
+    ['MANAGER', 120, 'CheekyCheeseIT винна вам 120,00 USD'],
   ] as const)('uk: %s viewer, balance %s → «%s»', async (viewer, balance, text) => {
     await loadCatalog('uk')
     try {
@@ -407,8 +408,8 @@ describe('PartnerAccountDetail (§4.2)', () => {
     // The Balance line has no hint: its term is the op and the label, no empty hint line.
     expect(screen.getAllByRole('term')[3]).toHaveTextContent(/^=Balance$/)
     expect(screen.getAllByRole('term')[3]!.children).toHaveLength(1)
-    const defs = screen.getAllByRole('definition').map((d) => d.textContent)
-    expect(defs).toEqual(['$100.00', '$50.00', '$30.00', '$120.00'])
+    const defs = screen.getAllByRole('definition').map((d) => d.textContent?.replace(/\s/g, ' '))
+    expect(defs).toEqual(['100.00 USD', '50.00 USD', '30.00 USD', '120.00 USD'])
     expect(screen.getByText('You owe the manager')).toBeInTheDocument()
 
     expect(screen.getByRole('radiogroup', { name: 'Earnings breakdown' })).toBeInTheDocument()
@@ -417,12 +418,12 @@ describe('PartnerAccountDetail (§4.2)', () => {
     expect(byProject).toHaveAccessibleName('By project')
     expect(byProject).toHaveAttribute('aria-checked', 'true')
     expect(byPeriod).toHaveAccessibleName('By period')
-    const rows = () => screen.getAllByRole('row').map((r) => r.textContent)
-    expect(rows()).toEqual(['Alpha$40.00', 'Beta$10.00', 'Total$50.00'])
+    const rows = () => screen.getAllByRole('row').map((r) => r.textContent?.replace(/\s/g, ' '))
+    expect(rows()).toEqual(['Alpha40.00 USD', 'Beta10.00 USD', 'Total50.00 USD'])
     fireEvent.click(byPeriod)
-    expect(rows()).toEqual(['January 2027$20.00', 'December 2026$30.00', 'Total$50.00'])
+    expect(rows()).toEqual(['January 202720.00 USD', 'December 202630.00 USD', 'Total50.00 USD'])
     fireEvent.click(byProject)
-    expect(rows()).toEqual(['Alpha$40.00', 'Beta$10.00', 'Total$50.00'])
+    expect(rows()).toEqual(['Alpha40.00 USD', 'Beta10.00 USD', 'Total50.00 USD'])
   })
 
   it('no late rows: the Earlier-balance group holds only its equation line', () => {
@@ -453,9 +454,9 @@ describe('PartnerAccountDetail (§4.2)', () => {
 
   it('empty drill-down shows the empty line and still the total', () => {
     render(<PartnerAccountDetail account={account({ earned: 0 })} viewer="ADMIN" />)
-    expect(screen.getAllByRole('row').map((r) => r.textContent)).toEqual([
+    expect(screen.getAllByRole('row').map((r) => r.textContent?.replace(/\s/g, ' '))).toEqual([
       'No earnings yet',
-      'Total$0.00',
+      'Total0.00 USD',
     ])
   })
 
@@ -476,8 +477,8 @@ describe('PartnerAccountDetail (§4.2)', () => {
       "Can't compute the earlier balance: there must be exactly one other partner. The balance is not shown until this is fixed.",
     )
     expect(screen.queryByText(/owes/)).toBeNull()
-    const defs = screen.getAllByRole('definition').map((d) => d.textContent)
-    expect(defs).toEqual(['Unknown', '$50.00', '$30.00', 'Unknown'])
+    const defs = screen.getAllByRole('definition').map((d) => d.textContent?.replace(/\s/g, ' '))
+    expect(defs).toEqual(['Unknown', '50.00 USD', '30.00 USD', 'Unknown'])
   })
 
   it('unknown without an error code says the earlier balance is unavailable', () => {
@@ -492,7 +493,7 @@ describe('PartnerAccountDetail (§4.2)', () => {
 
   it('stale: the balance carries ≈', () => {
     render(<PartnerAccountDetail account={account({ stale: true })} viewer="ADMIN" />)
-    expect(screen.getAllByRole('definition')[3]).toHaveTextContent(/^≈ \$120\.00$/)
+    expect(screen.getAllByRole('definition')[3]).toHaveTextContent(/^≈ 120\.00 USD$/)
   })
 
   it('late rows show for the ADMIN viewer only, named from the account itself', () => {
@@ -508,8 +509,8 @@ describe('PartnerAccountDetail (§4.2)', () => {
 
 describe('SO-1: every consumer follows the displayed cents, not the server flag', () => {
   it.each([
-    [-0.004, false, '$0.00', 'Settled'],
-    [-0.005, true, '−$0.01', 'The manager owes you'],
+    [-0.004, false, '0.00 USD', 'Settled'],
+    [-0.005, true, '−0.01 USD', 'The manager owes you'],
   ] as const)(
     'balance %s: negative=%s, shown as %s, says %s',
     (balance, negative, text, sentence) => {

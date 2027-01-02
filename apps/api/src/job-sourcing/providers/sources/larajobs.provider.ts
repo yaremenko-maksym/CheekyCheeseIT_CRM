@@ -138,7 +138,7 @@ const MONTHS = [
  * the JSON-LD pages carry; null for anything else, an impossible calendar date included. A month table, not `Date.parse` (zone-dependent).
  */
 export function larajobsVisibleDate(raw: string | undefined): string | null {
-  // Stryker disable next-line StringLiteral: equivalent, any placeholder for an absent raw fails the anchored date pattern exactly as the empty string does
+  // Stryker disable next-line StringLiteral: equivalent, the replacement (`Stryker was here!`) fails the anchored date pattern exactly as the empty string does
   const m = /^([A-Za-z]{3,9}) (\d{1,2}), (\d{4})(?: \(UTC\))?$/.exec(raw ?? '')
   if (m === null) return null
   const month = MONTHS.indexOf(m[1]!.toLowerCase()) + 1
@@ -146,8 +146,7 @@ export function larajobsVisibleDate(raw: string | undefined): string | null {
   const day = Number(m[2])
   // An impossible calendar day (`November 32`, `February 29, 2026`) reads as absent, not rolled over.
   const at = new Date(Date.UTC(year, month - 1, day))
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent, the clauses imply each other (month 0 always gives a month mismatch; a 1-2 digit day rolls the month exactly when it changes the date), so dropping or AND-ing one never changes the result
-  if (month === 0 || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day) return null
+  if (month === 0 || at.getUTCDate() !== day) return null
   return `${m[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
@@ -176,9 +175,13 @@ export function larajobsVisiblePosting(
   // The employer's description is the only free markup on the page, so every site field is read
   // outside it: the hero before it starts, the facts aside after it ends. The aside is the LAST
   // one (the site's comes after the description), and the description ends at the last bottom
-  // block before that aside, so no literal inside the description can move either boundary
-  // while the site's own aside is present. shortcut: a template without that aside would let an
-  // aside injected into the description pass as the facts; add a template marker check if it drops.
+  // block before that aside, so no literal inside the description can move either boundary.
+  // The site's aside is also the last child of `<main>`'s grid: only the grid's `</div>` stands
+  // between it and `</main>`, and no other aside opens inside it. An injected aside normally has the
+  // description's own closing markup after it, or the site's aside inside it when it never closes, so
+  // it is refused. This is a heuristic: when the site's own aside is missing or its class has
+  // changed, an injected aside still passes if only the description's own `</div>` stands between it
+  // and `</main>`.
   // Both are bounded by the page's last `</main>` and the aside by its own `</aside>`: the live
   // page carries a footer and scripts after `</main>`, which are never read as the aside.
   const mainAt = html.indexOf('<main id="main"')
@@ -187,10 +190,9 @@ export function larajobsVisiblePosting(
   const descAt = mainAt === -1 ? -1 : html.indexOf(DESCRIPTION_OPEN, mainAt)
   if (descAt === -1) return null
   const asideAt = html.lastIndexOf(ASIDE_OPEN, mainEnd)
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,UnaryOperator: equivalent, an aside before the description makes descEnd (lastIndexOf from asideAt) fall below descAt, so the descEnd check returns null anyway; two distinct markers never share an index
-  const asideEnd = asideAt < descAt ? -1 : html.indexOf('</aside>', asideAt)
-  // Stryker disable next-line EqualityOperator: equivalent, the closing aside and closing main markers are different literals and can never start at the same index
-  if (asideEnd === -1 || asideEnd > mainEnd) return null
+  const asideEnd = html.indexOf('</aside>', asideAt)
+  if (html.slice(asideEnd + '</aside>'.length, mainEnd).trim() !== '</div>') return null
+  if (/<aside\b/i.test(html.slice(asideAt + 1, asideEnd))) return null
   const descEnd = html.lastIndexOf('<div class="detail-bottom">', asideAt)
   // Stryker disable next-line EqualityOperator: equivalent, the bottom block and description markers are different literals and can never start at the same index
   if (descEnd < descAt) return null

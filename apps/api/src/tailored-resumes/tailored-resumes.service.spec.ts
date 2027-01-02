@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { HttpException, Logger } from '@nestjs/common'
 import { EMPTY_RESUME_CONTENT, type SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'

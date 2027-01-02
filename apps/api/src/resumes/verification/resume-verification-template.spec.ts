@@ -217,7 +217,7 @@ describe('sweepStalledVerifications', () => {
     expect(await swept()).toBe(1)
     expect(errors).toEqual([
       'Verification sweep of resume r-1 failed (TypeError)',
-      'Verification sweep of resume r-2 failed (unknown)',
+      'Verification sweep of resume r-2 failed (unknown error)',
     ])
     expect(logs).toEqual([sweptLine('run-3', 'r-3', null, false)])
   })

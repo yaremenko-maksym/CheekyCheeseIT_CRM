@@ -1,3 +1,4 @@
+import '../test/__test-helpers__/stub-heavy-packages'
 import { EMPTY_RESUME_CONTENT, RESUME_LIMITS, type ResumeContent } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import type { TailorReply } from './tailor-writer.client'
