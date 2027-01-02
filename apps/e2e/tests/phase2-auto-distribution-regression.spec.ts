@@ -98,8 +98,7 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       const { payoutRequestId: payoutReqIdA } = await createPayoutRequestViaAPI(page, [incomeTxIdA])
       expect(payoutReqIdA).toBeTruthy()
 
-      // DROP pays → cascade books a DROP_PENDING_PAYOUT COMPANY debt (no
-      // longer an instant PAYOUT_DROP — task-drop-share-pending-parity),
+      // DROP pays → cascade books a DROP_PENDING_PAYOUT ADMIN-debtor obligation,
       // flips PAYOUT to PAID.
       // No PAYOUT_ADMIN rows emitted (removed by the payout-credits company account fix).
       await loginViaApi(page, dropAEmail)

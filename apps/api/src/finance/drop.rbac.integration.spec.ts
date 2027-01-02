@@ -57,8 +57,6 @@ import { buildProjectsService } from '../projects/__test-helpers__/build-project
  *   - teams list:               A sees only their team; foreign team detail → 403.
  *   - GET /finance/drop/me/summary: A gets only their own; every non-DROP role → 403.
  *   - GET /transactions/:id (foreign drop's income) → 403.
- *   - POST /payments/initiate-crypto (foreign incomeId) → 403.
- *   - POST /payments/confirm-crypto  (foreign incomeId) → 403.
  *
  * DB-SKIP-GUARD:
  *   describe.skipIf(!hasDatabaseUrl()) when DATABASE_URL is unset (reports

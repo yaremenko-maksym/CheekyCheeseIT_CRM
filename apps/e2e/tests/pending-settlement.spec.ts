@@ -15,10 +15,9 @@
  * Real-API. Backend must be running at http://localhost:3001 (override via
  * E2E_REAL_API_BASE for an isolated scratch stand — mirrors fixtures.ts).
  *
- * Reworked (PR #262 + #265): plantCompanyDebt now uses the new DROP-income cascade
- * (createDropIncome → validate → createPayoutRequest → pay) instead of the
- * deleted confirm-cash endpoint. Settle body updated to include fundingSource +
- * payerAdminId + currency as required by settleSeniorPayoutSchema.
+ * plantAdminDebt runs the DROP-income cascade (createDropIncome → validate →
+ * createPayoutRequest → pay). The settle body carries fundingSource, payerAdminId
+ * and currency, as settleSeniorPayoutSchema requires.
  *
  * task-settle-in-place (ADR 2026-07-14, PR #379): `settleByAdmin` no longer
  * INSERTS a second SENIOR_INCOME/PAYOUT_DROP row — it UPDATEs the SOURCE IOU
@@ -28,7 +27,7 @@
  * grow" — the previous insert-based assertions only checked amount/type, which
  * would still pass even if the fix regressed back to a phantom second row.
  *
- * /company response shape (from DTO):
+ * /admin response shape (from DTO):
  *   { obligationId, sourceTransactionId, debtorType, seniorId, amount, currency, ... }
  */
 
@@ -74,14 +73,14 @@ interface AdminObligationDto {
 }
 
 /**
- * Plant a single COMPANY-debt obligation via the new DROP-income cascade:
+ * Plant a single ADMIN-debt obligation via the DROP-income cascade:
  *   1. Create DROP + onboard
  *   2. Back to the ADMIN session (payouts go to the sole ADMIN's wallet)
  *   3. Create DROP project
  *   4. DROP posts income → ADMIN validates → payout_request created → DROP pays
  *
  * The pay step books:
- *   - SENIOR_PENDING_PAYOUT (PENDING_PAYMENT) — the COMPANY debt obligation source tx
+ *   - SENIOR_PENDING_PAYOUT (PENDING_PAYMENT) — the ADMIN debt obligation source tx
  *   - DROP_PENDING_PAYOUT (PAID, funding_source RETAINED) — a record of the
  *     share the DROP kept before paying; never paid with money (owner decision
  *     2026-12-05)
@@ -90,7 +89,7 @@ interface AdminObligationDto {
  * Returns dropId, projectId, incomeTxId, seniorId so callers can probe
  * the pending-settlements endpoints and clean up.
  */
-async function plantCompanyDebt(page: import('@playwright/test').Page): Promise<{
+async function plantAdminDebt(page: import('@playwright/test').Page): Promise<{
   dropId: string
   projectId: string
   incomeTxId: string
@@ -154,7 +153,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
   test('after drop-income cascade → /senior surfaces the obligation for the senior', async ({
     page,
   }) => {
-    const { dropId } = await plantCompanyDebt(page)
+    const { dropId } = await plantAdminDebt(page)
 
     try {
       // Senior self-view.
@@ -177,10 +176,8 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     }
   })
 
-  test('after drop-income cascade → /company surfaces the obligation for ADMIN', async ({
-    page,
-  }) => {
-    const { dropId, seniorId } = await plantCompanyDebt(page)
+  test('after drop-income cascade → /admin surfaces the obligation for ADMIN', async ({ page }) => {
+    const { dropId, seniorId } = await plantAdminDebt(page)
 
     try {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -189,9 +186,9 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
       const list = (await res.json()) as AdminObligationDto[]
 
       // The newly-planted row credits our senior.
-      // /company only returns PENDING obligations (server-side filter).
+      // /admin only returns PENDING obligations (server-side filter).
       const row = list.find((o) => o.seniorId === seniorId)
-      expect(row, 'company list must include our senior as creditor').toBeTruthy()
+      expect(row, 'admin list must include our senior as creditor').toBeTruthy()
       expect(row!.debtorType).toBe('ADMIN')
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
@@ -199,7 +196,9 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     }
   })
 
-  test('DROP cannot read /senior nor /company — 403', async ({ page }) => {
+  test('DROP, JUNIOR and HR cannot read /senior; DROP cannot read /admin — 403 by role', async ({
+    page,
+  }) => {
     const suffix = uniqueSuffix()
     const dropEmail = `pending-drop-${suffix}@cheekycheese.dev`
 
@@ -210,23 +209,33 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     })
 
     try {
-      await loginViaApi(page, dropEmail)
+      // Onboard first: a non-onboarded DROP gets 403 ONBOARDING_REQUIRED, which would pass for the wrong reason.
+      await onboardDropViaAPI(page, { dropId, dropEmail })
 
-      const seniorRes = await page.request.get(`${REAL_API}/pending-settlements/senior`)
-      expect(seniorRes.status()).toBe(403)
-
-      const companyRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
-      expect(companyRes.status()).toBe(403)
+      // The code must be FORBIDDEN_INSUFFICIENT_ROLE, not ONBOARDING_REQUIRED.
+      const probes: Array<{ who: string; email: string; path: string }> = [
+        { who: 'DROP', email: dropEmail, path: 'senior' },
+        { who: 'JUNIOR', email: SEED_EMAILS.juniorA, path: 'senior' },
+        { who: 'HR', email: SEED_EMAILS.hrA, path: 'senior' },
+        { who: 'DROP', email: dropEmail, path: 'admin' },
+      ]
+      for (const probe of probes) {
+        await loginViaApi(page, probe.email)
+        const res = await page.request.get(`${REAL_API}/pending-settlements/${probe.path}`)
+        expect(res.status(), `${probe.who} on /${probe.path}`).toBe(403)
+        const refusal = (await res.json()) as { code?: string }
+        expect(refusal.code, `${probe.who} on /${probe.path}`).toBe('FORBIDDEN_INSUFFICIENT_ROLE')
+      }
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
     }
   })
 
-  test('ADMIN settles COMPANY debt → SOURCE row flips in place (no second transaction) + obligation drops from /admin', async ({
+  test('ADMIN settles the ADMIN-debtor obligation → SOURCE row flips in place (no second transaction) + obligation drops from /admin', async ({
     page,
   }) => {
-    const { dropId, projectId, seniorId } = await plantCompanyDebt(page)
+    const { dropId, projectId, seniorId } = await plantAdminDebt(page)
 
     try {
       // Capture the obligation row.
@@ -249,7 +258,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
       // REMOVED — it silently ignored its body (no funding selection, no
       // mandatory receipt), a privileged bypass of the mandatory-receipt
       // invariant. Only the 3-segment `by-source-transaction` route remains
-      // (see pending-settlement.controller.ts header comment); the /company DTO
+      // (see pending-settlement.controller.ts header comment); the /admin DTO
       // already carries `sourceTransactionId`, so we settle through that
       // instead. `settleSeniorPayoutSchema` also now requires a mandatory,
       // currency-aware receipt (task-receipts-backend #10) — USDT ⇒ explorer
@@ -273,7 +282,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
       expect(settleBody.created).toHaveLength(1)
       expect(settleBody.created[0]!.id).toBe(sourceTransactionId)
 
-      // /company no longer contains our row.
+      // /admin no longer contains our row.
       const afterRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
       const afterList = (await afterRes.json()) as AdminObligationDto[]
       expect(afterList.find((o) => o.obligationId === obligationId)).toBeFalsy()
@@ -307,7 +316,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
   test('ADMIN settles by SOURCE transaction id → SAME row flips in place; idempotent; SENIOR 403', async ({
     page,
   }) => {
-    const { dropId, projectId, seniorId } = await plantCompanyDebt(page)
+    const { dropId, projectId, seniorId } = await plantAdminDebt(page)
 
     try {
       // Find the SENIOR_PENDING_PAYOUT row (the source tx the finance-page row
@@ -361,7 +370,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
       expect(settleBody.created).toHaveLength(1)
       expect(settleBody.created[0]!.id).toBe(sourceTxId)
 
-      // The specific obligation (identified by sourceTransactionId) is gone from /company.
+      // The specific obligation (identified by sourceTransactionId) is gone from /admin.
       // Note: seniorId alone is too broad — other tests may have left obligations
       // for the same seed senior. Use sourceTransactionId for a precise match.
       const afterRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
