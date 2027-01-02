@@ -270,7 +270,7 @@ export function AmountCurrencyInput({
             <>
               {convertedUsd && currency !== 'USD' && (
                 <span className="font-medium whitespace-nowrap">
-                  ≈ {formatMoney(convertedUsd, 'USD', locale)}&nbsp;·&nbsp;
+                  ≈ {formatMoney(convertedUsd, 'USD', locale)}
                 </span>
               )}
               <span

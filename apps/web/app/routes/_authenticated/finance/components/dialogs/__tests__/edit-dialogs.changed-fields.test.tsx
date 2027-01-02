@@ -469,12 +469,6 @@ describe.each(EDITS)(
       await expectRefusedAt(linkField)
     })
 
-    it('an emptied link', async () => {
-      open(Dialog, ROW)
-      type(linkField(), '')
-      await expectRefusedAt(linkField)
-    })
-
     it.each(['file', 'url'] as const)('not where the row has none (%s)', async (mode) => {
       open(Dialog, { ...ROW, receiptExternalUrl: null })
       tab('url')
@@ -492,6 +486,21 @@ describe.each(EDITS)(
     })
   },
 )
+
+it('admin edit: an emptied link takes the stored link off and sends nothing else', async () => {
+  open(AdminEditTransactionDialog, ROW)
+  type(linkField(), '')
+  expect(await adminSaved()).toStrictEqual({ receiptDocumentId: null, receiptExternalUrl: null })
+})
+
+it('senior resubmit: an emptied link is refused, a receipt stays required there', async () => {
+  open(EditSeniorIncomeDialog, ROW)
+  type(linkField(), '')
+  fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+  expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Чек обов’язковий')
+  await waitFor(() => expect(linkField()).toHaveFocus())
+  expect(updateSeniorIncome).not.toHaveBeenCalled()
+})
 
 it('senior resubmit: the rate line uses the day of the row, and an untouched save sends nothing', async () => {
   const get = vi.mocked(api.get)

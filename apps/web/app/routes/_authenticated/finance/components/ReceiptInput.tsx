@@ -37,6 +37,9 @@ import { createImagePreviewUrl, revokeBlobUrl } from '@/lib/image-preview'
 /** The preview box is `max-h-40` (160 CSS px); 1024 px covers a 3× retina screen. */
 const RECEIPT_PREVIEW_MAX_EDGE = 1024
 
+/** The ring of `Input`: the offset ring of `Button` would be cut off in the clipped File / Link row. */
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+
 export type ReceiptMode = 'file' | 'url'
 
 /**
@@ -144,7 +147,7 @@ interface ReceiptInputProps {
   transactionId?: string | undefined
   /**
    * task-receipts-frontend. External validation error (e.g. a non-allowlist
-   * domain) — renders a red ring on the url-input and the text under it. It
+   * domain) — renders a red border on the field and the text under it. It
    * wins over the component's own check of a transaction link, so one message
    * is shown at a time.
    */
@@ -440,7 +443,8 @@ export function ReceiptInput({
               disabled={uploading}
               data-testid={`receipt-input-mode-${mode}`}
               className={cn(
-                'relative flex-1 flex max-lg:min-h-11 items-center justify-center gap-1.5 z-10 transition-colors duration-150',
+                'relative flex-1 flex max-lg:min-h-11 items-center justify-center gap-1.5 z-10 rounded-[5px] transition-colors duration-150',
+                FOCUS_RING,
                 state.mode === mode
                   ? 'text-primary font-medium'
                   : 'text-muted-foreground hover:text-foreground',
@@ -521,7 +525,10 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={clearFile}
-                    className="flex size-11 items-center justify-center lg:size-6 lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                    className={cn(
+                      'flex size-11 items-center justify-center lg:size-6 lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors',
+                      FOCUS_RING,
+                    )}
                     aria-label={t`Видалити файл`}
                   >
                     <X className="h-3 w-3" />
@@ -529,7 +536,10 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-11 max-lg:min-w-11 lg:min-h-6 lg:absolute lg:bottom-1.5 lg:right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                    className={cn(
+                      'min-h-11 max-lg:min-w-11 lg:min-h-6 lg:absolute lg:bottom-1.5 lg:right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] max-lg:text-xs text-muted-foreground hover:text-foreground transition-colors',
+                      FOCUS_RING,
+                    )}
                   >
                     {t`Замінити`}
                   </button>
@@ -546,7 +556,8 @@ export function ReceiptInput({
               aria-describedby={shownError ? errorId : undefined}
               className={cn(
                 'w-full rounded-lg border border-dashed border-border px-4 py-5 flex flex-col items-center gap-2 text-muted-foreground hover:border-primary/40 hover:bg-primary/3 transition-colors',
-                shownError && 'border-destructive ring-1 ring-destructive/40',
+                FOCUS_RING,
+                shownError && 'border-destructive',
                 uploading && 'opacity-50 cursor-not-allowed',
               )}
             >
@@ -607,10 +618,7 @@ export function ReceiptInput({
             aria-invalid={!!shownError}
             aria-describedby={shownError ? errorId : undefined}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
-            className={cn(
-              'max-lg:min-h-11 text-sm',
-              shownError && 'border-destructive ring-1 ring-destructive/40',
-            )}
+            className={cn('max-lg:min-h-11 text-sm', shownError && 'border-destructive')}
             data-testid="receipt-input-url-field"
           />
           {explorerOnly && (

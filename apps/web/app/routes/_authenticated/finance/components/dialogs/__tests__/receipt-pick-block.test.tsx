@@ -129,11 +129,13 @@ const FORMS = [
   {
     form: 'admin edit',
     button: 'admin-edit-save',
+    edits: true,
     openForm: async () => open(<AdminEditTransactionDialog tx={ROW} onClose={close} />),
   },
   {
     form: 'senior resubmit',
     button: 'edit-senior-income-resubmit',
+    edits: true,
     openForm: async () => open(<EditSeniorIncomeDialog tx={ROW} onClose={close} />),
   },
   {
@@ -194,8 +196,14 @@ async function finishPreview() {
   })
 }
 
-describe.each(FORMS)('$form: a save while a new file is on its way', ({ button, openForm }) => {
+describe.each(FORMS)('$form: a save while a file is on its way', ({ button, openForm, edits }) => {
   const press = () => fireEvent.click(screen.getByTestId(button))
+  /** An edit form sends the receipt pair alone; the others send their whole form. */
+  function expectSent(receiptDocumentId: string) {
+    const payload = send.mock.calls[0]?.at(-1)
+    if (edits) expect(payload).toStrictEqual({ receiptDocumentId, receiptExternalUrl: null })
+    else expect(payload).toMatchObject({ receiptDocumentId })
+  }
 
   it('is refused from the pick on, and sends the new file once it is stored', async () => {
     await openForm()
@@ -215,7 +223,7 @@ describe.each(FORMS)('$form: a save while a new file is on its way', ({ button, 
     await waitFor(() => expect(fileInput()).toBeEnabled())
     press()
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-    expect(send.mock.calls[0]?.at(-1)).toMatchObject({ receiptDocumentId: 'doc-b' })
+    expectSent('doc-b')
   })
 
   it('sends the earlier file again after the new one failed, with the failure in view', async () => {
@@ -233,7 +241,7 @@ describe.each(FORMS)('$form: a save while a new file is on its way', ({ button, 
     expect(screen.getByTestId('receipt-input-progress')).toHaveTextContent('network')
     press()
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-    expect(send.mock.calls[0]?.at(-1)).toMatchObject({ receiptDocumentId: 'doc-a' })
+    expectSent('doc-a')
   })
 
   it('is not refused after the file window was closed without a file', async () => {
@@ -242,7 +250,7 @@ describe.each(FORMS)('$form: a save while a new file is on its way', ({ button, 
     fireEvent.change(fileInput(), { target: { files: [] } })
     press()
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-    expect(send.mock.calls[0]?.at(-1)).toMatchObject({ receiptDocumentId: 'doc-a' })
+    expectSent('doc-a')
   })
 })
 

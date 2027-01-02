@@ -154,7 +154,8 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
 
     // 10 EUR * (45.0 / 41.5) = 10.84 USD; uk locale renders it "10,84".
     const converted = await screen.findByText(/≈/)
-    expect(converted).toHaveTextContent('≈ 10,84 USD')
+    // Nothing after it: a separator would end the row when the rate wraps.
+    expect(converted).toHaveTextContent(/^≈ 10,84 USD$/)
     // Without a rate day: the current rate, and the day the answer names.
     expect(mockApiGet).toHaveBeenLastCalledWith('/finance/exchange-rate')
     expect(screen.getByText('01.01.2026')).toBeInTheDocument()

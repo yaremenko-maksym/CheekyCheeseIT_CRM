@@ -506,8 +506,32 @@ describe('ReceiptInput — the error under the field', () => {
     expect(button).toHaveAttribute('data-invalid-field', 'true')
     expect(button).not.toHaveAttribute('aria-invalid')
     expect(button).toHaveAccessibleDescription('Додайте чек')
-    expect(button).toHaveClass('border-destructive', 'ring-1', 'ring-destructive/40')
+    expect(button).toHaveClass('border-destructive')
     expect(button).not.toHaveClass('border-border')
+    expect(button).not.toHaveClass('ring-1')
+  })
+
+  it('a wrong link field has the red border alone', () => {
+    renderField({ error: 'Додайте чек' })
+    expect(field()).toHaveClass('border-destructive')
+    expect(field()).not.toHaveClass('ring-1')
+  })
+
+  const FOCUS_RING = ['focus-visible:ring-1', 'focus-visible:ring-ring']
+
+  it('the tabs and the file button show the keyboard focus', () => {
+    renderField({ state: emptyReceiptState() })
+    const buttons = screen.getAllByRole('button')
+    expect(buttons).toHaveLength(3)
+    buttons.forEach((button) => expect(button).toHaveClass(...FOCUS_RING))
+  })
+
+  it('the buttons of an attached file show the keyboard focus, and "Замінити" is readable on a phone', () => {
+    renderField({ state: { ...emptyReceiptState(), documentId: 'doc-1', fileName: 'a.pdf' } })
+    for (const name of ['Видалити файл', 'Замінити']) {
+      expect(screen.getByRole('button', { name })).toHaveClass(...FOCUS_RING)
+    }
+    expect(screen.getByRole('button', { name: 'Замінити' })).toHaveClass('max-lg:text-xs')
   })
 
   it('without an error the file button is plain', () => {
