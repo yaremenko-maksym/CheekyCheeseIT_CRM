@@ -602,9 +602,10 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
   // Note: `canAttachReceipt` allows the author on ANY non-PAID row regardless
   // of whether it already carries a receipt (`!hasReceipt || status !== 'PAID'`
   // — the OR is trivially true here since status !== 'PAID'). So this
-  // deliberately does NOT restrict to receiptless rows — that would exhaust
-  // the (finite, ~3) seed PENDING pool after a few `--repeat-each` runs and
-  // make the test flaky. Any PENDING row the senior authored proves the rule.
+  // deliberately does NOT restrict to receiptless rows: the seed holds only one
+  // PENDING SENIOR_INCOME authored by senior A, and a second run would find none.
+  // A spec that validates or rejects that row can break this test and the
+  // non-author test below. Any PENDING row the senior authored proves the rule.
   test('API: автор прикрепляет/заменяет чек на своей PENDING транзакции → ok', async ({ page }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     const seniorAId = await userIdByEmail(page, SEED_EMAILS.seniorA)
@@ -625,17 +626,30 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
   test('API: не-автор, не-ADMIN → 403', async ({ page }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     const seniorAId = await userIdByEmail(page, SEED_EMAILS.seniorA)
+    // PENDING: replace-after-PAID has its own refusal, so only the author rule can answer here.
     const target = await findTx(
       page,
-      (t) => t.type === 'SENIOR_INCOME' && t.createdBy === seniorAId,
+      (t) => t.type === 'SENIOR_INCOME' && t.status === 'PENDING' && t.createdBy === seniorAId,
     )
 
-    // A different SENIOR (seniorB) is neither the author nor privileged.
-    await loginViaApi(page, SEED_EMAILS.seniorB)
+    // seniorC is another SENIOR who is onboarded. A user who is not (seniorB) gets a 403 from the
+    // onboarding guard before the author rule runs.
+    await loginViaApi(page, SEED_EMAILS.seniorC)
+    const attemptedUrl = uniqueExplorerTxUrl()
     const res = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
+      data: { receiptExternalUrl: attemptedUrl },
     })
-    expect(res.status()).toBe(403)
+    // Assert the code too: without the author rule the write lands, and reading the row back still
+    // answers a bare 403.
+    expect([res.status(), ((await res.json()) as { code?: string }).code]).toEqual([
+      403,
+      'FINANCE_RECEIPT_ATTACH_FORBIDDEN',
+    ])
+
+    // Compared with the refused link, not the old one: the author test above may edit the same row.
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const after = await findTx(page, (t) => t.id === target.id)
+    expect(after.receiptExternalUrl).not.toBe(attemptedUrl)
   })
 
   test('API: replace после PAID — автор 403, ADMIN ok', async ({ page }) => {
